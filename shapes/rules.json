@@ -1,0 +1,103 @@
+{
+ "gi-queue": {
+  "free": [
+   "attrs"
+  ]
+ },
+ "task-session-board": {
+  "optional": [
+   "questions",
+   "note",
+   "project",
+   "folder",
+   "request",
+   "step",
+   "under",
+   "asleep",
+   "repeats_on",
+   "areas"
+  ],
+  "free": [
+   "fields"
+  ]
+ },
+ "task-session-state": {
+  "optional": [
+   "answers",
+   "later",
+   "threads",
+   "said_moved",
+   "handover",
+   "took",
+   "snoozed",
+   "wrapped",
+   "begun",
+   "panel_snoozed",
+   "detail"
+  ]
+ },
+ "task-session-questions": {
+  "optional": [
+   "title",
+   "path",
+   "summary",
+   "file",
+   "topic"
+  ]
+ },
+ "task-session-projects": {
+  "optional": [
+   "id",
+   "in_main",
+   "folder",
+   "label"
+  ]
+ },
+ "rank-state": {
+  "optional": [
+   "pin_until",
+   "wrote_due"
+  ]
+ },
+ "reviews-state": {
+  "free": [
+   "meta"
+  ],
+  "optional": [
+   "task"
+  ]
+ },
+ "task-session-glance": {
+  "optional": ["asked_by", "record", "summary", "file", "request", "room", "until", "card_off", "done"],
+  "free": ["chips"]
+ },
+ "task-session-topics": {
+  "optional": ["until"]
+ },
+ "task-session-cards": {
+  "optional": [
+   "request",
+   "key",
+   "ask",
+   "choices",
+   "recommended",
+   "thread",
+   "task",
+   "due",
+   "deadline",
+   "done",
+   "summary",
+   "file",
+   "message",
+   "topic"
+  ],
+  "free": [
+   "chips"
+  ]
+ },
+ "hc-get": {
+  "free": [
+   "labels"
+  ]
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "queue": "tasks",
+ "mix": null,
+ "task": "t4",
+ "agent": "pretend",
+ "model": "script",
+ "since": "2026-12-21T04:42:50+00:00",
+ "ends": {},
+ "last": [
+  {
+   "mix": "Agent queue",
+   "at": "2026-12-21T04:40:00+00:00",
+   "ends": {
+    "done": 1
+   },
+   "stopped": false
+  }
+ ],
+ "lines": [
+  "22:42  t4 started with pretend"
+ ],
+ "agents": [
+  {
+   "name": "claude",
+   "model": "sonnet",
+   "room": null,
+   "open_only": false
+  },
+  {
+   "name": "pretend",
+   "model": "script",
+   "room": null,
+   "open_only": false
+  }
+ ],
+ "hub": null,
+ "split": null,
+ "unsent": 0,
+ "ticks": []
+}

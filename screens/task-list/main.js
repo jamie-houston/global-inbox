@@ -1,0 +1,1543 @@
+// "Overview", first called "Needs me": see and answer the agents' queue, and the projects. A tab of its own (`tab.new {mod}`), opened from the
+// command palette. It only draws: `gi questions | queue | show | status --json` are the whole answer, its buttons run `gi`.
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
+import { checking, closeOverlay, exec, home, layout, openOverlay, panes, props, readTextFile, run, setShared, settings, shared, spaces, terminals, theme, window } from "herdr";
+import * as lib from "./lib.js";
+import { Mail, TODOIST } from "./mail.js";
+import { TASKS, keeps } from "./list-shape.js";
+import { Views } from "./list-views.js";
+import { Topics } from "./topics.js";
+import { Plans } from "./card-plan.js";
+import preview from "./preview.js";
+
+const MOD = "task-list"; // the folder name this mod is installed under
+const WHOSE = "needs-me.whose"; // shared: the picked "whose", so the popup (a second copy of this mod) can set it
+const VIEW = "needs-me.view"; // shared: what the list looked like when the user left it
+const BOARD = "needs-me.board"; // shared: the last task list read, so a tab opened while Todoist can't be reached has something to show
+const DOT = { green: "ansi2", red: "ansi1", yellow: "ansi3", grey: "dim" };
+
+export default class NeedsMe extends View {
+  init(_props, cx) {
+    this.menu = checking() ? preview?.menu ?? null : props()?.menu ?? null;
+    if (this.menu) return; // a popup (the "whose" choices): it draws them and sets one, and runs nothing else
+    this.column = !!props()?.column; // the block at the left of the layout; false: a tab
+    this.narrow = this.column; // one thing at a time; the measured width decides once there is one (`sized`)
+    if (!checking() && this.oneOverview(cx)) return;
+    this.listScroll = ScrollHandle.new(); // Messages' lines and the search's results: kept while a card takes their place
+    this.foundScroll = ScrollHandle.new();
+    this.lookedAt = 0;
+    this.word = "topics";
+    this.pick = null;
+    this.data = null;
+    this.mail = new Mail(this); // the Mail word: its own list, card and buttons
+    this.topics = new Topics(this); // the Projects word, its two sides
+    this.views = new Views(this); // All projects' buttons, and the list of a pressed one
+    this.inPlace = null; // the card drawn in its place in a list, for the plan's button under it
+    this.lead = null; // the card a link opened, {id}: it stands on top, as its own line may be far down
+    this.reveal = null; // the card just opened, until the list has been scrolled to it
+    this.plans = new Plans(this); // a plan's card, part by part
+    this.sessions = null; // Herdr's live list: {stopped, labelled}
+    this.moreCard = null; // the task card whose "More" is open
+    this.thread = null; // `gi show` for the picked task
+    this.error = null; // why the last refresh failed, in gi's words
+    this.notice = null; // why the last button failed
+    this.busy = new Map(); // what runs now: a card (`keyOf`), "worker" or "views" -> its command. Different ones may overlap, the same one never
+    this.reads = 0; // reads of the lists started, and the newest one shown: a slow older one never replaces a newer
+    this.shown = 0;
+    this.snoozing = false; // the picked card's snooze choices are showing
+    this.past = false; // "What came before" is unfolded
+    this.talk = lib.TALK; // Messages: with people or between agents, from or to whom, which page
+    this.heard = null; // the last messages read: {mine, agents, failed}
+    this.changing = null; // the picked task's attribute whose choices are showing
+    this.unfolded = new Map(); // Projects: what is opened up -> how many lines it shows
+    this.order = []; // the lines as they were when the picked one was last among them: the next one comes from here
+    this.movedAt = 0; // when a card last opened by itself
+    this.sought = ""; // what is searched for now; "": no search
+    this.kind = ""; // search: the one group shown, or all
+    this.back = null; // search: {pick} as it was before, for when the box is cleared
+    this.hits = null; // search: what was found, worked out apart from the drawing
+    this.told = null; // what a button said when it worked, on its card: {pick, words}
+    this.status = null;
+    this.popup = false; // setting `whosePopup`; off: the choices open in a row under the picker
+    this.picking = false; // the row of choices is showing
+    this.previewWhose = null;
+    this.herdrView = null; // check only: a made-up spaces() and own tab
+    this.query = lib.PLAIN; // the table of tasks: its filters, grouping and order, from the view (list-views.js)
+    this.menu2 = null; // Messages: the open choices, in a row under it: {kind: "who"}
+    this.choosingAgent = false; // the pressed view's agent choices are showing
+    this.said = false; // "What it did" is open
+    this.closing = new Map(); // a card's `closes` -> timer: "Done" and "Close" wait 4 s, and Undo cancels it (as the Tasks panel)
+    this.holds = new Map(); // an answer pressed and not sent yet (`keyOf`, or "change:ID") -> its timer: Undo cancels it
+    this.closed = new Set(); // ids written as done, hidden until the list is read again
+    this.added = []; // lines posted with the add box: {text, id, said, done, bad}
+    this.last = null; // the last good task list: {board, at}
+    this.checkedAt = 0;
+    this.alone = false; // no server in this Mac's settings: read before each reading of the lists
+    this.linkAt = 0; // the last clicked link taken from link.js, by its time
+    this.wanted = null; // the linked card waiting for a read that has it: {id, after}
+    this.linked = null; // what is said of a linked card that can't just be opened: {words, off?}
+    const was = shared(VIEW) ?? {}; // what the list looked like when the user left it, kept by Herdr
+    this.savedWords = was.words ?? {};
+    this.savedView = JSON.stringify(was);
+    this.last = shared(BOARD) ?? null;
+    if (!checking()) {
+      this.word = lib.wordOf(was.word);
+      this.pick = was.pick ?? null;
+      if (was.talk) this.talk = { ...lib.TALK, ...was.talk };
+      if (!["needs", "questions", "tasks"].includes(was.word)) { // a view kept on Needs you or Tasks opens All projects, whatever was picked before
+        this.topics.open = was.topic ?? null;
+        this.topics.proj = was.proj ?? null;
+      }
+      this.topics.inside = !!(was.inside || this.topics.open || this.topics.proj || was.word === "tasks" || was.mode === "tasks");
+      if (was.lent && lib.sameWhose(this.whose, was.lent.to)) setShared(WHOSE, was.lent.from); // a saved filter of before narrowed the whole page
+      this.views.on = was.view ?? "";
+      this.views.draft = was.draft ?? (!was.view && (was.word === "tasks" || was.mode === "tasks") ? TASKS : null);
+      this.views.sync();
+      this.plans.marks = was.plans ?? {};
+    }
+    this.came = lib.cameFrom(...this.herd(), was.from ?? null);
+    this.inputs = new Map(); // line id -> its words box. Made when data arrives: Herdr refuses InputState.new() while drawing
+    if (checking()) { // `herdr-app check` draws one frame and runs no later state: a made-up state in preview.js shows each one
+      if (preview) this.apply(preview);
+      return;
+    }
+    this.save();
+    if (!this.column) cx.spawn(async () => this.rename()); // a block has no tab of its own to name
+    cx.timer.every(10000, (cx) => {
+      if (!window()?.visible) return;
+      this.refresh(cx);
+      this.mail.tick(cx);
+      if (Date.now() - this.checkedAt >= 10000) this.checkAdded(cx);
+    });
+    cx.timer.every(5000, (cx) => this.watchSessions(cx)); // a session stopped at a question shows within 15 s, and goes once answered
+    this.refresh(cx);
+    this.mail.refresh(cx);
+    this.takeLink(cx); // a link that opened this tab
+    // What was pressed on the phone's page: taken in once a minute, also when the tab isn't in front. A failure waits for the next minute.
+    // Then, if there is room, the next look at a topic that was handed over begins: only here, so with Overview shut none does.
+    cx.timer.every(60000, () => this.session(["presses"], 180000).catch(() => {}).then(() => this.session(["room"], 60000)).catch(() => {}));
+  }
+
+  /** With the column in the layout there is one Overview: a tab of it closes, and one just opened (the palette, a saved tab) shows the column
+   *  instead. So `presses` runs once. true: this copy is that tab, and does nothing more. */
+  oneOverview(cx) {
+    const block = lib.columnOf(layout());
+    if (!block) return false;
+    const close = () => {
+      const all = panes(), mine = all.filter((p) => p.mod === MOD);
+      // closing the shown tab, Herdr takes the one to its right: the user would type into another session. So go left first, where they were
+      const tabs = spaces().find((s) => s.active)?.tabs ?? [], at = tabs.findIndex((t) => t.active);
+      const goes = (t) => mine.some((p) => p.tab === t.id) && all.every((p) => p.tab !== t.id || p.mod === MOD);
+      const left = tabs[at] && goes(tabs[at]) && tabs.slice(0, at).reverse().find((t) => !goes(t));
+      if (left) run("tab.select", { id: left.id });
+      for (const p of mine) run("pane.close", { pane: p.pane });
+    };
+    if (this.column) { close(); return false; }
+    run("layout.show", { id: block });
+    cx.timer.after(100, close); // a tab just opened isn't in `panes()` yet while it starts
+    return (this.handed = true);
+  }
+
+  /** The width Herdr measured, in window px. Under `lib.TWO_SIDES` of ours, one thing shows at a time, in a tab too. */
+  sized(width, cx) {
+    const narrow = width / (settings()?.zoom || 1) < lib.TWO_SIDES;
+    if (narrow === this.narrow) return;
+    this.narrow = narrow;
+    this.settle(cx);
+    cx.notify();
+  }
+
+  /** Narrow: does the picked card (or what the search found) take the whole width? */
+  cardOpen() {
+    const p = this.pick;
+    if (!p || !this.data) return false;
+    if (this.sought) return true;
+    if (p.startsWith("p:") || p.startsWith("a:")) return false;
+    if (this.word === "messages" && !this.messages().some((l) => l.id === p)) return false;
+    const c = lib.card(this.data, p, null);
+    return c ? this.shows(c.project) : !!(this.inputs.get(p)?.value() || this.plans.typed(p));
+  }
+
+  /** A button pressed here counts as having looked (the 08:00 summary stays away), at most once a minute. */
+  looked(cx) {
+    if (!cx?.spawn || Date.now() - this.lookedAt < 60000) return;
+    this.lookedAt = Date.now();
+    cx.spawn(async () => {
+      try { if ((await this.session(["looked"])).code !== 0) this.lookedAt = 0; } catch (e) { this.lookedAt = 0; }
+    });
+  }
+
+  /** A pane without a name gets the folder's ("task-list") as its header. A tab opened before the rename keeps its old name until someone changes it. */
+  rename() {
+    const own = panes().filter((p) => p.mod === MOD);
+    for (const p of own) if (!p.name) run("pane.rename", { pane: p.pane, name: "Overview" });
+    const mine = new Set(own.map((p) => p.tab));
+    for (const s of spaces()) for (const t of s.tabs) if (mine.has(t.id) && t.name === "Needs me") run("tab.rename", { id: t.id, name: "Overview" });
+  }
+
+  /** Which sessions are stopped at a question, and which tasks have a live one. */
+  liveSessions() {
+    const list = checking() ? this.herdrView?.terminals ?? [] : terminals();
+    return { stopped: lib.stoppedSessions(list), labelled: lib.labelledTasks(list) };
+  }
+
+  watchSessions(cx) {
+    if (!window()?.visible || !this.data) return;
+    const now = this.liveSessions();
+    if (JSON.stringify(now) === JSON.stringify({ stopped: this.data.stopped, labelled: this.data.labelled })) return;
+    this.data = { ...this.data, ...now };
+    this.makeBoxes();
+    this.settle(cx);
+    this.lookSoon(cx);
+    cx.notify();
+  }
+
+  /** The window of a stopped session: one without a pane (a worker's) gets a tab first, as `task-session` does. */
+  goWindow(address) {
+    if (!panes().some((p) => p.terminal === address)) run("terminal.keep", { terminal: address, place: "tab" });
+    run("agent.focus", { terminal: address });
+  }
+
+  apply(s) {
+    this.word = lib.wordOf(s.word);
+    this.alone = s.alone ?? false;
+    if (this.alone && this.word === "mail") this.word = "topics";
+    this.column = s.column ?? false;
+    this.narrow = s.narrow ?? this.column;
+    this.data = s.data ?? null;
+    this.moreCard = s.moreCard ?? null;
+    this.herdrView = s.herdr ?? null;
+    if (this.data && this.herdrView?.terminals) this.data = { ...this.data, ...this.liveSessions() };
+    this.status = s.status ?? null;
+    this.error = s.error ?? null;
+    this.notice = s.notice ?? null;
+    this.thread = s.thread ?? null;
+    this.pick = s.pick ?? null;
+    this.snoozing = s.snoozing ?? false;
+    this.changing = s.changing ?? null;
+    this.past = s.past ?? false;
+    this.talk = { ...lib.TALK, ...s.talk };
+    if (this.data) this.data.status = this.status;
+    this.previewWhose = s.whose ?? null;
+    this.topics.inside = s.inside ?? !!(s.topics?.open || s.topics?.proj || s.word === "tasks");
+    this.popup = s.popup ?? false;
+    this.picking = s.picking ?? false;
+    this.menu2 = s.menu2 ?? null;
+    this.busy = new Map(Object.entries(s.busy ?? {}));
+    const { shaping, ...views } = s.views ?? {};
+    Object.assign(this.views, { list: null, error: null, on: "", draft: s.word === "tasks" && !views.on ? TASKS : null, ...views });
+    Object.assign(this.views.shaping, shaping);
+    this.views.sync();
+    this.choosingAgent = s.choosingAgent ?? false;
+    this.said = s.said ?? false;
+    this.closing = new Map(Object.entries(s.closing ?? {}));
+    this.added = s.added ?? [];
+    this.came = s.came ?? lib.cameFrom(...this.herd(), null);
+    this.unfolded = new Map(Object.entries(s.unfolded ?? {}));
+    if (this.data) { this.makeBoxes(); this.settle(); }
+    if (s.mail) this.mail.apply(s.mail);
+    if (s.topics) { this.topics.apply(s.topics); if (this.topics.open) this.sayBox(this.topics.open); this.projectBox(this.topics.proj); if (this.topics.changing) this.box(`change:${this.topics.changing}`, "Your answer now"); }
+    this.views.prepare(); // as after a reading, which has the projects by then
+    for (const [record, got] of Object.entries(s.plans ?? {})) this.plans.put(record, got);
+    this.plans.marks = s.marks ?? {};
+    this.plans.folds = new Set(s.folds ?? []);
+    const shown = this.data && this.pick ? lib.card(this.data, this.pick, null) : null;
+    if (shown?.record) this.plans.ready(shown);
+    this.sought = s.search ?? "";
+    this.kind = s.kind ?? "";
+    this.told = s.told ?? null;
+    this.linked = s.linked ?? null;
+    this.searchBox?.set_value(this.sought);
+    if (this.sought && this.data) this.look();
+  }
+
+  makeBoxes() {
+    if (!this.addBox) { // one box to add a task, one for a date: made now that data has arrived, never while drawing
+      this.addBox = InputState.new({ placeholder: "Add a task, then Enter" });
+      this.addBox.on("submit", (_e, cx) => this.addTask(cx));
+      this.waitBox = InputState.new({ placeholder: "Wait until YYYY-MM-DD" });
+      this.waitBox.on("submit", (_e, cx) => this.press("wait", cx));
+      this.dueBox = InputState.new({ placeholder: "Due YYYY-MM-DD" });
+      this.dueBox.on("submit", (_e, cx) => this.setDue(cx));
+    }
+    if (!this.searchBox) {
+      this.searchBox = InputState.new({ placeholder: "Search" });
+      this.searchBox.on("change", (_e, cx) => this.typedSearch(cx));
+      this.searchBox.on("submit", (_e, cx) => this.seek(cx));
+    }
+    for (const l of lib.needs(this.data)) this.boxFor(l.id);
+    if (this.pick) this.boxFor(this.pick);
+    if (this.topics.open) this.sayBox(this.topics.open);
+    this.projectBox(this.topics.proj);
+    if (this.pick?.startsWith("p:")) this.sayBox(this.pick.slice(2)); // a topic the search found
+  }
+
+  /** The box to write in a topic, made once and never while drawing. Its words are kept like a card's. */
+  sayBox(name) {
+    const id = `say:${name}`;
+    if (name.startsWith("card:") || this.inputs.has(id)) return;
+    const input = InputState.new({ placeholder: "Write here, then Enter. The reply comes here." });
+    if (this.savedWords[id]) input.set_value(this.savedWords[id]);
+    input.on("submit", (_e, cx) => this.topics.say(name, cx));
+    input.on("change", () => this.save());
+    this.inputs.set(id, input);
+  }
+
+  /** A box made once, on a press or a read and never while drawing; its words are kept like a card's. */
+  box(id, placeholder, enter) {
+    if (this.inputs.has(id)) return;
+    const input = InputState.new({ placeholder });
+    if (this.savedWords[id]) input.set_value(this.savedWords[id]);
+    if (enter) input.on("submit", (_e, cx) => enter(cx));
+    input.on("change", () => this.save());
+    this.inputs.set(id, input);
+  }
+
+  /** The box on a project's page. An area's line and the topics without a project have none. */
+  projectBox(key) {
+    if (key && !key.startsWith("area:")) this.box(`box:${key}`, this.alone ? "A question or a new topic" : "A question, a task or a new topic", (cx) => this.topics.boxPress(key, "ask", cx));
+  }
+
+  /** Send in 4 seconds, unless Undo is pressed. */
+  hold(key, cx, send) {
+    if (this.holds.has(key)) return;
+    this.holds.set(key, cx.timer.after(4000, send));
+    cx.notify();
+  }
+
+  unhold(key, cx) {
+    this.holds.get(key)?.cancel();
+    this.holds.delete(key);
+    cx.notify();
+  }
+
+  /** The words box of one card, if it takes words. Todoist's own cards share theirs. */
+  boxFor(id) {
+    if (this.inputs.has(id)) return;
+    const c = lib.card(this.data, id, null);
+    if (!c?.words || c.board) return;
+    const input = InputState.new({ placeholder: c.record ? "What should be different? Or what to discuss" : c.words.placeholder });
+    if (this.savedWords[id]) input.set_value(this.savedWords[id]); // what was half typed when the user left
+    // Enter on an empty box sends nothing: Discuss without words takes its button
+    input.on("submit", (_e, cx) => {
+      if (c.record) { if (input.value().trim()) this.press("change", cx); return; } // a plan's box is for what to change
+      if (c.words.notRight) { if (input.value().trim()) this.press("not-right", cx); return; }
+      if (c.words.send || input.value().trim()) this.press(c.words.send ? "answer" : "discuss", cx);
+    });
+    input.on("change", () => this.save()); // kept as it is typed, so closing the tab loses none of it
+    this.inputs.set(id, input);
+  }
+
+  // --- search -----------------------------------------------------------------------------------------------------------
+
+  /** A letter typed: wait a moment, so a word is searched for once and not at each letter. An emptied box ends the search at once. */
+  typedSearch(cx) {
+    this.searchTimer?.cancel();
+    if (!this.searchBox.value().trim()) return this.endSearch(cx);
+    this.searchTimer = cx.timer.after(120, (cx) => this.seek(cx));
+  }
+
+  seek(cx) {
+    this.searchTimer?.cancel();
+    const q = this.searchBox.value().trim().toLowerCase();
+    if (!q) return this.endSearch(cx);
+    if (!this.sought) this.back = { pick: this.pick };
+    if (q !== this.sought) {
+      this.kind = "";
+      this.hits = null;
+      for (const key of [...this.unfolded.keys()]) if (key.startsWith("found:")) this.unfolded.delete(key);
+    }
+    if (!this.sought && this.narrow) this.pick = null; // the results, not the card that was open (`back` keeps it)
+    this.sought = q;
+    this.readPlans(cx);
+    this.look(cx);
+    cx.notify();
+  }
+
+  readPlans(cx) {
+    for (const record of lib.planRecords(this.data)) this.plans.load(record, cx);
+  }
+
+  /** `restore`: the list and its card come back as they were; a word picked on top starts afresh instead. */
+  endSearch(cx, restore = true) {
+    this.searchTimer?.cancel();
+    if (this.searchBox?.value()) this.searchBox.set_value("");
+    const back = this.back;
+    if (!this.sought) return;
+    this.sought = "";
+    this.back = null;
+    if (restore && back && back.pick !== this.pick) this.show(back.pick, cx);
+    this.settle(cx);
+    this.save();
+    cx.notify();
+  }
+
+  /** Search now. Herdr stops one step that takes about 50 ms, so this is never done while drawing. */
+  look(cx) {
+    const until = Date.now() + 20;
+    this.hits = lib.search(this.data, this.sought, { plan: (record) => this.plans.texts.get(record), open: this.unfolded, kind: this.kind, pick: this.pick, until, topics: this.topics.data });
+    if (this.hits.more && cx) this.lookSoon(cx);
+  }
+
+  /** Search again in a step of its own, as something it looked through has changed. */
+  lookSoon(cx) {
+    if (!this.sought) return;
+    this.looks?.cancel();
+    this.looks = cx.timer.after(1, (cx) => { if (this.sought) { this.look(cx); cx.notify(); } });
+  }
+
+  /** The results, where the list was. */
+  results() {
+    const t = theme();
+    const got = this.hits;
+    const say = (words) => div().px(10).py(4).text_size(12).text_color(t.dim).child(words);
+    const chips = h_flex().flex_wrap().gap(6).px(10).py(6);
+    if (got?.chips.length) {
+      for (const [name, n] of [["", 0], ...got.chips]) {
+        chips.child(this.button(`kind-${name}`, name ? `${name} ${n}` : "All", (cx) => { this.kind = name; this.look(cx); cx.notify(); }, got.kind === name));
+      }
+    }
+    const list = v_flex().id("found").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.foundScroll);
+    const plans = lib.planRecords(this.data).map((r) => this.plans.texts.get(r));
+    const unread = plans.filter((p) => p?.error).length, reading = plans.filter((p) => p?.text === undefined && !p?.error).length;
+    if (got?.more) list.child(say("Searching…"));
+    if (reading) list.child(say(`Reading ${reading} plan${reading > 1 ? "s" : ""}…`));
+    if (unread) list.child(say(`${unread} plan${unread > 1 ? "s" : ""} couldn't be read, so only the summary is searched.`));
+    if (got && !got.more && !got.chips.length) list.child(say(`Nothing with "${lib.clip(this.sought, 60)}".`));
+    for (const x of got?.entries ?? []) list.child(this.entry(x));
+    const box = this.narrow ? v_flex().flex_1() : v_flex().w("44%").max_w(600).flex_none();
+    return box.min_w(0).h_full().child(chips).child(list);
+  }
+
+  gi(args, timeout = 30000) {
+    return exec(`${home()}/.local/bin/gi`, args, { timeout });
+  }
+
+  session(args, timeout = 40000) {
+    return exec(`${home()}/.local/bin/task-session`, args, { timeout });
+  }
+
+  /** needs-me.json in the herdr app folder: {"cards": false} turns the second list (today's cards) off;
+   *  {"whosePopup": true} opens the "whose" choices as a popup (off: a row under the picker, which only draws boxes). */
+  async settings() {
+    try { return JSON.parse((await readTextFile(`${home()}/needs-me.json`)) ?? "{}"); } catch (e) { return {}; }
+  }
+
+  /** Does this Mac have no server? Looked up each time, so a changed setting needs no restart. */
+  async lookAlone() {
+    this.alone = lib.alone(await readTextFile(`${home()}/${lib.SETTINGS}`).catch(() => null)); // one that can't be read is trouble too: the lists go on
+    if (this.alone && this.word === "mail") this.word = "topics"; // a view kept from before
+    return this.alone;
+  }
+
+  async json(args) {
+    const r = await this.gi([...args, "--json"]);
+    if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `gi ${args[0]} exited ${r.code}`);
+    return JSON.parse(r.stdout);
+  }
+
+  async board() {
+    const r = await this.session(["board"], 40000);
+    if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `task-session board exited ${r.code}`);
+    return JSON.parse(r.stdout);
+  }
+
+  async cards(what = "cards") {
+    const r = await this.session([what]);
+    if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `task-session ${what} exited ${r.code}`);
+    return JSON.parse(r.stdout);
+  }
+
+  /** Projects and today's cards in one answer. */
+  async glance() {
+    const r = await this.session(["projects-at-a-glance", "--json"], 60000); // with Hermes away, both ways to it are tried first
+    if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `task-session projects-at-a-glance exited ${r.code}`);
+    return JSON.parse(r.stdout);
+  }
+
+  /** The agents' lists and today's cards, every 10 s. Todoist's task list is read on its own (refreshBoard), so a slow Todoist never holds these. */
+  refresh(cx, force = false) {
+    const read = ++this.reads;
+    cx.spawn(async (cx) => {
+      try {
+        await this.lookAlone();
+        const set = await this.settings();
+        const on = set.cards !== false;
+        this.popup = set.whosePopup === true;
+        const names = ["questions", "queue", "status", "cards"], { turn } = this.views;
+        const got = await Promise.allSettled([this.json(["questions"]), this.json(["queue"]), this.json(["status"]), this.glance(), this.json(["view"])]);
+        if (read < this.shown) return;
+        this.shown = read;
+        const views = got.pop(); // on its own: without it the lists are still whole
+        if (turn === this.views.turn) this.views.take(views);
+        const data = { questions: null, queue: null, cards: null, board: null, failed: {} };
+        got.forEach((r, n) => {
+          if (names[n] === "status" && r.status !== "fulfilled") this.status = null; // no Start or Stop on what may be old
+          if (names[n] === "cards") {
+            this.topics.error = r.status === "fulfilled" ? null : String(r.reason?.message ?? r.reason); // the projects before it stay
+            if (r.status === "fulfilled") this.topics.data = r.value;
+            const why = this.topics.error ?? r.value.cards_error;
+            if (on && why) data.failed.cards = why;
+            else if (on) data.cards = r.value.cards;
+            return;
+          }
+          if (r.status === "fulfilled") { if (names[n] === "status") this.status = r.value; else data[names[n]] = r.value; }
+          else if (names[n] !== "status") data.failed[names[n]] = String(r.reason?.message ?? r.reason);
+        });
+        data.status = this.status;
+        data.said = this.heard;
+        Object.assign(data, this.liveSessions());
+        this.data = this.withBoard(data);
+        this.makeBoxes();
+        this.came = lib.shownElsewhere(...this.herd()) ?? this.came; // a session that ended stays named, so the button can say so
+        this.save();
+        this.error = null;
+        this.plans.prune(data);
+        this.arrive(read, cx);
+        this.settle(cx);
+        this.plans.read(cx);
+        if (this.sought) this.readPlans(cx); // a plan that came in since
+        this.lookSoon(cx);
+        const c = lib.card(this.data, this.pick, null);
+        if (c?.tool === "gi" && c.task && c.task !== this.threadTask) await this.loadThread(c.task);
+      } catch (e) {
+        this.error = String(e.message ?? e);
+      }
+      cx.notify();
+    });
+    this.refreshSaid(cx);
+    if (force || !this.boardTried || Date.now() - this.boardTried >= 55000) this.refreshBoard(cx); // once a minute, as the Tasks panel does
+  }
+
+  /** What was said, both lists. On its own, so a slow reading of the sessions never holds the cards; one that fails is named, the other still shows. */
+  refreshSaid(cx) {
+    if (this.hearing) return;
+    this.hearing = true;
+    cx.spawn(async (cx) => {
+      const [mine, agents] = await Promise.allSettled([this.cards("messages"), this.json(["messages"])]);
+      this.hearing = false;
+      const why = (r) => String(r.reason?.message ?? r.reason);
+      this.heard = { mine: mine.value ?? null, agents: agents.value ?? null, failed: { ...(mine.reason && { mine: why(mine) }), ...(agents.reason && { agents: why(agents) }) } };
+      if (this.data) { this.data = { ...this.data, said: this.heard }; this.makeBoxes(); this.settle(cx); this.lookSoon(cx); }
+      cx.notify();
+    });
+  }
+
+  /** The last task list read, its age and why the last read failed, put into `data`. */
+  withBoard(data) {
+    if (this.last) data.board = this.last.board;
+    if (this.boardError) data.failed.board = this.boardError;
+    if (this.last && this.boardError) data.boardAge = Date.now() - this.last.at;
+    return data;
+  }
+
+  refreshBoard(cx) {
+    this.boardTried = Date.now();
+    cx.spawn(async (cx) => {
+      if (await this.lookAlone()) { this.last = this.boardError = null; return; } // no list to read: All tasks is the agents'
+      try {
+        const board = await this.board();
+        this.last = { board, at: Date.now() };
+        this.boardError = null;
+        this.closed = new Set([...this.closed].filter((id) => lib.boardTasks(board).some((t) => t.id === id)));
+        setShared(BOARD, { board: lib.lean(board), at: this.last.at }); // no long text: for the next time the tab opens
+      } catch (e) {
+        this.boardError = String(e.message ?? e);
+      }
+      if (this.data) this.data = this.withBoard({ ...this.data, board: null, failed: Object.fromEntries(Object.entries(this.data.failed).filter(([k]) => k !== "board")) });
+      this.views.prepare();
+      this.lookSoon(cx);
+      cx.notify();
+      if (!this.boardError && !this.looking && lib.wantsLook(this.data)) { // no worker to do it: once per reading of the list
+        this.looking = true;
+        try { if ((await this.gi(["look"], 120000)).code === 0) this.refresh(cx); } catch (e) { /* the next reading tries again */ }
+        this.looking = false;
+      }
+    });
+  }
+
+  async loadThread(task) {
+    this.threadTask = task;
+    try { this.thread = await this.json(["show", task]); } catch (e) { this.thread = null; }
+  }
+
+  /** Herdr's tabs and this tab's own id, for "Session: X". */
+  herd() {
+    if (this.herdrView) return [this.herdrView.spaces, this.herdrView.own];
+    if (checking()) return [[], null];
+    return [spaces(), panes().find((p) => p.mod === MOD)?.tab ?? null, ];
+  }
+
+  get whose() { return this.previewWhose ?? shared(WHOSE) ?? lib.ALL; }
+
+  /** Keep what the list looks like, so it comes back as it was: what, whose (already shared), the picked line, the words half typed. */
+  save() {
+    const words = { ...this.savedWords }; // a card whose list isn't read yet has no box, and keeps its words
+    for (const [id, input] of this.inputs) { const v = input.value(); if (v) words[id] = v; else delete words[id]; }
+    this.savedWords = words;
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, words, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), plans: this.plans.kept() });
+    if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
+  }
+
+  // --- a card's link, clicked in a chat ---------------------------------------------------------------------------------
+
+  /** link.js left a card's name: taken once, by the tab it brought to the front or opened. */
+  takeLink(cx) {
+    const link = shared(lib.LINK);
+    if (!link || link.at === this.linkAt) return;
+    this.linkAt = link.at;
+    cx.spawn(async (cx) => {
+      await new Promise((go) => cx.timer.after(1, go)); // this may have begun in a draw: it waits a step
+      setShared(lib.LINK, null);
+      if (Date.now() - link.at < 60000) await this.follow(link, cx); // an old one is from a click nobody saw land
+    });
+  }
+
+  /** The card of this name under Needs you, if it is open; else what became of it. `opened`: the click made this tab, which goes first. */
+  async follow({ name, opened }, cx) {
+    const own = opened && panes().find((p) => p.mod === MOD);
+    if (own) run("tab.move", { id: own.tab, index: 1 });
+    this.topics.proj = null; // All projects, where every card that needs the user is
+    this.choose("topics", cx);
+    this.topics.inside = true;
+    let l;
+    try {
+      const r = await this.session(["linked", name]);
+      if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `task-session linked exited ${r.code}`);
+      l = JSON.parse(r.stdout);
+    } catch (e) {
+      this.notice = lib.plain(String(e.message ?? e));
+      return cx.notify();
+    }
+    this.linked = lib.linkWords(l);
+    if (this.linked) return cx.notify();
+    this.wanted = { id: `c:q:${l.key}`, after: this.reads };
+    if (this.data && lib.card(this.data, this.wanted.id, null)) this.arrive(this.reads, cx);
+    else this.refresh(cx, true); // asked since the last read, or nothing read yet
+  }
+
+  /** Open the linked card once a read has it; `read`: which read the list now is. */
+  arrive(read, cx) {
+    const w = this.wanted;
+    if (!w || !this.data) return;
+    const c = lib.card(this.data, w.id, null);
+    if (c) {
+      if (!this.shows(c.project)) setShared(WHOSE, lib.ALL);
+      this.open(w.id, cx);
+      this.lead = { id: w.id };
+    } else if (read > w.after) {
+      this.wanted = null;
+      this.linked = { words: "That card is open, but it isn't in the list here. Try Refresh." };
+    }
+    cx.notify();
+  }
+
+  showAgain(off, cx) {
+    this.linked = null;
+    cx.spawn(async (cx) => {
+      const r = await this.session(["unsnooze", off]);
+      if (r.code !== 0) { this.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session unsnooze exited ${r.code}`); return cx.notify(); }
+      await this.follow({ name: off.slice(2) }, cx);
+    });
+  }
+
+  linkedBar() {
+    const t = theme(), { words, off } = this.linked;
+    const bar = h_flex().id("linked").flex_wrap().gap(8).items_center().px(10).py(6).border_b(1).border_color(t.accent)
+      .child(v_flex().flex_1().min_w(160).children(words.split("\n").map((line) => div().w_full().child(line))));
+    if (off) bar.child(this.button("linked-again", "Show again", (cx) => this.showAgain(off, cx), true));
+    return bar.child(this.button("linked-ok", "OK", () => { this.linked = null; }));
+  }
+
+  /** All tasks is at the right: All projects, under Projects. */
+  get allTasks() { return this.word === "topics" && this.topics.allTasks; }
+  /** Which list is meant: the word on top, or "tasks" for All tasks. */
+  get list() { return this.allTasks ? "tasks" : this.word; }
+
+  /** Picking another word clears the filter (a filter left on by accident hides things). */
+  /** `word`: a word on top, or "tasks" for All projects' table of tasks, which is picked like one. `view`: the view pressed there. */
+  choose(word, cx, view = "") {
+    this.views.on = view;
+    this.views.draft = word === "tasks" && !view ? TASKS : null;
+    this.views.shaping.shut();
+    this.endSearch(cx, false);
+    this.notice = this.linked = this.wanted = null;
+    const tasks = word === "tasks", next = tasks ? "topics" : word;
+    if (next !== this.word) { this.talk = lib.TALK; this.menu2 = null; }
+    this.topics.look(this.topics.open, cx); // left: what came while it was open was in sight
+    this.word = next; this.pick = null; this.topics.open = null;
+    this.views.sync();
+    if (tasks) this.topics.proj = null;
+    this.topics.inside = tasks; // narrow: a word on top shows its list
+    this.topics.scroll.scroll_to_item(0); // everything and the table of tasks are one list to Herdr, which would keep the other's place
+    this.settle(cx); this.save(); cx.notify();
+  }
+
+  /** Is a project's label in the picked "whose"? And its words, "" for all. */
+  shows(project) { return lib.visible(lib.place(this.data ?? {}, project), this.whose); }
+  get whoseWords() { return this.whose.kind === "all" ? "" : lib.whoseLabel(this.data ?? {}, this.whose); }
+
+  setTalk(more, cx) { this.talk = { ...this.talk, page: 0, ...more }; this.menu2 = null; this.pick = null; this.save(); cx.notify(); }
+
+  // --- Done (waits 4 s, Undo cancels it: as the Tasks panel), the add box -----------------------------------------------
+
+  /** Todoist can't be written to while its list is old: the Tasks panel does the same. */
+  get fresh() { return !this.boardError; }
+
+  /** Done on a Todoist task; Close on an agent's, which `gi` also ticks in Todoist (that tick can wait, so an old list doesn't stop it). */
+  finish(c, cx, action = "done", value = "-") {
+    if (Date.now() - this.movedAt < 500) return; // the second half of a click on the card before
+    if (c.board && !this.fresh) { this.notice = "Todoist can't be reached, so nothing is written to it. Refresh first."; return cx.notify(); }
+    if (this.closing.has(c.closes)) return;
+    const go = (cx) => {
+      if (this.busy.has(this.keyOf(c))) return void this.closing.set(c.closes, cx.timer.after(500, go)); // another button of this card is still running
+      this.closing.delete(c.closes);
+      const ref = c.board ? c.task : c.ref;
+      if (ref) this.closed.add(ref);
+      this.press(action, cx, value, c);
+    };
+    this.closing.set(c.closes, cx.timer.after(4000, go));
+    cx.notify();
+  }
+
+  undoDone(c, cx) {
+    this.closing.get(c.closes)?.cancel();
+    this.closing.delete(c.closes);
+    cx.notify();
+  }
+
+  setDue(cx) {
+    const v = this.dueBox.value().trim();
+    if (!lib.DATE.test(v)) { this.notice = lib.WAIT_BAD; return cx.notify(); }
+    this.press("set", cx, ["due", v]);
+  }
+
+  /** An address from this Mac's settings, read each time; without it the button says the setting's name. */
+  async address(name) {
+    const found = lib.setting(await readTextFile(`${home()}/${lib.SETTINGS}`), name);
+    if (!found) throw new Error(lib.noSetting(name));
+    return found;
+  }
+
+  async server(cx, url, options, ms) {
+    let timer;
+    const late = new Promise((_, no) => { timer = cx.timer.after(ms, () => no(new Error("Hermes did not answer"))); });
+    try {
+      const r = await Promise.race([fetch(url, options), late]);
+      return { r, j: await Promise.race([r.json(), late]) };
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  /** Post one line to Hermes, which sorts it. Never sent again by itself: after a failure the words go back in the box. */
+  addTask(cx, project, box = this.addBox) {
+    const text = box.value().trim();
+    if (!text) return;
+    this.notice = null;
+    const item = { text, at: Date.now(), said: "Saving…", ...(project ? { project } : {}) };
+    this.added = [item, ...this.added].slice(0, lib.ADDED_SHOWN);
+    box.set_value("");
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let out = { said: lib.MAYBE, bad: true, done: true }; // unreachable or too slow: the post may still have landed
+      let base = null;
+      try {
+        base = await this.address("dashboard");
+      } catch (e) { out = { said: `Not saved: ${e.message}`, bad: true, done: true }; } // nothing was sent
+      if (base) try {
+        const q = lib.captureRequest(text, base);
+        const { r, j } = await this.server(cx, q.url, q.options, 30000);
+        out = lib.captureOutcome(r.status, j);
+      } catch (e) { /* as above */ }
+      Object.assign(item, out);
+      if (item.bad && !box.value()) box.set_value(text);
+      if (project && out.id) {
+        const r = await this.session(["captured", out.id, project], 60000).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+        if (r.code !== 0) Object.assign(item, { said: `Saved. Hermes picks the project: ${lib.plain((r.stderr || r.stdout).trim(), false)}`, bad: true });
+      }
+      cx.notify();
+    });
+  }
+
+  /** Ask Hermes what became of the lines still being sorted. */
+  checkAdded(cx) {
+    this.checkedAt = Date.now();
+    for (const item of this.added.filter((a) => a.id && !a.done && !a.checking)) {
+      item.checking = true;
+      cx.spawn(async (cx) => {
+        let j = null;
+        try {
+          const reply = await this.server(cx, lib.captureCheck(item.id, await this.address("dashboard")), undefined, 20000);
+          if (reply.r.ok) j = reply.j;
+        } catch (e) { /* try again next time */ }
+        item.checking = false;
+        if (j?.sorted) { Object.assign(item, { said: `✓ ${j.text}`, done: true }); this.refresh(cx, true); }
+        else if (Date.now() - item.at >= lib.GIVE_UP) Object.assign(item, { said: j ? lib.LATE : "Couldn't check: look in the Todoist Inbox", done: true });
+        cx.notify();
+      });
+    }
+  }
+
+  /** The Whose button (Filter on Messages): its choices under the words, or shut again. */
+  toggleFilter(cx) {
+    this.picking = !this.picking;
+    if (this.picking && this.popup) this.pickWhose(cx);
+    cx.notify();
+  }
+
+  /** "Whose" as a popup at the pointer (`whosePopup`); otherwise it is a row of the filter. */
+  pickWhose(cx) {
+    const o = lib.whoseOptions(this.data, this.whose, this.topics.data);
+    const n = o.areas.length + o.projects.length + 1;
+    openOverlay({ mod: MOD, kind: "popup", at: "pointer", width: 280, height: Math.min(520, 60 + 30 * n + 40), props: { menu: { options: o, current: this.whose } } });
+  }
+
+  setWhose(w, cx) {
+    setShared(WHOSE, w);
+    this.settle(cx); // an open card that this hides gives way
+    this.save();
+    cx.notify();
+  }
+
+  goSession(cx) {
+    const b = lib.sessionButton(...this.herd().slice(0, 1), this.came);
+    if (!b.alive) { this.notice = b.ended; cx.notify(); return; }
+    this.save(); // the list stays as it is: this tab keeps running, and what was typed is kept
+    run("tab.select", { id: b.id });
+  }
+
+  /** A task just closed here, until the list is read again. */
+  gone(l) { return !!l.ref && this.closed.has(l.ref) && !lib.tickOf(this.data, l.ref) && l.id !== this.pick; } // the open one keeps its place
+
+  /** Projects with nothing picked opens the first line at the right; a card that was answered or closed gives way to the next one. A card that
+   *  is open stays open. One with words in its box stays too, so they are seen. */
+  settle(cx) {
+    if (this.sought || this.word !== "topics" || !this.data) return; // a result stays open, shown in the list or not
+    if (this.topics.allTasks) return this.views.prepare();
+    if ((this.topics.proj !== null || this.topics.open) && !this.topics.data) return; // not read yet: what was picked stays
+    this.views.prepare();
+    if (this.narrow) { // nothing opens by itself: a card that is gone gives the list back
+      if (this.pick && lib.wasRead(this.data, this.pick) && !this.cardOpen()) this.pick = null;
+      return;
+    }
+    const ids = this.topics.ids();
+    if (this.pick) {
+      if (!lib.wasRead(this.data, this.pick)) return;
+      const c = lib.card(this.data, this.pick, null);
+      if (c && this.shows(c.project)) { if (ids.includes(this.pick)) this.order = ids; return; }
+      if (!c && (this.inputs.get(this.pick)?.value() || this.plans.typed(this.pick))) return;
+    }
+    const at = this.order.indexOf(this.pick);
+    const next = (at >= 0 && this.order.slice(at + 1).find((i) => ids.includes(i))) || ids[0] || null;
+    const moved = this.pick && next;
+    const { notice } = this; // what a command said is about what was done, not about the card that opens now
+    if (next !== this.pick) this.show(next, cx);
+    this.notice = notice;
+    if (moved) { this.movedAt = Date.now(); this.reveal = next; } // after an answer the next one may be out of sight
+    this.order = ids;
+  }
+
+  /** `fold`: as under a view. */
+  one(fold = false) {
+    return lib.oneList(this.data, { fold, whose: this.whose, open: this.unfolded, pick: this.pick, gone: (l) => this.gone(l) });
+  }
+
+  open(id, cx) {
+    this.movedAt = 0;
+    this.linked = this.wanted = null;
+    // a topic the search found, or one an answer of it is in, is looked at as one opened from the list
+    const found = id?.startsWith("p:") ? id.slice(2) : id?.startsWith("a:") ? this.topics.data?.answers?.find((a) => a.id === id.slice(2))?.topic : null;
+    if (found) this.topics.look(found, cx);
+    this.show(id, cx);
+    this.reveal = this.narrow ? null : id; // a long card above it closes, which can leave it out of sight
+    if (this.word === "topics" && !this.sought) this.order = this.topics.ids();
+  }
+
+  show(id, cx) {
+    this.pick = id;
+    this.save();
+    this.notice = null;
+    this.thread = null;
+    this.threadTask = null;
+    this.snoozing = false;
+    this.past = false;
+    this.waitBox?.set_value("");
+    this.dueBox?.set_value("");
+    this.changing = null;
+    this.told = null;
+    if (this.data && id) this.boxFor(id);
+    this.plans.read(cx);
+    const c = lib.card(this.data, id, null);
+    cx?.notify();
+    if (cx && c?.tool === "gi" && c.task) cx.spawn(async (cx) => { await this.loadThread(c.task); cx.notify(); });
+  }
+
+  /** `t`: the draw's theme, where many are made: asking Herdr for it at every button took half of a long plan's draw. */
+  button(id, label, onClick, strong, t = theme()) {
+    return div().id(id).px(10).py(3).rounded(6).border(1).border_color(strong ? t.accent : t.border)
+      .text_size(12).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.raised)).child(label)
+      .on_click((e, cx) => {
+        if (e?.click_count > 1) return; // a double-click must not press twice
+        this.notice = null; // an old error goes with the next thing done; one that fails says its own
+        this.looked(cx);
+        onClick(cx);
+        cx.notify();
+      });
+  }
+
+  /** A question is its own; one task is one key, whichever line it was opened from: Todoist's own, today's card, or the agent's. */
+  keyOf(c) { return c.key ?? c.ref ?? c.task ?? c.pick; }
+
+  /** Run one command for the picked card, on the program it came from; both lists come back as they are afterwards. */
+  press(action, cx, value, given) {
+    if (!given && Date.now() - this.movedAt < 500) return; // the second half of a click on the card before
+    const c = given ?? lib.card(this.data, this.pick, null);
+    if (!c) return;
+    const key = this.keyOf(c), here = () => this.pick === c.pick; // the user may be on another card when this one's command ends
+    if (this.busy.has(key) || this.holds.has(key)) return;
+    this.looked(cx); // Enter in a box too
+    if (c.board && action !== "done" && !this.fresh) { this.notice = "Todoist can't be reached, so nothing is written to it. Refresh first."; return cx.notify(); }
+    const input = action === "set" ? this.dueBox : action === "wait" || c.board ? this.waitBox : this.inputs.get(c.pick);
+    const words = value ?? input?.value();
+    const args = lib.command(action, c, words);
+    if (!args) { this.notice = action === "wait" ? lib.WAIT_BAD : "Type something first."; cx.notify(); return; }
+    if (action === "change" && c.record && this.plans.typed(c.pick)) { this.notice = lib.SEND_FIRST; cx.notify(); return; } // the parts' words would be left behind
+    const typed = input?.value();
+    const bad = (why) => { this.notice = here() ? lib.plain(why) : `“${lib.clip(c.title, 60)}”: ${lib.plain(why, false)}`; };
+    // Discuss on a topic's plan goes on in the topic's own thread, and the reply stands there
+    if (action === "discuss" && c.item?.kind === "plan" && c.item.topic && lib.topicOf(this.topics.data, c.item.topic)) {
+      const at = lib.topicOf(this.topics.data, c.item.topic);
+      this.topics.show(at.name, cx, at.project ?? "");
+      if (this.topics.sending) { this.notice = "Still sending what you wrote before: press Discuss again in a moment."; return cx.notify(); }
+      this.topics.say(at.name, cx, words?.trim() || "Let's discuss the plan: say in a few lines what it is and what you'd recommend.",
+        () => { if (input && input.value() === typed) input.set_value(""); }); // kept if it wasn't taken
+      this.notice = "The talk goes on here, in the topic: the reply shows under Write here.";
+      return cx.notify();
+    }
+    const send = (cx) => {
+    if (this.busy.has(key)) return void this.holds.set(key, cx.timer.after(500, send)); // another button of this card is still running
+    this.holds.delete(key);
+    this.busy.set(key, args[0]);
+    if (here()) { this.notice = null; this.snoozing = false; this.changing = null; this.told = null; }
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const ref = c.board ? c.task : c.ref;
+      try {
+        // `hc send` may wait 200 s for the desk; Pause waits for the session to write its line, the front desk for a free turn
+        const r = await (c.tool === "gi" ? this.gi(args, 60000) : this.session(args, ["pause", "desk", "unattended"].includes(action) ? 300000 : action === "not-right" ? 220000 : 90000));
+        if (r.code !== 0) bad((r.stderr || r.stdout).trim() || `${c.tool} ${args[0]} exited ${r.code}`);
+        // Todoist's cards share their boxes. A button that sends no words leaves what was typed for Discuss
+        else if (input && input.value() === typed && (here() || !c.board) && !["pause", "desk", "unattended"].includes(action)) input.set_value("");
+        if (r.code === 0 && c.record && (action === "answer" || action === "change")) { this.plans.forget(c.pick); this.save(); }
+        if (r.code === 0 && ["not-right", "pause", "desk", "unattended", "request"].includes(action)) this.told = { pick: c.pick, words: r.stdout.trim() };
+        if (r.code === 0 && action === "snooze" && r.stdout.includes("this Mac only")) bad(r.stdout.trim()); // Hermes didn't take it
+        if (r.code !== 0) this.closed.delete(ref);
+      } catch (e) {
+        bad(String(e.message ?? e));
+        this.closed.delete(ref);
+      }
+      this.busy.delete(key);
+      this.refresh(cx, !!c.board || ["start", "alone", "pause", "desk", "unattended", "request", "wait"].includes(action)); // a started task shows so under All tasks too
+    });
+    };
+    // an answer is held back, as Done is; one that already waited (`given`) isn't held twice
+    if (!given && ["answer", "approve", "change"].includes(action)) return this.hold(key, cx, send);
+    send(cx);
+  }
+
+  /** A button that waits 4 s, and is Undo until then, as in the Tasks panel. */
+  closer(c, id, label, action, value) {
+    const waiting = this.closing.has(c.closes);
+    return this.button(id, waiting ? "Undo (closing in a moment)" : label, (cx) => (waiting ? this.undoDone(c, cx) : this.finish(c, cx, action, value)), true);
+  }
+
+  dot(name) {
+    if (name === "ring") return div().w(9).h(9).rounded(5).flex_none().border(1).border_color(theme().dim); // asks for nothing
+    return div().w(9).h(9).rounded(5).flex_none().bg(theme()[DOT[name]] ?? theme().dim);
+  }
+
+  mark(round, who) {
+    const t = theme();
+    return div().w(lib.COLS.mark).flex_none().child(div().w(9).h(9).flex_none().rounded(round ? 5 : 2).bg(who ? t.muted : t.dim));
+  }
+
+  /** A column's cell. In a narrow window they give way, all lines alike, before the title does. */
+  cell(width, text, color) {
+    if (!text) return div().w(width).min_w(0); // a long list is close to what Herdr lets a draw take
+    return div().w(width).min_w(0).pr(8).truncate().text_size(12).text_color(color).child(text);
+  }
+
+  top() {
+    const t = theme();
+    const n = this.data ? lib.counts(this.data, this.whose) : null;
+    const bar = h_flex().flex_wrap().gap(6).items_center().px(10).pt(8).pb(4);
+    for (const [key, label] of lib.WORDS) {
+      if (this.alone && key === "mail") continue;
+      const on = !this.sought && this.word === key;
+      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data, this.whose)}` : key === "mail" ? this.mail.label : label; // only what waits for the user has a number
+      bar.child(div().id(`w-${key}`).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
+        .bg(on ? t.selected : t.background).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.raised)).child(text)
+        .on_click((_e, cx) => this.choose(key, cx)));
+    }
+    const mail = this.word === "mail"; // mail belongs to no project, and has its own line for what is snoozed
+    if (n?.snoozed && this.allTasks) bar.child(div().pl(6).text_size(12).text_color(t.dim).child(`${n.snoozed} snoozed, not counted`));
+    bar.child(div().flex_1());
+    if (this.data && !mail && !this.sought) { // a search looks everywhere, so there is nothing to filter
+      const hides = lib.hiding(this.data, this.word, this.whose, this.query, this.talk);
+      const name = this.word === "topics" ? "Whose" : "Filter"; // there "Filter" is the views'
+      const b = this.button("filter", hides ? `${name}: ${lib.clip(hides, 40)} ▾` : `${name} ▾`, (cx) => this.toggleFilter(cx), !!hides);
+      bar.child(hides ? b.text_color(t.accent).font_semibold() : b);
+    }
+    bar.child(this.button("refresh", "Refresh", (cx) => { this.refresh(cx, true); this.mail.refresh(cx); }));
+    const s = !this.column && lib.sessionButton(this.herd()[0], this.came); // the column stands beside the sessions: nothing to go back to
+    if (s) bar.child(this.button("session", s.label, (cx) => this.goSession(cx), s.alive));
+    if (this.searchBox) {
+      bar.child(div().id("search").w(220).border(1).border_color(this.sought ? t.accent : t.border).rounded(6).px(8).py(2).child(Input.new(this.searchBox))
+        .on_key_down((e, cx) => { if (e.keystroke === "escape") this.endSearch(cx); }));
+    }
+    const about = div().w_full().min_w(0).px(10).pb(6).text_size(11.5).text_color(t.dim).child(this.sought ? `Everywhere${this.alone ? "" : " but Mail"}: tasks, questions, plans, messages and finished work. Esc clears.` : lib.ABOUT[this.list]);
+    return v_flex().border_b(1).border_color(t.border).child(bar).child(about);
+  }
+
+  /** The "whose" choices as buttons: All, then areas, then projects. Used in the row under the picker and in the popup. */
+  choices(o, current, pick, wrap) {
+    const t = theme();
+    const on = (c) => current.kind === c.kind && current.value === c.value;
+    const one = (id, c, label) => this.button(id, label, (cx) => pick(c, cx), on(c));
+    const group = (name, items) => items.length && wrap(name, items.map((c) => one(`whose-${c.kind}-${c.value}`, c, c.label)));
+    return [wrap("", [one("whose-all", lib.ALL, "All")]), group("Areas", o.areas), group("Projects", o.projects)].filter(Boolean);
+  }
+
+  whoseRow() {
+    const t = theme();
+    const row = v_flex().gap(4).px(10).py(6).border_b(1).border_color(t.border).bg(t.surface);
+    if (this.popup) return row.child(h_flex().child(this.button("whose", `Whose: ${lib.whoseLabel(this.data, this.whose)} ▾`, (cx) => this.pickWhose(cx), this.whose.kind !== "all")));
+    const wrap = (name, buttons) => h_flex().flex_wrap().gap(6).items_center().child(div().w(60).flex_none().text_size(11.5).text_color(t.dim).child(name)).children(buttons);
+    for (const r of this.choices(lib.whoseOptions(this.data, this.whose, this.topics.data), this.whose, (c, cx) => this.setWhose(c, cx), wrap)) row.child(r);
+    return row;
+  }
+
+  drawMenu() {
+    const t = theme();
+    const { options, current } = this.menu;
+    const pick = (c) => { setShared(WHOSE, c); const o = props()?.overlay; if (o != null) closeOverlay(o); };
+    const box = v_flex().id("menu").size_full().overflow_y_scrollbar().gap(6).p(10).bg(t.surface).text_color(t.foreground);
+    const wrap = (name, buttons) => v_flex().gap(4).child(name ? div().text_size(11.5).text_color(t.dim).child(name) : div()).child(h_flex().flex_wrap().gap(6).children(buttons));
+    for (const r of this.choices(options, current, (c) => pick(c), wrap)) box.child(r);
+    return box;
+  }
+
+  workerStrip() {
+    const t = theme();
+    const mix = this.views.worked;
+    const w = lib.worker(this.status, Date.now(), mix, this.data.queue);
+    const row = h_flex().flex_wrap().gap(8).items_center().px(10).py(5).border_b(1).border_color(t.border);
+    row.child(this.dot(w.running ? "green" : "grey"));
+    row.child(div().flex_1().min_w(120).truncate().text_size(12).text_color(t.muted).child(w.text));
+    if (this.status?.lines?.length) row.child(this.button("said", this.said ? "Hide" : "What it did", (cx) => { this.said = !this.said; cx.notify(); }, this.said));
+    if (w.running) row.child(this.button("stop", this.busy.get("worker") === "stop" ? "Stopping…" : "Stop", (cx) => this.busyStop(cx)));
+    if (w.start) {
+      row.child(this.button("with", `with ${mix.agent ?? "each task's own agent"} ▾`, (cx) => { this.choosingAgent = !this.choosingAgent; cx.notify(); }, this.choosingAgent));
+      row.child(this.button("start", this.busy.get("worker") === "start" ? "Starting…" : "Start", (cx) => { this.said = true; this.act(lib.startArgs(mix), cx); }, true));
+    }
+    const box = v_flex().child(row);
+    if (w.start && this.choosingAgent) {
+      const pick = h_flex().flex_wrap().gap(6).items_center().px(10).py(6).border_b(1).border_color(t.border).bg(t.surface).child(div().w(90).flex_none().text_size(11.5).text_color(t.dim).child("Work it with"));
+      for (const o of lib.agentChoices(this.status)) pick.child(this.button(`with-${o.value ?? ""}`, o.label, (cx) => { this.choosingAgent = false; this.views.shaping.agent(o.value, cx); }, o.value === mix.agent));
+      box.child(pick);
+    }
+    if (this.said && this.status?.lines?.length) {
+      const lines = v_flex().id("said-lines").max_h(200).overflow_y_scrollbar().gap(1).px(10).py(6).border_b(1).border_color(t.border).bg(t.surface);
+      for (const l of this.status.lines) lines.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(lib.clip(l, 300)));
+      box.child(lines);
+    }
+    return box;
+  }
+
+  busyStop(cx) { this.act(["stop"], cx); }
+
+  /** One `gi` command that isn't about a card; its refusal shows in its own words. */
+  act(args, cx) {
+    if (this.busy.has("worker")) return;
+    this.busy.set("worker", args[0]);
+    this.notice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const r = await this.gi(args, 60000);
+        if (r.code !== 0) this.notice = lib.plain((r.stderr || r.stdout).trim() || `gi ${args[0]} exited ${r.code}`);
+      } catch (e) {
+        this.notice = lib.plain(e.message ?? e);
+      }
+      this.busy.delete("worker");
+      this.refresh(cx);
+    });
+  }
+
+  /** Messages' lines. */
+  messages() { return lib.messagesOf(this.data, this.talk, this.whose); }
+
+  // --- All tasks (All projects' table of tasks) -----------------------------------------------------------------------
+
+  /** All projects' views. */
+  halves() { return this.views.row(); }
+
+  /** What stays above All tasks: the worker's line and the columns' names. */
+  taskHead(box) {
+    box.child(this.workerStrip());
+    if (!this.narrow) box.child(this.columns(true));
+  }
+
+  /** Is a line one of the table's: in Whose, in the view's project or area, and not just closed? */
+  taskKeep() {
+    const mine = keeps(this.views.shape, this.views.projects(), this.data);
+    return (l) => lib.visible(l, this.whose) && mine(l) && !(l.ref && this.closed.has(l.ref) && !lib.tickOf(this.data, l.ref));
+  }
+
+  /** All tasks' lines, into `box`: the open one's card stands under its line. */
+  taskRows(box) {
+    const t = theme();
+    const got = lib.taskList(this.data, this.query, { keep: this.taskKeep(), open: this.unfolded, pick: this.pick });
+    if (this.pick && !lib.card(this.data, this.pick, null) && (this.inputs.get(this.pick)?.value() || this.plans.typed(this.pick))) {
+      box.child(this.goneCard(v_flex().id("card").mx(10).my(3).gap(8).p(10).border(1).border_color(t.border).rounded(6)));
+    }
+    const say = (words) => div().w_full().px(10).py(6).text_size(12).text_color(t.dim).child(words);
+    const narrowed = lib.filterOf(this.query, "context") !== undefined || lib.filterOf(this.query, "minutes") !== undefined;
+    if (!got.groups.length) box.child(say(narrowed ? "No task fits. Try more time." : lib.emptyWords("tasks", this.whoseWords)));
+    for (const g of got.groups) {
+      if (g.name) box.child(div().w_full().px(10).pt(8).pb(2).text_size(11.5).font_semibold().text_color(t.dim).child(`${g.name} · ${g.n}`));
+      for (const r of g.rows) {
+        box.child(this.row(r, true));
+        const c = this.pick === r.id && lib.card(this.data, r.id, this.thread);
+        if (c) box.child(this.cardBox(c, true));
+      }
+    }
+    if (got.more) box.child(this.entry(got.more));
+    if (got.unplaced) box.child(say(lib.unplacedWords(this.query, got.unplaced)));
+    return box;
+  }
+
+  /** The names over the columns. Over tasks, a click on one sorts by it. */
+  columns(tasks) {
+    const t = theme(), talk = !tasks;
+    const col = (key, text, cell = this.cell(lib.COLS[key], text, t.dim)) => {
+      const sort = lib.COLUMN_SORT[key];
+      if (!tasks || !this.data.board) return cell;
+      if (this.query.sort === sort) cell.text_color(t.accent).font_semibold();
+      return cell.id(`col-${key}`).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.views.put({ ...this.views.shape, order: sort }, cx));
+    };
+    const head = h_flex().w_full().items_center().px(10).py(4).border_b(1).border_color(t.border)
+      .child(div().w(lib.COLS.mark).flex_none())
+      .child(col("who", tasks ? "Agent" : "From → to"))
+      .child(col("title", "What", div().flex_1().min_w(120).text_size(12).text_color(t.dim).child("What")))
+      .child(col("project", "Project"))
+      .child(col("what", "State"))
+      .child(col("when", talk ? "Said" : "Due"));
+    if (tasks) head.child(col("deadline", "Deadline"));
+    return head;
+  }
+
+  /** Messages: "With you / Between agents, from or to anyone, newest first", and the pages. */
+  talkRow(page) {
+    const t = theme();
+    const say = (x) => div().text_size(12).text_color(t.dim).child(x);
+    const bar = () => h_flex().gap(6).items_center().flex_wrap().px(10).py(6).border_b(1).border_color(t.border);
+    const { agents, who } = this.talk, open = this.menu2?.kind === "who";
+    const row = bar().child(this.button("talk-you", "With you", (cx) => this.setTalk({ agents: false, who: "" }, cx), !agents))
+      .child(this.button("talk-agents", "Between agents", (cx) => this.setTalk({ agents: true, who: "" }, cx), agents))
+      .child(say("from or to")).child(this.button("talk-who", `${who ? lib.clip(who, 40) : "anyone"} ▾`, (cx) => { this.menu2 = open ? null : { kind: "who" }; cx.notify(); }, open || !!who))
+      .child(say("newest first")).child(div().flex_1());
+    if (page.words) row.child(say(page.words));
+    if (page.newer !== null) row.child(this.button("talk-newer", "Newer", (cx) => this.setTalk({ page: page.newer }, cx)));
+    if (page.older !== null) row.child(this.button("talk-older", "Older", (cx) => this.setTalk({ page: page.older }, cx)));
+    if (!open) return row;
+    const names = bar().bg(t.surface).child(this.button("who-", "anyone", (cx) => this.setTalk({ who: "" }, cx), !who));
+    for (const n of lib.talkers(this.data, this.talk)) names.child(this.button(`who-${n}`, lib.clip(n, 40), (cx) => this.setTalk({ who: n }, cx), n === who));
+    return v_flex().child(row).child(names);
+  }
+
+  addRow() {
+    if (this.alone) return div();
+    const t = theme();
+    const box = v_flex().w_full().gap(4).px(10).py(6).border_t(1).border_color(t.border);
+    for (const a of this.added) box.child(div().text_size(12).text_color(a.bad ? t.blocked : t.muted).child(`${a.text} — ${a.said}`));
+    if (this.addBox) box.child(h_flex().gap(6).items_center().child(div().flex_1().min_w(0).border(1).border_color(t.border).rounded(6).px(8).py(2).child(Input.new(this.addBox)))
+      .child(this.button("add", "Add", (cx) => this.addTask(cx), true)));
+    return box;
+  }
+
+  /** One thing of `lib.oneList`. A long list is close to what Herdr lets a draw take, so each is a few boxes. */
+  entry(x) {
+    const t = theme();
+    if (x.row) {
+      const r = x.row, on = this.pick === r.id, closing = this.closing.has(r.closes);
+      const full = on && !this.sought && this.word === "topics" && lib.card(this.data, r.id, this.thread);
+      if (full) return this.cardBox(full); // it opens in its place
+      const title = div().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title);
+      const right = div().truncate().text_size(12).text_color(r.late ? t.blocked : t.dim).child(closing ? "closing…" : r.right);
+      const line = h_flex().id(`row-${r.id}`).gap(8).items_center().px(10).py(5).cursor_pointer().bg(on ? t.selected : t.background)
+        .hover((s) => s.bg(on ? t.selected : t.raised))
+        .child(this.dot(r.dot));
+      const sub = r.sub && div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child(r.sub); // a view's "last result"
+      // narrow: beside a title the project's name took so much that the title ran to many lines
+      if (this.narrow) line.child(v_flex().flex_1().min_w(0).child(title).children(sub ? [sub] : []).child(right.min_w(0)));
+      else line.child(sub ? v_flex().flex_1().min_w(0).child(title).child(sub) : title.flex_1()).child(right.flex_none().max_w(220));
+      return line
+        .on_click((e, cx) => { if (!(e?.click_count > 1)) this.open(r.id, cx); });
+    }
+    if (x.sect) return h_flex().gap(8).items_center().px(10).pt(x.big ? 14 : 8).pb(2).border_t(x.big ? 1 : 0).border_color(t.border)
+      .child(div().flex_1().min_w(0).truncate().text_size(11.5).font_semibold().text_color(t.dim).child(x.sect))
+      .child(div().flex_none().text_size(11.5).text_color(t.dim).child(String(x.n)));
+    if (x.off) return h_flex().gap(8).items_center().px(10).py(4)
+      .child(this.dot("ring"))
+      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child(x.off.title))
+      .child(div().flex_none().text_size(12).text_color(t.dim).child(x.off.until))
+      .child(this.button(`show-${x.off.id}`, this.busy.has(x.off.id) ? "Showing…" : "Show again", (cx) => this.showAgain(x.off.id, cx)));
+    const key = x.more ?? x.fold;
+    const words = x.more ? x.words : `${x.open ? "▾" : "▸"} ${x.name} (${x.n})`;
+    return div().id(`${x.more ? "more" : "fold"}-${key}`).px(10).py(5).cursor_pointer().text_size(12).text_color(x.more ? t.accent : t.muted)
+      .hover((s) => s.text_color(t.foreground)).child(words)
+      .on_click((e, cx) => {
+        if (e?.click_count > 1) return;
+        const to = x.more ? x.to : x.open ? null : lib.OPEN_STEP;
+        if (to === null) this.unfolded.delete(key); else this.unfolded.set(key, to);
+        if (this.sought) this.look(cx);
+        this.views.prepare();
+        cx.notify();
+      });
+  }
+
+  showAgain(id, cx) {
+    if (this.busy.has(id)) return;
+    this.busy.set(id, "unsnooze");
+    this.notice = null;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await this.session(["unsnooze", id]);
+        if (r.code !== 0) this.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session unsnooze exited ${r.code}`);
+      } catch (e) {
+        this.notice = lib.plain(e.message ?? e);
+      }
+      this.busy.delete(id);
+      this.refresh(cx, true);
+    });
+  }
+
+  /** Messages: its lines in columns. */
+  table() {
+    const t = theme();
+    const page = lib.pageOf(this.messages(), this.talk.page);
+    const rows = page.rows.map((m) => lib.messageLine(this.data, m));
+    const list = v_flex().id("rows").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.listScroll);
+    if (!rows.length && !this.data.said) list.child(div().p(14).text_size(13).text_color(t.dim).child("Loading…"));
+    else if (!rows.length && !lib.saidFailed(this.data)) list.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("messages", this.whoseWords)));
+    for (const r of rows) list.child(this.row(r));
+    const box = v_flex().flex_1().min_w(0).size_full().child(this.talkRow(page));
+    if (!this.narrow) box.child(this.columns(false));
+    return box.child(list).child(this.addRow());
+  }
+
+  /** A line in columns: a message's, or a task's, which has its deadline beside the date. A second press on an open task shuts it. */
+  row(r, tasks = false) {
+    const t = theme();
+    const on = this.pick === r.id;
+    const press = (e, cx) => {
+      if (e?.click_count > 1) return;
+      if (tasks && this.pick === r.id) { this.show(null, cx); return; }
+      this.open(r.id, cx);
+    };
+    if (this.narrow) { // mark, title and date; a message keeps who it is from under its title
+      const words = v_flex().flex_1().min_w(0).child(div().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title));
+      const under = !tasks && [r.who, this.closing.has(r.closes) ? "closing…" : r.what].filter(Boolean).join(" · ");
+      if (under) words.child(div().min_w(0).truncate().text_size(12).text_color(r.needs ? t.blocked : t.muted).child(under));
+      const date = r.when || r.deadline;
+      const line = h_flex().id(`row-${r.id}`).w_full().gap(6).items_center().px(10).py(5).cursor_pointer().bg(on ? t.selected : t.background)
+        .hover((s) => s.bg(on ? t.selected : t.raised))
+        .child(r.mark ? this.mark(r.mark === "person", r.who) : div().w(lib.COLS.mark).flex_none().child(this.dot(r.dot)))
+        .child(words);
+      if (date) line.child(div().flex_none().text_size(12).text_color(date.endsWith("late") ? t.blocked : t.dim).child(date));
+      return line.on_click(press);
+    }
+    return (h_flex().id(`row-${r.id}`).w_full().items_center().px(10).py(5).cursor_pointer().bg(on ? t.selected : t.background)
+        .hover((s) => s.bg(on ? t.selected : t.raised))
+        .child(r.mark ? this.mark(r.mark === "person", r.who) : div().w(lib.COLS.mark).flex_none().child(this.dot(r.dot)))
+        .child(this.cell(lib.COLS.who, r.who, t.muted))
+        .child(div().flex_1().min_w(120).truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title))
+        .child(this.cell(lib.COLS.project, r.project, t.muted))
+        .child(this.cell(lib.COLS.what, this.closing.has(r.closes) ? "closing…" : r.what, r.needs ? t.blocked : t.muted))
+        .child(this.cell(lib.COLS.when + (tasks && !r.deadline ? lib.COLS.deadline : 0), r.when, t.dim))
+        .children(tasks && r.deadline ? [this.cell(lib.COLS.deadline, r.deadline, r.deadline.endsWith("late") ? t.blocked : t.dim)] : [])
+        .on_click(press));
+  }
+
+  drawCard() {
+    const t = theme();
+    const one = !!this.sought; // there the card has the wide side; beside columns it keeps its 400 px
+    const framed = (el) => {
+      el.border_color(t.border).bg(t.surface);
+      if (this.narrow) return el.flex_1().min_w(0);
+      el.border_l(1);
+      return one ? el.flex_1().min_w(0) : el.w(400).flex_none();
+    };
+    const side = framed(v_flex().id("card").h_full().min_h(0).overflow_y_scrollbar().gap(8).p(12));
+    const page = () => framed(v_flex().id("card").h_full().min_h(0).overflow_y_scrollbar().gap(4).pb(12));
+    if (this.sought && this.pick?.startsWith("p:")) return this.topics.one(page(), this.pick.slice(2), false);
+    if (this.sought && this.pick?.startsWith("a:")) return this.topics.answer(page(), this.pick.slice(2));
+    const c = this.pick && lib.card(this.data, this.pick, this.thread);
+    const hidden = c && !this.sought && this.word === "messages" && !this.messages().some((l) => l.id === this.pick);
+    if (!this.pick || hidden) return side.child(div().text_size(12.5).text_color(t.dim).child("Pick a line to see it here."));
+    if (!c) return this.goneCard(side);
+    const bar = this.planBar(c);
+    if (!bar) return this.fillCard(side, c);
+    // a plan's button stays in sight under its text
+    const body = v_flex().id("card").flex_1().min_h(0).overflow_y_scrollbar().gap(8).p(12);
+    return framed(v_flex().h_full().min_h(0)).child(this.fillCard(body, c)).child(bar);
+  }
+
+  /** The picked card is gone: what was typed on it stays in sight until it is forgotten. */
+  goneCard(side) {
+    const t = theme();
+    side.child(div().text_size(12.5).text_color(t.dim).child("That one is gone: it was answered or closed."));
+    const typed = [this.inputs.get(this.pick)?.value(), this.plans.typed(this.pick)].filter(Boolean).join("\n");
+    if (!typed) return side;
+    return side.child(div().text_size(12.5).text_color(t.dim).child("What you had typed:")).child(div().w_full().min_w(0).text_size(13).child(typed))
+      .child(h_flex().child(this.button("forget", "Forget it", (cx) => { this.inputs.get(this.pick)?.set_value(""); this.plans.forget(this.pick); this.settle(cx); this.save(); })));
+  }
+
+  /** A plan's "Approve all" or "Send this back": at the bottom of its side, and at the end of its card. null: no plan, or its button runs. */
+  planBar(c, end) { return c.record && !this.busy.has(this.keyOf(c)) && !this.holds.has(this.keyOf(c)) ? this.plans.bar(c, end) : null; }
+
+  /** The card in its place in a list of Projects. `wide`: over the full width, as under All tasks. */
+  cardBox(c, wide = false) {
+    const t = theme();
+    this.inPlace = c;
+    const box = v_flex().id("card").mx(10).my(3).gap(8).p(10).border(1).border_color(t.accent).rounded(6).bg(t.surface);
+    if (!wide) box.max_w(720);
+    return this.cardEl = this.fillCard(box, c);
+  }
+
+  /** A card's words, line by line (`planRules.cardLines`): **bold** as bold and each address pressable where it stands. `open`: the addresses
+   *  that may be pressed; null for the words of somebody else, which stay as typed. */
+  words(id, text, open) {
+    const box = v_flex().w_full().min_w(0).gap(2), lines = lib.cardLines(text);
+    lines.slice(0, lib.LINES).forEach((l, i) => {
+      if (l.gap) return box.child(div().h(6));
+      const rich = open && /\*\*|`|(https|file):\/\//.test(l.text);
+      let words = l.text;
+      if (rich) {
+        const markdown = lib.marked(l.text);
+        words = TextView.markdown(`${id}-${i}`, markdown).raw_html(false)
+          .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.mail.openUrl(to, cx); });
+        for (const [from, to] of lib.boldRanges(markdown)) words = words.highlight_range(from, to, theme().border); // Herdr's font shows no bold
+      }
+      // flex_1 only beside a mark: in a column it would take the line's height away
+      box.child(l.mark ? h_flex().w_full().min_w(0).gap(6).items_start().child(div().flex_none().child(l.mark)).child(div().flex_1().min_w(0).child(words)) : div().w_full().min_w(0).child(words));
+    });
+    const rest = lib.restOf(lines); // Herdr breaks off a draw that takes too long, and the tab would stay empty
+    if (rest) box.child(div().w_full().min_w(0).child(rest));
+    return box;
+  }
+
+  /** One card's words and buttons, put into `side`: the column beside a list, or its box in one. A plan's button is not among them. */
+  fillCard(side, c) {
+    const t = theme();
+    const head = h_flex().gap(8).items_center()
+      .child(div().w(9).h(9).flex_none().rounded(c.sender.round ? 5 : 2).bg(t.muted))
+      .child(div().flex_1().min_w(0).text_size(12).text_color(t.muted).child([c.sender.name, c.kind, c.project, c.when].filter(Boolean).join(" · ")));
+    side.child(head);
+    const theirs = c.item?.ask === "heard"; // the lines under it are the answers of the person outside: nothing in them is pressed
+    const open = new Set(lib.addresses(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report));
+    side.child(this.words("w-title", c.title, open).text_size(15).font_semibold());
+    if (c.text) side.child(this.words("w-text", c.text, open).text_size(13));
+    if (c.left) side.child(div().w_full().min_w(0).text_size(12.5).child(`Where you left off: ${c.left}`));
+    c.bullets.forEach((b, i) => side.child(this.words(`w-b${i}`, `• ${b}`, theirs ? null : open).text_size(12).text_color(t.muted)));
+    if (c.plan) side.child(div().w_full().min_w(0).text_size(12).text_color(t.dim).child(`Plan: ${c.plan}`));
+    if (c.record) side.child(this.plans.block(c));
+    if (c.came) side.child(v_flex().id("came").w_full().min_w(0).gap(1).child(div().text_size(11.5).text_color(t.dim).child(`What came back · ${c.came.when}`)).child(this.words("w-came", c.came.text, open).text_size(13)));
+    const dates = [c.due && `Due ${c.due}`, c.deadline && `Deadline ${c.deadline}`].filter(Boolean).join(" · ");
+    if (dates) side.child(div().text_size(11.5).text_color(t.dim).child(dates));
+    if (c.attrs?.length) {
+      const grid = h_flex().flex_wrap().gap(10);
+      for (const a of c.attrs) {
+        const text = div().text_size(12).text_color(t.muted).child(`${lib.attributeLabel(a.name)}: ${a.value}${a.choices ? " ▾" : ""}`);
+        grid.child(!a.choices ? text : text.id(`at-${a.name}`).cursor_pointer().hover((s) => s.text_color(t.foreground))
+          .on_click((_e, cx) => { this.changing = this.changing === a.name ? null : a.name; cx.notify(); }));
+      }
+      side.child(grid);
+      const a = !this.busy.has(this.keyOf(c)) && c.attrs.find((x) => x.name === this.changing && x.choices);
+      if (a) {
+        const row = h_flex().flex_wrap().gap(6).items_center().child(div().text_size(11.5).text_color(t.dim).child(lib.attributeLabel(a.name)));
+        for (const o of a.choices) row.child(this.button(`set-${o.value}`, o.label, (cx) => this.press("set", cx, [a.name, o.value]), a.now.includes(o.value)));
+        side.child(row);
+        if (a.date && this.dueBox) side.child(h_flex().gap(6).items_center().w_full()
+          .child(div().flex_1().min_w(0).border(1).border_color(t.border).rounded(6).px(8).py(2).child(Input.new(this.dueBox))).child(this.button("set-due", "Set", (cx) => this.setDue(cx))));
+      }
+    }
+    if (c.tick) side.child(div().w_full().min_w(0).text_size(12.5).text_color(t.blocked).child(c.tick));
+    if (c.report && c.report !== c.text) side.child(this.words("w-report", `Report: ${c.report}`, open).text_size(12.5).text_color(t.muted));
+    if (c.proof) {
+      side.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(`Changes on ${c.proof.branch}: ${c.proof.files.join(", ") || "none"}`));
+      if (c.proof.tests) side.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(`Tests: ${c.proof.tests}`));
+    }
+    if (this.busy.has(this.keyOf(c))) return side.child(div().text_size(12).text_color(t.working).child("Working…"));
+    if (this.holds.has(this.keyOf(c))) return side.child(h_flex().child(this.button("undo-answer", "Undo (sending in a moment)", (cx) => this.unhold(this.keyOf(c), cx), true)));
+    if (c.taskCard) this.taskButtons(side, c);
+    else this.cardButtons(side, c);
+    if (this.told?.pick === c.pick) side.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(this.told.words));
+    const actions = h_flex().flex_wrap().gap(6);
+    if (c.closeTask) actions.child(this.closer(c, "close", "Close task", "close", "-"));
+    if (c.stop) actions.child(this.button("stop-card", "Stop", (cx) => this.busyStop(cx)));
+    side.child(actions);
+    return this.cardEnd(side, c);
+  }
+
+  /** A card's answers, its box and what else it offers. */
+  cardButtons(side, c) {
+    const t = theme();
+    const answers = c.record ? c.answers.filter((a) => a.action !== "approve") : c.answers; // a plan's Approve is its own button
+    if (answers.length) {
+      const row = h_flex().flex_wrap().gap(6);
+      for (const a of answers) {
+        if (c.board && a.action === "done") row.child(this.closer(c, "a-done", "Done", "done", "-"));
+        else if (c.tool === "gi" && a.value === "close") row.child(this.closer(c, "a-close", a.label, "answer", "close"));
+        else row.child(this.button(`a-${a.id}`, a.label, (cx) => this.press(a.action, cx, a.value), a.strong));
+      }
+      side.child(row);
+    }
+    const input = c.words && !(this.alone && c.words.notRight) ? (c.board ? this.waitBox : this.inputs.get(c.pick)) : null; // "Not right?" goes to a front desk
+    if (input) {
+      const row = h_flex().flex_wrap().gap(6).items_center().w_full()
+        .child(div().flex_1().min_w(160).border(1).border_color(t.accent).rounded(6).px(8).py(2).child(Input.new(input)));
+      if (c.words.send && !c.record) row.child(this.button("send", "Send", (cx) => this.press("answer", cx), true));
+      if (c.words.change) row.child(this.button("change", "Change", (cx) => this.press("change", cx)));
+      if (c.words.wait) row.child(this.button("wait", "Wait", (cx) => this.press("wait", cx)));
+      if (c.words.notRight) row.child(this.button("not-right", "Send to the front desk", (cx) => this.press("not-right", cx)));
+      side.child(row);
+    }
+    if (c.standard.length) {
+      const row = h_flex().flex_wrap().gap(6);
+      for (const s of c.standard) row.child(this.standardButton(c, s));
+      side.child(row);
+      if (this.snoozing) side.child(this.snoozeRow());
+    }
+  }
+
+  standardButton(c, s) {
+    return this.button(`s-${s.id}`, s.label, (cx) => {
+      if (s.action === "snooze") { this.snoozing = !this.snoozing; cx.notify(); return; }
+      if (s.action === "show-task") { this.choose("tasks", cx); this.open(`t:${c.task}`, cx); return; }
+      if (s.action === "window") return this.goWindow(c.address);
+      if (s.action === "todoist") return void cx.spawn(async () => { await exec("open", [`${TODOIST}${c.task.slice(1)}`]); });
+      // what is in the box is for Discuss only, and in Todoist's cards it is a date
+      this.press(s.action, cx, s.action !== "discuss" ? "-" : c.board ? "" : undefined);
+    });
+  }
+
+  snoozeRow() {
+    const t = theme();
+    const hide = h_flex().flex_wrap().gap(6).items_center().child(div().text_size(11.5).text_color(t.dim).child("Hide for"));
+    for (const [label, when] of lib.SNOOZES) hide.child(this.button(`z-${when}`, label, (cx) => this.press("snooze", cx, when)));
+    return hide;
+  }
+
+  /** A task's card: Done and three more in sight, the rest, the box and the date behind "More". */
+  taskButtons(side, c) {
+    const t = theme();
+    const { first, rest } = lib.taskRows(c);
+    const box = c.board ? null : this.inputs.get(c.pick); // a card of today's: its words are for Discuss
+    const date = (c.board ? c.words?.wait : c.wait) ? this.waitBox : null;
+    const typed = !!(box?.value() || date?.value()); // what was typed stays in sight
+    const open = this.moreCard === c.pick || typed;
+    const row = h_flex().flex_wrap().gap(6);
+    if (c.answers.some((a) => a.action === "done")) row.child(this.closer(c, "a-done", "Done", "done", "-"));
+    for (const s of first) row.child(this.standardButton(c, s));
+    row.child(this.button("card-more", open ? "Less ▴" : "More ▾", (cx) => { this.moreCard = open ? null : c.pick; cx.notify(); }, open));
+    side.child(row);
+    if (this.snoozing) side.child(this.snoozeRow());
+    if (!open) return;
+    const under = v_flex().gap(6).p(8).border(1).border_color(t.border).rounded(6);
+    const others = h_flex().flex_wrap().gap(6);
+    for (const s of rest) others.child(this.standardButton(c, s));
+    under.child(others);
+    const field = (input) => div().flex_1().min_w(160).border(1).border_color(t.border).rounded(6).px(8).py(2).child(Input.new(input));
+    if (box) under.child(h_flex().flex_wrap().gap(6).items_center().w_full().child(field(box)));
+    if (date) under.child(h_flex().flex_wrap().gap(6).items_center().w_full().child(field(date)).child(this.button("wait", "Wait", (cx) => this.press("wait", cx))));
+    if (c.about) under.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(c.about));
+    if (c.where) under.child(div().w_full().min_w(0).text_size(12).text_color(t.dim).child(c.where));
+    side.child(under);
+  }
+
+  cardEnd(side, c) {
+    const t = theme();
+    if (c.before.length) {
+      side.child(h_flex().pt(6).child(this.button("before", `${this.past ? "Hide what" : "What"} came before (${c.before.length})`, (cx) => { this.past = !this.past; cx.notify(); }, this.past)));
+      const shown = this.past ? c.before.slice(-lib.SAID_SHOWN) : [];
+      if (this.past && shown.length < c.before.length) side.child(div().text_size(11.5).text_color(t.dim).child(`The last ${shown.length} of them:`));
+      for (const m of shown) {
+        side.child(v_flex().id(`m-${m.id}`).w_full().min_w(0).gap(1)
+          .child(div().text_size(11.5).text_color(t.dim).child([m.who, m.kind, m.when].filter(Boolean).join(" · ")))
+          .child(div().w_full().min_w(0).text_size(12).child(m.text ?? "")));
+      }
+    }
+    return side;
+  }
+
+  render(cx) {
+    if (this.handed) return div();
+    if (this.menu) return this.drawMenu();
+    if (cx && !checking()) this.takeLink(cx);
+    const drawn = lib.oneDraw(() => this.mail.drawing(() => this.screen()));
+    if (cx && !checking()) this.topics.bring(cx);
+    return drawn;
+  }
+
+  screen() {
+    const t = theme();
+    this.inPlace = null;
+    const root = v_flex().id("overview").size_full().bg(t.background).text_color(t.foreground).text_size(13).child(this.top())
+      .on_size_change((size, cx) => this.sized(size.width, cx));
+    if (this.linked) root.child(this.linkedBar());
+    if (this.sought && this.data) {
+      for (const trouble of [lib.failedWords(this.data), lib.saidFailed(this.data)]) if (trouble) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(trouble));
+      if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
+      if (this.narrow) return this.cardOpen() ? this.cardPage(root) : root.child(h_flex().flex_1().min_h(0).child(this.results()));
+      return root.child(h_flex().flex_1().min_h(0).child(this.results()).child(this.drawCard()));
+    }
+    if (this.word === "mail") { // before the queue's own trouble: mail doesn't need `gi`
+      if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
+      return this.mail.draw(root);
+    }
+    if (!this.data) {
+      return root.child(div().p(14).text_color(this.error ? t.blocked : t.dim).child(this.error ? `Can't read the queue: ${lib.plain(this.error, false)}` : "Loading…"));
+    }
+    const projects = this.word === "topics";
+    if (this.picking) {
+      root.child(this.whoseRow());
+    }
+    const lost = this.word === "messages" ? lib.saidFailed(this.data) : lib.failedWords(this.data);
+    if (lost) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(lost));
+    if (this.error) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh: ${lib.plain(this.error, false)}`));
+    if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
+    if (projects) {
+      if (this.topics.error && this.topics.data) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh the projects: ${lib.plain(this.topics.error, false)}`));
+      const old = lib.todoistAge(this.topics.data);
+      if (old) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(old));
+      if (this.narrow && this.cardOpen()) return this.cardPage(root);
+      return this.topics.draw(root);
+    }
+    if (this.narrow) return this.cardOpen() ? this.cardPage(root) : root.child(h_flex().flex_1().min_h(0).child(this.table()));
+    return root.child(h_flex().flex_1().min_h(0).child(this.table()).child(this.drawCard()));
+  }
+
+  /** Narrow: the picked card takes the whole width, and "‹ Back" gives the list again, where it was left. */
+  cardPage(root) {
+    return root.child(this.backBar("‹ Back", (cx) => this.show(null, cx)))
+      .child(h_flex().flex_1().min_h(0).child(this.drawCard()));
+  }
+
+  backBar(words, press) {
+    return h_flex().px(10).py(4).border_b(1).border_color(theme().border).child(this.button("back", words, press));
+  }
+}

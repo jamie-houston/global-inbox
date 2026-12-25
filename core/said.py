@@ -1,0 +1,171 @@
+"""What people and sessions said to each other, in the record; and `Said` keeps the words of `core/cards.py` and `core/topics.py` too. Two kinds of line: `said`, somebody's words, and `passed`, what became of them:
+`held` for its session or the desk, `sent` to one, what `came` back, `over` (nothing more is needed), `closed` (its card's thread ends here).
+The words of a private one are in `private.jsonl` beside the record and never in it: there the line says only that there is one, and when."""
+import json
+import os
+
+from core import unsaved
+from core.record import Record, State
+
+FLAGS = ("held", "over", "closed")  # a second one of these says nothing new
+TALK = ("discuss", "reply")  # the kinds that make a card's thread
+QUIET = 30 * 86400  # a task has no answer that ends its thread: it goes after this long
+KEPT = 10  # messages of a thread
+SAID = ("said", "passed")
+# what the record has of a private line. After `passed`: `core/cards.py`'s (a `snooze` has no words), then `core/topics.py`'s
+OPEN = {"said": ("ev", "id", "kind", "project", "at", "moved"), "passed": ("ev", "said", "how", "at", "moved"),
+        "card": ("ev", "id", "project", "at", "moved"), "card_end": ("ev", "card", "how", "said", "at", "moved"), "snooze": ("ev", "card", "at", "until"),
+        "topic": ("ev", "id", "topic", "do", "todo", "project", "report", "at", "moved"),
+        "session": ("ev", "id", "sid", "topic", "project", "role", "state", "status", "tab", "helper", "started", "last", "step", "joined", "pid", "at", "moved"),
+        "guest": ("ev", "do", "at")}  # `core/guest.py`'s, and never private: it goes to a page on the internet
+
+
+def name(e):
+    """What makes this line this line, so none goes in twice."""
+    if e["ev"] in ("said", "card", "topic", "session"):
+        return e["ev"], e.get("id")
+    if e["ev"] == "guest":
+        return e["ev"], e.get("do"), e.get("id") or e.get("heard") or e.get("at")
+    if e["ev"] == "taken":
+        return e["ev"], e.get("press")
+    if e["ev"] in ("card_end", "snooze"):
+        return e["ev"], e.get("card"), e["how"] if e["ev"] == "card_end" else e.get("at")
+    return "passed", e.get("said"), e.get("how"), None if e.get("how") in FLAGS else e.get("at")
+
+
+def fits(e):
+    """Would the record take this line, with its words?"""
+    return getattr(State([]), f"fits_{e['ev']}")({**e, "private": False})
+
+
+def place(e):
+    """Where its words are in `private.jsonl`."""
+    return {"said": lambda: (e["id"], None), "passed": lambda: (e["said"], e["how"]), "card": lambda: (e["id"], "card"),
+            "card_end": lambda: (e["card"], e["how"]), "topic": lambda: (e["id"], "topic"), "session": lambda: (e["id"], "session")}[e["ev"]]()
+
+
+class Said:
+    def __init__(self, folder, machine):
+        self.record = Record(folder, machine)
+        self.path = f"{self.record.folder}/private.jsonl"
+        self.last = None, []  # the lines as worked out last, and from how much
+
+    def words(self):
+        """{place: the words}. A line cut short by a crash is left out: its line in the record was never written."""
+        out = {}
+        try:
+            with open(self.path, "rb") as f:
+                for line in f.read().split(b"\n"):
+                    try:
+                        e = json.loads(line)
+                        out.setdefault((e["id"], e["how"]), dict(e["words"]))
+                    except (ValueError, KeyError, TypeError):
+                        continue
+        except FileNotFoundError:
+            pass
+        return out
+
+    def hide(self, rows):
+        """Put private words away, on the disk, before the record says that they are there. Only inside `alone()`."""
+        if not rows:
+            return
+        with open(self.path, "a+b", opener=lambda path, flags: os.open(path, flags, 0o600)) as f:
+            size = f.seek(0, os.SEEK_END)
+            f.seek(max(size - 1, 0))
+            cut = f.read(1) not in (b"", b"\n")
+            f.write((b"\n" if cut else b"") + "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode())
+            f.flush()
+            os.fsync(f.fileno())
+
+    def add(self, *events, known=False):
+        """Write these lines, all at once. `known`: leave out those that are there already."""
+        with self.record.alone():
+            self.put(*events, known=known)
+
+    def put(self, *events, known=False):
+        """`add`, for one who looked first: only inside `alone()`."""
+        there = {name(e) for e in self.record.events if e.get("ev") in OPEN} if known else set()
+        hidden = self.words() if known else {}
+        lines, rows = [], []
+        for e in map(unsaved.cut, events):  # before the private ones go to a file of their own
+            if name(e) in there:
+                continue
+            there.add(name(e))
+            if e.get("private"):
+                bare = {k: e[k] for k in OPEN[e["ev"]] if k in e}
+                if place(e) not in hidden:
+                    rows.append(dict(zip(("id", "how"), place(e)), words={k: v for k, v in e.items() if k not in bare and k != "private"}))
+                e = dict(bare, private=True)
+            lines.append(e)
+        self.hide(rows)
+        if lines:
+            self.record.add(*lines)
+            self.wrote()
+
+    def wrote(self):
+        """Lines went in: for whoever wants to do something then."""
+
+    def lines(self, *kinds):
+        """These kinds of line with their words, in the order they were written."""
+        size = os.path.getsize(self.path) if os.path.exists(self.path) else 0
+        now = len(self.record.refresh().events), size
+        if self.last[0] != now:
+            state, words = self.record.state(), self.words()
+            skipped, out = {i for i, _ in state.skipped}, []
+            for i, e in enumerate(state.events):
+                if e.get("ev") in OPEN and i not in skipped:
+                    gone = {"text": "(its words are gone)"} if e["ev"] in ("said", "card") or e.get("how") == "came" else {}
+                    out.append({**e, **words.get(place(e), gone)} if e.get("private") else e)
+            self.last = now, out
+        return [e for e in self.last[1] if e["ev"] in kinds]
+
+    def events(self):
+        """What was said, by when: a line that was taken in late is still in its place."""
+        return sorted(self.lines(*SAID), key=lambda e: e["at"])
+
+    def log(self):
+        return fold(self.events())
+
+
+def thread(m):
+    """The card it was said on: by its key, or, on the hub, which never gets that, by the id it has there."""
+    return m.get("key") or m.get("card")
+
+
+def fold(events):
+    """Every message, oldest first, with what became of it."""
+    out = {}
+    for e in events:
+        if e["ev"] == "said" and e["id"] not in out:
+            if e["kind"] == "reply":  # it answers everything the user said on that card so far
+                for m in out.values():
+                    if m["kind"] == "discuss" and thread(m) == thread(e) and not m["came"]:
+                        m["came"] = {k: e[k] for k in ("text", "at", "private", "moved") if k in e}
+            out[e["id"]] = {**e, "held": False, "sent": None, "came": None, "over": False, "closed": False}
+    for e in events:
+        m = out.get(e["said"]) if e["ev"] == "passed" else None
+        if not m:
+            continue
+        if e["how"] in FLAGS:
+            m[e["how"]] = True
+        elif e["how"] in ("taken", "failed"):  # what the user wrote in a topic: an answering run has it, or none will come
+            m[e["how"]] = e
+        elif e["how"] in ("sent", "came") and (not m[e["how"]] or e["at"] < m[e["how"]]["at"]):  # two readers may both have noted what came: the first counts
+            m[e["how"]] = e
+    return list(out.values())
+
+
+def talk(log, now):
+    """{card: the last messages back and forth on it, since it was last closed}."""
+    out = {}
+    for m in log:
+        key = thread(m)
+        if m["kind"] not in TALK or not key:
+            continue
+        t = out.setdefault(key, [])
+        if t and key.startswith("t:") and 0 < t[-1]["at"] < m["at"] - QUIET:
+            t.clear()
+        t.append(m)
+        if m["closed"]:
+            t.clear()
+    return {k: t[-KEPT:] for k, t in out.items() if t and (not k.startswith("t:") or t[-1]["at"] > now - QUIET)}

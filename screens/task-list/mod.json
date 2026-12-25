@@ -1,0 +1,1 @@
+{ "place": "none", "title": "Overview", "link_handlers": [{ "kind": "url", "pattern": "^https?://[^#]+/#." }], "palette": [{ "title": "Overview", "command": "tab.new", "args": { "name": "Overview", "mod": "task-list" }, "words": "everything needs me queue questions agents answer tasks" }] }

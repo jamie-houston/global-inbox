@@ -1,0 +1,327 @@
+// The views of the phone's page: the buttons on All projects, Filter, Edit views, and what a pressed one shows. The list of them is the server's own
+// (`gi view` there; POST /view changes it); what fits one, its order and its words are view.js's, loaded before this. Here: what the page has, turned
+// into view.js's things, and the drawing. A view only shows. Loaded before page.js, whose helpers it uses once that is there.
+const phoneViews = (() => {
+  "use strict";
+  const rules = globalThis.viewRules;
+  const KEPT = "gi-view", MORE = "view", NOTHING = "Nothing came out yet", ON_MAC = "Only the Mac can say.";
+  const MARK = { plan: "≡", question: "?", try: "▷", topic: "◆", project: "▣", message: "✉", result: "✓" }, KIND = { plan: "Plan", question: "Question", try: "To try" };
+  const STATE = { doing: "works", waiting: "blocked", backlog: "idea", todo: "planned" };
+  let on = "", draft = null; // the pressed view's name, and what is picked and kept by nobody: both outlast a reload
+  let what = "", said = null; // what is open: "filter", "name" or "edit"; and what the last change did, with the way back
+  try {
+    const was = JSON.parse(localStorage.getItem(KEPT)) ?? {};
+    [on, draft] = [String(was.on ?? ""), was.draft ? rules.tidy(was.draft) : null];
+  } catch {} // nothing kept, or nothing that reads: everything shows
+
+  // --- what the page has, as view.js's things -----------------------------------
+
+  /** The tasks may have been read yesterday: the later of that day and the phone's own, so nothing that became due since is left out. */
+  const dayOf = (d) => [d.tasks?.today, new Date().toLocaleDateString("en-CA")].filter(Boolean).sort().at(-1);
+  const isAsleep = (t, now) => (t.asleep ?? 0) > now;
+  const dates = (t) => ({ due: t.due ?? null, deadline: t.deadline ?? null });
+
+  /** What became due since the tasks were read is in the number and on its line too. */
+  function fresh(d) {
+    const today = dayOf(d);
+    if (!d.tasks?.today || d.tasks.today >= today) return d;
+    const asked = new Set(d.cards.map((c) => c.about).filter(Boolean));
+    for (const t of d.tasks.list) {
+      if (t.due_now || !rules.isDue({ ...dates(t), status: "planned" }, today)) continue;
+      t.due_now = true;
+      if (t.needs || isAsleep(t, Date.now()) || !["todo", "doing"].includes(t.state) || asked.has(t.id)) continue;
+      t.needs = true;
+      d.lines.find((l) => (l.project ?? `area:${l.area}`) === (t.under ?? `area:${t.area}`))?.ids.push(`t:${t.id}`);
+    }
+    return d;
+  }
+
+  /** Each thing once. `raw`: the page's own row of it; `type`: the page it opens. Of a private one only that it is there: no kind, project or area. A card
+   *  that is put off or waits for a reply is in no view, only in its folded line. */
+  function thingsOf(d, now = Date.now()) {
+    const names = new Map((d.lines ?? []).filter((l) => l.project).map((l) => [l.project, l.name]));
+    const place = (label, area) => ({ project: label ?? "", projectName: names.get(label) ?? label ?? "", active: !!d.notes?.[label]?.active, area: d.notes?.[label]?.area || String(area ?? "").toLowerCase() });
+    const HIDDEN = { project: "", projectName: "Private", active: false, area: "", private: true };
+    const thing = (id, kind, raw, type, where, more) => ({ id, what: kind, raw, type, status: "", step: "", due: null, deadline: null, asleep: false, place: "", minutes: 0, at: null, last: "", line: "", ...where, ...more });
+    const topics = [], waits = [], lastOf = new Map(), newest = new Map();
+    for (const p of d.projects ?? []) for (const t of p.topics) {
+      const where = t.private ? HIDDEN : place(p.project), last = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply").at(-1);
+      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { status: t.state, step: rules.stepOf(t), at: last?.at ?? null, last: last?.text ?? "" });
+      topics.push(it);
+      for (const c of t.cards) lastOf.set(c, it.last);
+      if (it.at && !(Date.parse(newest.get(p.project)?.at) >= Date.parse(it.at))) newest.set(p.project, it);
+      // a plan, or a change to one, that waits without a card: its words are on the Mac
+      if (t.wait) waits.push(thing(`wait:${t.id}`, t.wait === "took" ? "question" : "plan", t, "topic", where, { status: "needs", step: t.wait === "took" ? "" : "plan", last: it.last, line: "Read this one on the Mac" }));
+    }
+    const list = d.tasks?.list ?? [], byId = new Map(list.map((t) => [t.id, t])), asked = new Set();
+    const cards = d.cards.filter((c) => !c.waiting && !(c.rec && c.until * 1000 > now)).map((c) => {
+      const kind = c.private ? "question" : c.kind === "plan" ? "plan" : c.rec && c.kind === "todo" ? "try" : "question", about = byId.get(c.about);
+      if (about && !about.step) asked.add(about.id); // the question stands for its task, with its dates; a subtask is there itself, as in the number
+      return thing(`card:${c.id}`, kind, c, "card", c.private ? HIDDEN : place(c.project), { status: "needs", step: kind === "plan" ? "plan" : "", at: c.at ?? null, last: lastOf.get(c.id) ?? "", ...(about && !about.step && dates(about)) });
+    });
+    const tasks = list.filter((t) => !asked.has(t.id)).map((t) => {
+      const asleep = isAsleep(t, now), yours = !asleep && (t.state === "todo" || t.state === "doing") && (t.step || t.request);
+      return thing(`task:${t.id}`, "task", t, "task", place(t.under, t.area), { status: yours ? "needs" : STATE[t.state] ?? "planned", ...dates(t), asleep, place: t.context ?? "", minutes: t.minutes ?? 0 });
+    });
+    const projects = (d.lines ?? []).filter((l) => l.project).map((l) => {
+      const mine = newest.get(l.project);
+      return thing(`project:${l.project}`, "project", l, "project", l.project === "Private" ? HIDDEN : place(l.project), { status: stateOf(l), at: mine?.at ?? null, last: mine ? `${mine.raw.title}: ${mine.last}` : "", line: [l.first, l.side].filter(Boolean).join(" · ") });
+    });
+    const rows = (all, kind, type) => (all ?? []).map((m) => thing(`${kind}:${m.id}`, kind, m, type, m.private ? HIDDEN : place(m.project), { at: m.at }));
+    return [...cards, ...waits, ...topics, ...projects, ...tasks, ...rows(d.msgs, "message", "msgs"), ...rows(d.fin, "result", "fin")];
+  }
+
+  /** What a view shows: {today, all, found, missed, unplaced, untold}. `missed`: due, and left out only by place or time. `unplaced`: how many other tasks
+   *  are left out because they have none. `untold`: how many private ones may belong in it. */
+  function worked(v, d, now = Date.now()) {
+    const today = dayOf(d), all = thingsOf(d, now), found = all.filter((x) => rules.fits(v, x, today)), has = new Set(found);
+    const wide = v.place || v.minutes ? { ...v, place: "", minutes: 0 } : null;
+    const missed = wide ? all.filter((x) => !has.has(x) && rules.isDue(x, today) && rules.fits(wide, x, today)) : [];
+    const unplaced = wide ? all.filter((x) => x.what === "task" && (v.place && !x.place || v.minutes && !x.minutes) && !missed.includes(x) && rules.fits(wide, x, today)).length : 0;
+    const kinds = rules.kinds(v.what), asks = kinds.some((k) => KIND[k]);
+    const untold = v.due || v.place || v.minutes ? 0 : all.filter((x) => x.private && !has.has(x) && (kinds.includes(x.what) || asks && x.type === "card") && (!v.status || v.status === x.status)).length;
+    return { today, all, found, missed, unplaced, untold };
+  }
+
+  /** Waits for the person or is due, and isn't among what is shown. */
+  const outside = (got) => { const shown = new Set([...got.found, ...got.missed]); return got.all.filter((x) => !shown.has(x) && (x.type === "card" || x.id.startsWith("wait:") || x.what === "task" && x.raw.needs)); };
+
+  // --- what is shown ------------------------------------------------------------
+
+  const views = () => data.views ?? [];
+  const pressed = () => views().find((v) => v.name === on) ?? null;
+  const same = (a, b) => JSON.stringify(rules.tidy(a)) === JSON.stringify(rules.tidy(b));
+  /** The picks that aren't kept, else the pressed view; null: everything. */
+  function shape() {
+    if (draft && same(draft, pressed() ?? rules.PLAIN)) draft = null;
+    return draft ?? (pressed() && rules.tidy(pressed()));
+  }
+  const now = () => shape() ?? rules.PLAIN;
+
+  function keep() {
+    try { localStorage.setItem(KEPT, JSON.stringify({ on, draft })); } catch {} // full or forbidden: then a reload shows everything
+  }
+  /** With two sides a kept view shows before any level is open. Once something is pressed there, All projects is open: else a card would take its place. */
+  const redraw = () => (proj === null ? level(ALL) : draw());
+  function show(name, picks = null) {
+    [on, draft] = [name, picks && rules.tidy(picks)];
+    most.clear();
+    open.delete("outside");
+    keep();
+    redraw();
+  }
+  const clear = () => { [on, draft, what] = ["", null, ""]; keep(); };
+
+  // the private line is no project to pick: what is in it would be told by what is not
+  const named = () => lines().filter((l) => l.project && l.project !== "Private").map((l) => ({ project: l.project, name: l.name }));
+  const picksOf = (v) => rules.picks(v, named(), { steps: true });
+
+  function suggest(v) {
+    const some = picksOf(v).filter((r) => !r.options[0].on && !["show", "group", "order"].includes(r.key)).map((r) => (r.key === "due" ? `due ${r.now}` : r.key === "status" || r.key === "step" ? r.now.toLowerCase() : r.now));
+    const words = some.join(", ") || picksOf(v)[0].now;
+    return another((words[0].toUpperCase() + words.slice(1)).slice(0, 40).trim());
+  }
+  const another = (name) => rules.another(name, views().map((v) => v.name));
+
+  // --- changing the list: each step a body for /view, what it means here, and the same to take it back -----
+
+  const fields = (was, v) => Object.keys(rules.PLAIN).filter((k) => was[k] !== v[k]).map((k) => `${k}=${v[k] || ""}`);
+  const making = (name, v, at = null) => ({ name, new: true, place: at === null ? null : at + 1, fields: [`what=${v.what}`, ...fields({ ...rules.PLAIN, what: v.what }, v)] });
+  const changing = (name, was, v) => ({ name, fields: fields(was, v) });
+
+  /** One after the other; the first that is refused ends it, and what was done before it can be undone. `undoing`: what is being taken back. */
+  async function run(steps, words, undoing = null) {
+    if (busy) return;
+    busy = true;
+    say("Sending…");
+    const did = [];
+    let why = null;
+    for (const s of steps) {
+      sends++; // a list that was asked for before this is from before it
+      try {
+        const r = await fetch("/view", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify({ fields: [], ...s.body }), signal: AbortSignal.timeout(LIMIT) });
+        const reply = await r.json();
+        if (reply.views) data.views = reply.views;
+        if (!reply.ok) why = reply.text;
+      } catch {
+        why = "No reply, so it may not be saved. Look at the buttons.";
+      }
+      if (why) break;
+      did.push(s);
+      s.after?.();
+    }
+    said = words && did.length ? { words: why ? "Only a part of it is changed." : words, back: did.reverse().map((s) => ({ body: s.undo, after: s.undone })) }
+      : undoing && why ? { ...undoing, back: steps.slice(did.length) } : null;
+    busy = false;
+    say(why ?? "", !!why);
+    keep();
+    draw();
+    await load();
+  }
+
+  function save() {
+    const v = now(), from = on, name = another(rules.nameOf(drafts["view:name"] ?? "") || suggest(v));
+    run([{ body: making(name, v), undo: { name, remove: true }, after: () => { [on, draft, what] = [name, null, ""]; delete drafts["view:name"]; },
+      undone: () => { if (on === name && !draft) [on, draft] = [from, v]; } }], `“${name}” is a view on this phone now.`);
+  }
+
+  function change() {
+    const was = pressed(), v = now();
+    run([{ body: changing(was.name, rules.tidy(was), v), undo: changing(was.name, v, rules.tidy(was)), after: () => { [draft, what] = [null, ""]; } }], `“${was.name}” is changed.`);
+  }
+
+  const typedKey = (name) => `view:n:${name}`;
+  /** Every name that was typed over, and Edit views closes. */
+  function rename() {
+    const to = (from, name) => () => { if (on === from) on = name; delete drafts[typedKey(from)]; };
+    const steps = views().map((v) => [v.name, rules.nameOf(drafts[typedKey(v.name)] ?? "")]).filter(([from, name]) => name && name !== from)
+      .map(([from, name]) => ({ body: { name: from, rename: name }, after: to(from, name), undo: { name, rename: from }, undone: to(name, from) }));
+    if (!steps.length) return edit(false);
+    steps.at(-1).after = ((f) => () => { f(); what = ""; })(steps.at(-1).after);
+    run(steps, steps.length === 1 ? "The view has its new name." : `${steps.length} views have their new names.`);
+  }
+
+  const move = (v, at, by) => run([{ body: { name: v.name, place: at + by + 1 }, undo: { name: v.name, place: at + 1 } }], `“${v.name}” is moved.`);
+  function remove(v, at) {
+    const was = on === v.name;
+    run([{ body: { name: v.name, remove: true }, undo: making(v.name, rules.tidy(v), at), after: () => { if (was) on = ""; delete drafts[typedKey(v.name)]; }, undone: () => { if (was && !on && !draft) on = v.name; } }],
+      `View “${v.name}” is deleted. What was in it is still there.`);
+  }
+
+  // --- drawing --------------------------------------------------------------------
+
+  const div = (className, ...inside) => put(el("div", undefined, className), ...inside);
+  function edit(shown) {
+    what = shown ? "edit" : "";
+    for (const k of Object.keys(drafts)) if (k.startsWith("view:n:")) delete drafts[k];
+    redraw();
+  }
+  const filter = () => { what = what === "filter" ? "" : "filter"; redraw(); };
+
+  function field(key, value, label, enter) {
+    const input = el("input");
+    input.value = drafts[key] ?? value;
+    input.maxLength = 120;
+    input.dataset.k = key;
+    input.setAttribute("aria-label", label);
+    input.oninput = () => { drafts[key] = input.value; };
+    input.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); enter(); } };
+    return input;
+  }
+
+  /** The buttons, on as many lines as it takes, and under them what is shown and the way to change it. */
+  function head(n) {
+    const v = now(), words = `${rules.words(v, Object.fromEntries(named().map((p) => [p.project, p.name])))}${shape() ? ` · ${n}` : ""}`;
+    const out = [], names = views().map((x) => x.name);
+    if (names.length) {
+      out.push(fixed("views", [names, on], () => div("views", ...names.map((name) => {
+        const b = button(name, () => { what = what === "edit" ? what : ""; said = null; show(on === name && !draft ? "" : name); }, on === name ? "on" : "");
+        b.setAttribute("aria-pressed", on === name);
+        return b;
+      }))));
+    }
+    if (data.views_failed) out.push(fixed("views-failed", data.views_failed, () => el("p", `Can't read your views, so everything shows. ${data.views_failed}`, "st no note")));
+    out.push(fixed("says", [words, what], () => div("says", el("span", words), link(what === "filter" ? "Close filter" : "Filter", filter), link("Edit views", () => (what === "edit" ? rename() : edit(true))))));
+    if (what === "filter") out.push(drops(v));
+    if (what === "edit") out.push(editor());
+    if (draft) out.push(saver(v));
+    if (said) out.push(fixed("view-said", said.words, () => div("save", el("b", said.words), button("Undo", () => run(said.back, "", said)), button("OK", () => { said = null; draw(); }))));
+    return out;
+  }
+
+  function drops(v) {
+    const rows = picksOf(v);
+    return fixed("drops", rows, () => div("drops", ...rows.map((r) => {
+      const s = el("select");
+      r.options.forEach((o, i) => s.append(new Option(o.label, i)));
+      s.value = r.options.findIndex((o) => o.on);
+      s.dataset.pick = r.key;
+      s.onchange = () => show(on, { ...v, ...r.options[s.value].set });
+      return put(el("label"), el("b", r.name), s);
+    })));
+  }
+
+  /** Something is picked that isn't kept: change the pressed view, make a new one, or put it back. */
+  function saver(v) {
+    const was = pressed(), twin = views().find((x) => same(x, v)), back = () => { what = what === "name" ? "" : what; show(on); };
+    return fixed("saver", [v, was, what === "name", twin?.name], () => {
+      if (what === "name") {
+        return div("save", el("b", "Name of the view"), field("view:name", suggest(v), "Name of the view", save), button("Save", save, "main"), button("Cancel", () => { what = "filter"; delete drafts["view:name"]; draw(); }));
+      }
+      if (twin) return div("save", el("b", `This is your view “${twin.name}”.`), button("Open it", () => { what = ""; show(twin.name); }, "main"), button("Cancel", back));
+      return div("save", el("b", was ? `“${was.name}”, changed` : "Keep this as a view?"), was ? button(`Change “${was.name}”`, change, "main") : null,
+        button(was ? "Save as a new view" : "Save as a view", () => { what = "name"; draw(); }, was ? "" : "main"), button(was ? "Put back" : "Clear", back));
+    });
+  }
+
+  const editor = () => fixed("editor", views().map((v) => v), () => div("editor", el("b", "Views on this phone"), ...views().map((v, at, all) => {
+    const small = (words, press, label, off) => { const b = button(words, press); b.setAttribute("aria-label", `${label}: ${v.name}`); b.disabled = !!off; return b; };
+    return div("ed", field(typedKey(v.name), v.name, "Name", rename), small("↑", () => move(v, at, -1), "Move up", !at), small("↓", () => move(v, at, 1), "Move down", at === all.length - 1), small("✕", () => remove(v, at), "Delete"));
+  }), button("Done", rename, "main")));
+
+  const titleOf = (x) => (x.type === "card" ? cardName(x.raw) : x.type === "project" ? x.raw.name : x.private && x.type !== "topic" ? `A private ${x.type === "fin" ? "report" : "message"}. Read it on the Mac.`
+    : x.type === "msgs" ? headline(x.raw.text) : x.raw.title);
+  // a topic or card opens one level under All projects, so Back comes here; a project is a level of the list itself
+  const go = (x) => (x.type === "project" ? level(x.raw.project) : x.type === "topic" ? level(ALL, x.raw.id) : level(ALL, null, { id: x.raw.id, type: x.type }));
+
+  function line(x, v) {
+    if (x.what === "task") return taskItem(x.raw, v.group === "project");
+    const topic = x.what === "topic", whole = x.what === "project", title = titleOf(x);
+    const where = v.group === "project" || whole ? "" : x.projectName || (x.area && x.area[0].toUpperCase() + x.area.slice(1));
+    const sub = v.show === "last" ? x.last || NOTHING : topic ? (x.status === "done" ? "" : lineOf(x.raw)) : x.type === "msgs" && !x.private ? who(x.raw) : x.line;
+    const side = [topic || whole ? v.group !== "status" && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], x.at && when(x.at)].filter(Boolean).join(" · ");
+    return fixed(`view:${x.id}`, [x.raw.id, title, where, sub, side, x.what], () => {
+      const b = button(undefined, () => go(x), "row"), t = put(el("span", undefined, "t"), title, sub ? el("span", sub, "sub") : null, where ? el("span", where, "sub") : null);
+      b.dataset.id = x.id;
+      return put(b, el("span", x.private ? "●" : MARK[x.what], topic ? `mark ${x.status}` : "st"), t, el("span", side, "s"));
+    });
+  }
+
+  /** Which lists this view needs that weren't read. */
+  const missing = (v) => noTasks() && (rules.kinds(v.what).includes("task") || v.area || v.project === rules.ACTIVE);
+
+  function view(v, got) {
+    const out = [], lost = draft ? outside(got) : [];
+    if (lost.length) out.push(...folded("outside", "Waits for you or is due, and isn't in this", lost, (x) => line(x, rules.PLAIN)));
+    if (missing(v)) out.push(empty(`${noTasks()} So this list may be short.`));
+    if (got.missed.length) out.push(sect("due", "Due, whatever fits", 0), ...got.missed.map((x) => line(x, { ...v, group: "none" })));
+    let room = most.get(MORE) ?? TASKS_SHOWN;
+    for (const g of rules.arrange(v, got.found, got.today)) {
+      const some = g.things.slice(0, room);
+      if (!some.length) break;
+      if (g.name) out.push(sect(`view:${g.name}`, g.name, g.things.length));
+      out.push(...some.map((x) => line(x, v)));
+      room -= some.length;
+    }
+    const shown = most.get(MORE) ?? TASKS_SHOWN;
+    if (got.found.length > shown) out.push(fixed("more:view", got.found.length - shown, () => put(el("div", undefined, "more"), link(`${got.found.length - shown} more`, () => { most.set(MORE, shown + TASKS_SHOWN); draw(); }))));
+    if (!got.found.length) {
+      out.push(empty("Nothing here now. The line above says what this view looks for."),
+        fixed("empty-view", !!draft, () => div("btns", draft ? null : button("Change the filter", () => { what = "filter"; draw(); }), button("Show everything", () => { what = ""; show(""); }))));
+    }
+    if (got.unplaced) {
+      const one = got.unplaced === 1, none = [v.place && "place", v.minutes && "time"].filter(Boolean).join(" or ");
+      out.push(empty(`${got.unplaced} task${one ? " has" : "s have"} no ${none}, so ${one ? "it isn't" : "they aren't"} listed.`));
+    }
+    if (got.untold) out.push(empty(`${got.untold} private one${got.untold === 1 ? "" : "s"} may belong here too. ${ON_MAC}`));
+    return out;
+  }
+
+  /** Nothing pressed: what waits for the person, what is due, then every other task, the backlog folded. */
+  function everything() {
+    const things = thingsOf(data), waits = things.filter((x) => x.id.startsWith("wait:")), row = (t) => taskItem(t, false);
+    const once = new Set(things.filter((x) => x.what === "task").map((x) => x.raw.id)), rest = tasks().filter((t) => !t.needs && once.has(t.id)); // a question stands for its task
+    const mine = rest.filter((t) => t.state !== "backlog"), back = rest.filter((t) => t.state === "backlog"), shown = open.has("back:all");
+    return [...needsMe(waits.length > 0), ...(waits.length ? [sect("waits", "Waits for you on the Mac", waits.length), ...waits.map((x) => line(x, { ...rules.PLAIN, group: "none" }))] : []),
+      ...(noTasks() ? [empty(noTasks())] : []), ...(mine.length ? [heading("rest", `All other tasks · ${mine.length}`), ...capped("all", mine, row)] : []),
+      ...(back.length ? [fixed("fold:back:all", [back.length, shown], () => put(el("div", undefined, "sect"), link(`${shown ? "▾" : "▸"} Backlog (${back.length})`, toggle("back:all"), "quiet"))), ...(shown ? capped("back:all", back, row) : [])] : [])];
+  }
+
+  /** All of All projects under its name: what wasn't used is on top whatever is pressed, and what is folded is under it. */
+  function all() {
+    const v = shape(), got = v && worked(v, data);
+    return [...head(got?.found.length), ...unusedAnswers(), ...(v ? view(v, got) : everything()), ...foldedAway(v)];
+  }
+
+  return { all, clear, fresh, shape, thingsOf, worked, outside };
+})();

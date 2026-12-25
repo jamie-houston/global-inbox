@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#16181d">
+<title>Overview</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%2316181d'/%3E%3Ctext x='24' y='35' font-size='32' font-family='sans-serif' text-anchor='middle' fill='%236aa8ff'%3E?%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<p id="age"></p>
+<div id="find"><input id="search" type="search" placeholder="Search projects, questions, messages" aria-label="Search"></div>
+<nav id="words"></nav>
+<div id="adding" hidden>
+<div class="send"><textarea id="task" rows="1" maxlength="500" placeholder="Message agent" aria-label="Message agent"></textarea><button id="add" class="main" type="button">Send</button></div>
+<p id="note" role="status"></p>
+</div>
+<div id="chat" hidden></div>
+<main id="list"><div id="left"></div><div id="side"></div></main>
+<p id="said" role="status"></p>
+<script src="/plan.js"></script>
+<script src="/view.js"></script>
+<script src="/page.views.js"></script>
+<script src="/page.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+"""A pretend agent for the tests: runs the script named in GI_PRETEND. Listed only when that is set. It is not fenced."""
+import os
+import sys
+
+MODEL = "script"
+OPEN_ONLY = "GI_PRETEND_OPEN_ONLY" in os.environ
+WAITS = os.environ.get("GI_PRETEND_WAITS")
+SHELL = True
+CANT_ENFORCE = "everything"
+
+
+def start(run):
+    return [sys.executable, os.environ["GI_PRETEND"]], dict(os.environ), "Run `job task`."
+
+
+def cost(log):
+    from adapters import agent_claude  # a pretend run says its cost as Claude does
+    return agent_claude.cost(log)
+
+
+def ended(code, log):
+    return "no room" not in log, f"Exit code {code}. Its last words: {log.strip()[-500:] or 'none'}"

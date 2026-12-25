@@ -1,0 +1,180 @@
+// Under the views' buttons: what is shown in words, "Filter" with its drop-downs, "Save as a view", and "Edit views". Nothing is kept until a button
+// here runs `gi view`; each one can be undone. What a pick means is core/view.js's, the words and commands list-shape.js's.
+import { div } from "gpui-kit";
+import { h_flex, v_flex, Input, InputState } from "gpui-base";
+import { theme } from "herdr";
+import * as lib from "./lib.js";
+import * as shape from "./list-shape.js";
+
+export class Shaping {
+  constructor(views) {
+    this.views = views;
+    this.box = ""; // what is open: "filter", "name" (of a view to save) or "edit"
+    this.menu = ""; // the drop-down whose choices are showing
+    this.input = null; // the name box
+    this.names = new Map(); // Edit views: a view's name -> its box
+    this.said = null; // what the last change did, with the way back: {words, back: [step]}
+  }
+
+  get view() { return this.views.view; }
+  get list() { return this.views.list ?? []; }
+  get now() { return shape.full(this.views.shape); }
+
+  shut() { this.box = this.menu = ""; this.said = null; }
+
+  /** The boxes to type a name in: made after a reading or a press, as Herdr refuses that while drawing. */
+  boxes() {
+    if (this.box !== "edit") return this.names.clear();
+    for (const name of [...this.names.keys()]) if (!this.list.some((v) => v.name === name)) this.names.delete(name);
+    for (const { name } of this.list) {
+      if (this.names.has(name)) continue;
+      const input = InputState.new({ placeholder: "Name" });
+      input.set_value(name);
+      input.on("submit", (_e, cx) => this.rename(cx));
+      this.names.set(name, input);
+    }
+  }
+
+  open(box) {
+    this.box = this.box === box ? "" : box;
+    this.menu = "";
+    this.boxes();
+  }
+
+  // --- changing the list. A step: {args, after, undo, undone}: a command, what it means here, and the same to take it back ---
+
+  /** One after the other; the first that is refused ends it, and what was done before it can be undone. `undoing`: what is being taken back; a
+   *  part that is refused can be tried again. */
+  run(steps, cx, words, undoing = null) {
+    const { view, views } = this;
+    if (view.busy.has("views")) return;
+    view.busy.set("views", "view");
+    view.notice = this.said = null;
+    views.turn++; // a reading that began before this doesn't have it
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const did = [];
+      let why = null;
+      for (const s of steps) {
+        const r = await view.gi([s.args[0], "--on=mac", ...s.args.slice(1)], 60000).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+        if (r.code !== 0) { why = lib.plain((r.stderr || r.stdout || "").trim() || `gi view exited ${r.code}`); break; }
+        did.push(s);
+      }
+      views.turn++;
+      await views.read();
+      for (const s of did) s.after?.();
+      if (words && did.length) this.said = { words: why ? "Only a part of it is changed." : words, back: did.reverse().map((s) => ({ args: s.undo, after: s.undone })) };
+      if (undoing && why) this.said = { ...undoing, back: steps.slice(did.length) };
+      view.busy.delete("views");
+      views.changed(cx);
+      if (why) view.notice = why;
+      cx.notify();
+    });
+  }
+
+  save(cx) {
+    const { views } = this, v = this.now, from = views.on, names = this.list.map((x) => x.name);
+    const name = shape.another(shape.nameOf(this.input.value()) || shape.suggest(v, views.projects(), names, this.view.data?.board), names);
+    this.run([{ args: shape.makeArgs(name, v), undo: shape.removeArgs(name),
+      after: () => { if (views.on === from && views.draft && shape.same(views.draft, v)) { views.on = name; views.draft = null; this.box = ""; } },
+      undone: () => { if (views.on === name && !views.draft) { views.on = from; views.draft = v; } } }], cx, `“${lib.clip(name, 60)}” is a view on this Mac now.`);
+  }
+
+  change(cx) {
+    const { views } = this, was = views.pressed, v = this.now;
+    this.run([{ args: shape.changeArgs(was.name, was, v), undo: shape.changeArgs(was.name, v, was),
+      after: () => { if (views.on === was.name && views.draft && shape.same(views.draft, v)) { views.draft = null; this.box = this.menu = ""; } } }], cx, `“${lib.clip(was.name, 60)}” is changed.`);
+  }
+
+  /** Who works a view of tasks, picked on the worker's line. */
+  agent(agent, cx) {
+    const was = this.views.pressed, set = (from, to) => shape.changeArgs(was.name, { ...was, agent: from }, { ...was, agent: to });
+    this.run([{ args: set(was.agent, agent), undo: set(agent, was.agent) }], cx, `“${lib.clip(was.name, 60)}” is changed.`);
+  }
+
+  /** Every name that was typed over. `shut`: Done was pressed. */
+  rename(cx, shut = false) {
+    const { views } = this, on = (from, to) => () => { if (views.on === from) views.on = to; };
+    const steps = [...this.names].map(([from, input]) => [from, shape.nameOf(input.value())]).filter(([from, to]) => to && to !== from)
+      .map(([from, to]) => ({ args: shape.renameArgs(from, to), after: on(from, to), undo: shape.renameArgs(to, from), undone: on(to, from) }));
+    if (!steps.length) { if (shut) this.open("edit"); return cx.notify(); }
+    if (shut) steps.at(-1).after = ((f) => () => { f(); this.box = ""; })(steps.at(-1).after);
+    this.run(steps, cx, steps.length === 1 ? "The view has its new name." : `${steps.length} views have their new names.`);
+  }
+
+  move(v, by, cx) {
+    const at = this.list.indexOf(v);
+    this.run([{ args: shape.placeArgs(v.name, at + by), undo: shape.placeArgs(v.name, at) }], cx, `“${lib.clip(v.name, 60)}” is moved.`);
+  }
+
+  remove(v, cx) {
+    const { views } = this, was = views.on === v.name;
+    this.run([{ args: shape.removeArgs(v.name), undo: shape.makeArgs(v.name, v, this.list.indexOf(v)), after: () => { if (views.on === v.name) views.on = ""; },
+      undone: () => { if (was && !views.on && !views.draft) views.on = v.name; } }], cx, `View “${lib.clip(v.name, 60)}” is deleted. What was in it is still there.`);
+  }
+
+  // --- drawing ---
+
+  draw(out) {
+    const t = theme(), { view, views } = this, v = this.now, projects = views.projects(), n = views.count();
+    const line = () => h_flex().w_full().flex_wrap().gap(6).items_center().px(10).py(4);
+    const link = (id, words, press, lit) => view.button(id, words, press, lit, t);
+    const says = line().child(div().flex_1().min_w(160).text_size(12).text_color(t.dim).child(`${shape.says(v, projects)}${n === null ? "" : ` · ${n}`}`));
+    v.filters.forEach(([k, value], i) => says.child(link(`kept-${i}`, `✕ ${lib.filterWords(view.data?.board, { filters: [[k, value]] })}`, (cx) => views.put({ ...v, filters: v.filters.filter((_, j) => j !== i) }, cx), true)));
+    out.child(says.child(link("shape-filter", this.box === "filter" ? "Close filter" : "Filter", () => this.open("filter"), this.box === "filter" || !!views.draft))
+      .child(link("shape-edit", "Edit views", (cx) => (this.box === "edit" ? this.rename(cx, true) : this.open("edit")), this.box === "edit")));
+    if (this.box === "filter") this.drops(out, v, projects, t);
+    if (this.box === "edit") this.editor(out, t);
+    this.saver(out, line, link, v, projects);
+    if (view.busy.has("views")) out.child(line().child(div().text_size(12).text_color(t.working).child("Saving…")));
+    if (this.said) out.child(line().child(div().flex_1().min_w(160).text_size(12).child(this.said.words))
+      .child(link("shape-undo", "Undo", (cx) => this.run(this.said.back, cx, "", this.said), true)).child(link("shape-ok", "OK", () => { this.said = null; })));
+  }
+
+  drops(out, v, projects, t) {
+    const { view, views } = this, rows = shape.picks(v, projects, view.data?.board), open = rows.find((r) => r.key === this.menu);
+    const box = v_flex().w_full().gap(6).px(10).py(6).bg(t.surface);
+    box.child(h_flex().w_full().flex_wrap().gap(6).children(rows.map((r) => view.button(`drop-${r.key}`, `${r.name}: ${lib.clip(r.now, 40)} ${r === open ? "▴" : "▾"}`, () => { this.menu = r === open ? "" : r.key; }, r === open || !r.plain, t))));
+    if (open) box.child(div().id("choices").w_full().max_h(170).overflow_y_scrollbar().child(h_flex().w_full().flex_wrap().gap(6)
+      .children(open.options.map((o, n) => view.button(`choice-${n}`, lib.clip(o.label, 60), (cx) => { this.menu = ""; views.put({ ...v, ...o.set }, cx); }, o.on, t)))));
+    out.child(box);
+  }
+
+  field(input) { return div().flex_1().min_w(140).border(1).border_color(theme().border).rounded(6).px(8).py(2).child(Input.new(input)); }
+
+  /** Something is picked that isn't kept: change the pressed view, make a new one, or put it back. */
+  saver(out, line, link, v, projects) {
+    const { views } = this, was = views.pressed;
+    if (!views.draft) return;
+    const bar = line();
+    if (this.box === "name") {
+      return out.child(bar.child(div().text_size(12).child("Name of the view")).child(this.field(this.input))
+        .child(link("shape-save", "Save", (cx) => this.save(cx), true)).child(link("shape-no-name", "Cancel", () => { this.box = "filter"; })));
+    }
+    const say = (words) => bar.child(div().flex_1().min_w(160).text_size(12).font_semibold().child(words));
+    const twin = this.list.find((x) => shape.same(x, v)), back = (label) => link("shape-back", label, (cx) => views.put(was ?? shape.PLAIN, cx));
+    if (twin) return out.child(say(`This is your view “${lib.clip(twin.name, 60)}”.`).child(link("shape-twin", "Open it", (cx) => views.press(twin, cx), true)).child(back("Cancel")));
+    say(was ? `“${lib.clip(was.name, 60)}”, changed` : "Keep this as a view?");
+    if (was) bar.child(link("shape-change", `Change “${lib.clip(was.name, 30)}”`, (cx) => this.change(cx), true));
+    bar.child(link("shape-name", was ? "Save as a new view" : "Save as a view", () => {
+      this.input = InputState.new({ placeholder: "Name of the view" });
+      this.input.set_value(shape.suggest(v, projects, this.list.map((x) => x.name), this.view.data?.board));
+      this.input.on("submit", (_e, cx) => this.save(cx));
+      this.box = "name";
+    }, !was));
+    out.child(bar.child(back(was ? "Put back" : "Clear")));
+  }
+
+  editor(out, t) {
+    const { view } = this, box = v_flex().id("edit-views").w_full().max_h(260).overflow_y_scrollbar().gap(6).px(10).py(6).bg(t.surface);
+    box.child(div().text_size(12).font_semibold().child("Views on this Mac"));
+    this.list.forEach((v, n) => {
+      const input = this.names.get(v.name), row = h_flex().w_full().gap(6).items_center();
+      row.child(input ? this.field(input) : div().flex_1().min_w(0).child(lib.clip(v.name, 60)));
+      if (n) row.child(view.button(`up-${n}`, "↑", (cx) => this.move(v, -1, cx), false, t));
+      if (n < this.list.length - 1) row.child(view.button(`down-${n}`, "↓", (cx) => this.move(v, 1, cx), false, t));
+      box.child(row.child(view.button(`delete-${n}`, "Delete", (cx) => this.remove(v, cx), false, t)));
+    });
+    out.child(box.child(h_flex().child(view.button("edit-done", "Done", (cx) => this.rename(cx, true), true, t))));
+  }
+}

@@ -1,0 +1,182 @@
+# Overview
+
+One tab in [Herdr](https://herdr.dev) that shows your projects, what each Claude Code session is doing, and what it needs from you. You press Start,
+a session asks its questions on a card, you press an answer, and you see what came out. Overview keeps all of it in files on your Mac and has no server. What
+Claude reads goes to Anthropic, as in any Claude Code session.
+
+![Overview: a session asks if the cat is black or orange](overview.png)
+
+What each screen does, with pictures: [docs/overview.md](docs/overview.md). Setting it up is below.
+
+**Before you start:** Claude can read and change files here, with the same permissions as any Claude Code session you start yourself. Use it only on code
+your employer allows it on.
+
+You need a Mac with an Apple chip, and a Claude account that includes Claude Code. It takes four downloads.
+
+## What it does on your Mac
+
+- **Reads:** your notes folder (`areas/` and `resources/` in it), and what Claude Code itself keeps of every session on this Mac (`~/.claude/sessions` and
+  `~/.claude/projects`), also of those you started elsewhere. That is how it knows how a session is doing.
+- **Sends:** Overview itself sends nothing. Claude sends what it reads to Anthropic, under your account.
+- **Costs:** what your sessions use of your Claude plan. No session starts by itself: you press a button, and it waits for your `go`. An answer you press makes
+  the session that asked go on. **Ask** and **Write here** each start a short run that can only read, stopped after two minutes or $0.25 at list price, which
+  your plan covers. Which model each kind of session gets: `~/overview/skills/project/bin/launch --list`.
+- **Changes in Claude's settings:** one line in `~/.claude/settings.json`, under `hooks`, `SessionStart`. It runs whenever a Claude session starts on this Mac,
+  yours too, and writes down which session it is, when it began and for which project, in `~/.local/state/task-session`. It gives Claude no permission. Every
+  session can also see one new skill, `overview`.
+- **Is no lock:** Claude Code's own permissions decide what Claude may do, not the cards. If it says `auto mode on` under Claude's box, which can be how it
+  starts, Claude runs what it judges safe without asking you; Shift-Tab there changes that. A session could answer its own card, though it is told never to.
+- **Runs from this folder:** whoever can change it can run things as you, so don't keep it in a shared folder. `install.sh` takes macOS's "downloaded" mark
+  off it: only run it if you trust who gave it to you.
+- **Stop it:** close a session's tab and that session stops. Close the Overview tab and nothing looks any more. [Take it off](#take-it-off) removes the rest.
+
+## Set it up
+
+Each command goes in Terminal: press Cmd-Space, type `Terminal`, press Enter. Paste one line at a time and press Enter.
+
+Steps 1 to 3 are other people's installers. They weren't tried on a brand-new Mac or one that an employer manages, so a window there can look a little
+different.
+
+**1. Apple's command line tools**
+
+```sh
+xcode-select --install
+```
+
+You should see: a window that asks to install. Click Install and wait until it says it is done.
+"Already installed" is fine too.
+
+**2. Claude Code**
+
+Type `claude --version` first. If it says a number and you are signed in, go on to step 3.
+
+```sh
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zprofile
+```
+
+You should see: "Claude Code successfully installed". If it also says to paste a line about PATH, the second line above has done that.
+
+Close Terminal's window, open a new one, and type `claude`.
+
+You should see, one after the other:
+
+1. A choice of colours: press Enter.
+2. How you want to sign in: pick the account you have. At work, the one your employer gave you.
+3. Your browser: sign in there, then go back to Terminal.
+4. Some security notes: press Enter.
+5. "Trust this folder?": press Enter (No, exit). You are signed in, and that was all it was for.
+
+**3. Herdr**
+
+```sh
+curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+```
+
+```sh
+open ~/Applications/Herdr.app
+```
+
+You should see: Herdr's window with a welcome. Press Next (on the page about other machines: Not now) until the button says **Open a space**. Press it.
+You now have a tab with a terminal.
+
+**4. Overview**
+
+This is the folder that this guide is in. In Finder press Cmd-Shift-H: that is your home folder. Drag this folder there and name it `overview`. It runs from
+there, so keep it. Then, in Terminal:
+
+```sh
+sh ~/overview/install.sh
+```
+
+You should see:
+
+```
+Overview is installed from ~/overview. Keep that folder: it runs from there.
+Made your settings: ~/.config/gi/settings.json
+Made a notes folder with a first project: ~/overview-notes
+Next: in Herdr press Cmd-Shift-P, type Overview, press Enter.
+```
+
+**5. Open it**
+
+In Herdr press Cmd-Shift-P, type `Overview`, press Enter.
+
+You should see: a tab named Overview, with **first-project** on the left. Keep this tab open: once a minute it looks how your sessions are doing.
+
+## Your first session
+
+1. Click **first-project**. Type this in the box and press **New topic**:
+
+   ```
+   Cat poem: four lines about a cat, in poem.txt. Plan it as one chunk, and ask me on a card if the cat is black or orange
+   ```
+
+2. Click **Cat poem**, then **Make a plan**. A new tab opens with Claude in it.
+3. "Trust this folder?" Press the down arrow, then Enter (Yes). It is the folder of this one project, and Yes lets Claude work in it. Claude asks this once
+   for each project.
+4. Claude says what it will do and waits. Type `go`, press Enter, and go back to the Overview tab.
+5. Within a minute you see **Needs you. Is the cat black or orange?** Press one. (In a hurry? Press **Refresh**.)
+6. Next comes the plan. Read it to the end and press **Approve**.
+7. Under **What came out** it says that the poem is there. It is in `~/overview-notes/areas/work/first-project/poem.txt`.
+8. Close Claude's tab: click it, then press Cmd-W. Within two minutes the topic is **Done**.
+
+A plan with more parts stops after step 6. Close its tab, and the topic's page has a button that starts the next part.
+
+## Your own work
+
+- **A project:** ask Claude, in any session: `Use the overview skill and make a project for the billing app`. It is one note in a folder of its own,
+  like the first one.
+- **Its code:** sessions start in the project's repo if that repo is in `~/src` and has the same name as the project's folder.
+- **Other folders:** change them in `~/.config/gi/settings.json`. `vault` is your notes folder (projects are under `areas/` in it), `repos_folder` where
+  your repos are. Add `"me": "sam"` and sessions call you Sam.
+
+## If something goes wrong
+
+| You see | Do this |
+|---|---|
+| `command not found: claude` | Do the second line of step 2 again, and open a new Terminal window |
+| An installer is blocked, or macOS won't open Herdr | Your employer manages this Mac: ask them to allow Apple's command line tools, Claude Code and Herdr |
+| `Stopped, nothing changed` | It names what is missing or in the way. It never replaces a file it didn't make: rename that file, then run it again |
+| `settings.json can't be written` | Something else manages Claude's settings. Overview needs its one line under `hooks`, `SessionStart` there: it is `HOOK =` in `share/install.py`. Once it is in, run step 4 again |
+| Cmd-Shift-P finds no Overview | Run step 4 again. Then type `herdr-app status` in Terminal: it names an error in a panel |
+| "no space yet" | Press Cmd-N in Herdr first |
+| Claude's tab says `command not found: claude` | As the first line here. Then press the button again |
+| A session runs, but its topic doesn't show it | Claude's hooks are off. At work they can be switched off for everybody: ask whoever manages Claude |
+| Claude stops to ask before each `task-session` command | Choose the answer that says not to ask again |
+| A finished session's step isn't ticked | Close its tab, and leave Overview open for two minutes |
+
+## Bring it up to date, or move it
+
+Put the new folder in the place of the old one and run `sh ~/overview/install.sh` again. The same after you move or rename the folder.
+
+## Take it off
+
+Close Claude's tabs and the Overview tab, then:
+
+```sh
+sh ~/overview/install.sh --remove
+```
+
+This takes away the commands, the Overview tab, the skill and the line in Claude's settings. If you changed one of its files, that one stays and it says so.
+What is yours stays: your settings (`~/.config/gi`), the record of what was said (`~/.local/state/gi` and `~/.local/state/task-session`), your notes, and
+this folder. Delete those yourself if you want.
+
+## What isn't here
+
+- Other computers than a Mac with an Apple chip.
+- A task list, mail, a page on your phone, or a session that watches the others. Some help texts still name them.
+- With an API key and no plan login: the quick replies to **Ask** and **Write here**. They say so and stop. Sessions do work.
+- A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on.
+- Help: nobody promises to answer.
+
+`gi`, also in here, gives a task to an agent that works alone in a copy of your repo: `gi --help`. For some agents its fences rest on `sandbox-exec`, which Apple
+calls deprecated. Try it on something small first: `gi try claude`.
+
+## Licence
+
+[MIT](LICENSE). All code here was written for it; none was copied from elsewhere. Herdr and Claude Code are other people's, with terms of their own, and aren't
+included.

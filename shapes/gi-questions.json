@@ -1,0 +1,72 @@
+[
+ {
+  "number": 2,
+  "id": "20261220-mac-50096837",
+  "kind": "finished",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "title": "three",
+  "text": "ok",
+  "choices": [
+   "close"
+  ],
+  "task": "t3",
+  "thread": "20261220-mac-c30200a2",
+  "project": "made-up",
+  "asked": "2026-12-21T04:42:49+00:00",
+  "stops": null
+ },
+ {
+  "number": 3,
+  "id": "20261220-mac-928e8dc9",
+  "kind": "finished",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "title": "one",
+  "text": "ok",
+  "choices": [
+   "close"
+  ],
+  "task": "t1",
+  "thread": "20261220-mac-867cab95",
+  "project": "made-up",
+  "asked": "2026-12-21T04:42:50+00:00",
+  "stops": null
+ },
+ {
+  "number": 4,
+  "id": "20261220-mac-4af6aeea",
+  "kind": "question",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "title": "four",
+  "text": "Now?",
+  "choices": [
+   "yes",
+   "no"
+  ],
+  "task": "t4",
+  "thread": "20261220-mac-59a94bfd",
+  "project": "made-up",
+  "asked": "2026-12-21T04:42:50+00:00",
+  "stops": null
+ }
+]

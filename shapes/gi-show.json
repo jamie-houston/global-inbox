@@ -1,0 +1,87 @@
+[
+ {
+  "id": "20261220-mac-867cab95",
+  "kind": "task",
+  "from": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "to": {
+   "name": "worker",
+   "kind": "job"
+  },
+  "text": "one",
+  "re": null,
+  "task": "t1",
+  "delivered": "2026-12-21T04:42:47+00:00",
+  "at": "2026-12-21T04:42:47+00:00"
+ },
+ {
+  "id": "20261220-mac-acc5d645",
+  "kind": "note",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "text": "r",
+  "re": null,
+  "task": "t1",
+  "delivered": "2026-12-21T04:42:48+00:00",
+  "at": "2026-12-21T04:42:48+00:00"
+ },
+ {
+  "id": "20261220-mac-f8e33370",
+  "kind": "question",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "text": "Which?",
+  "re": null,
+  "task": "t1",
+  "delivered": "2026-12-21T04:42:48+00:00",
+  "at": "2026-12-21T04:42:48+00:00"
+ },
+ {
+  "id": "20261220-mac-b502796f",
+  "kind": "answer",
+  "from": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "to": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "text": "a",
+  "re": "20261220-mac-f8e33370",
+  "task": "t1",
+  "delivered": "2026-12-21T04:42:49+00:00",
+  "at": "2026-12-21T04:42:49+00:00"
+ },
+ {
+  "id": "20261220-mac-928e8dc9",
+  "kind": "finished",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "text": "ok",
+  "re": null,
+  "task": "t1",
+  "delivered": "2026-12-21T04:42:50+00:00",
+  "at": "2026-12-21T04:42:50+00:00"
+ }
+]

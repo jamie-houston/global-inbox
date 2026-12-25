@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""job: how an agent the worker started says how its task is going. It only writes one file in its run's folder.
+  job task                                  the task, what you may do, and what was said so far
+  job report "TEXT"                         a line on how it's going
+  job ask "QUESTION" [--yesno | --choice A --choice B ...]    ask, and end this run; a fresh run gets the answer
+  job end done|cant|later "TEXT"
+  job end blocked --after TASK "TEXT\""""
+import argparse
+import json
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # in Codex's own copy `core` is beside this file, which python looks at first
+from core import job
+
+
+def main():
+    folder = os.environ.get("GI_JOB")
+    if not folder or not os.path.isdir(folder):
+        sys.exit("job: no task here. This command is for an agent that `gi run` started.")
+    p = argparse.ArgumentParser(prog="job", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="do", required=True)
+    sub.add_parser("task")
+    sub.add_parser("report").add_argument("text")
+    ask = sub.add_parser("ask")
+    ask.add_argument("text")
+    ask.add_argument("--yesno", action="store_true")
+    ask.add_argument("--choice", action="append", default=[])
+    end = sub.add_parser("end")
+    end.add_argument("how", choices=job.ENDS)
+    end.add_argument("text")
+    end.add_argument("--after")
+    a = p.parse_args()
+    if a.do == "task":
+        with open(f"{folder}/task.md", encoding="utf-8") as f:
+            print(f.read())
+        return
+    said = {"do": a.do, "text": a.text}
+    if a.do == "ask":
+        said["choices"] = ["yes", "no"] if a.yesno else a.choice
+        if len(said["choices"]) == 1:
+            p.error("--choice is given twice or more")
+    if a.do == "end":
+        said["how"] = a.how
+        if a.after:
+            said["after"] = a.after
+    try:
+        job.check(said)
+    except ValueError as e:
+        p.error(str(e))
+    if job.read(f"{folder}/said.jsonl")[1]:
+        sys.exit("job: this run has already ended. Stop now.")
+    with open(f"{folder}/said.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(said, ensure_ascii=False) + "\n")
+    if a.do != "report":
+        print("Written. Stop now; the worker takes it from here.")
+
+
+main()

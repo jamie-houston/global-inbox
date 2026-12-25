@@ -1,0 +1,42 @@
+# The files that go into the copy others get (`global-inbox share FOLDER`). One pattern a line,
+# `!` leaves files out again. `tests/test_line.py` reads this list too: the code named here may use nothing that isn't.
+# Never here: hermes/, adapters/store_todoist.py, bin/global-inbox, the old panels, the skills.
+share/list.txt
+bin/gi
+bin/job
+core/*.py
+core/page.*
+core/plan.js
+core/view.js
+adapters/*.py
+!adapters/store_todoist.py
+tools/practice_lock.py
+tools/practice_lock.mjs
+tools/shapes.py
+tools/locked.py
+shapes/rules.json
+shapes/gi-*.json
+tests/paths.py
+tests/still_running.py
+tests/test_practice_lock.py
+tests/test_record.py
+tests/test_gi.py
+# Overview. Its commands besides `gi` are task-session's. lib-plan.js is a link to core/plan.js and lib-view.js to core/view.js; whoever installs it puts
+# the files themselves there, as Herdr follows no link out of a panel's folder. Its tests aren't here: their made-up words are on the list of private
+# ones. tests/test_line.py sees to it that Overview uses nothing that isn't here.
+screens/task-list/*
+# A person's own Claude sessions: the hook that writes down who a session is, the guard on private notes (off unless the settings say
+# `"private": true`) and the skill that tells a session how to ask and report. tools/at_home.py stays home: what only the owner's Mac has.
+bin/task-session
+bin/session-start-hook
+bin/private-guard
+tools/private_rules.py
+tools/room_change.py
+skills/project/bin/launch
+share/skills/overview/SKILL.md
+# What stands at the top of the copy: the guide, the installer, the licence, the notices and the guide's picture.
+share/top/*
+share/install.py
+# Each screen of Overview with a picture. The rest of docs/ stays home: it names the owner and the server.
+docs/overview.md
+docs/pictures/overview-*.png

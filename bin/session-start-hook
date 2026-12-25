@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Claude Code's SessionStart hook: write down who this session is.
+
+The one writer of a session's project and role. `launch` sets GI_PROJECT and GI_ROLE; a session the user typed `claude` into has
+neither, and gets the project whose folder it started in, decided once, marked `from: folder`. The record
+({project, role, started, from}, under the session id) goes in sessions.json beside task-session's other state, and the
+Herdr terminal gets `project=` and `role=` labels when there is one (a `role` already there, the front desk's `boss` or
+`main`, is left alone). A session that already has a record keeps it, so a resume never changes its project; one with no topic yet
+gets GI_TOPIC and GI_STEP, the topic and step `launch --topic` gave it, which `task-session` then moves from here into the record. The record also says what the session may open:
+`guard: true` if the guard on private notes was on from its start (the settings that have the guard call this with `--guard`), and `private: true`
+with `private_since` if `launch --private` started it, which it is told here, or once it turned private. Neither: from before the guard. Always exits 0:
+a failure leaves the session unlabelled, never unstarted."""
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+
+STATE = os.environ.get("TASK_SESSION_STATE") or os.path.expanduser("~/.local/state/task-session")
+HOME_BIN = os.path.expanduser("~/.local/bin")
+
+
+TOLD = ("You may open private/ in this session: it was started with --private. "
+        "What you report, or ask with `task-session ask`, stays on the Mac: other sessions don't get its words. A left-off line doesn't stay: it goes to "
+        "Todoist, so put no words from these notes in one. "
+        "Don't pass on words from these notes to another session or in a note.")
+
+
+def project_from_folder(cwd):
+    """`task-session project-of` owns the folder rule: the one place that knows which folders are which project's."""
+    try:
+        out = subprocess.run([f"{HOME_BIN}/task-session", "project-of", cwd], capture_output=True, text=True, timeout=8).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return "none"
+    return out.strip() or "none"
+
+
+def write(sid, record):
+    """Add the record unless the session has one, which only gets a topic if it had none, or turns private. True if it's new or got a topic."""
+    os.makedirs(STATE, exist_ok=True)
+    path = os.path.join(STATE, "sessions.json")
+    with open(os.path.join(STATE, "sessions.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(path) as f:
+                records = json.load(f)
+        except (OSError, ValueError):
+            records = {}
+        old, topic = records.get(sid), True
+        if old is not None:
+            topic = "topic" in record and not old.get("topic")
+            new = {**old, **{k: record[k] for k in ("topic", "step") if k in record}} if topic else dict(old)
+            if not old.get("private") and (record.get("private") or old.get("guard") and not record.get("guard")):  # it may now, or nothing stops it
+                new.update({"private": True, "private_since": record["started"]})
+            if new == old:
+                return False
+            record = new
+        records[sid] = record
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(records, f, indent=1, sort_keys=True)
+        os.replace(tmp, path)
+        return topic
+
+
+def inside_private(cwd):
+    """A session started there is given what lies in the folder without asking for it, so it doesn't count as guarded."""
+    sys.path.insert(1, f"{os.path.dirname(os.path.dirname(os.path.realpath(__file__)))}/tools")
+    import private_rules
+    return private_rules.is_private(os.path.normpath(cwd)) or private_rules.is_private(os.path.realpath(cwd))
+
+
+def known(sid):
+    try:
+        with open(os.path.join(STATE, "sessions.json")) as f:
+            return sid in json.load(f)
+    except (OSError, ValueError):
+        return False
+
+
+def private_topic(name):
+    """`hc ls` shows a label to any session, so a private topic's name isn't one."""
+    sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+    from core import said, topics
+    lines = said.Said(os.environ.get("GI_STATE") or os.path.expanduser("~/.local/state/gi"), "mac").lines("topic")
+    return topics.fold(lines)[0].get(name, {}).get("private", False)
+
+
+def label(record):
+    terminal = os.environ.get("HC_TERMINAL_ID")
+    if not terminal:
+        return
+    hc = f"{HOME_BIN}/hc"
+    words = [f"project={record['project']}"] + ([f"topic={record['topic']}"] if record.get("topic") and not private_topic(record["topic"]) else [])
+    if record["role"] != "desk":  # the front desk's own `role` label is task-session's, until it reads this record
+        mine = json.loads(subprocess.run([hc, "get", terminal, "--json"], capture_output=True, text=True, timeout=8).stdout)
+        if not (mine.get("labels") or {}).get("role"):
+            words.append(f"role={record['role']}")
+    subprocess.run([hc, "label", terminal, *words], capture_output=True, timeout=8)
+
+
+def main():
+    event = json.load(sys.stdin)
+    sid, cwd = event.get("session_id"), event.get("cwd") or os.getcwd()
+    if not sid:
+        return
+    project, role, topic, step = (os.environ.get(f"GI_{x}") for x in ("PROJECT", "ROLE", "TOPIC", "STEP"))
+    started = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    if os.environ.get("GI_PRIVATE"):
+        print(TOLD)
+        opens = {"private": True, "private_since": started}
+    elif "--guard" in sys.argv and os.access(f"{HOME_BIN}/private-guard", os.X_OK) and not inside_private(cwd):
+        opens = {"guard": True}
+    else:
+        opens = {}
+    if event.get("source") not in ("startup", "clear") and "guard" in opens and not known(sid):
+        opens = {}  # it was there before, a copy made with /fork say, and nobody knows what it opened
+    if event.get("source") == "resume":
+        if project is None and not topic and not known(sid) and not opens:
+            return  # an old session, from before records: the one-time backfill labels it, not a guess made now
+    how = "launch" if project is not None else "folder"
+    record = {"project": project if project is not None else project_from_folder(cwd), "role": role or "hand",
+              "started": started, "from": how, **opens,
+              **({"topic": topic, **({"step": step} if step else {})} if topic else {})}
+    if write(sid, record):
+        label(record)
+        if record.get("topic"):  # into the record at once; if this fails, the next `task-session` takes it from here
+            subprocess.run([f"{HOME_BIN}/task-session", "look"], capture_output=True, timeout=8)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        pass
+    sys.exit(0)

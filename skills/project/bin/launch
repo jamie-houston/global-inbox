@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""launch KIND [claude options...]: start claude with that kind's model, effort and cache time.
+launch --list prints the list. --model or --effort given by the caller wins. --topic NAME puts the session on a topic
+(`task-session topics`); a new name also needs --about "what it is". --step N|plan|review|release|check says which step it does; without it `plan` does Plan,
+`review` does Review and `deploy` and `publish` Release once every chunk is done, `impl`, `task` and `unattended` the next one that isn't done, the others none. A
+dispatched `impl` on a topic with steps must say it. --private starts a session that may open the vault's private/;
+every other one is refused there."""
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+# The one list: kind -> (model, effort, main conversation's cache time, what for)
+KINDS = {
+    # the desk's model is a person's pick, not worked out
+    "desk": ("opus", "medium", "1h", "the front desk"),
+    "orchestrator": ("sonnet", "medium", "1h", "any other project's orchestrator"),
+    "plan": ("opus", "medium", "5m", "needs-decision, needs-planning; --effort high when open-ended"),
+    "review": ("opus", "medium", "5m", "--effort high when open-ended"),
+    "impl": ("sonnet", "medium", "5m", "--model opus for AI, balance or rules design, or when Sonnet is stuck"),
+    "deploy": ("sonnet", "medium", "5m", "verified, committed, deployed"),
+    "docs": ("sonnet", "medium", "5m", ""),
+    "publish": ("haiku", "medium", "5m", ""),
+    "task": ("sonnet", "medium", "5m", "task-session Start and Open"),
+    "unattended": ("sonnet", "high", "5m", "nobody is there to steer it"),
+    "answer": ("sonnet", "medium", "5m", "task-session: replies to what the user writes in a topic, reading only"),
+    "room": ("sonnet", "medium", "5m", "task-session: looks into a topic handed over for when there is room, reading only"),
+    "hand": ("sonnet", "medium", "5m", "The user types claude (settings.json holds these); /cache-ttl 1h if coming and going"),
+}
+RESUME = ("-r", "--resume", "-c", "--continue")
+
+# Lighter starts. A lane is a session that does one step of one story; it gets no account memory,
+# only the skills below, no Agent tool, and a 200k compact window. Every session starts without Claude in Chrome (`--chrome` asks for it).
+LANES = ("plan", "impl", "review", "deploy", "docs", "publish", "task", "unattended", "answer", "room")
+READS_ONLY = ("answer", "room")  # `claude -p` runs of task-session, shut to the folders they are given
+KEEP_SKILLS = ("project", "wrap-up", "hermes", "now")
+COMPACT_WINDOW = 200_000
+LANE_OFF_PLUGINS = ("mattpocock-skills@claude-plugins-official", "commit-commands@anthropic-plugin-directory")  # skillOverrides can't reach a plugin's skills
+# What the CLI and the plugins list besides ~/.claude/skills. A name that isn't there is ignored; a new one shows up as
+# growth in the lane's skill list in the weekly cost facts.
+OTHER_SKILLS = (
+    "update-config", "keybindings-help", "code-review", "simplify", "ship-local", "steward", "fewer-permission-prompts", "loop", "schedule",
+    "claude-api", "claude-in-chrome", "run", "plugin-authoring", "init", "security-review",
+    "commit-commands:clean_gone", "commit-commands:commit-push-pr", "commit-commands:commit",
+    *(f"mattpocock-skills:{n}" for n in ("diagnosing-bugs", "tdd", "prototype", "research", "domain-modeling", "codebase-design", "code-review",
+                                         "pr", "wizard", "grilling", "writing-for-agents")),
+)
+
+
+def row(kind):
+    model, effort, ttl, note = KINDS[kind]
+    if settings():
+        note = note.replace("The user", settings().owner(start=True)).replace("the user", settings().owner())
+    return f"{kind:<13}{model:<7}{effort:<7}{ttl:<3} {note}".rstrip()
+
+
+def settings():
+    """`core/settings.py`, or None: a copy of the skill alone (on the server)."""
+    sys.path.insert(1, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../.."))
+    try:
+        from core import settings as found
+    except ImportError:
+        return None
+    finally:
+        del sys.path[1]
+    return found
+
+
+def alone():
+    """Is this somebody's Mac without a server (`core/settings.py`)? Then a session keeps all of its person's own skills, memory and tools."""
+    return bool(settings() and settings().alone())
+
+
+def command(kind, args, env, dispatched=False):
+    """The argv and environment to start claude with. A lane has no Agent tool, and no AskUserQuestion when nobody is there to answer:
+    a session the front desk dispatched (`--dispatched`) or an `unattended` one. A lane the user starts by hand still asks them."""
+    model, effort, ttl, _ = KINDS[kind]
+    options = args[:args.index("--")] if "--" in args else args  # the prompt is not an option
+    given = {a.split("=", 1)[0] for a in options}
+    own = []
+    if kind in LANES:  # `=` and first, so the option after it ends this variadic one and the prompt isn't taken as a tool name
+        locked = ([] if kind not in READS_ONLY and alone() else ["Agent"]) + (["AskUserQuestion"] if dispatched or kind == "unattended" else [])
+        own += [f"--disallowedTools={','.join(locked)}"] if locked else []
+    if not given.intersection(RESUME):  # a resumed session keeps its own: a switch re-reads everything
+        for flag, value in (("--model", model), ("--effort", effort)):
+            if flag not in given:
+                own += [flag, value]
+    if "--chrome" not in options and "--no-chrome" not in options:
+        own.append("--no-chrome")
+    env = dict(env, CLAUDE_CODE_PROMPT_CACHE_TTL=ttl)
+    # inherited from the session that started this one, either would override the row
+    env.pop("FORCE_PROMPT_CACHING_5M", None)
+    env.pop("ENABLE_PROMPT_CACHING_1H", None)
+    return ["claude", *own, *args], env
+
+
+def lane_overlay(settings, home):
+    """The user's settings with a lane's trims applied: memory off, every skill but KEEP_SKILLS off, compact window."""
+    out = dict(settings)
+    out["autoMemoryEnabled"] = False
+    names = set(OTHER_SKILLS)
+    for path in glob.glob(f"{home}/skills/*/SKILL.md"):
+        names.add(os.path.basename(os.path.dirname(path)))
+    off = dict(settings.get("skillOverrides") or {})
+    off.update({n: "off" for n in names if n not in KEEP_SKILLS})
+    out["skillOverrides"] = off
+    out["enabledPlugins"] = dict(settings.get("enabledPlugins") or {}, **{p: False for p in LANE_OFF_PLUGINS})
+    models = dict(settings.get("modelSettings") or {})
+    for model in set(models) | {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}:
+        models[model] = dict(models.get(model) or {}, autoCompactWindow=COMPACT_WINDOW)
+    out["modelSettings"] = models
+    return out
+
+
+def shut_to_folders(settings):
+    """The settings for a run that only reads: nothing is allowed by them, so it reads only what lies in the folders it is given and
+    the files named to it, whatever the user allows their own sessions. What is denied and the hooks stay."""
+    rules = settings.get("permissions") or {}
+    deny = [*(rules.get("deny") or []), "Read(**/.env)", "Read(**/.env.*)"]
+    return dict(settings, permissions={"deny": deny})
+
+
+def skills_dir(env):
+    """`--add-dir` for a folder whose .claude/skills is the user's skills. Without the `user` setting source a pinned session lost
+    ~/.claude/skills (`project`, `now`, `hermes`, `wrap-up`); a folder given with --add-dir brings them back."""
+    config = env.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    if not os.path.isdir(f"{config}/skills"):
+        return []
+    home = os.path.join(env.get("GI_SKILLS_HOME") or os.path.expanduser("~/.local/share/global-inbox/skills-home"), ".claude")
+    os.makedirs(home, exist_ok=True)
+    link = f"{home}/skills"
+    if os.path.realpath(link) != os.path.realpath(f"{config}/skills"):
+        if os.path.lexists(link):
+            os.remove(link)
+        os.symlink(f"{config}/skills", link)
+    return ["--add-dir", os.path.dirname(home)]
+
+
+# the rule in the settings that keeps a file named with @ in private/ out of a session (a hook never sees those)
+PRIVATE_RULE = r"(?:Read|Edit)\(.*/{}/private(?:/.*)?\)"
+
+
+def vault_name():
+    """The notes folder's own name: the one the guard always keeps, on the owner's Mac; else the settings'."""
+    sys.path.insert(1, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../../tools"))
+    try:
+        import private_rules
+    except ImportError:  # a copy of the skill alone: no guard's rule to take out
+        return ""
+    return os.path.basename(private_rules.HOME_VAULT)
+
+
+def open_private(settings):
+    """The settings without that rule, for a session that may."""
+    rules, mine = settings.get("permissions") or {}, re.compile(PRIVATE_RULE.format(re.escape(vault_name())))
+    return dict(settings, permissions=dict(rules, deny=[r for r in rules.get("deny") or [] if not mine.fullmatch(r)]))
+
+
+def pin(args, env, now=None, kind=None):
+    """Extra options that give this session its own copy of the user settings, made now.
+    A running session re-reads settings.json on every edit, so a change to the shared one reached hooks and permissions
+    mid-session (tried). A snapshot passed with --settings, and the user's own file left out of --setting-sources,
+    can't be reached. Nothing is added if the caller chose its own, or there is no settings file."""
+    options = args[:args.index("--")] if "--" in args else args
+    if any(a.split("=", 1)[0] in ("--settings", "--setting-sources") for a in options):
+        return []
+    if kind not in READS_ONLY and not env.get("GI_PRIVATE") and alone():
+        return []  # their own settings as they are: with `skills_dir` Claude Code asks at each start if that folder is trusted
+    source = os.path.join(env.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json")
+    if not os.path.isfile(source):
+        return []
+    folder = os.path.join(env.get("TMPDIR") or tempfile.gettempdir(), "launch-settings")
+    os.makedirs(folder, exist_ok=True)
+    now = now or time.time()
+    for name in os.listdir(folder):  # a week is longer than any session
+        path = os.path.join(folder, name)
+        if now - os.path.getmtime(path) > 7 * 86400:
+            os.remove(path)
+    copy = os.path.join(folder, f"{int(now)}-{os.getpid()}.json")
+    if kind in LANES or env.get("GI_PRIVATE"):
+        with open(source) as f:
+            settings = json.load(f)
+        if kind in LANES and (kind in READS_ONLY or not alone()):
+            settings = lane_overlay(settings, os.path.dirname(source))
+        if env.get("GI_PRIVATE"):
+            settings = open_private(settings)
+        if kind in READS_ONLY:
+            settings = shut_to_folders(settings)
+        with open(copy, "w") as f:
+            json.dump(settings, f, indent=1)
+    else:
+        shutil.copyfile(source, copy)
+    if kind in READS_ONLY:  # no project's own settings either, which could allow more, and no skills: it can't run one
+        return ["--settings", copy, "--setting-sources", ""]
+    return ["--settings", copy, "--setting-sources", "project,local", *skills_dir(env)]
+
+
+def labels(vault=None):
+    """The project labels: each `type: project` note's `todoist-label` under the vault's areas/."""
+    out = set()
+    if not vault:
+        sys.path.insert(1, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../.."))
+        try:
+            from core import settings
+        except ImportError:
+            return out  # a copy of the skill alone (on the server): no notes to check the name against
+        vault = settings.get("vault")
+        if not vault:
+            print(f"launch: {settings.says('vault')}, so a project's name isn't checked.", file=sys.stderr)
+            return out
+    for path in glob.glob(f"{vault}/areas/**/*.md", recursive=True):
+        try:
+            with open(path, encoding="utf-8") as f:
+                head = f.read(4000)
+        except (OSError, UnicodeDecodeError):
+            continue
+        front = re.match(r"---\n(.*?)\n---", head, re.S)
+        if front and re.search(r"(?m)^type:[ \t]*project[ \t]*$", front[1]):
+            label = re.search(r"(?m)^todoist-label:[ \t]*[\"']?([a-z0-9-]+)", front[1])
+            if label:
+                out.add(label[1])
+    return out
+
+
+def own_options(args, names):
+    """(args without these `--name VALUE` options, {name: value}). Words after `--` are the prompt, never options."""
+    cut = args.index("--") if "--" in args else len(args)
+    options, found, i = [], {}, 0
+    while i < cut:
+        name, eq, value = args[i].partition("=")
+        if name in names:
+            if not eq:
+                i += 1
+                value = args[i] if i < cut else ""
+            found[name[2:]] = value
+        else:
+            options.append(args[i])
+        i += 1
+    return options + args[cut:], found
+
+
+def join_topic(found, project, private, kind, dispatched=False):
+    """(the topic's name as `task-session` keeps it, the id of the step this kind of session does or None). A new one is made here; without --about, or if it can't be, nothing starts.
+    `private`: the session will be, so what is said of a new topic is."""
+    argv = [os.path.expanduser("~/.local/bin/task-session"), "topic", f"--about={found.get('about', '')}", f"--project={project}", f"--starting={kind}",
+            *([f"--step={found['step']}"] if found.get("step") else []), *(["--dispatched"] if dispatched else []), "--", "join", found["topic"]]
+    r = subprocess.run(argv, capture_output=True, text=True, env={**os.environ, **({"GI_PRIVATE": "1"} if private else {})})
+    if r.returncode:
+        sys.exit(f"launch: {(r.stderr or r.stdout).strip()}")
+    if r.stderr:
+        print(r.stderr.strip(), file=sys.stderr)  # a new topic with no description says so here
+    name, _, step = r.stdout.strip().partition(" ")
+    return name, step or None
+
+
+def identity(kind, args, known):
+    """(args without --project/--role, the GI_* variables): who this session is, read by the SessionStart hook.
+    --project LABEL must be `none` or a known label; with none given a session is `none`, except `hand`, which leaves it to the hook
+    to decide from the folder. --role defaults to the kind."""
+    args, found = own_options(args, ("--project", "--role"))
+    project = found.get("project")
+    if project and project != "none" and known is not None and project not in known:
+        sys.exit(f"launch: unknown project {project!r}; the labels are: {', '.join(sorted(known))}")
+    env = {"GI_ROLE": found.get("role") or kind}
+    resumed = any(a.split("=", 1)[0] in RESUME for a in (args[:args.index("--")] if "--" in args else args))  # an old session: its record, if it has one, stays
+    if project or (kind != "hand" and not resumed):
+        env["GI_PROJECT"] = project or "none"
+    return args, env
+
+
+def main(argv):
+    if argv == ["--list"]:
+        print("\n".join(row(k) for k in KINDS))
+        return
+    if not argv or argv[0] not in KINDS:
+        sys.exit(f"usage: launch {{{'|'.join(KINDS)}}} [claude options], or launch --list")
+    args, about = own_options(argv[1:], ("--topic", "--about", "--step"))
+    args, who = identity(argv[0], args, labels() or None)
+    options = args[:args.index("--")] if "--" in args else args
+    dispatched, may = "--dispatched" in options, "--private" in options
+    for flag, given in (("--dispatched", dispatched), ("--private", may)):
+        if given:
+            args.remove(flag)
+    if may:
+        who["GI_PRIVATE"] = "1"
+    if about.get("topic"):
+        who["GI_TOPIC"], step = join_topic(about, who.get("GI_PROJECT", "none"), may, argv[0], dispatched)
+        if step:
+            who["GI_STEP"] = step
+    elif about.get("step"):
+        sys.exit("launch: --step is a step of a topic: add --topic NAME")
+    elif dispatched and not any(a.split("=", 1)[0] in RESUME for a in options):
+        sys.exit('launch: say what it works on: --topic "NAME", and --about "what it is" if that is new (task-session topics lists them)')
+    cmd, env = command(argv[0], args, dict(os.environ, **who), dispatched)
+    for name in ("GI_PROJECT", "GI_ROLE", "GI_TOPIC", "GI_STEP", "GI_PRIVATE"):  # inherited from the session that started this one, they would be its own
+        if name not in who:
+            env.pop(name, None)
+    cmd[1:1] = pin(args, env, kind=argv[0])
+    os.execvpe(cmd[0], cmd, env)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

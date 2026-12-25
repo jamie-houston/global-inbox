@@ -1,0 +1,214 @@
+[
+ {
+  "id": "20261221-mac-dbf74f18",
+  "at": "2026-12-21T18:27:45+00:00",
+  "kind": "question",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "text": "Now?",
+  "about": "four",
+  "task": "t4",
+  "project": "made-up",
+  "state": "",
+  "says": "",
+  "came": null
+ },
+ {
+  "id": "20261221-mac-fdc4fef1",
+  "at": "2026-12-21T18:27:44+00:00",
+  "kind": "finished",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "text": "ok",
+  "about": "one",
+  "task": "t1",
+  "project": "made-up",
+  "state": "",
+  "says": "",
+  "came": null
+ },
+ {
+  "id": "20261221-mac-fe34c32b",
+  "at": "2026-12-21T18:27:44+00:00",
+  "kind": "answer",
+  "from": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "to": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "text": "a",
+  "about": "one",
+  "task": "t1",
+  "project": "made-up",
+  "state": "answered",
+  "says": "The agent answered.",
+  "came": {
+   "text": "ok",
+   "at": "2026-12-21T18:27:44+00:00"
+  }
+ },
+ {
+  "id": "20261221-mac-ec681c6a",
+  "at": "2026-12-21T18:27:43+00:00",
+  "kind": "finished",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "text": "ok",
+  "about": "three",
+  "task": "t3",
+  "project": "made-up",
+  "state": "",
+  "says": "",
+  "came": null
+ },
+ {
+  "id": "20261221-mac-f16fa3b1",
+  "at": "2026-12-21T18:27:42+00:00",
+  "kind": "task",
+  "from": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "to": {
+   "name": "worker",
+   "kind": "job"
+  },
+  "text": "four",
+  "about": "four",
+  "task": "t4",
+  "project": "made-up",
+  "state": "answered",
+  "says": "The agent answered.",
+  "came": {
+   "text": "Now?",
+   "at": "2026-12-21T18:27:45+00:00"
+  }
+ },
+ {
+  "id": "20261221-mac-4cf43260",
+  "at": "2026-12-21T18:27:42+00:00",
+  "kind": "task",
+  "from": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "to": {
+   "name": "worker",
+   "kind": "job"
+  },
+  "text": "three",
+  "about": "three",
+  "task": "t3",
+  "project": "made-up",
+  "state": "answered",
+  "says": "The agent answered.",
+  "came": {
+   "text": "ok",
+   "at": "2026-12-21T18:27:43+00:00"
+  }
+ },
+ {
+  "id": "20261221-mac-e9c5a467",
+  "at": "2026-12-21T18:27:42+00:00",
+  "kind": "question",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "text": "Which?",
+  "about": "one",
+  "task": "t1",
+  "project": "made-up",
+  "state": "",
+  "says": "",
+  "came": null
+ },
+ {
+  "id": "20261221-mac-c81cbe21",
+  "at": "2026-12-21T18:27:42+00:00",
+  "kind": "note",
+  "from": {
+   "name": "pretend",
+   "kind": "agent"
+  },
+  "to": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "text": "r",
+  "about": "one",
+  "task": "t1",
+  "project": "made-up",
+  "state": "",
+  "says": "",
+  "came": null
+ },
+ {
+  "id": "20261221-mac-24f30c7b",
+  "at": "2026-12-21T18:27:41+00:00",
+  "kind": "task",
+  "from": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "to": {
+   "name": "worker",
+   "kind": "job"
+  },
+  "text": "two",
+  "about": "two",
+  "task": "t2",
+  "project": "made-up",
+  "state": "arrived",
+  "says": "The agent has it. It waits for t1: why",
+  "came": null
+ },
+ {
+  "id": "20261221-mac-6336401a",
+  "at": "2026-12-21T18:27:41+00:00",
+  "kind": "task",
+  "from": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "to": {
+   "name": "worker",
+   "kind": "job"
+  },
+  "text": "one",
+  "about": "one",
+  "task": "t1",
+  "project": "made-up",
+  "state": "answered",
+  "says": "The agent answered.",
+  "came": {
+   "text": "r",
+   "at": "2026-12-21T18:27:42+00:00"
+  }
+ }
+]

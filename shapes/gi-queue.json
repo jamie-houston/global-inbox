@@ -1,0 +1,83 @@
+[
+ {
+  "id": "t4",
+  "title": "four",
+  "attrs": {
+   "project": "made-up"
+  },
+  "agent": "pretend",
+  "state": "doing",
+  "waits_for": null,
+  "ended": null,
+  "report": null,
+  "proof": null,
+  "question": "20261220-mac-4af6aeea"
+ },
+ {
+  "id": "t1",
+  "title": "one",
+  "attrs": {
+   "project": "made-up"
+  },
+  "agent": "pretend",
+  "state": "waiting",
+  "waits_for": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "ended": "done",
+  "report": "ok",
+  "proof": {
+   "repo": "/made-up/repo",
+   "branch": "gi/t1",
+   "base": "b8c98fd9b9b9c2ffbce83e6982c8cbc8c38d196e",
+   "files": [
+    "b"
+   ],
+   "tests": "Tests passed."
+  },
+  "question": "20261220-mac-928e8dc9"
+ },
+ {
+  "id": "t2",
+  "title": "two",
+  "attrs": {
+   "project": "made-up"
+  },
+  "agent": "pretend",
+  "state": "waiting",
+  "waits_for": {
+   "name": "t1",
+   "kind": "task"
+  },
+  "ended": "blocked",
+  "report": "why",
+  "proof": null,
+  "question": null
+ },
+ {
+  "id": "t3",
+  "title": "three",
+  "attrs": {
+   "project": "made-up"
+  },
+  "agent": "pretend",
+  "state": "waiting",
+  "waits_for": {
+   "name": "robin",
+   "kind": "person"
+  },
+  "ended": "done",
+  "report": "ok",
+  "proof": {
+   "repo": "/made-up/repo",
+   "branch": "gi/t3",
+   "base": "b8c98fd9b9b9c2ffbce83e6982c8cbc8c38d196e",
+   "files": [
+    "c"
+   ],
+   "tests": "Tests passed."
+  },
+  "question": "20261220-mac-50096837"
+ }
+]
