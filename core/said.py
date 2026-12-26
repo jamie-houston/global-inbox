@@ -3,6 +3,7 @@
 The words of a private one are in `private.jsonl` beside the record and never in it: there the line says only that there is one, and when."""
 import json
 import os
+import re
 
 from core import unsaved
 from core.record import Record, State
@@ -11,6 +12,9 @@ FLAGS = ("held", "over", "closed")  # a second one of these says nothing new
 TALK = ("discuss", "reply")  # the kinds that make a card's thread
 QUIET = 30 * 86400  # a task has no answer that ends its thread: it goes after this long
 KEPT = 10  # messages of a thread
+OWED = 86400  # seconds the user's words on a card or a result wait for a reply before it says none came
+ANSWER_WAIT = 300  # seconds what the user wrote in a topic waits for a reply before the page says none came
+NEEDS = re.compile(r"\n?^NEEDS WORK:[ \t]*(.+?)\s*\Z", re.M)  # a reply's last line, where answering took more than reading
 SAID = ("said", "passed")
 # what the record has of a private line. After `passed`: `core/cards.py`'s (a `snooze` has no words), then `core/topics.py`'s
 OPEN = {"said": ("ev", "id", "kind", "project", "at", "moved"), "passed": ("ev", "said", "how", "at", "moved"),
@@ -128,8 +132,35 @@ class Said:
 
 
 def thread(m):
-    """The card it was said on: by its key, or, on the hub, which never gets that, by the id it has there."""
-    return m.get("key") or m.get("card")
+    """The card it was said on: by its key, or, on the hub, which never gets that, by the id it has there. Of Not right the report, or the topic, it was said of."""
+    return m.get("key") or m.get("card") or m.get("on_report")
+
+
+def turns(m, now):
+    """What a message says on its card, as `discuss` and `reply`. Two kinds have their reply in what `came`: what was written on a plan, which its topic answers
+    (`say` with the card's key), and Not right. `none`: no reply will come, and why."""
+    if m["kind"] in TALK and not m.get("on_report"):
+        return [{**m, "none": ""}] if m["kind"] == "discuss" and now - m["at"] > OWED else [m]
+    if m["kind"] != "say" and not m.get("on_report"):
+        return []
+    came, words = m["came"], m["text"]
+    if m.get("on_report") and (m.get("look") or "\n") in words:  # else its words are covered
+        words = m["look"]
+    failed = m.get("failed")
+    none = {} if came else {"none": failed.get("why") or ""} if failed else {"none": "The front desk has dealt with it."} if m["over"] else (
+        {"none": ""} if now - m["at"] > (ANSWER_WAIT if m["kind"] == "say" else OWED) else {})
+    return [{**m, "kind": "discuss", "text": words, **none}, *([{**m, "kind": "reply", "text": NEEDS.sub("", came["text"]).strip() or came["text"], "at": came["at"], "asked": m["at"],
+          **({k: came.get(k) for k in ("private", "moved", "mac")} if came.get("private") else {})}] if came else [])]
+
+
+def owed(found, now):
+    """Is a reply to the user still to come on this thread? They spoke last, within a day, and nothing says that none will."""
+    return bool(found) and found[-1]["kind"] == "discuss" and "none" not in found[-1] and found[-1]["at"] > now - OWED
+
+
+def replied(found):
+    """Did the user get the last word there, and hasn't said anything since?"""
+    return bool(found) and found[-1]["kind"] == "reply"
 
 
 def fold(events):
@@ -159,13 +190,14 @@ def talk(log, now):
     """{card: the last messages back and forth on it, since it was last closed}."""
     out = {}
     for m in log:
-        key = thread(m)
-        if m["kind"] not in TALK or not key:
+        key, said = thread(m), turns(m, now)
+        if not said or not key:
             continue
         t = out.setdefault(key, [])
         if t and key.startswith("t:") and 0 < t[-1]["at"] < m["at"] - QUIET:
             t.clear()
-        t.append(m)
+        t += said
         if m["closed"]:
             t.clear()
+        t.sort(key=lambda x: x["at"])  # a reply may be younger than what was written after its question
     return {k: t[-KEPT:] for k, t in out.items() if t and (not k.startswith("t:") or t[-1]["at"] > now - QUIET)}

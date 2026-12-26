@@ -3,10 +3,60 @@
 in the notes of an older version; `snooze`, not before `until` (0: show it again), which a card may also begin with. The words of a private one are in `private.jsonl`, as in `core/said.py`.
 Where a card was before it was here isn't known in this file."""
 import datetime
+import math
+import re
 import time
 
 KINDS = ("card", "card_end", "snooze")
 SNOOZE = {"hour": 3600, "day": None, "week": 7 * 86400, "month": 30 * 86400}  # seconds; `day` is "Tomorrow", see snooze_end
+
+
+LINE = 90  # letters of a card's line in a list, at most
+STEP = re.compile(r"(?:^|\s)(\d{1,2})[.)]\s+(?=\S)")
+WORDS = {"yesno": "yes or no", "choose": "pick one", "write": "in your words"}  # what is asked, before its size
+
+
+def gist(text):
+    """A card's text as its line in a list: of the first line that says something its bold opening, else its first sentence, at most LINE letters, cut at
+    a word. The one place that decides it. A bold label ("**Try it:** …") is no opening of its own, nor is a bold word its sentence goes on after, "Dr." ends none, and "1. " begins a step and ends no sentence."""
+    first = next((x.strip() for x in (text or "").split("\n") if x.strip()), "")
+    first = re.sub(r"^(?:\d{1,2}[.)]|[-*•·])\s+", "", first)
+    first = re.split(r"(?<=[.?!:)])\s+(?=1\.\s+[A-Z*]|\*\*[^*]{1,60}:\*\*)", first)[0]
+    bold = re.match(r"\*\*(.+?)\*\*", first)
+    if bold and not bold[1].rstrip().endswith(":") and (bold[1].rstrip()[-1:] in tuple(".?!") or not re.match(r"\s*[a-z]", first[bold.end():])):
+        line = bold[1]
+    else:
+        line = first.replace("**", "")
+        line = (re.match(r".+?(?<!\s\d)(?<!\s\d\d)(?<!\bDr)(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bSt)(?<!\bvs)(?<!e\.g)(?<!i\.e)(?<!a\.m)(?<!p\.m)[.?!](?=\s+[^a-z\s]|$)", line) or [line])[0]
+    line = " ".join(line.replace("**", "").split())
+    return line if len(line) <= LINE else re.sub(r"[\s,;:.(–—-]+$", "", line[:LINE - 1].rpartition(" ")[0] or line[:LINE - 1]) + "…"
+
+
+def size(card, plan=None):
+    """{secs, words}: how long a card takes, a guess from its words (0.3 s each) and, of a thing to try, its numbered steps (30 s each); of a plan from its
+    parts and choices (`plan`: its text). `card`: what `gi` or `task-session` prints of it."""
+    texts, asks = [card.get("text"), *(card.get("summary") or [])], card.get("ask")
+    kind, more = WORDS.get(asks or "write", ""), 0
+    if card.get("kind") == "plan":
+        parts = _under(plan, "parts")
+        n = len(re.findall(r"(?m)^###\s", parts))
+        texts += [parts, _under(plan, "choices")] if n else [plan]
+        kind = f"plan, {n} part{'' if n == 1 else 's'}" if n else "plan"
+    elif asks == "todo":
+        n = 0
+        for m in STEP.finditer(card.get("text") or ""):
+            n += int(m[1]) == n + 1
+        kind, more = f"to try, {n} step{'' if n == 1 else 's'}" if n else "to try", 30 * n
+    words = sum(bool(re.search(r"\w", w)) for t in texts for w in (t or "").split())
+    secs = max(10, round(words * 0.3 + more))
+    time_ = "10 sec" if secs <= 10 else "30 sec" if secs <= 30 else f"{math.ceil(secs / 60)} min"
+    return {"secs": secs, "words": f"{kind}, {time_}" if kind else time_}
+
+
+def _under(plan, heading):
+    """What stands under this `##` heading of a plan."""
+    found = re.search(rf"(?msi)^## {heading}[ \t]*$(.*?)(?=^## |\Z)", plan or "")
+    return found[1] if found else ""
 
 
 class Closed(Exception):

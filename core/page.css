@@ -28,6 +28,13 @@ button.quiet { color:var(--dim); }
 .dot { flex:none; width:9px; height:9px; border-radius:50%; border:1.5px solid #6c7586; }
 .tick { color:var(--green); }
 .more { padding:0 8px 0 26px; }
+.row .short { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.foldline { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0 12px; }
+.fold { display:flex; flex:1 1 200px; min-width:0; gap:9px; align-items:baseline; background:none; border:none; padding:9px 8px; color:var(--mid); }
+.fold b { color:var(--fg); }
+.fold .t { flex:1; min-width:0; }
+.fold .sub { display:block; color:var(--dim); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.its { display:block; max-width:100%; }
 .empty { padding:26px 10px; color:var(--dim); }
 .card { background:var(--card); border:1px solid var(--line); border-radius:11px; padding:13px; margin:6px 0; }
 .card .by { display:flex; flex-wrap:wrap; gap:8px; color:var(--dim); font-size:14px; }
@@ -133,6 +140,13 @@ select { font:inherit; color:var(--fg); background:#2a303c; border:1px solid var
 .task .line { display:flex; }
 .task .line .tickbox { flex:none; display:flex; align-items:flex-start; justify-content:center; width:36px; min-height:42px; padding:16px 0 0; background:none; border:none; }
 .task .line .row { flex:1; min-width:0; padding-left:2px; }
+.over { border-top:1px solid var(--line); padding-bottom:10px; }
+.over .row { align-items:flex-start; } .over .see { color:var(--dim); }
+.over .btns, .over .send, .over > .st, .over .entry { margin:4px 8px 0; }
+.over .send { flex-wrap:wrap; } .over .send textarea { flex:1 1 220px; }
+.over .btns { display:flex; gap:8px; align-items:center; } .over .btns button { flex:1 1 0; min-height:42px; max-width:220px; }
+.sect .all { margin-left:auto; display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; justify-content:flex-end; }
+.card.way { display:block; width:100%; text-align:left; font:inherit; color:inherit; }
 .box.tick { border:none; font-size:12px; line-height:11px; }
 .box { flex:none; width:11px; height:11px; border-radius:3px; border:1.5px solid #6c7586; }
 a.web { color:var(--acc); direction:ltr; unicode-bidi:isolate-override; } /* an address shows in the order it is in, whatever stands before it */

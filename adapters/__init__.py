@@ -3,6 +3,9 @@
   OPEN_ONLY                        True: it only gets tasks of projects marked open, and only when a person names it
   WAITS                            only if it has one: why it gets no real task until its name is in the settings' `cleared`
   SHELL                            True: it runs the `job` command; False: it writes job's file with its file tool
+  LOOKS_UP                         only if it has the web: it may do a task without code. `run` then has `lookup` and `sites`, the ones a person named
+  answer(log)                      only if it can write no file then: what it ended with, a dict as in job's file, or None
+  opened(log)                      with LOOKS_UP: the sites it opened
   start(run) -> (argv, env, words for stdin)
   ended(code, log) -> (is there room, why it stopped) for a run that wrote no ending
   cost(log)                        only if the program says it: what the run cost in dollars at list price, or None

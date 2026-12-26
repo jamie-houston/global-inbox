@@ -5,6 +5,7 @@ import "./lib-view.js"; // `viewRules`, from core/view.js
 import * as lib from "./lib.js";
 
 export const rules = globalThis.viewRules;
+export const DONE_SHOWN = 30; // of topics that are done, whose words are drawn whole
 export const SHOWN = 50; // lines on a page: Herdr stops a draw that takes too long
 const MARK = { plan: "≡", question: "?", try: "▷", task: "○", topic: "◆", project: "▣", message: "✉", result: "✓" };
 const KIND = { plan: "Plan", question: "Question", try: "To try", task: "Task", topic: "Topic", project: "Project", message: "Message", result: "Came out" };
@@ -40,17 +41,18 @@ export function thingsOf(data, now = Date.now(), kinds = Object.keys(KIND)) {
   const topics = [], topicOf = new Map();
   for (const p of data.glance?.projects ?? []) for (const t of p.topics) {
     const came = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply"), last = came[came.length - 1];
-    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { status: t.state, step: rules.stepOf(t), at: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : t.line),
-      text: () => [t.about, t.steps.length ? `Steps: ${t.steps.map((s) => `${s.done ? "✓" : "○"} ${s.name}`).join("  ")}` : "", last ? `Last result: ${last.text}` : NOTHING].filter(Boolean).join("\n\n"), where: "its topic page in Overview", open: { name: t.name, key: p.project ?? "" } });
+    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }),
+      text: () => [t.about, t.steps.length ? `Steps: ${t.steps.map((s) => `${s.done ? "✓" : "○"} ${s.name}`).join("  ")}` : "", rules.doneOf(t).out ?? (last ? `Last result: ${last.text}` : NOTHING), rules.doneOf(t).see && `See it: ${t.came_out.see}`].filter(Boolean).join("\n\n"), where: "its topic page in Overview", open: { name: t.name, key: p.project ?? "" } });
     topics.push(it); topicOf.set(t.name, it);
   }
+  const timed = (size) => (size ? { minutes: size.secs / 60, size: size.words } : {});
   const asks = lib.todays({ questions: data.questions, queue: data.queue, cards: data.cards }).filter((i) => i.kind !== "task" && i.kind !== "step" && !i.request);
-  const cards = asks.map((i) => thing(`card:${i.id}`, i.kind === "plan" || i.kind === "waits" && !i.took ? "plan" : i.ask === "todo" ? "try" : "question", (i.text || i.title).trim().split("\n")[0], on(i.project ?? i.under),
-    { status: "needs", step: i.kind === "plan" || i.kind === "waits" && !i.took ? "plan" : "", at: i.at ?? null, last: topicOf.get(i.topic)?.last ?? "", text: () => [i.text || i.title, ...(i.summary ?? [])].join("\n"), card: i.key ?? null, pick: `c:${i.id}`, where: "Overview, under Projects" }));
+  const cards = asks.map((i) => thing(`card:${i.id}`, i.kind === "plan" || i.kind === "waits" && !i.took ? "plan" : i.ask === "todo" ? "try" : "question", i.short || (i.text || i.title).trim().split("\n")[0], on(i.project ?? i.under),
+    { status: "needs", step: i.kind === "plan" || i.kind === "waits" && !i.took ? "plan" : "", at: i.at ?? null, last: topicOf.get(i.topic)?.last ?? "", text: () => [i.text || i.title, ...(i.summary ?? [])].join("\n"), card: i.key ?? null, replied: !!i.replied, ...timed(i.size), pick: `c:${i.id}`, where: "Overview, under Projects" }));
   // the Todoist task an agent asks about is the question, with the task's dates: one thing
   const refs = new Map((data.queue ?? []).filter((t) => t.attrs?.ref).map((t) => [t.id, t.attrs.ref])), todo = new Map(lib.boardTasks(data.board).map((t) => [t.id, t]));
   const about = (q) => todo.get(refs.get(q.task)), askedOf = new Set(wants("question") ? (data.questions ?? []).map((q) => refs.get(q.task)).filter(Boolean) : []);
-  const agents = (data.questions ?? []).map((q) => thing(`gi:${q.id}`, "question", q.title, on(q.project), { status: "needs", due: about(q)?.due ?? null, deadline: about(q)?.deadline ?? null, at: q.asked ?? null, pick: `q:${q.id}`, text: () => [q.title, q.text].filter(Boolean).join("\n"), where: "Overview, under Projects" }));
+  const agents = (data.questions ?? []).map((q) => thing(`gi:${q.id}`, "question", q.short || q.title, on(q.project), { status: "needs", ...timed(q.size), due: about(q)?.due ?? null, deadline: about(q)?.deadline ?? null, at: q.asked ?? null, pick: `q:${q.id}`, text: () => [q.title, q.text].filter(Boolean).join("\n"), where: "Overview, under Projects" }));
 
   const windows = lib.needs({ stopped: data.stopped }).map((l) => thing(l.id, "question", l.title, on(l.on), { status: "needs", pick: l.id, text: () => l.title, where: "its own window" }));
 
@@ -71,13 +73,13 @@ export function thingsOf(data, now = Date.now(), kinds = Object.keys(KIND)) {
   tasks.sort((a, b) => a.rank - b.rank);
 
   const newest = new Map(); // of each project the topic with the last result
-  for (const t of topics) if (t.at && !(Date.parse(newest.get(t.project)?.at) >= Date.parse(t.at))) newest.set(t.project, t);
+  for (const t of topics) if (t.came && !(Date.parse(newest.get(t.project)?.came) >= Date.parse(t.came))) newest.set(t.project, t);
   const whole = [...projects.values()].filter((p) => p.line).map((p) => {
     const mine = newest.get(p.project);
-    return thing(`project:${p.project}`, "project", p.name, on(p.project), { status: p.line.state, at: mine?.at ?? null, last: mine ? `${mine.title}: ${mine.last}` : "", line: () => [p.line.first, p.line.side].filter(Boolean).join(" · "),
+    return thing(`project:${p.project}`, "project", p.name, on(p.project), { status: p.line.state, at: mine?.came ?? null, last: mine ? `${mine.title}: ${mine.last}` : "", line: () => [p.line.first, p.line.side].filter(Boolean).join(" · "),
       text: () => [p.line.side, mine ? `Last result, ${mine.title}: ${mine.last}` : NOTHING].filter(Boolean).join("\n\n"), where: "its page in Overview", open: { name: null, key: p.project } });
   });
-  const results = !wants("result") ? [] : (data.said?.mine?.finished ?? []).filter((m) => Date.parse(m.at) > now - 7 * 86400000).map((m) => thing(`result:${m.id}`, "result", m.result || m.text, on(m.project), { at: m.at, pick: `m:s:${m.id}`,
+  const results = !wants("result") ? [] : (data.said?.mine?.finished ?? []).filter((m) => Date.parse(m.at) > now - 7 * 86400000).map((m) => thing(`result:${m.id}`, "result", m.result || m.text, on(m.project), { at: m.at, pick: `m:s:${m.id}`, replied: !!m.replied, result: !!m.thread?.length,
     text: () => [m.result, m.left && `Left: ${m.left}`, m.text].filter(Boolean).join("\n\n"), where: "Overview, under Finished" }));
   const named = { ...data, said: data.said ?? { mine: null, agents: null, failed: {} } };
   const messages = !wants("message") ? [] : lib.messagesOf(named).map((m) => thing(`message:${m.id}`, "message", m.text, on(m.project), { at: m.at, pick: m.id, line: () => { const l = lib.messageLine(named, m, now); return [l.who, m.about && `about: ${one(m.about, 120)}`, m.kind === l.what ? "" : l.what].filter(Boolean).join(" · "); },
@@ -109,14 +111,16 @@ const dayWords = (date, today) => { const n = Math.round((Date.parse(date) - Dat
 export function lineOf(t, view, now, today) {
   const dates = [t.due && dayWords(t.due, today), t.deadline && `deadline ${dayWords(t.deadline, today)}`], ago = t.at ? lib.ago(t.at, now) : "";
   const side = t.what === "task" ? [...dates, t.place && placeWords(t.place), t.minutes && `${t.minutes} min`, t.asleep && "put off"]
-    : t.what === "topic" || t.what === "project" ? [view.group !== "status" && rules.STATUS[t.status], ago] : t.what === "message" || t.what === "result" ? [ago] : [KIND[t.what], ago];
-  return { id: t.id, mark: MARK[t.what], title: one(t.title), sub: one(view.show === "last" ? t.last || NOTHING : t.line()), on: view.group === "project" || t.what === "project" ? "" : t.projectName || lib.areaLabel(t.area),
-    side: side.filter(Boolean).join(" · "), late: [t.due, t.deadline].some((d) => d && d < today) && t.status !== "done" };
+    : t.what === "topic" || t.what === "project" ? [view.group !== "status" && rules.STATUS[t.status], ago] : t.what === "message" || t.what === "result" ? [ago] : [t.size || KIND[t.what], ago];
+  if (t.out) side.splice(1, 1, t.status === "signed" ? `OK ${lib.dayWords(Date.parse(t.at))}` : lib.dayWords(Date.parse(t.at)));
+  return { id: t.id, mark: MARK[t.what], title: one(t.title), sub: t.out ? one(t.out, 300) : one(view.show === "last" ? t.last || NOTHING : t.line()), on: view.group === "project" || t.what === "project" ? "" : t.projectName || lib.areaLabel(t.area),
+    ...(t.see && { see: `See it: ${one(t.see)}` }), ...(t.kept && { kept: t.kept }), side: rules.lineWords(side.filter(Boolean).join(" · "), t), late: [t.due, t.deadline].some((d) => d && d < today) && t.status !== "done" };
 }
 const placeWords = (p) => ({ home: "at home", errands: "on errands", phone: "by phone", computer: "at the computer", driving: "in the car" })[p] ?? p;
 
-/** What to draw: {says, n, rows: [{sect, n} | line], page, pages, empty, left, missing}. A group that goes on has its name on the next page too. */
-export function drawn(things, view, { data, now = Date.now(), today = lib.localToday(new Date(now)), page = 0, size = SHOWN } = {}) {
+/** What to draw: {says, n, rows: [{sect, n, ok} | line], signed, page, pages, empty, left, missing}. `ok`: "OK to all". `signed`: of a list of what is done and
+ *  waits for the user's OK, {n, rows} of what has it, those of page `signs` (from 1; 0: none). A group that goes on has its name on the next page too. */
+export function drawn(things, view, { data, now = Date.now(), today = lib.localToday(new Date(now)), page = 0, size = SHOWN, signs = 0 } = {}) {
   const found = things.filter((t) => rules.fits(view, t, today)), rows = [];
   const pages = Math.max(1, Math.ceil(found.length / size)), at = Math.min(page, pages - 1);
   let before = at * size, room = size;
@@ -124,14 +128,29 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
     const some = g.things.slice(before, before + room);
     before = Math.max(0, before - g.things.length);
     if (!some.length) continue;
-    if (g.name) rows.push({ sect: g.name, n: g.things.length });
+    const ok = g.name && rules.allOk(some, things);
+    if (g.name) rows.push({ sect: g.name, n: g.things.length, ...(ok && { ok }) });
     for (const t of some) rows.push(lineOf(t, view, now, today));
     room -= some.length;
     if (!room) break;
   }
   const says = rules.words(view, Object.fromEntries(projectsOf(data).map((p) => [p.project, p.name])));
-  return { says, n: found.length, rows, page: at, pages, empty: found.length ? "" : says, missing: missing(data, view),
+  const over = view.what === "topic" && view.status === "done" ? things.filter((t) => rules.fits({ ...view, status: "signed" }, t, today)) : [];
+  const log = { ...view, status: "signed", group: "none", order: "new" };
+  const signed = over.length ? { n: over.length, rows: signs ? rules.arrange(log, over, today)[0].things.slice((signs - 1) * DONE_SHOWN, signs * DONE_SHOWN).map((t) => lineOf(t, log, now, today)) : [] } : null;
+  return { says, n: found.length, rows, signed, page: at, pages, empty: found.length ? "" : says, missing: missing(data, view),
     left: rules.kinds(view.what).some((k) => k === "plan" || k === "question" || k === "try") ? left(data) : "" };
+}
+
+const IS = { needs: ["needs you", "need you"], stopped: ["stopped", "stopped"], works: ["is in progress", "are in progress"], planned: ["is planned", "are planned"], blocked: ["waits", "wait"],
+  idea: ["has no plan yet", "have no plan yet"], done: ["is done", "are done"], signed: ["is signed off", "are signed off"] };
+/** A view with nothing in it may still have topics that fit its other picks: they are in no view that doesn't ask for them, so nothing stands twice.
+ *  -> {words, view}: how many, and the view that shows them; null: none, or a pick that no topic has. `keep`: may this one be seen? */
+export function instead(view, data, { now = Date.now(), today = lib.localToday(new Date(now)), keep = () => true } = {}) {
+  if (["topic", "project", "message", "result"].includes(view.what) || view.due || view.place || view.minutes || view.filters?.length) return null;
+  if (!(view.status || view.step || view.project || view.area)) return null; // nothing else picked: any topic fits
+  const topics = rules.tidy({ ...view, what: "topic" }), n = thingsOf(data, now, ["topic"]).filter((t) => rules.fits(topics, t, today) && keep(t)).length;
+  return n ? { words: `${n} topic${n === 1 ? "" : "s"} ${IS[view.status]?.[n === 1 ? 0 : 1] ?? (n === 1 ? "fits this" : "fit this")}. Show topics`, view: topics } : null;
 }
 
 /** An opened line's words above its text. */

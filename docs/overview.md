@@ -9,10 +9,11 @@ Open it in Herdr: press Cmd-Shift-P, type `Overview`, press Enter.
 3. [A plan](#a-plan)
 4. [A project](#a-project)
 5. [A topic](#a-topic)
-6. [Messages](#messages)
-7. [Search](#search)
-8. [In a narrow column](#in-a-narrow-column)
-9. [What is behind it](#what-is-behind-it)
+6. [A topic that is done](#a-topic-that-is-done)
+7. [Messages](#messages)
+8. [Search](#search)
+9. [In a narrow column](#in-a-narrow-column)
+10. [What is behind it](#what-is-behind-it)
 
 ## All projects
 
@@ -24,9 +25,12 @@ This is where it opens. **Left:** your projects, by where they stand. **Right:**
 2. Press a line at the right. It opens in its place.
 3. Answer it. The next one opens.
 
-Number gone? You are done here. **Finished**, further down, says what came out this week.
+Under each question stands what it asks of you and how long that takes, as a guess: "yes or no, 10 sec".
+
+Number gone? You are done here. **Finished**, further down, says what came out this week. Lines like that one, with **▸** and a number, are folded: press one to open it.
 
 **Red** needs you, or stopped. **Green** is being worked on, or came out. **Yellow** waits for something else. **Next new** goes to the next topic with news.
+**Whose**, on top, keeps the whole page to one project.
 
 **Too much on the page?** Show a part of it:
 
@@ -34,7 +38,9 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 2. Want it again tomorrow? Press **Save as a view** and give it a name. It becomes a button on top.
 3. Press that button to see it, press it again for everything. **Edit views** renames, moves and deletes them.
 
-If something waits for you and your pick hides it, one line on top says so.
+Four are there from the start: **Waiting on me**, **Due today**, **Plans to approve** and **What everything did**.
+
+If something waits for you and your pick hides it, one line on top says so. Nothing in it, but a topic fits? Press **Show topics**.
 
 ## A question
 
@@ -43,8 +49,11 @@ It is the open card in the picture above. A session that can't go on without you
 1. Press an answer, or type your own and press **Send**.
 2. Pressed the wrong one? **Undo** stands there for 4 seconds.
 
-- **Discuss:** ask something back first. The question stays open.
-- **Snooze:** not now. It comes back by itself.
+Something to try, and not a question? Press **It works**, or type what is wrong and press **Not right**.
+
+- **Discuss:** ask something back first. The question stays open, and the reply comes under your words. Its line in the list then says **replied**.
+- **Topic: …** on top goes to its topic. **‹** there brings you back to the card.
+- **Put off:** not now. It asks for how long, and comes back by itself.
 
 ## A plan
 
@@ -65,9 +74,9 @@ Nothing is built before you approve.
 
 Press a project at the left.
 
-- **The box on top:** type a question and press **Ask**, or a name and press **New topic**.
+- **The box on top:** type a question and press **Ask**, or a name and press **New topic**. The reply comes under the box. **Make it a topic** goes on with it.
 - **Needs you:** only this project's questions and plans.
-- **Below that:** its topics. A topic is one thing being worked on.
+- **Below that:** its topics. A topic is one thing being worked on. What stopped or is in progress is open; **Planned**, **Waiting**, **No plan yet** and **Done** are a line each: press one to open it.
 - **Go to session** opens the Claude tab that works on it.
 
 ## A topic
@@ -78,11 +87,27 @@ Press a topic. From the top:
 
 1. **Where it stands,** what is next, and what it waits for.
 2. **Steps and tasks,** beside **Your answers**. Changed your mind? Press **Change**.
-3. **What came out:** what the sessions reported. New things are marked.
-4. **Write here:** ask about it. The reply comes there.
-5. **Start,** at the bottom, opens a session for the next step. With no plan yet it says **Make a plan**.
+3. **What you decided on:** the plan you approved, word for word as it was then. Press it to read it.
+4. **What came out:** what the sessions reported. New things are marked.
+5. **Write here:** ask about it. The reply comes there.
+6. **Start,** at the bottom, opens a session for the next step. With no plan yet it says **Make a plan**.
 
-You don't see **Start** while a session is open on it, or while its plan waits for your yes. **More** has Done, First and Put off.
+In the picture the topic waits for an answer, so its buttons are on the question.
+
+You don't see **Start** while a session is open on it, or while its plan waits for your yes. **More** has the rest, such as First, Put off and Done.
+
+## A topic that is done
+
+![Topics that are done: what came out of each, with OK](pictures/overview-done.png)
+
+It stands under **Done** on its project's page. Press it: its page says what came out and how to see it.
+
+- **OK:** you have seen it and it is good. **Undo** stands there for 4 seconds, and **Take the OK back** after that.
+- **Put it back on the list:** it isn't good yet. Then press **Start** on its page, and tell the session what is wrong.
+
+All of them in one list, as in the picture: press **Filter** on All projects, then **topics** and **Done**. There **OK to all** signs a whole group at once.
+
+"Not said yet whether it is live" means that no session wrote that one sentence. What was reported is on the topic's page.
 
 ## Messages
 
@@ -92,7 +117,8 @@ What you said to a session, and what became of it. Look here when you think an a
 
 - **no answer yet:** the session has it.
 - **answered:** press the line to read what came back.
-- Did a session end without answering? Then a card comes up with **Send again**.
+- What you asked on a topic, a project or a plan is here too: press it to go there.
+- Did a session end without answering? Then a card comes up with **Send again** and **No answer needed**.
 
 ## Search
 

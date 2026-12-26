@@ -114,17 +114,17 @@ export const waitingForReply = (data, whose = ALL) => (data.cards?.items ?? []).
   .map((i) => ({ ...cardLine(data, i), dot: "yellow", needs: false, what: "awaiting a reply" })).filter((l) => visible(l, whose));
 
 /** One line from today's card. A family request says who asked. */
-function cardLine(data, i) {
+function cardLine(data, i, today = localToday()) { // `today`: from who has many, as asking the clock is slow in Herdr
   if (i.request) return { id: `c:${i.id}`, dot: "red", mark: "person", who: i.request, title: i.title, ...place(data, i.project ?? i.under), what: `From ${i.request}`, when: "", deadline: "", needs: true, kind: "request", at: "" };
   const asks = i.kind === "question" || i.kind === "plan" || i.kind === "unanswered" || i.kind === "waits";
   return {
-    id: `c:${i.id}`, dot: "red", mark: asks ? "agent" : "job", who: asks ? "session" : "Todoist", title: (asks ? i.text : i.title) || i.title,
-    ...place(data, i.project ?? i.under), what: KIND_CARD[i.kind] ?? i.kind, when: i.due ? `due ${i.due.slice(5)}` : "", deadline: lessDue(i.deadline, localToday()), needs: true, kind: i.kind, at: i.at ?? i.due ?? i.deadline ?? "",
+    id: `c:${i.id}`, dot: "red", mark: asks ? "agent" : "job", who: asks ? "session" : "Todoist", title: (asks ? i.short ?? i.text : i.title) || i.title, asks, size: i.size?.words ?? "", replied: !!i.replied,
+    ...place(data, i.project ?? i.under), what: KIND_CARD[i.kind] ?? i.kind, when: i.due ? `due ${i.due.slice(5)}` : "", deadline: lessDue(i.deadline, today), overdue: isLate(i, today), needs: true, kind: i.kind, at: i.at ?? i.due ?? i.deadline ?? "",
   };
 }
 
 const askLine = (data, q, now) => ({
-  id: `q:${q.id}`, dot: "red", mark: q.from?.kind ?? "agent", who: q.from?.name ?? "", title: q.title, ...place(data, q.project),
+  id: `q:${q.id}`, dot: "red", mark: q.from?.kind ?? "agent", who: q.from?.name ?? "", title: q.short ?? q.title, asks: true, size: q.size?.words ?? "", ...place(data, q.project),
   what: kindWords(q.kind), when: ago(q.asked, now), needs: true, kind: q.kind, closes: `gi:${q.task}`, at: q.asked ?? "",
 });
 
@@ -144,8 +144,8 @@ export function oneDraw(draw) {
 }
 
 function needLines(data, now) {
-  const seen = new Set();
-  return [...(data.questions ?? []).map((q) => askLine(data, q, now)), ...todays(data).map((i) => cardLine(data, i)), ...(data.stopped ?? []).map((s) => stoppedLine(data, s))]
+  const seen = new Set(), today = localToday();
+  return [...(data.questions ?? []).map((q) => askLine(data, q, now)), ...todays(data).map((i) => cardLine(data, i, today)), ...(data.stopped ?? []).map((s) => stoppedLine(data, s))]
     .filter((l) => !seen.has(l.id) && seen.add(l.id));
 }
 
@@ -175,7 +175,7 @@ function stoppedCard(data, pick) {
 export const counts = (data, whose = ALL) => {
   const all = needs(data).filter((l) => visible(l, whose));
   return {
-    needs: all.length, tasks: taskLines(data).filter((l) => visible(l, whose)).length, 
+    needs: all.length, get tasks() { return taskLines(data).filter((l) => visible(l, whose)).length; }, // only when asked: it goes through every task, and each draw is here three times
     snoozed: (data.cards?.snoozed ?? []).filter((x) => visible(place(data, x.project ?? x.under), whose)).length, failed: Object.keys(data.failed ?? {}),
   };
 };
@@ -212,7 +212,8 @@ function right(l) {
   if (l.kind === "task" || l.kind === "step") return [l.when, l.deadline && `deadline ${l.deadline}`].filter(Boolean).join(" · ") || l.what;
   return l.what;
 }
-export const listRow = (l, more = {}) => ({ row: { id: l.id, dot: l.dot, title: l.title, right: right(l), late: l.when?.endsWith("late") || l.deadline?.endsWith("late"), ref: l.ref, closes: l.closes, ...(l.kind === "plan" && { plan: true }), ...more } });
+/** `note`: under the short line of what is asked, how long it takes and since when it waits. */
+export const listRow = (l, more = {}) => ({ row: { id: l.id, dot: l.dot, title: l.title, right: l.asks ? right(l) : lineWords(right(l), l), ...(l.asks && { note: lineWords([l.size, l.when].filter(Boolean).join(" · ") || right(l), l) }), late: l.when?.endsWith("late") || l.deadline?.endsWith("late"), ref: l.ref, closes: l.closes, ...(l.kind === "plan" && { plan: true }), ...more } });
 
 /** One group's lines: two and "N more" when it is long. `open` has how many an opened one shows; the picked line and plans always show. */
 function section(key, name, rows, open, pick) {
@@ -224,21 +225,40 @@ function section(key, name, rows, open, pick) {
   return [...out, ...shown, { more: key, words: rest ? `${rest} more from ${name}` : "Show fewer", to: rest ? most + OPEN_STEP : null }];
 }
 
-export function folded(key, name, rows, open, pick) {
+export function folded(key, name, rows, open, pick, tail = "") {
   if (!rows.length) return [];
-  const shown = open.has(key), most = open.get(key);
-  const head = { fold: key, name, n: rows.length, open: shown };
-  if (!shown) return [head];
-  return [head, ...rows.filter((x, i) => i < most || x.row?.id === pick), ...(rows.length > most ? [{ more: key, words: `${rows.length - most} more`, to: most + OPEN_STEP }] : [])];
+  const head = { fold: key, name, n: rows.length, tail, open: open.has(key) };
+  return head.open ? [head, ...firstOf(key, rows, open, pick)] : [head];
+}
+const firstOf = (key, rows, open, pick) => {
+  const most = open.get(key) ?? OPEN_STEP;
+  return [...rows.filter((x, i) => i < most || x.row?.id === pick), ...(rows.length > most ? [{ more: key, words: `${rows.length - most} more`, to: most + OPEN_STEP }] : [])];
+};
+
+export const ROWS_MOST = 150; // lines on a page at a press that unfolds: Herdr breaks off a draw of about 50 ms, sooner on a busy Mac
+export const { DUE_SHOWN } = globalThis.viewRules;
+const { lineWords } = globalThis.viewRules;
+/** The tasks that are due: more than three are one line until it is pressed. `rows`: what is drawn of them when open. */
+export function dueFold(key, due, rows, open) {
+  if (due.length <= DUE_SHOWN) return rows;
+  const head = { fold: key, name: "Due", n: due.length, tail: lateWords(due.filter((l) => l.overdue).length), open: open.has(key) };
+  return head.open ? [head, ...rows] : [head];
+}
+
+/** Open tasks as one line; opened, those to do and then the backlog. `now`: what is drawn of the first, `n` of them. */
+export function taskFold(key, name, n, now, back, open, pick) {
+  if (!n && !back.length) return [];
+  const head = { fold: key, name, n: n + back.length, tail: taskWords(n, back.length), open: open.has(key), rows: Math.min(n, OPEN_STEP) + Math.min(back.length, OPEN_STEP) };
+  return head.open ? [head, ...now, ...(back.length ? [{ sect: "Backlog", n: back.length }, ...firstOf(`back:${key}`, back, open, pick)] : [])] : [head];
 }
 
 /** The reports of the last week, newest first, whole: the messages list holds only the newest few hundred. */
 const finished = (data) => kept(data.said, "finished", () => (data.said?.mine?.finished ?? []).map((m) => ({ ...m, id: `m:s:${m.id}`, message: m.id, tool: "task-session", time: Date.parse(m.at) }))
   .sort((a, b) => b.time - a.time));
 
-/** {groups, below, ids}. `fold`: under a view, what waits for a reply and what is finished are one line each. `groups` and `below` are what to draw in order: {sect, n}, {row}, {more, words, to}, {fold, name, n, open} or
+/** {groups, below, ids}. `flat`: under a view, what is finished isn't grouped by project. `groups` and `below` are what to draw in order: {sect, n}, {row}, {more, words, to}, {fold, name, n, tail, open} or
  *  {off}. `ids` are the lines that can be opened, as they are on screen. `open` is a Map of what is unfolded; `gone(line)` hides one. */
-export function oneList(data, { whose = ALL, by = byProject, open = new Map(), pick = null, gone = () => false, fold = false, now = Date.now() } = {}) {
+export function oneList(data, { whose = ALL, by = byProject, open = new Map(), pick = null, gone = () => false, flat = false, now = Date.now() } = {}) {
   const named = new Map(); // a project is looked up once: hundreds of reports share a few
   const placed = (project) => named.get(project) ?? named.set(project, place(data, project)).get(project);
   const shows = (project) => visible(placed(project), whose);
@@ -247,15 +267,16 @@ export function oneList(data, { whose = ALL, by = byProject, open = new Map(), p
   const due = mine.filter((l) => l.kind === "task"); // a task that is only due asks less than what waits for an answer
   const family = mine.filter((l) => l.kind === "request"); // the family's stand first, whatever the project
   const groups = [...(family.length ? [{ sect: "From the family", n: family.length }, ...family.map((l) => listRow(l))] : []),
-    ...byGroup(mine.filter((l) => l.kind !== "task" && l.kind !== "request"), "group"), ...(due.length ? [{ sect: "Due", n: due.length, big: true }, ...byGroup(due, "due")] : [])];
+    ...byGroup(mine.filter((l) => l.kind !== "task" && l.kind !== "request"), "group"), ...dueFold("due", due, due.length ? [...(due.length > DUE_SHOWN ? [] : [{ sect: "Due", n: due.length, big: true }]), ...byGroup(due, "due")] : [], open)];
 
-  const waiting = waitingForReply(data, whose).filter((l) => !gone(l)).map((l) => listRow(l, { right: [l.project, l.when].filter(Boolean).join(" · ") || l.what }));
+  const waiting = waitingForReply(data, whose).filter((l) => !gone(l)).map((l) => listRow(l, { note: "", right: [l.project, l.when].filter(Boolean).join(" · ") || l.what }));
   const done = finished(data).filter((m) => m.time > now - WEEK && shows(m.project))
     .map((m) => ({ project: placed(m.project).project, time: m.time, m }));
   // a report is worded only if it is shown, as in `search`
-  const report = (x) => (x.report ? { row: { id: x.row.id, dot: "green", title: oneLine(x.report.result || x.report.text), right: ago(x.report.at, now) } } : x);
-  const reports = fold ? folded("finished", "Finished", done.map((d) => ({ row: { id: d.m.id }, report: d.m })), open, pick).map(report) : gather(done, byProject) // newest first: the groups come in the order of their newest
-    .flatMap(([name, list]) => section(`fin:${name}`, name, list.map((d) => ({ row: { id: d.m.id }, report: d.m })), open, pick).map(report));
+  const report = (x) => (x.report ? { row: { id: x.row.id, dot: "green", title: oneLine(x.report.result || x.report.text), right: lineWords(ago(x.report.at, now), { replied: x.report.replied, result: x.report.thread?.length }) } } : x);
+  const last = FINISHED, shut = { fold: "finished", name: last, n: done.length, tail: "", open: open.has("finished") };
+  const reports = flat ? folded("finished", last, done.map((d) => ({ row: { id: d.m.id }, report: d.m })), open, pick).map(report) : !done.length ? [] : !shut.open ? [shut] : [shut, ...gather(done, byProject) // newest first: the groups come in the order of their newest
+    .flatMap(([name, list]) => section(`fin:${name}`, name, list.map((d) => ({ row: { id: d.m.id }, report: d.m })), open, pick).map(report))];
   const today = localToday(new Date(now));
   const answered = everySaid(data).filter((m) => m.kind === "answer" && m.from.kind === "person" && nameOf(data, m.from) === "you" && localToday(new Date(m.time)) === today && shows(m.project))
     .map((m) => ({ row: { id: m.id, dot: "grey", title: oneLine(m.about || m.text), right: `You: ${clip(oneLine(m.text), 40)}` } }));
@@ -263,16 +284,16 @@ export function oneList(data, { whose = ALL, by = byProject, open = new Map(), p
     .map((x) => { const d = new Date(x.until); return { off: { id: x.id, title: x.title, until: `until ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}` } }; });
 
   const below = [
-    ...(fold ? folded("waiting", "Waiting for a reply", waiting, open, pick) : waiting.length ? [{ sect: "Waiting for a reply", n: waiting.length }, ...waiting] : []),
-    ...(fold ? reports : reports.length ? [{ sect: "Finished", n: done.length, big: true }, ...reports] : []),
+    ...folded("waiting", "Waiting for a reply", waiting, open, pick),
+    ...reports,
     ...folded("answered", "You answered today", answered, open, pick),
     ...folded("off", "Put off", off, open, pick),
   ];
   return { groups, below, ids: [...groups, ...below].filter((x) => x.row).map((x) => x.row.id) };
 }
 
-/** With no view pressed, under what needs the user: every other open task, in rank order by where it stands, the backlog folded. What has a line
- *  above or below already isn't here again; one whose card `whose` hides is, as a card goes by its project and a task by its own area too. {n, entries, ids} */
+/** With no view pressed, under what needs the user: every other open task as one line, opened in rank order by where it stands, the backlog last. What has a line
+ *  above or below already isn't here again; one whose card `whose` hides is, as a card goes by its project and a task by its own area too. As `oneList`'s lines. */
 export function otherTasks(data, { whose = ALL, keep = () => true, open = new Map(), pick = null, today = localToday() } = {}) {
   const refs = new Map((data.queue ?? []).map((t) => [t.id, t.attrs?.ref])), shows = (project) => whose.kind === "all" || visible(place(data, project), whose);
   const above = new Set((data.cards?.snoozed ?? []).filter((x) => x.kind === "task" && shows(x.project ?? x.under)).map((x) => x.id.slice(2)));
@@ -280,7 +301,7 @@ export function otherTasks(data, { whose = ALL, keep = () => true, open = new Ma
   for (const q of data.questions ?? []) if (shows(q.project)) above.add(refs.get(q.task)).add(`t:${q.task}`);
   const groups = (data.board ? taskGroups(data, PLAIN, today) : [{ name: "", rows: taskLines(data) }]).map((g) => ({ ...g, rows: g.rows.filter((l) => !(l.ref && above.has(l.ref)) && !above.has(l.id) && keep(l)) })).filter((g) => g.rows.length);
   const line = (l) => listRow(l, { right: [l.project, l.when, l.deadline && `deadline ${l.deadline}`].filter(Boolean).join(" · ") });
-  const back = groups.find((g) => g.name === STATE_WORDS.backlog), most = open.get("all") ?? TASKS_SHOWN, entries = [];
+  const back = groups.find((g) => g.name === STATE_WORDS.backlog), most = open.get("rest") ?? TASKS_SHOWN, entries = [];
   let at = 0, hidden = 0;
   for (const g of groups.filter((g) => g !== back)) {
     const shown = g.rows.filter((l, i) => at + i < most || l.id === pick);
@@ -288,9 +309,8 @@ export function otherTasks(data, { whose = ALL, keep = () => true, open = new Ma
     hidden += g.rows.length - shown.length;
     if (shown.length) entries.push(...(g.name ? [{ sect: g.name, n: g.rows.length }] : []), ...shown.map(line));
   }
-  if (hidden) entries.push({ more: "all", words: `${hidden} more`, to: most + OPEN_STEP });
-  if (back) entries.push(...folded("backlog", "Backlog", back.rows, open, pick).map((x) => (x.fold || x.more ? x : line(x))));
-  return { n: groups.reduce((n, g) => n + g.rows.length, 0), entries, ids: groups.flatMap((g) => g.rows.map((l) => l.id)) };
+  if (hidden) entries.push({ more: "rest", words: `${hidden} more`, to: most + OPEN_STEP });
+  return taskFold("rest", "All other tasks", at, entries, (back?.rows ?? []).map(line), open, pick);
 }
 
 // --- search: the rules of `results()` on the phone's page, plus Tasks. It looks everywhere, whatever Filter says. --
@@ -311,7 +331,7 @@ const has = (of, q, words, turn) => {
 export const planRecords = (data) => [...(data?.cards?.items ?? []), ...(data?.cards?.snoozed ?? [])].filter((x) => x.kind === "plan" && x.record).map((x) => x.record);
 
 /** Lines with `q` (lower case) in them, in groups. `plan(record)` is what was read of a plan, `{text}`, if it was. -> {chips: [[group, how many]],
- *  kind: the one group shown or "", entries (as `oneList`'s), ids, more}. A put-off card can't be opened: its line has "Show again".
+ *  kind: the one group shown or "", entries (as `oneList`'s), ids, more}. A put-off card can't be opened: its line has "Bring it back".
  *  `until`: stop reading new lines at this time and say `more`; what was read is kept, so calling again gets further. */
 export function search(data, q, { plan = () => null, open = new Map(), kind = "", pick = null, now = Date.now(), until = Infinity, topics = null } = {}) {
   const turn = { until, read: 0, more: false };
@@ -353,7 +373,7 @@ export function search(data, q, { plan = () => null, open = new Map(), kind = ""
   const groups = [
     ["Your answers", [...(topics?.answers ?? [])].reverse().filter((a) => has(a, q, () => [a.text, a.about, a.title, projectName(a.project)], turn))
       .map((a) => row(`a:${a.id}`, "grey", a.about ? `${clip(oneLine(a.about), 120)} → ${a.text}` : a.text, () => [a.title || projectName(a.project), a.at && ago(a.at, now)]))],
-    ["Topics", (topics?.projects ?? []).flatMap((p) => p.topics.filter((t) => has(t, q, () => [t.title, t.name, t.about, t.line, ...t.steps.map((s) => s.name), ...(t.came ?? []).map((m) => m.text), ...(t.said ?? []).map((m) => m.text)], turn))
+    ["Topics", (topics?.projects ?? []).flatMap((p) => p.topics.filter((t) => has(t, q, () => [t.title, t.name, t.about, t.line, ...t.steps.map((s) => s.name), ...(t.page?.talk ?? []).flatMap((x) => [x.text, x.reply]), ...(t.came ?? []).map((m) => m.text), ...(t.said ?? []).map((m) => m.text)], turn))
       .map((t) => row(`p:${t.name}`, STAND_DOT[t.state], t.title, () => [p.project ?? NONE, topics.stands[t.state]])))],
     ["Tasks", tasks],
     ["Questions", found(false)],
@@ -401,6 +421,29 @@ export function columnOf(node) {
   if (node.type === "block" && node.content?.mod === "task-list" && node.content.props?.column) return node.id ?? null;
   for (const child of node.children ?? []) { const hit = columnOf(child); if (hit) return hit; }
   return null;
+}
+// Where a question, plan, topic or task opens: in the column, or in one tab of the main pane, Details. The layout's own option `details` says so
+// (Settings, Look; docs/screens.md).
+export const DETAILS = "view-details"; // that tab's mod
+export const OPEN = "needs-me.open"; // shared: what was pressed, for Details to take: {pick} or {topic, key}, and {order, from, at}
+export const THERE = "needs-me.details"; // shared: what Details has open: {pick, topic, key, order, from}. Only Details writes it
+export const TYPED = "needs-me.typed"; // shared: {n, words, plans}: what is half typed and marked, one for Overview and Details. `n` goes up at each change
+export const inMain = (options) => options?.details === "main";
+/** The one rule for where a thing opens. `what`: {card: its name} (a link), {pick: its line} or {topic, key} (no topic: the project), with `overview` if it has
+ *  no page in Details, and `order`, the lines beside it: the
+ *  next one after an answer comes from there. `herd`: Herdr's {layout, options, panes, spaces}. -> what to leave for the panel that takes it, and
+ *  the commands that bring it to the front: {key, value, commands}. */
+export function opens({ layout, options, panes, spaces }, what, now = Date.now()) {
+  const tabs = (spaces ?? []).find((s) => s.active)?.tabs ?? [];
+  const { card, overview, ...rest } = what;
+  if (!inMain(options) || overview) {
+    const block = columnOf(layout), own = !block && panes.find((p) => p.mod === "task-list");
+    return { key: LINK, value: { ...(card ? { name: card } : rest), at: now, opened: !block && !own },
+      commands: [block ? ["layout.show", { id: block }] : own ? ["tab.select", { id: own.tab }] : ["tab.new", { name: "Overview", mod: "task-list" }]] };
+  }
+  const own = panes.find((p) => p.mod === DETAILS), here = own && tabs.some((t) => t.id === own.tab), from = tabs.find((t) => t.active && t.id !== own?.tab)?.id;
+  return { key: card ? LINK : OPEN, value: { ...(card ? { name: card } : rest), ...(from && { from }), at: now },
+    commands: here ? [["tab.select", { id: own.tab }]] : [["tab.new", { name: "Details", mod: DETAILS }], ...(own ? [["pane.close", { pane: own.pane }]] : [])] };
 }
 /** This Mac has no server: the file reads and names none, by the same rule as `alone` in core/settings.py. Then Overview has no
  *  Mail, no add box and no task list but the agents' own, and says nothing of them. A file that is gone or doesn't read is trouble, not this. */
@@ -526,15 +569,12 @@ export const startArgs = (mix) => ["start", "--via", "screen", `--mix=${mix.name
 /** The agents a mix can be worked with: null is each task's own (its label), else the usual one. */
 export const agentChoices = (status) => [{ value: null, label: "each task's own" }, ...(status?.agents ?? []).map((a) => ({ value: a.name, label: a.open_only ? `${a.name} (only projects marked open)` : a.name }))];
 
-const CHOICE_WORDS = { close: "Close it" };
-export const choiceLabel = (c) => CHOICE_WORDS[c] ?? c;
-
 export const SNOOZES = [["1 hour", "hour"], ["Tomorrow", "day"], ["1 week", "week"], ["1 month", "month"]];
 
 /** The picked card, one design for every kind: `q:ID` (an agent's question), `t:ID` (a queued task), `c:ID` (one of today's cards).
  *  `thread` is `gi show TASK --json` for the first two. Null if it is gone.
- *  Rows in a fixed order, fed only by the card's data: `answers` (its own buttons), `words` (the box), `standard` (Discuss, Snooze,
- *  Go to session, Move to backlog: only what that list's command can do). `tool` is the program every button of the card runs. */
+ *  Rows in a fixed order: `answers` (its own buttons), `words` (the box and what stands beside it), `standard` (the rest). Which a card has, with their
+ *  words, is `core/buttons.py`'s (`buttons` of the data, by `rowsOf`; a task's by `taskOf`). `tool`: the program every button of the card runs. */
 export function card(data, pick, thread, now = Date.now()) {
   if (!pick || pick.startsWith("p:") || pick.startsWith("a:")) return null; // `p:` a topic, `a:` an answer found by the search: `topics.js` draws them
   if (pick.startsWith("c:")) return withTask(data, todayCard(data, pick, now));
@@ -558,9 +598,7 @@ export function card(data, pick, thread, now = Date.now()) {
     title: q?.title ?? t.title, text: q?.text ?? "", kind: q ? kindWords(q.kind) : stateWords(t),
     project: q?.project ?? t?.attrs?.project ?? "", when: q ? ago(q.asked, now) : "",
     report: t?.report ?? "", proof: null, bullets: [], due: "",
-    answers: (q?.choices ?? []).map((v) => ({ id: v, label: choiceLabel(v), action: "answer", value: v, strong: true })),
-    words: q ? { send: true, change: false, placeholder: q.kind === "question" ? "Or type an answer" : "Not right? Say what to do about it" } : null,
-    standard: [], // gi has no snooze, discuss or session to go to yet: nothing is offered that it can't do
+    ...rowsOf(q?.buttons),
     stop: t?.state === "doing", closeTask: !!t && !q && t.state !== "doing",
     before: (thread ?? []).filter((m) => m.id !== q?.id).map((m) => ({ id: m.id, who: m.from?.name ?? "", kind: m.kind, text: m.text, when: ago(m.at, now) })),
   };
@@ -568,92 +606,93 @@ export function card(data, pick, thread, now = Date.now()) {
   return c;
 }
 
-/** The choices a question card shows as buttons (as the live panel). */
-const choicesOf = (i) => (i.ask === "yesno" ? [["Yes", "yes"], ["No", "no"]] : i.ask === "todo" ? [["It works", "it works"]] : ["choose", "send", "heard"].includes(i.ask) ? i.choices.map((v) => [v, v]) : []);
+// what a button of `core/buttons.py` is called here: [its row, id, action]. The others are the card's own answers
+const PLACES = { discuss: "standard", off: "standard", go: "standard", "reopen-session": "standard", see: "standard", pics: "standard" };
+const ACTIONS = { off: "snooze", "show-plan": "plan-card", "reopen-session": "open" };
+export const BRING_BACK = "Bring it back"; // on a line of what was put off: a card has this one button then (tests/test_buttons.mjs holds it to the table)
 
-const SESSION = [["start", "Start with Claude"], ["alone", "I'm on it"], ["off", "Not on it"], ["go", "Go to session"]];
-/** A task's session: go to it, or start. `task-session` says which (`actions`), for today's cards and for the task list alike. */
-const sessionButtons = (actions = []) => SESSION.filter(([id]) => actions.includes(id)).map(([id, label]) => ({ id, label, action: id }));
+/** The three rows of a card, from its `buttons`: {answers, words, standard}. */
+export function rowsOf(buttons) {
+  const all = [...(buttons?.show ?? []), ...(buttons?.more ?? [])], at = all.findIndex((b) => "box" in b), beside = at < 0 ? null : all[at + 1];
+  const out = { answers: [], words: beside && { placeholder: all[at].box, id: beside.id, label: beside.label, strong: !!beside.main }, standard: [] };
+  for (const b of all) {
+    if (b === beside || "box" in b) continue;
+    const action = ACTIONS[b.id] ?? b.id;
+    out[PLACES[b.id] ?? "answers"].push({ id: b.id === "answer" ? `c-${b.label}` : action, label: b.label, action, value: b.value, strong: !!b.main, ...(b.ask && { ask: b.ask }) });
+  }
+  return out;
+}
+
+const NAMED = { start: "Start with Claude", store: "Open in Todoist" }; // core/ names neither
+/** A task's buttons, from its `buttons`: {show, more}, each in order. A family request's go another way (`requestCard`). */
+const taskOf = (buttons) => {
+  const made = (b) => { const id = b.id === "doing" ? "alone" : b.id; return { id, label: NAMED[id] ?? b.label, action: id, strong: !!b.main, ...(b.ask && { ask: b.ask }) }; };
+  return { show: (buttons?.show ?? []).map(made), more: (buttons?.more ?? []).map(made) };
+};
+
+/** What was said on a card: `said`, the last words and the reply, which stand open; `waits`: what is said while there is none; `before`: the rest, folded. */
+function saidOn(thread, now) {
+  const { before, now: last } = globalThis.viewRules.spoken(thread ?? []), row = (m, n) => ({ id: `h${n}`, who: m.who ?? "", kind: "", text: m.text, when: m.at ? ago(new Date(m.at * 1000).toISOString(), now) : "" });
+  const again = last.length && "none" in last[last.length - 1] ? last[last.length - 1].text : null;
+  return { said: last.map((m, n) => ({ ...row(m, before.length + n), who: m.who === "claude" ? "Reply" : "You" })), waits: globalThis.viewRules.awaits(thread ?? []), again, before: before.map(row) };
+}
 
 /** One of today's cards, with the buttons the router allows it (`actions`): same order and words as the live panel's card. */
 function todayCard(data, pick, now) {
   const i = (data.cards?.items ?? []).find((x) => x.id === pick.slice(2));
   if (!i) return null;
-  if (i.request) return requestCard(data, pick, i.task, i.title, i.request, place(data, i.project ?? i.under).project);
-  const has = (a) => i.actions.includes(a), theirs = i.ask === "send" || i.ask === "heard"; // the person outside (core/guest.py)
-  const answers = choicesOf(i).map(([label, value]) => ({ id: `c-${label}`, label, action: "answer", value, strong: true }));
-  if (has("approve")) answers.push({ id: "approve", label: "Approve", action: "approve", strong: true });
-  if (has("done")) answers.push({ id: "done", label: "Done", action: "done" });
-  if (has("again")) answers.push(...AGAIN);
-  if (has("took")) answers.push({ id: "took", label: "I've passed it on", action: "took", strong: true });
-  if (has("plan")) answers.push({ id: "plan-card", label: "Show me the plan", action: "plan-card", strong: true }); // a plan that waits with no card
+  if (i.request) return requestCard(data, pick, i.task, i.title, i.request, place(data, i.project ?? i.under).project, i.buttons);
+  const task = !!i.task && (i.kind === "task" || i.kind === "step");
   const c = {
     pick, tool: "task-session", item: i, number: null, task: i.task ?? null, key: i.key ?? null,
     sender: { name: ["question", "plan", "unanswered"].includes(i.kind) ? "session" : i.kind === "waits" ? "topic" : "Todoist", round: false }, message: i.message ?? null,
     title: i.title, text: i.text ?? "", kind: KIND_CARD[i.kind] ?? i.kind, project: place(data, i.project ?? i.under).project, when: i.due ? `due ${i.due}` : "",
     report: "", proof: null, bullets: i.summary ?? [], due: i.due ?? "", deadline: i.deadline ?? "", plan: i.file ?? "",
-    answers, record: i.kind === "plan" && i.file ? i.record ?? null : null, // a plan's text is read by this (card-plan.js)
-    words: i.actions.length && i.kind !== "unanswered" && i.kind !== "waits" ? { // those have no question to type to
-      send: !theirs && (has("answer") || has("change")), change: has("change"), placeholder: theirs ? "What should be different, or what to discuss" : "Type an answer, or what to discuss" } : null,
-    standard: [], stop: false, closeTask: false,
-    before: i.thread?.length ? i.thread.map((m, n) => ({ id: `h${n}`, who: m.who ?? "", kind: "", text: m.text, when: "" })) : earlier(data, i, now),
+    ...(task ? { answers: [], words: null, standard: [], rows: taskOf(i.buttons) } : rowsOf(i.buttons)),
+    record: i.kind === "plan" && i.file ? i.record ?? null : null, // a plan's text is read by this (card-plan.js)
+    stop: false, closeTask: false, taskCard: task,
+    ...saidOn(i.thread, now), ...(i.thread?.length ? {} : task ? saidOnTask(data, i.task, now) : { before: earlier(data, i, now) }),
   };
-  if (has("discuss") || has("talk")) c.standard.push({ id: "discuss", label: "Discuss", action: "discuss" });
-  if (has("snooze")) c.standard.push({ id: "snooze", label: theirs ? "Later" : "Snooze", action: "snooze" });
-  if (has("pics")) c.standard.push({ id: "pics", label: "Open the pictures", action: "pics" });
-  if (has("see")) c.standard.push({ id: "see", label: "See the change", action: "see" }); // the lines of a small change
-  if (c.task) c.standard.push(...sessionButtons(i.actions));
-  else if (i.asked_by) c.standard.push({ id: "go", label: "Go to session", action: "go" }); // a plan: the session that asked
-  if (has("backlog") && c.task) c.standard.push({ id: "backlog", label: "Move to backlog", action: "backlog" });
-  c.taskCard = !!c.task && (i.kind === "task" || i.kind === "step");
   return c;
 }
 
 // --- the old Tasks panel's buttons, moved over ---
 
 /** As the panel's, in its words (a test compares them). */
-export const REQUEST = [["do-it", "Do it"], ["not-now", "Not now"], ["done", "Done"], ["cant", "Can’t"]];
+export const REQUEST = [["do-it", "Do it"], ["not-now", "Not now"], ["done", "Done"], ["cant", "Can't"]];
 
 /** A family request: who asked, their words and the four buttons, nothing that runs them. */
-function requestCard(data, pick, task, title, from, project) {
+function requestCard(data, pick, task, title, from, project, buttons) {
   return { pick, tool: "task-session", board: pick.startsWith("b:"), number: null, task, closes: task, key: null, item: null, sender: { name: from, round: true }, kind: "family request",
-    project, when: "", title, text: `From ${from}`, answers: REQUEST.map(([value, label]) => ({ id: `r-${value}`, label, action: "request", value, strong: value === "do-it" })),
-    words: null, standard: [], report: "", proof: null, bullets: [], due: "", plan: "", stop: false, closeTask: false, before: earlier(data, { task }, Date.now()) };
+    project, when: "", title, text: `From ${from}`, answers: (buttons?.show ?? []).map((b) => ({ id: `r-${b.id}`, label: b.label, action: "request", value: b.id, strong: !!b.main })),
+    words: null, standard: [], report: "", proof: null, bullets: [], due: "", plan: "", stop: false, closeTask: false, ...saidOnTask(data, task, Date.now()) };
 }
 
-const macSession = (description) => /^Continue: (mac [0-9a-f-]{36} .+)$/m.test(description);
-const hermesSession = (description) => /^Continue: ([A-Za-z0-9._-]+)\s*$/m.test(description);
 const leftOff = (description) => [...description.matchAll(/^Left off: (.+)$/gm)].pop()?.[1] ?? "";
 
-/** What a task's card gets from the task itself: Pause, Run unattended, the front desk, Open in Todoist, "Left off" and, on a card of
- *  today's, Wait. The same rules as the old panel's. Without the task list only what needs none of it. */
+/** What a task's card gets from the task itself: "Left off", its note, what its Date and Place can be, and on a card of today's its own words.
+ *  Without the task list only what needs none of it. */
 function withTask(data, c) {
   if (!c?.taskCard) return c;
   const t = boardTasks(data.board).find((x) => x.id === c.task);
-  c.standard.push({ id: "todoist", label: "Open in Todoist", action: "todoist" });
   if (!t) return c;
   const description = t.description ?? "";
-  const session = macSession(description) || hermesSession(description) || (data.board.in_main || []).includes(t.id) || (data.labelled ?? []).includes(t.id);
-  const pause = (t.state === "doing" && session) || !!t.actions?.includes("pause");
-  const at = c.standard.length - 1;
-  c.standard.splice(at, 0, ...[pause && { id: "pause", label: "Pause", action: "pause" },
-    !pause && { id: "unattended", label: "Run unattended", action: "unattended" },
-    !session && t.actions?.includes("start") && { id: "desk", label: "Hand to the front desk", action: "desk" }].filter(Boolean));
+  c.attrs ??= attrsOf(data, t, localToday(), true).filter((a) => ASKED.includes(a.name));
+  c.has = (data.board.in_main ?? []).includes(t.id) ? "The front desk has it." : [...c.rows.show, ...c.rows.more].some((b) => b.action === "go") ? "A session has it." : "";
   c.left = t.state !== "doing" ? leftOff(description) : "";
   c.where = t.note ? `Note: ${t.note}` : t.folder ? `Project notes: ${t.folder}` : "";
   if (!c.board) {
-    c.wait = !t.recurring;
     c.about = clip(description.split("\n").filter((l) => !/^\s*(Continue:|obsidian:\/\/|Left off:)/.test(l)).join("\n").trim(), 600);
   }
   return c;
 }
 
-/** A task's buttons: four in sight, Done among them, and the rest behind More. */
-export function taskRows(c) {
-  const by = (id) => c.standard.find((s) => s.id === id);
-  const first = [by("go") ?? by("start"), by("pause") ?? by("off") ?? by("alone"), by("snooze")].filter(Boolean);
-  return { first, rest: ["unattended", "desk", "off", "alone", "discuss", "backlog", "todoist"].map(by).filter((s) => s && !first.includes(s)) };
-}
+/** The buttons of a task that ask something first, under More: a date to wait until, its date, its place. */
+export const ASKS = ["wait", "due", "context"];
+const ASKED = ["due", "context"]; // of these what is asked are the choices of the task's own attribute
+
+const planCard = (project, title, note, topic) => ["ask", project, `Plan for: ${title.replace(/[\[\]]/g, "")}`, "--plan", "--summary", "Read it, then say yes or what to change",
+  "--file", note, "--topic", topic];
 
 /** The arguments each button runs, for the program the card names (`c.tool`). null: nothing to run.
  *  gi: answers are marked `--via screen`. task-session: the same arguments the live panel runs, so both do the same. */
@@ -669,19 +708,20 @@ export function command(action, c, words) {
   }
   const key = c.key, task = c.task, id = c.item?.id ?? `t:${task}`;
   switch (action) {
+    case "unblock": return c.item?.topic ? ["topic", "--", "unblock", c.item.topic] : null;
     case "snooze": return w ? ["snooze", id, w] : null; // `words` is the chosen time: hour, day, week or month
     case "approve": return key ? ["answer", key, "Approved"] : null;
     case "took": return c.item?.took ? ["took", c.item.took] : null;
     // the card goes to the phone as any plan's: a plan that names people too, by its owner's own choice
-    case "plan-card": return c.item?.note && c.item.under ? ["ask", c.item.under, `Plan for: ${c.title.replace(/[\[\]]/g, "")}`, "--plan", "--summary", "Read it, then say yes or what to change",
-      "--file", c.item.note, "--topic", c.item.topic] : null;
+    case "plan-card": return c.item?.note && c.item.under ? planCard(c.item.under, c.title, c.item.note, c.item.topic) : null;
     case "answer": return key && w ? ["answer", key, w] : null;
     case "change": return key && w ? ["answer", key, `Change: ${w}`] : null;
     case "discuss": return key ? ["talk", key, w] : task ? ["talk-task", task, w] : null; // words or none
     case "pics": return key ? ["person", "pictures", key] : null;
     case "see": return key ? ["room-see", key] : null;
-    case "go": return task ? ["continue", task] : c.item?.asked_by ? ["resume", c.item.asked_by] : null;
+    case "go": return c.session ? ["resume", c.session.id] : task ? ["continue", task] : c.item?.asked_by ? ["resume", c.item.asked_by] : null;
     case "start": return task ? ["open", task] : null; // a session of its own; `task-session start` is the front desk's
+    case "back": return task ? ["bring-back", task] : null;
     case "alone": return task ? ["doing", task] : null;
     case "off": return task ? ["doing", task, "--off"] : null;
     case "done": return task ? ["done", task] : null;
@@ -849,7 +889,7 @@ export function planText(words) {
 export const PLAIN = { filters: [], by: "state", sort: "rank" };
 
 
-const STATE_WORDS = { doing: "Doing", todo: "To do", waiting: "Waiting", backlog: "Backlog", done: "Done" };
+const STATE_WORDS = { ...globalThis.viewRules.TASK_STATES, done: "Done" };
 const cap = (v) => (typeof v === "string" && v ? v[0].toUpperCase() + v.slice(1) : String(v));
 const stateName = (k) => STATE_WORDS[k] ?? cap(k);
 /** Attributes that are numbers or dates are filtered as "N or less" / "by DATE": every other one as "is". */
@@ -921,7 +961,7 @@ export const valueLabel = (a, v) => (a.less ? (a.key === "minutes" ? `${v} min o
 
 /** A filter of a view that no field of a task answers by itself, as a test of a task: due "today" or "week", which move, and where it stands.
  *  null: an ordinary one. The rules are core/view.js's. */
-const { DUE, STATUS, isDue } = globalThis.viewRules;
+const { DUE, STATUS, FINISHED, backWords, isDue, isLate, lateWords, stateTail, taskWords, waitGroups } = globalThis.viewRules;
 const STANDS = { doing: "works", waiting: "blocked", todo: "planned", backlog: "idea", done: "done" };
 /** Where a task stands, in a view's words. `asleep`: put off, so it doesn't need the user. */
 export const taskStatus = (t, asleep = false) => (!asleep && (t.state === "todo" || t.state === "doing") && (t.step || t.request) ? "needs" : STANDS[t.state] ?? "planned");
@@ -1082,34 +1122,31 @@ function choicesFor(a, t, data, today) {
 /** As in task-session (a test compares them): labels that say where a task came from or its state. */
 export const NOT_TOPIC = /^(?:(agent|via|filed)(-.*)?|gmail|calendar|capture|question|health|needs-triage|backlog|moved-to-backlog|dropped|doing|waiting|pin|important)$/i;
 
+/** What a task has and what each can be made, for its card. `may`: may it be changed now. */
+function attrsOf(data, t, today, may) {
+  return attributes(data.board).map((a) => {
+    const vs = valuesOf(a, t).filter((v) => v !== null);
+    const choices = may ? choicesFor(a, t, data, today) : null;
+    return { name: a.key, choices: choices?.length ? choices : null, date: a.key === "due" && !!choices, now: vs.map(String), value: vs.length ? vs.map((v) => (a.less ? String(v) : valueLabel(a, v))).join(", ") : "none" };
+  });
+}
+
 /** Done, and what to do with one task of Todoist's: the picked card of a board task (`b:ID`, or the agent's own `t:` card when an agent has it). */
 export function boardCard(data, pick, today = localToday(), now = Date.now()) {
   const id = pick.slice(2);
   const t = boardTasks(data.board).find((x) => x.id === id);
   if (!t) return null;
-  if (t.request && t.state !== "done") return requestCard(data, pick, t.id, t.title, t.request, t.project ? labelName(t.project) : "");
+  if (t.request && t.state !== "done") return requestCard(data, pick, t.id, t.title, t.request, t.project ? labelName(t.project) : "", t.buttons);
   const open = t.state !== "done", tick = open ? tickOf(data, t.id) : null;
-  const attrs = attributes(data.board).map((a) => {
-    const vs = valuesOf(a, t).filter((v) => v !== null);
-    const choices = open && !tick ? choicesFor(a, t, data, today) : null;
-    return { name: a.key, choices: choices?.length ? choices : null, date: a.key === "due" && !!choices, now: vs.map(String), value: vs.length ? vs.map((v) => (a.less ? String(v) : valueLabel(a, v))).join(", ") : "none" };
-  });
+  const attrs = attrsOf(data, t, today, open && !tick);
   const text = (t.description ?? "").split("\n").filter((l) => !/^\s*(Continue:|obsidian:\/\/|Left off:)/.test(l)).join("\n").trim();
-  const answers = open && tick !== "waiting" ? [{ id: "done", label: "Done", action: "done" }] : [];
-  const standard = [];
-  if (open && !tick) {
-    standard.push({ id: "discuss", label: "Discuss", action: "discuss" });
-    if (t.state === "todo" || t.state === "doing") standard.push({ id: "snooze", label: "Snooze", action: "snooze" }); // the others are never under Needs you
-    standard.push(...sessionButtons(t.actions));
-    if (t.state !== "backlog") standard.push({ id: "backlog", label: "Move to backlog", action: "backlog" });
-  }
+  const answers = tick && open && tick !== "waiting" ? [{ id: "done", label: "Done", action: "done" }] : []; // its words say when to press it
   const until = (data.cards?.snoozed ?? []).find((x) => x.id === `t:${t.id}`)?.until, end = until && new Date(until);
   return {
     pick, tool: "task-session", board: true, number: null, task: t.id, closes: t.id, tick: TICK_WORDS[tick] ?? "", key: null, item: null, sender: { name: "Todoist", round: false },
     title: t.title, text: clip(text, 600), kind: stateName(t.state), project: attributes(data.board).find((a) => a.key === "project")?.values.find((o) => o.value === t.project)?.label ?? t.project ?? "",
-    when: [t.due && `due ${t.due}`, t.deadline && `deadline ${t.deadline}`, end && `snoozed until ${localToday(end)} ${end.toTimeString().slice(0, 5)}`].filter(Boolean).join(" · "), report: "", proof: null, bullets: [], due: "", plan: "", answers,
-    words: open && !tick ? { send: false, change: false, wait: true, placeholder: "Wait until YYYY-MM-DD" } : null,
-    standard, stop: false, closeTask: false, before: earlier(data, { task: t.id }, now), attrs, taskCard: open && !tick,
+    when: [t.due && `due ${t.due}`, t.deadline && `deadline ${t.deadline}`, end && `put off until ${localToday(end)} ${end.toTimeString().slice(0, 5)}`].filter(Boolean).join(" · "), report: "", proof: null, bullets: [], due: "", plan: "", answers,
+    words: null, standard: [], rows: taskOf(open && !tick ? t.buttons : null), stop: false, closeTask: false, ...saidOnTask(data, t.id, now), attrs, taskCard: open && !tick,
   };
 }
 
@@ -1119,8 +1156,7 @@ export function boardCard(data, pick, today = localToday(), now = Date.now()) {
 export const SAID_SHOWN = 50; // a page: Herdr stops a draw that takes too long
 /** Which messages: with people, or between agents only (never mixed in, never counted); and from or to one name, or "" for anyone. */
 export const TALK = { agents: false, who: "", page: 0 };
-const SAID_WORDS = { saved: "not picked up yet", held: "held", sent: "handed over", arrived: "no answer yet", answered: "answered", ended: "ended, no answer", closed: "task closed", refused: "not used" };
-const AGAIN = [{ id: "again", label: "Send again", action: "again", strong: true }, { id: "enough", label: "No answer needed", action: "enough" }];
+const SAID_WORDS = { saved: "not picked up yet", held: "held", sent: "handed over", arrived: "no answer yet", answered: "answered", way: "on its way", none: "no answer came", ended: "ended, no answer", closed: "task closed", refused: "not used" };
 
 /** Both lists as one, newest first. `id` is the line's; `message` the one the commands take. */
 function everySaid(data) {
@@ -1140,6 +1176,16 @@ export function messagesOf(data, talk = TALK, whose = ALL) {
 }
 export const messageLine = (data, m, now = Date.now()) => ({ id: m.id, mark: m.from.kind, who: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`,
   title: oneLine(m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended" && !m.over });
+
+/** Where a message that was written on a plan, a topic or a project opens: {name, key, pick}, the topic (null: the project's page), its project and the plan's card
+ *  while that is open. null: it has a page of its own, as one has whose topic is gone, or that its project doesn't show any more. */
+export function askedOn(data, glance, id) {
+  const m = id?.startsWith("m:s:") ? everySaid(data).find((x) => x.id === id) : null, at = m && globalThis.viewRules.askedAt(m);
+  if (!at) return null;
+  const t = at.topic && topicOf(glance, at.topic), p = at.project && (glance?.projects ?? []).find((p) => p.project === at.project);
+  if (t) return { name: t.name, key: t.project ?? "", pick: at.card ? `c:q:${at.card}` : null, title: m.text };
+  return p?.quick?.some((x) => x.id === m.message) ? { name: null, key: p.project, pick: null, title: m.text } : null;
+}
 
 /** Everyone who said or was told something in this view, by name. The user is in all of the first one, so isn't a choice. */
 export const talkers = (data, talk) => [...new Set(ofTalk(data, talk).flatMap((m) => [m.from, m.to]).filter((w) => nameOf(data, w) !== "you").map((w) => w.name))].sort();
@@ -1164,8 +1210,17 @@ function earlier(data, { key, task, session, tool = "task-session", pick }, now)
   const same = all.slice(pick && at < 0 ? all.length : at + 1).filter((m) => m.tool === tool &&
     ((key && m.key === key) || (task && m.task === task) || (!key && !task && session && !m.key && !m.task && m.session?.id === session.id)));
   const texts = new Set(all.filter((m) => m.from.kind !== "person").map((m) => m.text)); // an answer that is a message of its own shows once
-  return same.reverse().flatMap((m) => [{ id: m.id, who: nameOf(data, m.from), kind: saidWords(m), text: m.about ? `${m.about}\n${m.text}` : m.text, when: ago(m.at, now) },
-    ...(m.came && !texts.has(m.came.text) ? [{ id: `${m.id}-came`, who: nameOf(data, m.to), kind: "answer", text: m.came.text, when: ago(m.came.at, now) }] : [])]);
+  return same.reverse().flatMap((m) => [{ id: m.id, talk: m.kind === "discuss" || m.kind === "reply", who: nameOf(data, m.from), kind: saidWords(m), text: m.about ? `${m.about}\n${m.text}` : m.text, when: ago(m.at, now) },
+    ...(m.came && !texts.has(m.came.text) ? [{ id: `${m.id}-came`, talk: true, who: nameOf(data, m.to), kind: "answer", text: m.came.text, when: ago(m.came.at, now) }] : [])]);
+}
+
+/** What was said on a task: as on any card if today's card of it has the talk, else from the messages, where the last thing said is a talk. */
+function saidOnTask(data, task, now) {
+  const thread = (data.cards?.items ?? []).find((i) => i.task === task && i.id === `t:${task}`)?.thread;
+  if (thread?.length) return saidOn(thread, now);
+  const rows = earlier(data, { task }, now), at = rows.findLastIndex((r) => r.who === "you");
+  if (at < 0 || !rows.slice(at).every((r) => r.talk)) return { before: rows };
+  return { said: rows.slice(at).map((r) => ({ ...r, who: r.who === "you" ? "You" : "Reply" })), waits: at === rows.length - 1 ? `${cap(rows[at].kind)}.` : "", before: rows.slice(0, at) };
 }
 
 /** One message: where it went, whether it arrived, which session has it and if that is still open, and what came back. */
@@ -1173,27 +1228,23 @@ function messageCard(data, pick, now) {
   const m = everySaid(data).find((x) => x.id === pick) ?? finished(data).find((x) => x.id === pick);
   if (!m) return null;
   const report = m.kind === "report" && (m.result || m.left);
-  // Send again and No answer needed only while the card that came back up is there: `task-session` decides that, not the screen
-  const back = m.tool === "task-session" && m.state === "ended" && !m.over && m.task ? (data.cards?.items ?? []).find((i) => i.kind === "unanswered" && i.task === m.task) : null;
   const inQueue = m.tool === "gi" && (data.queue ?? []).some((t) => t.id === m.task);
-  const done = m.tool === "task-session" && m.kind === "report" && finished(data).some((x) => x.id === m.id);
+  const rows = rowsOf(m.buttons);
   return {
     pick, tool: m.tool, number: null, task: m.task ?? null, key: m.key ?? null, ref: null, item: null, message: m.message, session: m.session ?? null,
     sender: { name: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`, round: round(m.from) }, title: (report && m.result) || m.about || oneLine(m.text), text: report || m.about || m.text !== oneLine(m.text) ? m.text : "",
     kind: m.kind, project: place(data, m.project).project, when: ago(m.at, now), report: "", proof: null, due: "", plan: "",
     bullets: [report && m.left && `Left: ${m.left}`, m.says, m.session && `Session${m.session.title ? ` “${clip(m.session.title, 80)}”` : ""}: ${m.session.alive ? "still open" : "ended"}`].filter(Boolean),
-    came: m.came ? { text: m.came.text, when: ago(m.came.at, now) } : null, answers: back ? AGAIN : [],
-    words: done ? { send: false, change: false, notRight: true, placeholder: "Not right? Say what" } : null,
-    standard: [...(m.tool === "task-session" && m.session ? [{ id: "open", label: m.session.alive ? "Open session" : "Reopen session", action: "open" }] : []),
-      ...(inQueue ? [{ id: "task", label: "Show its task", action: "show-task" }] : [])],
-    stop: false, closeTask: false, before: earlier(data, { ...m, pick }, now),
+    came: m.came ? { text: m.came.text, when: ago(m.came.at, now) } : null, ...rows,
+    standard: [...rows.standard, ...(inQueue ? [{ id: "task", label: "Show its task", action: "show-task" }] : [])],
+    stop: false, closeTask: false, ...(m.thread?.length && { ...saidOn(m.thread, now), ...(m.waits && { waits: m.waits }) }), before: earlier(data, { ...m, pick }, now),
   };
 }
 
 // --- Projects. `data` is `task-session projects-at-a-glance --json`: {projects, loose, stands, tasks_as_of}. It says where
 // every topic stands, puts them in order and says how a session can be gone to; here it is only laid out. ---
 
-const STAND_DOT = { needs: "red", stopped: "red", works: "green", blocked: "yellow", planned: "ring", idea: "ring", done: "ring" };
+const STAND_DOT = { needs: "red", stopped: "red", works: "green", blocked: "yellow", planned: "ring", idea: "ring", done: "ring", signed: "ring" };
 const NONE = "No project";
 const SESSION_WORDS = { works: "working", waits: "waits for you", idle: "idle", paused: "paused", ended: "ended" };
 const doneOf = (p) => `${p.done} of ${p.topics.length} done`;
@@ -1206,10 +1257,17 @@ export const topicOf = (data, name) => {
   return null;
 };
 
+/** The topic a card is on: the one it names, or the one that has it (a question about a task names none). By that a page leaves the topic out. */
+export const topicWith = (data, item, { task, message } = {}) => {
+  const all = (data?.projects ?? []).flatMap((p) => p.topics), on = (t) => [t.page?.came, t.page?.answers].some((l) => l?.some((x) => x.id === message));
+  const has = (item && all.find((t) => t.cards.some((c) => c.id === item.id))) ?? (task && all.find((t) => t.for === task || t.made?.includes(task))) ?? (message && all.find(on));
+  return topicOf(data, item?.topic ?? has?.name);
+};
+
 // --- the left side and what a project has. `glance` is the same answer; `glance.lines` are `core/one_view.py`'s: a line for each
 // project, and for what has no project by its area, with the cards on it that need the person. ---
 
-export const STATES = ["needs", "stopped", "works", "blocked", "planned", "idea", "tasks", "nothing", "done"]; // as `core/one_view.py` orders them
+export const STATES = ["needs", "stopped", "works", "planned", "blocked", "idea", "tasks", "nothing", "done"]; // as `core/one_view.py` orders them
 export const STATE_SHOWN = 6, STATE_CUT = 5; // more than six of a state: five and "N more"
 export const STAND_DOTS = { ...STAND_DOT, tasks: "grey" };
 const LINE_WORDS = { tasks: "Only tasks", nothing: "Nothing open" }; // the states no topic has
@@ -1252,7 +1310,7 @@ export function needsByLine(data, glance, { whose = ALL, gone = () => false, now
   return out;
 }
 
-/** The left side: {states: [{state, name, n, rows, more}], areas: rows, lines: {key: row}}. A row is {key, name, dot, line, side, n, state}.
+/** The left side: {states: [{state, name, n, rows, more}], areas: rows, lines: {key: row}}. A row is {key, name, dot, line, side, back, n, state}; `back`: of one whose topics all wait, when the first is back.
  *  `shows(line)`: is this project in the Filter? A line with something that needs the person shows whatever it says, as it passed it. */
 export function leftSide(data, glance, { whose = ALL, gone, open = new Map(), pick = null, now = Date.now() } = {}) {
   const found = needsByLine(data, glance, { whose, gone, now });
@@ -1262,11 +1320,14 @@ export function leftSide(data, glance, { whose = ALL, gone, open = new Map(), pi
     const area = key.startsWith("area:") ? key.slice(5) : null, project = area || !key ? null : key;
     lines.push({ project, area, name: area ? cap(area) : project ? list[0].project || project : "No project", rest: "tasks", first: "", side: "" });
   }
+  const asked = new Map((glance?.projects ?? []).map((p) => [p.project, p]));
   const rows = lines.map((l) => {
     const key = lineKey(l), mine = found.get(key) ?? [];
     const state = mine.length ? "needs" : l.rest;
     const at = l.project ? place(data, l.project) : { area: l.area ?? "", projectId: "" };
-    return { key, name: l.name, state, dot: STAND_DOTS[state] ?? "ring", line: mine.length ? mine[0].title : state === "done" || state === "tasks" || state === "nothing" ? "" : l.first, side: l.side, n: mine.length, byArea: !l.project, shown: mine.length > 0 || visible(at, whose) };
+    const replied = !!asked.get(l.project)?.new;
+    const back = state === "blocked" ? backWords((glance.projects ?? []).find((p) => p.project === l.project)?.topics ?? []) : "";
+    return { key, name: l.name, state, back: back && lineWords(back, { replied }), dot: STAND_DOTS[state] ?? "ring", line: mine.length ? mine[0].title : state === "done" || state === "tasks" || state === "nothing" ? "" : l.first, side: lineWords(l.side, { replied }), buttons: l.buttons, n: mine.length, byArea: !l.project, shown: mine.length > 0 || visible(at, whose) };
   }).filter((r) => r.shown);
   const words = { ...glance?.stands, ...LINE_WORDS };
   const states = STATES.map((state) => {
@@ -1299,18 +1360,31 @@ export function tasksOn(data, key, { skip = new Set(), gone = () => false, today
   return { now: rows.filter((x) => x.state !== "backlog"), back: rows.filter((x) => x.state === "backlog") };
 }
 
+/** A project's open tasks, less those under "Needs you", as one line. */
+export const projectTasks = (key, { now, back }, open, pick) => taskFold(`tasks:${key}`, "Tasks", now.length, firstOf(`tasks:${key}`, now, open, pick), back, open, pick);
+
+/** The topics these cards (by their lines) are about, by name. */
+export const topicsOf = (data, lines) => new Set((data.cards?.items ?? []).filter((i) => i.topic && lines.has(`c:${i.id}`)).map((i) => i.topic));
+
 /** The picked project's topics by where they stand; null when it has none of its own here. */
 export function projectView(data, key, shows = () => true) {
   const p = projectsShown(data, shows).find((x) => keyOf(x) === key);
   if (!p) return null;
+  const open = data.open ?? Object.keys(data.stands), of = (state) => p.topics.filter((t) => t.state === state);
+  // the rows are made when they are drawn: most groups are folded, and one can have a hundred topics
   const groups = Object.entries(data.stands).map(([state, word]) => ({
-    state, name: state === "planned" && p.queue ? `${word}, in this order` : word,
-    rows: p.topics.filter((t) => t.state === state).map((t, n) => ({ name: t.name, title: t.title, line: state === "done" ? "" : t.line, side: [stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), dot: STAND_DOT[state], nr: state === "planned" && p.queue ? n + 1 : 0,
-      live: sessionRows(t.sessions, []).live.map((e) => ({ ...e, state: SESSION_WORDS[t.sessions.find((x) => x.id === e.id).state] })) })),
-  })).filter((g) => g.rows.length);
+    state, name: word, n: of(state).length, open: open.includes(state), tail: stateTail(state, of(state)), waits: state === "blocked" ? () => waitRows(p.topics) : null,
+    made: null,
+    get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, line: state === "done" ? "" : t.line, side: [stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), dot: STAND_DOT[state], nr: state === "planned" && p.queue ? n + 1 : 0,
+      live: sessionRows(t.sessions, []).live.map((e) => ({ ...e, state: SESSION_WORDS[t.sessions.find((x) => x.id === e.id).state] })) }))); },
+  })).filter((g) => g.n);
   return { key: keyOf(p), name: p.project ?? NONE, count: p.topics.length ? doneOf(p) : "", cards: p.cards, sessions: sessionRows(p.sessions, []),
     loners: (p.loners ?? []).map((x) => ({ id: x.id, name: x.title, button: x.button ?? null, args: x.args ?? null, note: x.note ?? "" })), groups: groups.filter((g) => g.state !== "done"), done: groups.find((g) => g.state === "done") ?? null };
 }
+
+/** The topics that wait, in their groups: [{name, rows: {topic name: {line, side}}}]: why, for what, and the day it is back. */
+const waitRows = (topics) => waitGroups(topics).map(({ name, rows }) => ({ name, rows: new Map(rows.map(({ topic: t, words, day }) =>
+  [t.name, { line: [...words, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), side: day }])) }));
 
 /** Sessions as rows: {live, earlier}; each has its words and either a button (`args` for `task-session`) or a note in its place. */
 function sessionRows(sessions, steps) {
@@ -1324,30 +1398,51 @@ function sessionRows(sessions, steps) {
 
 export const PAGE_SHOWN = 10; // answers, or things that came out: the newest, and "N more"
 
-/** Topics with something new since the user looked, the newest first, less the one that is open. */
-export function newsList(data, shows = () => true, open = null) {
-  return projectsShown(data, shows).flatMap((p) => p.topics.filter((t) => t.page?.new && t.name !== open)
-    .map((t) => ({ name: t.name, title: t.title, project: p.project ?? NONE, key: keyOf(p), n: t.page.new, at: t.page.new_at ?? "", dot: STAND_DOT[t.state] })))
+/** Topics with something new since the user looked, and projects where a quick question got its reply (`name` null), the newest first, less what is open. */
+export function newsList(data, shows = () => true, open = null, page = null) {
+  return projectsShown(data, shows).flatMap((p) => [...(p.new && (open || keyOf(p) !== page) ? [{ name: null, title: p.project, project: "What you asked there", key: keyOf(p), n: p.new, at: p.new_at ?? "", dot: "ring" }] : []),
+    ...p.topics.filter((t) => t.page?.new && t.name !== open)
+      .map((t) => ({ name: t.name, title: t.title, project: p.project ?? NONE, key: keyOf(p), n: t.page.new, at: t.page.new_at ?? "", dot: STAND_DOT[t.state] }))])
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || 0);
 }
 
-export const PUT_OFF = [["till tomorrow", 1], ["a week", 7], ["a month", 30]];
+/** What a topic's button runs, by its id in `core/buttons.py`; `days`: of Put off. One that goes to a session brings its own. */
+function topicCommand(t, b, now, days) {
+  const topic = (...more) => ["topic", ...more.slice(0, -1), "--", more.at(-1), t.name];
+  switch (b.id) {
+    case "start": case "done": case "reopen": case "unblock": case "room": return topic(b.id);
+    case "first": return topic("order");
+    case "room-now": return topic("--now", "room");
+    case "room-off": return topic("--off", "room");
+    case "off": return ["topic", "--until", localToday(new Date(now + days * 86400000)), "--", "blocked", t.name, "Put off"];
+    case "ok": return topic("ok");
+    case "ok-off": return topic("--off", "ok");
+    case "show-plan": return planCard(t.project, t.title, t.wait.note, t.name);
+    default: return b.args ?? null;
+  }
+}
+
+/** The buttons in sight of a topic, each with what it runs. */
+export const topicButtons = (t, now = Date.now()) => (t.buttons?.show ?? []).map((b) => ({ ...b, args: topicCommand(t, b, now) }));
 
 /** The weekday, month and day of a time in ms. */
 export const dayWords = (ms) => new Date(ms).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 /** What the user wrote and what came back, as a page draws it. `again`: the command that sends the same words once more. */
 function talkRow(x, when, again) {
-  return { id: x.id, text: x.text, when: when(x.at), reply: x.reply, replied: when(x.reply_at),
+  return { id: x.id, ...(x.about && { on: { card: x.card, words: clip(x.about, 60) } }), text: x.text, when: when(x.at), reply: x.reply, replied: when(x.reply_at),
     words: x.state === "way" ? "On its way…" : x.state === "none" ? ["No answer came.", x.why].filter(Boolean).join(" ") : "",
     again: x.state === "none" ? again : null, needs: x.needs ? `This needs work done: ${x.needs}` : "" };
 }
 
-/** The quick questions of one project (`key`: its label), oldest first, each with what "Make it a topic" runs. */
-export function quickOn(data, key, now = Date.now()) {
-  const when = (at) => (at ? ago(at, now) : "");
-  return ((data?.projects ?? []).find((p) => p.project === key)?.quick ?? [])
-    .map((x) => ({ ...talkRow(x, when, ["topic", "--", "ask", key, x.text]), make: ["topic", "--", "make", x.id] }));
+/** The topics the user made on this project's page and hasn't opened yet. */
+export const newTopics = (data, key) => ((data?.projects ?? []).find((p) => keyOf(p) === key)?.topics ?? []).filter((t) => t.page?.unopened).map((t) => ({ name: t.name, words: globalThis.viewRules.newTopic(t.title) }));
+
+/** The quick questions of one project (`key`: its label), oldest first, each with what "Make it a topic" runs. `was`: as in `topicView`. */
+export function quickOn(data, key, now = Date.now(), was) {
+  const when = (at) => (at ? ago(at, now) : ""), p = (data?.projects ?? []).find((p) => p.project === key), since = was === undefined ? p?.since : was;
+  return (p?.quick ?? [])
+    .map((x) => ({ ...talkRow(x, when, ["topic", "--", "ask", key, x.text]), fresh: !!since && !!x.reply_at && Date.parse(x.reply_at) > Date.parse(since), make: ["topic", "--", "make", x.id] }));
 }
 
 /** One topic as the right side shows it; null if it is gone. `was`: when the user had looked before this opening, so that what is new stays
@@ -1381,26 +1476,17 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const answers = page.answers.map((a) => ({ id: a.id, about: clip(a.about, 200), text: a.text, when: when(a.at), fresh: fresh(a.at) }));
   const came = [...(t.notes ?? []).map((n) => ({ id: `note-${n}`, text: `Note: ${n}`, note: n, when: "", fresh: false })),
     ...page.came.map((x) => ({ id: x.id, text: x.kind === "step" ? `✓ Step done: ${x.text}` : x.kind === "you" ? `You: ${x.text}` : x.kind === "reply" ? `Reply: ${x.text}` : x.text,
-      left: x.left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(x.left) ? `Left: ${x.left}` : "", when: when(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put }))];
+      left: x.left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(x.left) ? `Left: ${x.left}` : "", when: when(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put, thread: (x.thread ?? []).map((m) => ({ text: `${m.you ? "You" : "Reply"}: ${m.text}`, when: when(m.at), fresh: !m.you && fresh(m.at) })) }))];
   const asked = (page.asked ?? []).filter(fresh).length;
   const open = t.sessions.some((e) => ["works", "waits", "idle"].includes(e.state));
   const talk = (page.talk ?? []).map((x, i, all) => ({ ...talkRow(x, when, ["topic", "--", "say", t.name, x.text]), fresh: fresh(x.reply_at),
     start: x.needs && i === all.length - 1 && !open && !t.private ? ["topic", "--", "start", t.name] : null }));
-  // Start: the next step, or a plan where there are no steps. None while a session is open there, nor for a plan that waits for the user's yes
-  const planning = !t.steps.length || next?.n === 0;
-  const waits = t.room === "waits"; // handed over for when there is room: its two buttons stand where Start does
-  const start = t.state === "done" || t.private || open || t.room || (t.steps.length && !next) || (planning && t.state === "needs") ? null
-    : { label: planning ? "Make a plan" : `Start: ${next.name}`, args: ["topic", "--", "start", t.name] };
-  const news = [...answers, ...came, ...talk].filter((x) => x.fresh).length + asked;
-  return { name: t.name, title: t.title, project: t.project ?? NONE, key: t.project ?? "", about: t.about, description: t.description ?? "", talk, state: data.stands[t.state], dot: STAND_DOT[t.state], line: t.line,
-    strip, news, asked, looked: since ? when(since) : "", count: stepsOf(t), cards: t.cards, steps, tasks: (t.tasks ?? []).filter(Boolean), answers: cut("answers", answers), came: cut("came", came),
-    sessions: sessionRows(t.sessions, t.steps), close: t.close ?? null, start,
-    room: waits ? [{ id: "room-now", label: "Start it now", args: ["topic", "--now", "--", "room", t.name] }, { id: "room-off", label: "Not any more", args: ["topic", "--off", "--", "room", t.name] }] : [],
-    more: t.state === "done" ? [] : [{ id: "first", label: "First", args: ["topic", "--", "order", t.name] },
-      ...(t.room || t.private || open || !t.project ? [] : [{ id: "room", label: "When there is room", args: ["topic", "--", "room", t.name] }]),
-      ...PUT_OFF.map(([label, days]) => ({ id: `off-${days}`, label: `Put off ${label}`, args: ["topic", "--until", localToday(new Date(now + days * 86400000)), "--", "blocked", t.name, "Put off"] })),
-      ...(t.state === "blocked" && !t.card_off ? [{ id: "unblock", label: "Not put off any more", args: ["topic", "--", "unblock", t.name] }] : [])],
-    button: t.state === "done" ? { id: "reopen", label: "Put it back on the list", args: ["topic", "--", "reopen", t.name] } : { id: "done", label: "Done", args: ["topic", "--", "done", t.name] } };
+  const over = globalThis.viewRules.doneOf(t); // of one that is done: what came out, and how to see it
+  const runs = (list) => (list ?? []).map((b) => ({ ...b, ...(b.ask ? { ask: b.ask.map(([label, days]) => ({ id: `off-${days}`, label, args: topicCommand(t, b, now, Number(days)) })) } : { args: topicCommand(t, b, now) }) }));
+  const news = [...answers, ...came, ...came.flatMap((x) => x.thread ?? []), ...talk].filter((x) => x.fresh).length + asked;
+  return { name: t.name, title: t.title, project: t.project ?? NONE, key: t.project ?? "", about: t.about, description: t.description ?? "", talk, state: over.status === "signed" ? `${data.stands[t.state]}, signed off ${dayWords(t.signed * 1000)}` : data.stands[t.state], dot: STAND_DOT[t.state], line: over.out ?? t.line, see: over.see ? `See it: ${over.see}` : "", over: !!over.out,
+    strip, news, asked, looked: since ? when(since) : "", count: stepsOf(t), cards: t.cards, steps, tasks: (t.tasks ?? []).filter(Boolean), decided: globalThis.viewRules.decidedOf(t).map((x) => ({ ...x, when: when(x.at) })), answers: cut("answers", answers), came: cut("came", came),
+    sessions: sessionRows(t.sessions, t.steps), close: t.close ?? null, show: runs(t.buttons?.show), more: runs(t.buttons?.more), say: t.buttons?.say ?? "" };
 }
 
 /** What names no topic, of one project (`key`: its label, "" for none): {answers, reports, older}. Answers of every age, the newest first. */

@@ -126,7 +126,7 @@ def main():
     if write(sid, record):
         label(record)
         if record.get("topic"):  # into the record at once; if this fails, the next `task-session` takes it from here
-            subprocess.run([f"{HOME_BIN}/task-session", "look"], capture_output=True, timeout=8)
+            subprocess.run([f"{HOME_BIN}/task-session", "look", "--quick"], capture_output=True, timeout=8)
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ bin/task-session
 bin/session-start-hook
 bin/private-guard
 tools/private_rules.py
+tools/sessions.py
 tools/room_change.py
 skills/project/bin/launch
 share/skills/overview/SKILL.md

@@ -14,9 +14,9 @@ MORE = {"agent": None, "filters": []}  # of tasks only: the usual agent, and fil
 ASKS = ("plan", "question", "try")
 KINDS = {"": (*ASKS, "task"), "asks": ASKS}
 WHATS = ("", "project", "topic", "asks", "plan", "question", "try", "task", "message", "result")
-STATUS = ("needs", "stopped", "works", "blocked", "planned", "idea", "tasks", "nothing", "done")
+STATUS = ("needs", "stopped", "works", "planned", "blocked", "idea", "tasks", "nothing", "done", "signed")
 HAS = {"plan": ("needs",), "question": ("needs",), "try": ("needs",), "task": ("needs", "works", "blocked", "planned", "idea", "done"),
-       "topic": ("needs", "stopped", "works", "blocked", "planned", "idea", "done"), "project": STATUS}
+       "topic": ("needs", "stopped", "works", "blocked", "planned", "idea", "done", "signed"), "project": STATUS[:-1]}
 STEPS = ("plan", "build", "review", "release", "check")
 PLACES = ("home", "errands", "phone", "computer", "driving", "online")
 AREAS = ("work", "home", "personal", "family", "financial")
@@ -81,14 +81,14 @@ def changed(view, words):
         settle(new, said, first)
     for key in ("due", "place", "show", "group", "order"):
         settle(new, said, key)
-    tasks = "task" in KINDS.get(new["what"], (new["what"],)) and not new["step"]
+    timed = {"task", *ASKS} & set(KINDS.get(new["what"], (new["what"],)))
     if said.get("minutes"):
-        if not tasks:
-            raise ValueError("only tasks have “minutes”")
+        if not timed:
+            raise ValueError("only tasks, questions, plans and things to try have “minutes”")
         if not re.fullmatch(r"[1-9]\d{0,3}", said["minutes"]):
-            raise ValueError("“minutes” is a number: the most a task may take")
+            raise ValueError("“minutes” is a number: the most it may take")
         new["minutes"] = int(said["minutes"])
-    if not tasks:
+    if not timed:
         new["minutes"] = 0
     if said.get("filters"):
         try:

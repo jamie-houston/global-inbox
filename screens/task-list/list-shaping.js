@@ -1,3 +1,4 @@
+// The saved views, for Overview (list-views.js) and "Any view" alike: which there are, which is pressed, and what is picked beside it.
 // Under the views' buttons: what is shown in words, "Filter" with its drop-downs, "Save as a view", and "Edit views". Nothing is kept until a button
 // here runs `gi view`; each one can be undone. What a pick means is core/view.js's, the words and commands list-shape.js's.
 import { div } from "gpui-kit";
@@ -5,6 +6,53 @@ import { h_flex, v_flex, Input, InputState } from "gpui-base";
 import { theme } from "herdr";
 import * as lib from "./lib.js";
 import * as shape from "./list-shape.js";
+
+/** The saved views of a panel: the list `gi view` keeps, the pressed one and the picks that aren't kept. The panel's own class says what a change
+ *  does to what it draws: `changed(cx)`, `press(v, cx)`, `projects()`, `count()`, `sync()`. `view`: the panel. */
+export class Saved {
+  constructor(view) {
+    this.view = view;
+    this.list = null; // `gi view`: null until it is read
+    this.error = null; // why it couldn't be read
+    this.on = ""; // the pressed one's name
+    this.draft = null; // what is picked in Filter and not kept: a view in full, without a name
+    this.turn = 0; // changes made here: a reading of the list that began before one is old
+    this.shaping = new Shaping(this);
+  }
+
+  /** The pressed view, as it is kept; null: none, or one that is gone. */
+  get pressed() { return this.list?.find((v) => v.name === this.on) ?? null; }
+  /** What is shown: the picks that aren't kept, else the pressed view; null: everything. */
+  get shape() { return this.draft ?? this.pressed; }
+
+  lit(v) { return this.on === v.name; }
+
+  /** After every change of the list, the pressed one or the picks: picks that change nothing are none. */
+  sync() {
+    if (this.draft && this.list && shape.same(this.draft, this.pressed ?? shape.PLAIN)) this.draft = null;
+    this.shaping.boxes();
+  }
+
+  /** A reading of `gi view`, settled. */
+  take(got) {
+    if (got.status === "fulfilled") this.list = got.value;
+    this.error = got.status === "fulfilled" ? null : String(got.reason?.message ?? got.reason);
+    this.sync();
+  }
+
+  async read() { this.take((await Promise.allSettled([this.view.json(["view"])]))[0]); }
+
+  /** A button for each. */
+  buttons() {
+    const t = theme(), row = h_flex().id("views").w_full().flex_wrap().gap(6).items_center().px(10).pt(6);
+    (this.list ?? []).forEach((v, n) => row.child(this.view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.press(v, cx), this.lit(v), t)));
+    if (this.error) row.child(div().min_w(0).text_size(12).text_color(t.blocked).child(`Can't read your views: ${lib.plain(this.error, false)}`));
+    return row;
+  }
+
+  /** The one line under an empty view: the topics that fit its other picks. `found`: `lines.instead`'s. */
+  topicsLine(found) { return h_flex().px(14).py(4).child(this.view.button("show-topics", found.words, (cx) => this.put(found.view, cx), true)); }
+}
 
 export class Shaping {
   constructor(views) {
@@ -120,12 +168,26 @@ export class Shaping {
     const line = () => h_flex().w_full().flex_wrap().gap(6).items_center().px(10).py(4);
     const link = (id, words, press, lit) => view.button(id, words, press, lit, t);
     const says = line().child(div().flex_1().min_w(160).text_size(12).text_color(t.dim).child(`${shape.says(v, projects)}${n === null ? "" : ` · ${n}`}`));
-    v.filters.forEach(([k, value], i) => says.child(link(`kept-${i}`, `✕ ${lib.filterWords(view.data?.board, { filters: [[k, value]] })}`, (cx) => views.put({ ...v, filters: v.filters.filter((_, j) => j !== i) }, cx), true)));
+    for (const b of this.kept()) says.child(b);
     out.child(says.child(link("shape-filter", this.box === "filter" ? "Close filter" : "Filter", () => this.open("filter"), this.box === "filter" || !!views.draft))
       .child(link("shape-edit", "Edit views", (cx) => (this.box === "edit" ? this.rename(cx, true) : this.open("edit")), this.box === "edit")));
     if (this.box === "filter") this.drops(out, v, projects, t);
     if (this.box === "edit") this.editor(out, t);
-    this.saver(out, line, link, v, projects);
+    this.foot(out);
+  }
+
+  /** Each filter that has no drop-down everywhere (priority, label, agent), with its ✕. */
+  kept() {
+    const { view, views } = this, v = this.now, t = theme();
+    return v.filters.map(([k, value], i) => view.button(`kept-${i}`, `✕ ${lib.filterWords(view.data?.board, { filters: [[k, value]] })}`, (cx) => views.put({ ...v, filters: v.filters.filter((_, j) => j !== i) }, cx), true, t));
+  }
+
+  /** Under the picks: keep them, or put them back; and what the last change did, with its Undo. */
+  foot(out) {
+    const t = theme(), { view, views } = this;
+    const line = () => h_flex().w_full().flex_wrap().gap(6).items_center().px(10).py(4);
+    const link = (id, words, press, lit) => view.button(id, words, press, lit, t);
+    this.saver(out, line, link, this.now, views.projects());
     if (view.busy.has("views")) out.child(line().child(div().text_size(12).text_color(t.working).child("Saving…")));
     if (this.said) out.child(line().child(div().flex_1().min_w(160).text_size(12).child(this.said.words))
       .child(link("shape-undo", "Undo", (cx) => this.run(this.said.back, cx, "", this.said), true)).child(link("shape-ok", "OK", () => { this.said = null; })));
@@ -152,7 +214,7 @@ export class Shaping {
         .child(link("shape-save", "Save", (cx) => this.save(cx), true)).child(link("shape-no-name", "Cancel", () => { this.box = "filter"; })));
     }
     const say = (words) => bar.child(div().flex_1().min_w(160).text_size(12).font_semibold().child(words));
-    const twin = this.list.find((x) => shape.same(x, v)), back = (label) => link("shape-back", label, (cx) => views.put(was ?? shape.PLAIN, cx));
+    const twin = this.list.find((x) => (x.what ?? "") === v.what && shape.same(x, v)), back = (label) => link("shape-back", label, (cx) => views.put(was ?? shape.PLAIN, cx));
     if (twin) return out.child(say(`This is your view “${lib.clip(twin.name, 60)}”.`).child(link("shape-twin", "Open it", (cx) => views.press(twin, cx), true)).child(back("Cancel")));
     say(was ? `“${lib.clip(was.name, 60)}”, changed` : "Keep this as a view?");
     if (was) bar.child(link("shape-change", `Change “${lib.clip(was.name, 30)}”`, (cx) => this.change(cx), true));

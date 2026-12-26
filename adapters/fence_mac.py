@@ -10,6 +10,8 @@ import subprocess
 
 import practice_lock
 
+SERVICES = ("com.apple.system.opendirectoryd.libinfo", "com.apple.system.notification_center", "com.apple.system.logger", "com.apple.FSEvents")  # who a user is, and what the system's own libraries say
+
 
 def taken(listing, kind):
     """The ports in use, from what `netstat -an` prints. `kind`: tcp (those that listen) or udp."""
@@ -26,6 +28,19 @@ def others():
     return out
 
 
+def hidden(home):
+    """The rule for what no fence shows: every home folder, the temp folders, other disks, and what is typed in an open terminal."""
+    return f"(deny file-read* {' '.join(f'(subpath {json.dumps(os.path.realpath(p))})' for p in (home, '/Users', '/tmp', '/var/tmp', '/var/folders', '/Volumes'))} (regex #\"^/dev/tty\"))"
+
+
+def shut(*services):
+    """The rules every fence has, an agent's and the tests': no names of all files on the disk, nothing of other programs (what they were started with has
+    their keys in it), and none of macOS's own programs that would act for it, but `services`."""
+    return ("(deny mach-lookup)", f"(allow mach-lookup {' '.join(f'(global-name {json.dumps(s)})' for s in services)})",
+            "(deny file-search)", '(deny sysctl-read (sysctl-name-prefix "kern.proc"))', "(deny process-info*)", "(allow process-info* (target same-sandbox))",
+            "(deny user-preference-write)", "(deny lsopen)", "(deny appleevent-send)", "(deny job-creation)", "(deny signal)", "(allow signal (target same-sandbox))")
+
+
 def command(argv, folder, reads=()):
     """`argv`, fenced to `folder`. `reads`: folders under home it may also read (a node or python that lives there)."""
     if practice_lock.locked():  # a test of `gi` is locked already, and locks don't nest
@@ -39,10 +54,12 @@ def command(argv, folder, reads=()):
     profile = "\n".join((
         practice_lock.profile([folder]),
         *others(),
-        f"(deny file-read* {inside([home, '/tmp', '/var/folders', '/Volumes'])})",
+        hidden(home), '(deny file-write* (regex #"^/dev/tty"))',
         f"(allow file-read* {inside([folder, *reads])})",
         f"(allow file-read-metadata {' '.join(above)})",
-        "(deny process-info*)", "(allow process-info* (target same-sandbox))"))
+        # a terminal it opened itself is its own; `/dev/tty` is that one or none, as `gi` starts the tests in a session without one
+        '(allow file-read* file-write* file-ioctl (literal "/dev/tty") (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
+        *shut(*SERVICES)))
     return [practice_lock.SANDBOX, "-p", profile, *argv]
 
 

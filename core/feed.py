@@ -6,7 +6,7 @@ import re
 import secrets
 import time
 
-from core import cards, guest, one_view, road, said, topics, unsaved
+from core import buttons, cards, guest, one_view, road, said, topics, unsaved
 from core.record import clean
 
 WEEK = 7 * 86400  # finished work and messages older than this aren't shown
@@ -19,8 +19,16 @@ def iso(at):
 
 
 def lines(copy):
-    skipped = {i for i, _ in copy.state().skipped}
-    return [e for i, e in enumerate(copy.events) if i not in skipped]
+    """Its lines that fit. Of a card or message that turned private since it came here (`cover`) they are as if it had been private from the start."""
+    skipped, gone = {i for i, _ in copy.state().skipped}, road.covered(copy.events)
+    out = [e for i, e in enumerate(copy.events) if i not in skipped]
+    if not gone:
+        return out
+    def shut(e):
+        less = road.shut(e)
+        return {**less, "heard": e["heard"]} if e.get("heard") else less  # the hub's own name for a visit: a press here may be on that one
+    out = [shut(e) if e.get("ev") in ("card", "said", "passed") and e.get("said" if e["ev"] == "passed" else "id") in gone else e for e in out]
+    return [e for e in out if e]
 
 
 def of(events, *kinds):
@@ -49,17 +57,86 @@ def first_line(text):
     return next((line.strip(" #*") for line in text.splitlines() if line.strip(" #*")), "")[:160]
 
 
-def card_row(c, machine, thread, now):
-    """`thread`: what was said about it, `core/said.py`'s."""
+def card_row(c, machine, thread, now, takes=road.VERSION):
+    """`thread`: what was said about it, `core/said.py`'s. `takes`: the road that machine knows. One before 4 can't bring a card back, so there it keeps its answers."""
     machine = c.get("on") or machine
     if c.get("private"):
         return {"id": c["id"], "rec": True, "private": True, "machine": machine, "at": iso(c["at"]), "until": c["until"]}
     return {"id": c["id"], "rec": True, "private": False, "machine": machine, "at": iso(c["at"]), "until": c["until"],
-            "kind": c.get("ask") or "write", "title": c.get("title"), "text": c.get("text", ""), "choices": c.get("choices") or [],
+            "kind": c.get("ask") or "write", "title": c.get("title"), "text": c.get("text", ""), "short": cards.gist(c.get("text")), "size": cards.size({**c, "kind": "plan" if c.get("ask") == "plan" else "question"}, c.get("plan")), "choices": c.get("choices") or [],
             "recommended": c.get("recommended"), "summary": c.get("summary") or [], "project": c.get("project"), "plan": bool(c.get("plan")), **({"heard": c["heard"]} if c.get("heard") else {}),
-            "thread": [{"you": m["kind"] == "discuss", "text": m.get("text", ""), "at": iso(m["at"])} for m in thread],
+            "thread": topics.spoken(thread),
             # the person spoke last, within a day: a session has it, so it isn't in the number (as `task-session cards` has it)
-            "waiting": bool(thread) and thread[-1]["kind"] == "discuss" and thread[-1]["at"] > now - DAY}
+            "waiting": said.owed(thread, now), "replied": said.replied(thread),
+            "buttons": buttons.for_phone(buttons.of("card", {"kind": "plan" if c.get("ask") == "plan" else "question", "ask": c.get("ask"), "choices": c.get("choices") or [], "recommended": c.get("recommended"),
+                                                                 "off": takes >= 4 and (c["until"] or 0) > now}))}
+
+
+def result_row(row, result, left, pressed, takes=road.VERSION, thread=()):
+    """Something that came out. `row`: the message's. `pressed`: what was pressed on it here and still shows. `thread`: what was said of it, with the reply."""
+    if row["private"]:
+        return row
+    return {**row, "title": result or first_line(row["text"]), "left": left, "pressed": pressed, "thread": topics.spoken(thread), "replied": said.replied(thread),
+            **({"buttons": buttons.for_phone(buttons.of("message", {"kind": "report"}))} if takes >= 4 else {})}
+
+
+def on_plans(events):
+    """{card: what was written on it and answered in its topic}, as `said.talk` gives a thread. Those words come with the topic's picture, and in no line of their own."""
+    out, at = {}, lambda when: datetime.datetime.fromisoformat(when).timestamp()
+    for w in {e["of"]: e.get("what") for e in of(events, "view")}.values():
+        for x in (w or {}).get("page", {}).get("talk", ()):
+            if "card" in x:
+                out.setdefault(x["card"], []).extend([{"kind": "discuss", "text": x["text"], "at": at(x["at"]), **({"none": x["why"]} if x["state"] == "none" else {})},
+                                                      *([{"kind": "reply", "text": x["reply"], "at": at(x["reply_at"])}] if x["reply"] else [])])
+    return out
+
+
+def written(events, is_open, now):
+    """What was written on the page of a topic or a project in the last week, as rows for Messages and the search, from the same pictures. `asked`: where, so a
+    press opens that: its plan's card while that is open, and its topic, neither for a quick question on a project. An id is made up, as those lines have none."""
+    out = []
+    for of_, w in {e["of"]: e.get("what") for e in of(events, "view")}.items():
+        topic = bool(w) and w["kind"] == "topic"
+        for i, x in enumerate((w or {}).get("page", {}).get("talk", ()) if topic else (w or {}).get("quick", ())):
+            if datetime.datetime.fromisoformat(x["at"]).timestamp() >= now - WEEK:
+                out.append({"id": f"{of_}-{x['at']}-{i}", "at": x["at"], "kind": "discuss", "private": False, "project": w["project"], "text": x["text"], "came": x["reply"] or None, "card": None,
+                            "about": x.get("about") or None, "asked": {"card": x.get("card") if x.get("card") in is_open else None, "topic": of_ if topic else None}})
+    return out
+
+
+def linked(own, copies, name):
+    """What became of the card whose link the page was opened with, or None if no machine here says what its links are (`called` in `core/road.py`: an older one).
+    `state`: open, answered (`waits`: here, and its machine hasn't taken it yet), closed (nobody had to answer any more), or gone: it isn't here, which is
+    all that is known of a private one. `topic`: that of one that isn't open; the page knows an open one's."""
+    known = False
+    for copy in copies:
+        events = lines(copy)
+        book = asked(events)
+        known = known or any(c.get("called") for c in book.values())
+        found = [c for c in book.values() if c.get("called") == name]
+        if not found:
+            continue
+        c = next((c for c in found if not c["end"]), found[-1])  # a plan that changed is a new card under the same name
+        taken = {e["press"] for e in of(events, "taken")}
+        mine = next((p for p in pressed(own) if p["card"] == c["id"] and p["do"] == "answer" and (c["end"] or p["id"] not in taken)), None)
+        out = {"state": "open", "id": c["id"], "title": c.get("title"), "text": c.get("text", ""), "project": c.get("project"), "at": iso(c["at"]), "answer": None, "waits": False, "topic": None}
+        if not c["end"] and not mine:
+            return out
+        said_there = next((e for e in of(events, "said") if e["kind"] == "answer" and e.get("card") == c["id"]), None)
+        out.update(state="answered" if not c["end"] or c["end"]["how"] == "answered" else "closed", waits=not c["end"], at=iso(c["end"]["at"] if c["end"] else mine["at"]))
+        if out["state"] == "answered":
+            out["answer"] = (said_there or {}).get("text") or (mine["text"] if mine else None)
+        for ident, w in {e["of"]: e.get("what") for e in of(events, "view")}.items():
+            if w and w["kind"] == "topic" and w.get("page") and (c["id"] in w["cards"] or any(d["id"] == c["id"] for d in w.get("decided", ()))
+                                                                 or said_there and any(a.get("of") == said_there["id"] for a in w["page"]["answers"]) or any(x.get("card") == c["id"] for x in w["page"]["talk"])):
+                out["topic"] = {"id": ident, "title": w["title"]}
+        return out
+    return {"state": "gone"} if known else None
+
+
+def approved(card):
+    """The text of a plan that was answered, if it is here and may be read here."""
+    return card.get("plan") if card and card["end"] and card["end"]["how"] == "answered" and not card.get("private") else None
 
 
 def projects(events, shown, answered, now, looked=()):
@@ -69,7 +146,7 @@ def projects(events, shown, answered, now, looked=()):
     newest = {e["of"]: e.get("what") for e in of(events, "view")}
     out = {}
     project = lambda label: out.setdefault(label, {"project": label, "queue": False, "topics": [], "cards": [], "sessions": []})
-    notes, opened = {}, {p["card"]: p["text"] for p in looked}
+    notes, opened, book = {}, {p["card"]: p["text"] for p in looked}, asked(events)
     for ident, w in newest.items():
         if w and w["kind"] == "note":
             notes.setdefault(w["topic"], []).append({"id": ident, "name": w["name"]})
@@ -78,7 +155,13 @@ def projects(events, shown, answered, now, looked=()):
             continue
         if w["kind"] == "project":
             p = project(w["project"])
-            p["queue"], p["sessions"] = w["queue"], w["sessions"]
+            p["id"], p["queue"], p["sessions"] = ident, w["queue"], w["sessions"]
+            if w.get("quick"):  # its quick questions, and how many replies are new; opened here since, none is
+                p.update({k: w[k] for k in ("since", "new", "new_at") if k in w})
+                if ident in opened and p.get("new") and opened[ident] >= (p["new_at"] or ""):
+                    p.update(new=0, since=opened[ident])
+            if "open" in w:  # which states the page shows open: `OPEN` in core/topics.py. An older Mac doesn't say, and then all of them are
+                p["open"] = w["open"]
             p["cards"] = [{"id": i, "text": c.get("title") or first_line(c.get("text", ""))} for i in w["cards"] for c in [shown.get(i)] if c]
             continue
         if w.get("private"):
@@ -89,8 +172,12 @@ def projects(events, shown, answered, now, looked=()):
         waits = w["state"] == "needs" and any(i in answered for i in w["cards"]) and not any(i in shown and shown[i]["until"] <= now for i in w["cards"])
         page = w.get("page")
         # opened here since, and the machine hasn't taken it yet: nothing of what was shown is new any more
-        if page and ident in opened and page["new"] and opened[ident] >= (page["new_at"] or ""):
-            w = {**w, "page": {**page, "new": 0, "since": opened[ident] or page["since"]}}
+        if page and ident in opened and (page["new"] or page.get("unopened")) and opened[ident] >= (page["new_at"] or ""):
+            w = {**w, "page": {**{k: v for k, v in page.items() if k != "unopened"}, "new": 0, "since": opened[ident] or page["since"]}}
+        if "do" in w and "buttons" not in w:  # from a Mac that is older than the table
+            w = {**w, "buttons": buttons.of_older(w)}
+        if w.get("decided"):  # `kept`: is it here? A plan from before the phone was switched on is on the Mac only
+            w = {**w, "decided": [{**d, "kept": bool(d["kept"] and (approved(book.get(d["id"])) if d["kind"] == "plan" else d["url"]))} for d in w["decided"]]}
         project(label)["topics"].append({**w, "id": ident, "cards": [i for i in w["cards"] if i in shown], "answered": waits,
                                          **({"notes": notes[ident]} if ident in notes else {})})
     return topics.arrange(out.values())
@@ -104,13 +191,16 @@ def late_words(day, today):
 def task_rows(board, now, asked):
     """The tasks as the page draws them, in the order of "All tasks": what is due, then what is being done, then the rest by rank.
     `needs`: it is in the number and under "Needs me". `due_now`: it stays in sight whatever place and time are picked.
-    `asked`: the tasks an agent has an open question on. The question stands for such a task, but not for a subtask, as on the Mac."""
-    out, today = [], board["today"]
+    `buttons`: which of `board["buttons"]` it has, as hundreds of tasks share a few lists. `asked`: the tasks an agent has an open question on. The question stands for such a task, but not for a subtask, as on the Mac."""
+    out, today, kinds = [], board["today"], board.setdefault("buttons", [])
     for t in board["list"]:
+        its = one_view.drawn(t, now)
+        if its not in kinds:
+            kinds.append(its)
         due = one_view.due(t, today)
         asleep = (t.get("asleep") or 0) > now * 1000
         when = [f"{word} {late_words(t[k], today)}" for k, word in (("due", "due"), ("deadline", "deadline")) if t.get(k)]
-        out.append({**t, "do": one_view.buttons(t, now), "due_now": due, "needs": not asleep and t["state"] in ("todo", "doing") and one_view.for_you(t, today)
+        out.append({**t, "do": one_view.buttons(t, now), "buttons": kinds.index(its), "due_now": due, "needs": not asleep and t["state"] in ("todo", "doing") and one_view.for_you(t, today)
                     and (bool(t.get("step")) or t["id"] not in asked),
                     "when": " · ".join(when), "late": any(w.endswith("late") for w in when)})
     return sorted(out, key=lambda t: (not t["due_now"], t["state"] != "doing"))  # stable: rank stays within each
@@ -123,6 +213,7 @@ def first_level(projects, shown, now=None, board=None, asked=frozenset()):
     now = now or time.time()
     project = lambda c: {"project": "Private" if c.get("private") else c.get("project")}
     later = [c for c in shown if (c.get("until") or 0) > now]
+    board = board and {**board, "buttons": []}
     tasks = task_rows(board, now, asked) if board and board["at"] else []
     needs = [{**project(c), "id": c["id"]} for c in shown if c not in later and not c.get("waiting")]
     needs += [{"task": t["id"], "id": f"t:{t['id']}"} for t in tasks if t["needs"]]
@@ -136,7 +227,7 @@ def first_level(projects, shown, now=None, board=None, asked=frozenset()):
                                    [project(c) for c in later]),
            "states": [[s, states[s]] for s in one_view.ORDER]}
     if board:
-        out["tasks"] = {**{k: board[k] for k in ("at", "failed", "reading", "link", "words", "today")}, "list": tasks}
+        out["tasks"] = {**{k: board[k] for k in ("at", "failed", "reading", "link", "words", "today", "buttons")}, "list": tasks}
         # of the projects on a line and no other: its area and if its note is active, which a view goes by
         out["notes"] = {l["project"]: {"area": board.get("areas", {}).get(l["project"], ""), "active": bool(notes[l["project"]])} for l in out["lines"] if l["project"] in notes}
     return out
@@ -154,7 +245,7 @@ def on_page(own, events, now):
         if p.get("ev") != "press" or p["do"] not in road.ON_PAGE:
             continue
         t, claim = taken.get(p["id"]), claims.get(p["id"])
-        if t and (t["at"] < now - DAY if t["how"] == "unused" else written.get(p["card"], 0) >= t["at"] or t["at"] < now - HAD):
+        if t and (t["at"] < now - DAY if t["how"] == "unused" else p["do"] == "ok" and p["text"] or written.get(p["card"], 0) >= t["at"] or t["at"] < now - HAD):  # OK to all changes its topics' lines and not the project's
             continue
         state = "unused" if t and t["how"] == "unused" else "claimed" if t or claim and claim["until"] > now else "waiting"
         out.setdefault(p["card"], []).append({"id": p["id"], "do": p["do"], "text": p["text"], "at": iso(p["at"]), "state": state,
@@ -165,7 +256,7 @@ def on_page(own, events, now):
 def boxes(events, here):
     """The projects something may be written on, each with its quick questions and what was pressed there. `here`: `on_page`'s."""
     newest = {e["of"]: e.get("what") for e in of(events, "view")}
-    return [{"id": i, "project": w["project"], "quick": w.get("quick", []), "pressed": here.get(i, [])} for i, w in newest.items() if w and w["kind"] == "project" and w.get("box")]
+    return [{"id": i, "project": w["project"], "quick": w.get("quick", []), "pressed": here.get(i, []), "buttons": buttons.of("project", w)} for i, w in newest.items() if w and w["kind"] == "project" and w.get("box")]
 
 
 def show(own, copy, now=None):
@@ -177,15 +268,19 @@ def show(own, copy, now=None):
     presses = [{**p, "card": (named(book, p["card"]) or {"id": p["card"]})["id"]} for p in pressed(own)]
     answered = {p["card"] for p in presses if p["do"] == "answer" and p["id"] not in taken}  # it waits, so the card has left the list
     threads, is_open = said.talk(log, now), {c["id"] for c in book.values() if not c["end"]}
-    asleep = {p["card"]: cards.snooze_end(p["text"], p["at"]) for p in presses
-              if p["do"] == "snooze" and p["id"] not in taken and p["text"] in cards.SNOOZE}  # put off here, before the Mac has it
-    out = {"cards": [card_row({**c, "until": asleep.get(c["id"], c["until"])}, copy.machine, threads.get(c["id"], []), now)
+    asleep = {p["card"]: 0 if p["do"] == "back" else cards.snooze_end(p["text"], p["at"]) for p in presses  # put off or brought back here, before the Mac has it: the last counts
+              if p["id"] not in taken and (p["do"] == "back" or p["do"] == "snooze" and p["text"] in cards.SNOOZE)}
+    for ident, found in on_plans(events).items():
+        threads[ident] = sorted([*threads.get(ident, []), *found], key=lambda m: m["at"])[-said.KEPT:]
+    takes = copy.heard.get("road", 0)
+    out = {"cards": [card_row({**c, "until": asleep.get(c["id"], c["until"])}, copy.machine, threads.get(c["id"], []), now, takes)
                      for c in book.values() if not c["end"] and c["id"] not in answered],
            "fin": [], "msgs": [], "pressed": []}
     out["projects"] = projects(events, {c["id"]: c for c in out["cards"]}, answered, now, [p for p in presses if p["do"] == "seen" and p["id"] not in taken])
     here = on_page(own, events, now)
     out["boxes"] = boxes(events, here)
     for p in out["projects"]:
+        p["pressed"] = [x for x in here.get(p.get("id"), []) if x["do"] == "ok"]  # what is pressed in its box shows there
         for t in p["topics"]:
             t["pressed"] = here.get(t["id"], [])
             # what wasn't used is said on the first page too: who pressed may not come back to this one
@@ -200,30 +295,42 @@ def show(own, copy, now=None):
             row.update(text=text, came=came.get("text") if came else None, card=m.get("card") if m.get("card") in is_open else None,
                        about=first_line(card.get("text", "")) if card and not card.get("private") else None)
         if m["kind"] == "report":
-            title = None if row["private"] else m.get("result") or first_line(row["text"])
-            out["fin"].append(row if row["private"] else {**row, "title": title, "left": m.get("left")})
-            row = row if row["private"] else {**row, "text": title, "came": None}
+            fin = result_row(row, m.get("result"), m.get("left"), here.get(m["id"], []), takes, threads.get(m["id"], []))
+            out["fin"].append(fin)
+            out["pressed"] += [{**x, "card": m["id"], "project": row["project"], "title": fin["title"]} for x in fin.get("pressed", ()) if x["state"] == "unused"]
+            row = row if row["private"] else {**row, "text": fin["title"], "came": None}
         out["msgs"].append(row)
-    for p in reversed([p for p in presses if p["do"] in ("answer", "discuss", "snooze")]):  # the others are of a topic or a project
+    out["msgs"] = sorted([*out["msgs"], *written(events, is_open, now)], key=lambda m: datetime.datetime.fromisoformat(m["at"]), reverse=True)
+    for p in reversed([p for p in presses if p["do"] in ("answer", "discuss", "snooze", "back")]):  # the others are of a topic or a project
         t = taken.get(p["id"])
         if t and t["at"] < now - DAY:
             continue
         c = book.get(p["card"])
         if not c and (not t or t["how"] == "taken"):  # neither: switched off, which takes the `taken` lines along with the cards
             continue
-        out["pressed"].append({"id": p["id"], "card": p["card"], "do": p["do"], "text": p["text"], "at": iso(p["at"]), "why": t.get("why") if t else None,
-                               "state": t["how"] if t else "waiting", "project": c.get("project") if c else None,
+        # taken, but its words come with the topic's picture, a moment later (`on_plans`): until then it still shows
+        coming = t and t["how"] == "taken" and p["do"] == "discuss" and c.get("ask") == "plan" and t["at"] > now - HAD and not any(
+            m["kind"] == "discuss" and (m["at"] >= int(t["at"]) or m.get("text") == p["text"]) for m in threads.get(c["id"], []))
+        out["pressed"].append({"id": p["id"], "card": p["card"], "do": p["do"], "text": "" if c and c.get("private") else p["text"], "at": iso(p["at"]), "why": t.get("why") if t else None,
+                               **({"private": True} if c and c.get("private") else {}),  # it turned so since it was pressed
+                               "state": t["how"] if t and not coming else "waiting", "project": c.get("project") if c else None,
                                "title": first_line(c.get("text", "")) if c and not c.get("private") else None})
+    wrote = {p["card"] for p in presses if p["do"] in ("discuss", "not-right") and p["id"] not in taken}  # the person spoke again, and the Mac may sleep for hours
+    for row in [*out["cards"], *out["fin"]]:
+        if row.get("replied") and row["id"] in wrote:
+            row["replied"] = False
     return out
 
 
 def plan(copies, card):
-    """A plan's text, or that of a topic's note, or None."""
+    """A plan's text, or that of a topic's note, or None. Of a plan that is answered only while a topic says the user decided on it."""
     for copy in copies:
         events = lines(copy)
         c = asked(events).get(card)
         if c and not c["end"] and not c.get("private"):
             return c.get("plan")
+        if approved(c) and any(d["id"] == card for w in {e["of"]: e.get("what") for e in of(events, "view")}.values() if w for d in w.get("decided", ())):
+            return approved(c)
         note = next((e.get("what") for e in reversed(of(events, "view")) if e["of"] == card), None)
         if note and note["kind"] == "note":
             return note["text"]
@@ -231,10 +338,10 @@ def plan(copies, card):
 
 
 def looked(record, copies, topic, newest):
-    """A topic was opened on the page: `newest`, the time of the newest thing that was new on it, goes to its machine. As `press` answers."""
+    """A topic, or a project with quick questions, was opened on the page: `newest`, the time of the newest thing that was new on it, goes to its machine. As `press` answers."""
     with record.alone():
         copy = next((c for c in copies() for w in [next((e.get("what") for e in reversed(of(lines(c), "view")) if e["of"] == topic), None)]
-                     if w and w["kind"] == "topic" and not w.get("private")), None)
+                     if w and w["kind"] in ("topic", "project") and not w.get("private")), None)
         if not copy:
             return True, "That topic isn't there any more."
         if len(newest) > 40:
@@ -259,12 +366,19 @@ def act(record, copies, ident, do, words, name):
         if any(p["id"] == name for p in own):
             return None  # sent again after a reply that was lost
         copy, what = next(((c, w) for c in there for w in [next((e.get("what") for e in reversed(of(lines(c), "view")) if e["of"] == ident), None)] if w), (None, None))
+        if not what and do in road.ON_RESULT:
+            return on_result(record, own, there, ident, do, words, name)
         if not what or what.get("private") or what["kind"] not in ("topic", "project"):
             return "That isn't there any more."
         project = what["kind"] == "project"
-        if not (what.get("box") and do in road.ON_PROJECT if project else do in what.get("do", ())):
+        if project and do == "ok":  # OK to all; `words`: up to when, and the ids of those on the page. A project has no `do` that says whether its machine knows the word
+            if copy.heard.get("road", 0) < 5:
+                return "The Mac has an older version that can't take this yet."
+            if not re.fullmatch(r"\d{1,11}(\.\d{1,9})?( [0-9a-f]{16}){1,200}", words):
+                return "That isn't a button."
+        elif not (what.get("box") and do in road.ON_PROJECT if project else do in what.get("do", ())):
             return "That can't be done there now. Look again."
-        if do in road.WORDED or project:
+        elif do in road.WORDED or project:
             why = unsaved.told(words)
             if why:
                 unsaved.note(record.folder, "gi", "press", words)
@@ -276,6 +390,25 @@ def act(record, copies, ident, do, words, name):
         taken = {e["press"] for e in of(lines(copy), "taken")}
         if any((p["card"], p["do"], p["text"]) == (ident, do, words) and p["id"] not in taken for p in own):
             return None  # it waits already: once is enough
+        record.add({"ev": "press", "id": name, "at": time.time(), "card": ident, "do": do, "text": words})
+    return None
+
+
+def on_result(record, own, there, ident, do, words, name):
+    """The same for something that came out: only on one that was sent here with its words, and only if its machine knows the word."""
+    copy, m = next(((c, e) for c in there for e in of(lines(c), "said") if e["id"] == ident), (None, None))
+    if not m or m["kind"] != "report" or m.get("private") or m["at"] < time.time() - WEEK:
+        return "That isn't there any more."
+    if copy.heard.get("road", 0) < 4:
+        return "The Mac has an older version that can't take this yet."
+    why = unsaved.told(words)
+    if why:
+        unsaved.note(record.folder, "gi", "press", words)
+        return why[0].upper() + why[1:]
+    if not words:
+        return "Nothing was written."
+    taken = {e["press"] for e in of(lines(copy), "taken")}
+    if not any((p["card"], p["do"], p["text"]) == (ident, do, words) and p["id"] not in taken for p in own):  # once is enough
         record.add({"ev": "press", "id": name, "at": time.time(), "card": ident, "do": do, "text": words})
     return None
 
@@ -299,11 +432,19 @@ def press(record, copies, card, do, words):
             return True, "It was already answered, or closed."
         taken = {e["press"] for e in of(lines(copy), "taken")}
         waiting = [p for p in pressed(record.events) if p["card"] == card and p["do"] == do and p["id"] not in taken]
+        moved = [p for p in pressed(record.events) if p["card"] == card and p["do"] in ("snooze", "back") and p["id"] not in taken]
+        if do == "back":
+            if copy.heard.get("road", 0) < 4:
+                return True, "The Mac has an older version that can't take this yet."
+            if words:
+                return True, "That isn't a button."
+            if moved and moved[-1]["do"] == "back" or not moved and (c["until"] or 0) <= time.time():
+                return True, None  # pressed again after a reply that was lost, or it is back already
         if do == "snooze":
             if words not in cards.SNOOZE:
                 return True, "That isn't a time to snooze for."
             # pressed again after a reply that was lost: once is enough, while that one still has time to run
-            if waiting and waiting[-1]["text"] == words and cards.snooze_end(words, waiting[-1]["at"]) > time.time():
+            if moved and moved[-1]["do"] == "snooze" and moved[-1]["text"] == words and cards.snooze_end(words, waiting[-1]["at"]) > time.time():
                 return True, None
         if do == "discuss" and any(p["text"] == words for p in waiting):  # pressed again after a reply that was lost
             return True, "It is here already, and the Mac hasn't picked it up yet."

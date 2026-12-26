@@ -96,6 +96,13 @@ export class Plans {
     return this.marks;
   }
 
+  /** The marks of a line as the other copy left them; none: they are gone. */
+  take(line, marks) {
+    this.forget(line);
+    if (marks) this.marks[line] = JSON.parse(JSON.stringify(marks));
+    for (const part of this.forms.get(line)?.parts ?? []) this.makeBox(line, part);
+  }
+
   forget(line) {
     delete this.marks[line];
     for (const [id, b] of this.boxes) if (b.line === line) this.boxes.delete(id);
@@ -154,7 +161,7 @@ export class Plans {
   text(id, words) {
     const { text, open } = lib.planText(words);
     const press = (url, cx) => { const to = lib.openable(url); if (open.has(to)) this.view.mail.openUrl(to, cx); };
-    return div().w_full().min_w(0).text_size(13).child(TextView.markdown(id, text).raw_html(false).on_link_click(press));
+    return div().w_full().min_w(0).text_size(this.view.big(13)).child(TextView.markdown(id, text).raw_html(false).on_link_click(press));
   }
 
   fold(id, label, key) {
@@ -165,7 +172,7 @@ export class Plans {
   /** The plan itself, between the card's summary and its words box. */
   block(c) {
     const t = theme();
-    const say = (x, color = t.dim) => div().w_full().min_w(0).text_size(12).text_color(color).child(x);
+    const say = (x, color = t.dim) => div().w_full().min_w(0).text_size(this.view.big(12)).text_color(color).child(x);
     const head = (x) => div().pt(6).text_size(11.5).font_semibold().text_color(t.dim).child(x);
     const box = v_flex().w_full().min_w(0).gap(6);
     const got = this.texts.get(c.record);
@@ -180,7 +187,7 @@ export class Plans {
       const key = `${c.record}:${i}`, open = this.folds.has(key), mark = lib.markOf(state, part);
       const row = h_flex().id(`part-${i}`).gap(8).items_center().w_full().cursor_pointer()
         .child(div().flex_none().text_size(12).text_color(t.dim).child(String(i + 1)))
-        .child(div().flex_1().min_w(0).text_size(13).font_semibold().child(part.name));
+        .child(div().flex_1().min_w(0).text_size(this.view.big(13)).font_semibold().child(part.name));
       if (part.asBefore) row.child(div().flex_none().text_size(11.5).text_color(t.dim).child("as before"));
       row.child(div().flex_none().text_size(12).text_color(t.dim).child(open ? "▴" : "▾"))
         .on_click((_e, cx) => { if (!this.folds.delete(key)) this.folds.add(key); cx.notify(); });

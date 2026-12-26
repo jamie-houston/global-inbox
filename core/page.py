@@ -61,7 +61,7 @@ class Lock:
         return None
 
 
-def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=None):
+def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None):
     class Handler(BaseHTTPRequestHandler):
         timeout = 10  # for a caller that stops halfway
         server_version, sys_version = "gi", ""
@@ -95,6 +95,9 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
             elif self.path.startswith("/plan/"):  # a plan's text comes when it is opened, not with the list
                 text = plan(self.path[len("/plan/"):])
                 self.reply(200 if text else 404, {"plan": text})
+            elif self.path.startswith("/card/") and card:  # what a card's link leads to, by what the page worked out from its name
+                found = card(self.path[len("/card/"):])
+                self.reply(200 if found else 404, found or {})
             elif self.path in FILES:
                 name, kind = FILES[self.path]
                 with open(f"{HERE}/{name}", "rb") as f:
@@ -126,7 +129,7 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
                     raise ValueError
                 given = json.loads(body)
                 card, words, do = given["id"], given["words"], given.get("do", "answer")
-                if not (isinstance(card, str) and isinstance(words, str) and do in ("answer", "discuss", "snooze", "seen")):
+                if not (isinstance(card, str) and isinstance(words, str) and do in ("answer", "discuss", "snooze", "back", "seen")):
                     raise ValueError
             except (ValueError, KeyError, TypeError, RecursionError):
                 return self.reply(400, {"ok": False, "text": "That isn't an answer."})
@@ -199,17 +202,17 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         print(f"a request broke off: {sys.exc_info()[0].__name__}", file=sys.stderr, flush=True)  # the type only: no words
 
 
-def serve(path, lock, waiting, answer, plan, add, sent, task, act, title=None, view=None):
+def serve(path, lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None):
     """`waiting()`: what to show. `answer(card's id, words, "answer" or "discuss")`: why it wasn't taken, or None. `plan(card's id)`: its text or None.
     `add(a message's words, the press)`: (code, what to say). `sent()`: the messages added here and their replies, with the agent's name.
     `task(a task's id, a word, its value, the press)`: (code, what to say), for a button on a task.
     `act(a topic's or project's id, a word, what was typed, the press)`: why it wasn't taken, or None.
     `view(name, fields, rename, place, new, remove)`: (why the list of views wasn't changed or None, {the list as it is now}).
-    `title`: what the browser calls the page."""
+    `title`: what the browser calls the page. `card(what its link is known by)`: what became of that card, or None."""
     folder = os.stat(os.path.dirname(path) or ".")
     if folder.st_uid != os.getuid() or stat.S_IMODE(folder.st_mode) & 0o077:
         raise ValueError("others can open the folder the socket would be in, so it isn't opened")
     if os.path.lexists(path):
         os.unlink(path)  # left by the last run
-    with Server(path, handler(lock, waiting, answer, plan, add, sent, task, act, title, view)) as server:
+    with Server(path, handler(lock, waiting, answer, plan, add, sent, task, act, title, view, card)) as server:
         server.serve_forever()

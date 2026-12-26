@@ -4,6 +4,13 @@
    "attrs"
   ]
  },
+ "gi-show": {
+  "optional": [
+   "result",
+   "left",
+   "sites"
+  ]
+ },
  "task-session-board": {
   "optional": [
    "questions",
@@ -15,7 +22,10 @@
    "under",
    "asleep",
    "repeats_on",
-   "areas"
+   "areas",
+   "main",
+   "mac",
+   "ask"
   ],
   "free": [
    "fields"
@@ -68,8 +78,14 @@
   ]
  },
  "task-session-glance": {
-  "optional": ["asked_by", "record", "summary", "file", "request", "room", "until", "card_off", "done"],
+  "optional": ["asked_by", "record", "summary", "file", "request", "room", "until", "card_off", "done", "args", "mac", "words", "short", "size", "waiting", "replied", "none", "thread", "unopened", "card", "about", "quick", "since", "new", "new_at", "read"],
   "free": ["chips"]
+ },
+ "task-session-messages": {
+  "optional": ["main", "thread", "replied", "waits", "none"]
+ },
+ "gi-questions": {
+  "optional": ["main"]
  },
  "task-session-topics": {
   "optional": ["until"]
@@ -89,7 +105,14 @@
    "summary",
    "file",
    "message",
-   "topic"
+   "topic",
+   "main",
+   "mac",
+   "buttons",
+   "short",
+   "size",
+   "replied",
+   "none"
   ],
   "free": [
    "chips"

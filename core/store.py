@@ -4,6 +4,7 @@ import fcntl
 import threading
 import time
 
+from core import job
 from core.record import clean
 from core.unsaved import cut
 
@@ -161,7 +162,7 @@ class Link:
         if self.at is None:
             return []
         name = self.adapter.name
-        out = [f"  Looked in {name} for open tasks labelled `agent` with the label of one project ({', '.join(sorted(self.repos)) or 'none set'}), and took none."]
+        out = [f"  Looked in {name} for open tasks labelled `agent` with the label of one project ({', '.join(sorted(self.repos)) or 'none set'}), or of none, to look something up; and took none."]
         for title in self.strays:
             out.append(f"  “{clean(title, 80)}” has “@agent” in its title but not the `agent` label: the label is missing in {name}. "
                        "It isn't started and the label isn't added; put the label on it yourself if you want an agent to have it.")
@@ -176,10 +177,13 @@ class Link:
                 return None
             return f"{name} was {task['id']}, closed here but {'open there again' if task['tick'] else 'still open there'}: tick it, or take its label off."
         projects = [r for r in self.repos if r in item["labels"]]
-        never = item["never"] or (None if len(projects) == 1 else "it needs the label of exactly one project in the settings (" + ", ".join(sorted(self.repos)) + ")")
+        there = task if task and not task["closed"] else None
+        # what it is stays once it ran, and one with code that lost its label isn't suddenly for the web
+        web = job.lookup(there) if there and (there["runs"] or not projects) else not projects
+        never = item["never"] or (item["lookup"] if web else None if len(projects) == 1 else "it needs the label of exactly one project in the settings (" + ", ".join(sorted(self.repos)) + ")")
         seen = {"on": True, "title": title, "text": clean(cut(item["text"])), "agent": item["agent"], "never": never, "private": item["private"], "busy": item["busy"], "has": item["has"]}
         if task and not task["closed"]:
-            seen = dict(seen, project=projects[0] if len(projects) == 1 else task["attrs"]["project"])
+            seen = dict(seen, project="" if web else projects[0] if len(projects) == 1 else task["attrs"]["project"])
             if task["runs"]:  # what it says now includes the worker's own lines
                 seen = dict(seen, title=task["title"], text=task["text"], project=task["attrs"]["project"], busy=None)
             if seen != task["seen"]:
@@ -187,9 +191,9 @@ class Link:
             return None
         if never or item["busy"]:
             return f"{name} not taken: {never or item['busy']}."
-        new, seen = self.record.state().new_name(), dict(seen, project=projects[0])
+        new, seen = self.record.state().new_name(), dict(seen, project="" if web else projects[0])
         m = self.record.message("task", (self.adapter.name, "job"), ("worker", "job"), title, new,
-                                attrs={"project": projects[0], "ref": item["ref"]}, routes=self.routes.version)
+                                attrs={"project": seen["project"], "ref": item["ref"]}, routes=self.routes.version)
         if self.routes.place(m) != "queue":
             return f"{name} not taken: the routes file sends tasks for the worker somewhere else."
         self.record.add(m, dict({"ev": "seen", "task": new}, **seen))

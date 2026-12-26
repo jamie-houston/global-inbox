@@ -311,7 +311,7 @@ class State:
 
     def fits_press(self, e):
         """What the person pressed on the phone's page. Only the hub's own half has these; `card` is the id the hub knows it by, also of a topic or a project."""
-        return words(e, "id", "card", "text") and moment(e) and e["id"] not in self.pressed and (e.get("do") in ("answer", "discuss", "snooze", "seen") or e.get("do") in road.ON_PAGE)
+        return words(e, "id", "card", "text") and moment(e) and e["id"] not in self.pressed and (e.get("do") in ("answer", "discuss", "snooze", "back", "seen") or e.get("do") in road.ON_PAGE)
 
     def fits_taken(self, e):
         """What this machine did with a press of the hub's: `why` is one word, for the page to put into its own."""
@@ -320,6 +320,10 @@ class State:
     def fits_claim(self, e):
         """A machine is at this press, `until` then at most: another one may be there too."""
         return words(e, "press") and moment(e) and type(e.get("until")) in (int, float)
+
+    def fits_cover(self, e):
+        """What this card or message says is private by now, though it wasn't when it was written: `covered` in `core/road.py`."""
+        return words(e, "of") and moment(e)
 
     def fits_guest(self, e):
         """What the person outside is asked (`core/guest.py`)."""

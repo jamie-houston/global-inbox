@@ -12,14 +12,15 @@ const WHY = {
   private: "a private card is answered on the Mac", empty: "there were no words",
 };
 // the same for what was pressed on a topic or in a project's box
+const { doneOf } = viewRules; // of a topic that is done: is it signed off, since when, and what came out
 const WHY_THERE = {
   old: "it was pressed before the phone was last switched on, or the topic is gone", private: "it names something private, so do it on the Mac", empty: "there were no words",
   moved: "the topic had changed by then. Look again", name: "a topic can't be made with that name. There may be one already", open: "a card of it is still open, or its session is working",
-  full: "there is no room for it now", broke: "the Mac stopped halfway, so it may have started. Look there first", late: "the day it was put off to had passed", failed: "it went wrong on the Mac",
+  full: "there is no room for it now", broke: "the Mac stopped halfway, so it may have started. Look there first", late: "the day it was put off to had passed", note: "the Mac can't show that plan here, so read it there", failed: "it went wrong on the Mac",
 };
 const notUsed = (p) => `Not used: ${(p.do in PRESSED ? WHY_THERE : WHY)[p.why] ?? p.why}.`;
 const SORTS = ["Newest first", "Oldest first", "By project"];
-const STANDS = { needs: "Needs you", stopped: "Stopped", works: "In progress", blocked: "Blocked", planned: "Planned", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
+const STANDS = { needs: "Needs you", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
 const SESSION = { works: "works", waits: "waits for you", idle: "is idle", ended: "ended", paused: "paused" };
 const wide = matchMedia("(min-width: 700px)"); // a wide screen: the lists at the left, what was picked at the right
 const open = new Set(), drafts = {}, marks = {}, picks = {}, plans = {}, sort = { fin: 0, msgs: 0 }, drawn = {}, tops = [];
@@ -27,7 +28,7 @@ let data = null, place = "turn", pickedAt = 0, movedAt = 0, kind = "", gone = nu
 // Where in Projects: the open line (its key, ALL for "All projects", null for the list of them), the topic (its id) and the card,
 // report or message that has a page of its own ({id, type}). The page's history holds them too, for the Back button: a level each.
 const ALL = 0; // no line's key is a number
-let proj = history.state?.proj ?? null, topic = history.state?.topic ?? null, leaf = history.state?.card ?? null, wanted = null, rising = false;
+let proj = history.state?.proj ?? null, topic = history.state?.topic ?? null, leaf = history.state?.card ?? null, over = history.state?.over ?? null, wanted = null, rising = false;
 let first = null, shown = null; // on a wide screen: the card open before one is picked; and the id of the one that is on the page
 let again = null;
 const most = new Map(); // how far each long list is opened
@@ -48,7 +49,14 @@ function button(text, press, className) {
 }
 const link = (text, press, more = "") => button(text, press, `link ${more}`);
 const count = (n, soft) => (n ? el("span", n, soft ? "n soft" : "n") : null);
-const toggle = (key) => () => { if (!open.delete(key)) open.add(key); draw(); };
+const toggle = (key) => () => { if (!open.delete(key)) open.add(key); keepFolds(); draw(); };
+
+// Which groups are unfolded outlasts a reload, as the pressed view does; what is open in a card or a task doesn't
+const FOLDS = "gi-folds", IS_FOLD = /^(state|tasks|due|replied):|^(due|rest|missed|signed|replied|fin|pressed|off)$/;
+try { for (const key of JSON.parse(localStorage.getItem(FOLDS)) ?? []) if (IS_FOLD.test(key)) open.add(key); } catch {} // nothing kept, or nothing that reads: all is folded
+function keepFolds() {
+  try { localStorage.setItem(FOLDS, JSON.stringify([...open].filter((key) => IS_FOLD.test(key)))); } catch {} // full or forbidden: then a reload folds everything
+}
 
 function when(iso) {
   if (!iso) return ""; // of a private task only that it is there
@@ -73,6 +81,10 @@ function say(text, bad = false) {
   clearTimeout(quiet);
   if (text && text !== "Sending…") quiet = setTimeout(() => say(""), bad ? 12000 : 4000);
 }
+
+/** What was said of the last press goes with the page it was on, and once the Mac has what it was about. */
+const quieted = () => { if (at("said").textContent !== "Sending…") say(""); };
+const waiting = () => signs.size > 0 || [...data.pressed, ...projects().flatMap((p) => [...(p.pressed ?? []), ...p.topics.flatMap((t) => t.pressed ?? [])]), ...(data.boxes ?? []).flatMap((b) => b.pressed ?? []), ...data.fin.flatMap((f) => f.pressed ?? [])].some((p) => p.state === "waiting");
 
 // --- a plan's or a report's text --------------------------------------------
 
@@ -221,6 +233,7 @@ async function send(card, words, what = "answer", keys = []) {
         open.delete(`snooze:${card.id}`);
         if (leaf?.id === card.id) up();
       }
+      if (what === "back") card.until = 0; // and again among what needs the person
     } else say(reply.text, true);
   } catch {
     say("No reply, so it may not be saved. If the card is still here, answer again.", true);
@@ -246,8 +259,8 @@ function box(key, hint, watch) {
 }
 
 /** A box and its button, which waits for words. */
-function wordsRow(key, hint, label, press) {
-  const go = button(label, () => press((drafts[key] ?? "").trim()));
+function wordsRow(key, hint, label, press, main) {
+  const go = button(label, () => press((drafts[key] ?? "").trim()), main ? "main" : "");
   const check = () => { go.disabled = !(drafts[key] ?? "").trim(); };
   const out = put(el("div", undefined, "send"), box(key, hint, check), go);
   check();
@@ -359,11 +372,15 @@ const afterHeadline = (text) => String(text).split("\n").slice(String(text).spli
 
 const saidBy = (who, words) => linked(put(el("p", undefined, "words"), el("b", who)), words);
 
+/** Under the person's last words: that the reply comes here, or that none does and the way to ask again. */
+const awaited = (list, again) => { const words = viewRules.awaits(list); return !words ? [] : "none" in list.at(-1) ? [el("p", words, "st"), link("Send again", again)] : [el("p", words, "st")]; };
+
 function thread(card) {
   const sent = data.pressed.filter((p) => p.card === card.id && p.do === "discuss" && p.state !== "taken");
   if (!card.thread.length && !sent.length) return null;
   const out = el("div");
   for (const m of card.thread) out.append(saidBy(m.you ? "You: " : "Reply: ", m.text));
+  if (!sent.length) out.append(...awaited(card.thread, () => send(card, card.thread.at(-1).text, "discuss")));
   for (const p of sent) {
     out.append(saidBy("You: ", p.text || "(no words)"),
       p.state === "waiting" ? el("p", waits(), "st wait") : el("p", `Not used: ${WHY[p.why] ?? p.why}.`, "st no"));
@@ -371,16 +388,25 @@ function thread(card) {
   return out;
 }
 
-const discuss = (card, key) => link("Discuss", () => send(card, (drafts[key] ?? "").trim(), "discuss", [key]), "quiet");
-
 const SNOOZES = [["hour", "1 hour"], ["day", "Tomorrow"], ["week", "1 week"], ["month", "1 month"]]; // as the Mac's buttons
 const choicesRow = (list, press, now) => put(el("div", undefined, "btns"), ...list.map(([value, words]) => button(words, () => press(value), now === value ? "on" : "")));
 
-/** A question's or plan's Discuss and Snooze, and the times under them once Snooze is pressed. */
-function cardFoot(c, key, later = "Snooze") {
-  const fold = `snooze:${c.id}`;
-  return [put(el("div", undefined, "foot"), discuss(c, key), link(later, toggle(fold), "quiet")),
-    open.has(fold) ? choicesRow(SNOOZES, (when) => unless([key], () => send(c, when, "snooze"))()) : null];
+// this page is still open and the server was put back to before the table: it draws, and a reload brings the older page
+const NO_BUTTONS = { show: [], more: [], say: "" };
+
+/** A card's buttons as the server gives them (`core/buttons.py`), in their order: its own answers, the box with the button beside it, and the rest.
+ *  `key`: the box's. `before(press)`: what holds a press of the one beside the box back. */
+function cardButtons(c, key, before = (press) => press()) {
+  const all = c.buttons?.show ?? [], at = all.findIndex((b) => b.box), beside = at < 0 ? null : all[at + 1];
+  const best = (b, i) => { const out = button(b.label, unless([key], () => send(c, b.value)), b.main ? "main" : ""); if (c.recommended === i) out.append(el("span", "recommended", "rec")); return out; };
+  const answers = all.filter((b) => b.id === "answer").map(best), rest = all.slice(at + 2), off = rest.find((b) => b.ask), fold = `snooze:${c.id}`;
+  const said = (words) => send(c, beside.id === "change" ? `Change: ${words}` : words, "answer", [key]);
+  const back = all.find((b) => b.id === "back"); // of a card that is put off, its one button
+  if (back) return { answers: put(el("div", undefined, "btns"), button(back.label, () => send(c, "", "back"), "main")), words: null, foot: [] };
+  return { answers: answers.length ? put(el("div", undefined, "btns"), ...answers) : null,
+    words: beside ? wordsRow(key, all[at].box, beside.label, (words) => before(() => said(words)), beside.main) : null,
+    foot: rest.length ? [put(el("div", undefined, "foot"), ...rest.map((b) => link(b.label, b.ask ? toggle(fold) : () => send(c, (drafts[key] ?? "").trim(), b.id, [key]), "quiet"))),
+      off && open.has(fold) ? choicesRow(off.ask.map(([words, value]) => [value, words]), (when) => unless([key], () => send(c, when, "snooze"))()) : null].filter(Boolean) : [] };
 }
 
 function cardNode(c) {
@@ -389,9 +415,12 @@ function cardNode(c) {
     return put(out, byLine(c, projectOf(c)), el("h3", "A private card"),
       el("p", c.rec ? "Its words stay on the Mac. Answer it there." : `A private task has a question. Answer it on ${the(c.machine)}.`));
   }
-  const answer = (words) => send(c, words, "answer", [key]);
   out.append(byLine(c, projectOf(c)));
-  if (later(c)) out.append(el("p", `Put off until ${dayWords(c.until)}. Answering it brings it back.`, "st wait"));
+  if (later(c)) {
+    const back = (c.buttons?.show ?? []).some((b) => b.id === "back"); // an older Mac can't bring one back: there it keeps its answers
+    out.append(el("p", `Put off until ${dayWords(c.until)}.${back ? "" : " Answering it brings it back."}`, "st wait"));
+    if (back) return put(out, laid(planRules.cardLines(c.title && c.kind === "plan" ? `Plan: ${c.title}` : c.text)), cardButtons(c, key).answers);
+  }
   if (c.rec && c.kind === "plan") return put(out, ...planNodes(c));
   if (c.kind === "send" || c.kind === "heard") return put(out, ...guestNodes(c));
   if (!c.rec) { // one of gi's own tasks
@@ -404,19 +433,8 @@ function cardNode(c) {
   }
   const talk = c.rec ? thread(c) : null;
   if (talk) out.append(talk);
-  const choices = !c.rec ? c.choices.map((x) => [x === "close" && c.kind !== "question" ? "Close it" : x, x])
-    : c.kind === "yesno" ? [["Yes", "yes"], ["No", "no"]] : c.kind === "todo" ? [["It works", "it works"]] : c.choices.map((x) => [x, x]);
-  if (choices.length) {
-    const row = el("div", undefined, "btns");
-    choices.forEach(([label, value], i) => {
-      const best = c.rec && c.recommended === i, b = button(label, unless([key], () => send(c, value)), best ? "main" : "");
-      if (best) b.append(el("span", "recommended", "rec"));
-      row.append(b);
-    });
-    out.append(row);
-  }
-  out.append(wordsRow(key, choices.length ? "Or say it in your own words" : "Your answer", "Send", answer));
-  return c.rec ? put(out, ...cardFoot(c, key)) : out;
+  const { answers, words, foot } = cardButtons(c, key);
+  return put(out, answers, words, ...foot);
 }
 
 /** What is sent to the person outside, and what they answered (`core/guest.py`). Somebody else's words: as plain text, so none of it is a link or hidden. */
@@ -424,9 +442,8 @@ function guestNodes(c) {
   const key = `w:${c.heard ?? c.id}`, [head, ...rest] = c.text.split("\n\n"), out = [el("h3", headline(head)), el("p", afterHeadline(head), "words")];
   if (rest.length) out.push(el("blockquote", rest.join("\n\n"), "words"));
   if (c.summary.length) out.push(put(el("ul"), ...c.summary.map((s) => put(el("li"), `${s.split("\n")[0]} `, el("b", s.split("\n").slice(1).join(" "))))));
-  const row = c.choices.map((x, i) => button(x, unless([key], () => send(c, x)), i ? "" : "main"));
-  return [...out, thread(c), put(el("div", undefined, "btns"), ...row),
-    wordsRow(key, "What should be different?", "Change", (words) => send(c, `Change: ${words}`, "answer", [key])), ...cardFoot(c, key, "Later")];
+  const { answers, words, foot } = cardButtons(c, key);
+  return [...out, thread(c), answers, words, ...foot];
 }
 
 function planNodes(c) {
@@ -436,8 +453,7 @@ function planNodes(c) {
   const talk = thread(c);
   if (talk) out.push(talk);
   const beside = () => Object.entries(marks[c.id] ?? {}).filter(([, m]) => m === "Change" || m === "Ask").map(([i]) => `v:${c.id}:${i}`); // the parts' boxes in sight
-  const change = wordsRow(key, "What should be different?", "Change", (words) => unless(beside(), () => send(c, `Change: ${words}`, "answer", [key]))());
-  const foot = cardFoot(c, key).filter(Boolean);
+  const { words: change, foot } = cardButtons(c, key, (press) => unless(beside(), press)());
   if (!c.plan) return [...out, el("p", "Read this one on the Mac.", "st wait"), change, ...foot];
   if (text === undefined) return [...out, el("p", "Loading the plan…", "st"), change, ...foot];
   if (text === null) return [...out, el("p", "Can't fetch the plan's text now.", "st wait"), link("Try again", () => { delete plans[c.id]; draw(); }), change, ...foot];
@@ -491,6 +507,11 @@ function finNode(f) {
   const fold = `rep:${f.id}`;
   out.append(link(open.has(fold) ? "Hide the report" : "Read the whole report", toggle(fold)));
   if (open.has(fold)) out.append(markdown(f.text));
+  const [ask, no] = f.buttons?.show ?? [], key = `fin:${f.id}`, on = f.thread ?? [];
+  for (const m of on) out.append(saidBy(m.you ? "You: " : "Reply: ", m.text));
+  if (!(f.pressed ?? []).some(going_)) out.append(...awaited(on, () => act(f.id, "not-right", on.at(-1).text)));
+  if (no) out.append(wordsRow(key, ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main));
+  for (const p of f.pressed ?? []) out.append(pressEntry(p));
   return out;
 }
 
@@ -507,12 +528,20 @@ function msgNode(m) {
     m.kind === "report" ? link("Read the report", () => inNeeds(m.id, "fin")) : null));
 }
 
+/** Where a line of what was pressed leads: its topic, card or report, else its project. */
+function wayTo(p) {
+  const l = p.project && lineAt(p.project);
+  if (projects().some((x) => x.topics.some((t) => t.id === p.card))) return () => level(ALL, p.card);
+  for (const [type, list] of [["card", data.cards], ["fin", data.fin]]) if (list.some((x) => x.id === p.card)) return () => level(ALL, null, { id: p.card, type });
+  return l ? () => level(p.project) : null;
+}
+
 function pressedNode(p) {
-  const out = put(el("div", undefined, "card"), put(el("div", undefined, "by"), el("b", p.project || "No project"), el("span", when(p.at))));
+  const go = wayTo(p), out = put(go ? button(undefined, go, "card way") : el("div", undefined, "card"), put(el("div", undefined, "by"), el("b", projectOf(p)), el("span", when(p.at))));
   out.dataset.id = p.id;
   if (p.title) out.append(el("p", p.title));
-  const [did, words] = p.do in PRESSED ? pressedWords(p) : p.do === "snooze" ? ["You snoozed it: ", SNOOZES.find(([value]) => value === p.text)?.[1] ?? p.text]
-    : [p.do === "discuss" ? "You said: " : "You answered: ", p.text || "(no words)"];
+  const [did, words] = p.do in PRESSED ? pressedWords(p) : p.do === "snooze" ? ["You put it off: ", SNOOZES.find(([value]) => value === p.text)?.[1] ?? p.text] : p.do === "back" ? ["You brought it back", ""]
+    : [p.do === "discuss" ? "You said: " : "You answered: ", p.text || (p.private ? "(private)" : "(no words)")];
   out.append(put(el("p", undefined, "words"), el("b", did), words));
   out.append(p.state === "waiting" ? el("p", waits(), "st wait") : p.state === "taken" ? el("p", "The Mac has it.", "st") : el("p", notUsed(p), "st no"));
   return out;
@@ -530,15 +559,30 @@ const below = (path, depth) => {
 const spot = () => [scrollY, at("side").scrollTop];
 const backTo = ([y, side] = [0, 0]) => { scrollTo(0, y); at("side").scrollTop = side; };
 
+/** From a card, a result or a message to its topic, one level over it: Back comes to the same one, wherever that was opened. `x`: {id, type}, `null` for a task;
+ *  {type: "list"}: from a line of Messages, the search or a view. `key`: the line of Projects, if it isn't the open one; then `id` may be null, for the project itself. */
+function toTopic(id, x, key = proj !== null && topicOf(proj, id) ? proj : ALL) { // the topic may be another project's
+  if (rising || wanted) return;
+  quieted();
+  const depth = history.state?.depth ?? 0;
+  tops[depth] = spot();
+  [proj, topic, leaf, over] = [key, id, null, x];
+  history.pushState({ proj, topic, over, depth: depth + 1 }, "");
+  draw();
+  if (!wide.matches) scrollTo(0, 0);
+  at("side").scrollTop = 0;
+}
+
 /** Open this line (ALL: All projects; null: the list of them), topic or card. The history gets the levels above it, so Back goes up one. */
 function level(p, t = null, c = null) {
   if (rising) return; // Back is on its way, and where this would start from isn't known yet
+  quieted();
   const depth = history.state?.depth ?? 0, path = levels(p, t, c);
   tops[depth] = spot();
   if (wanted) wanted = path;
   else if (depth && !below(path, depth)) rewind(path, depth);
   else enter(path, depth);
-  [proj, topic, leaf, kind, first] = [p, t, c, "", null];
+  [proj, topic, leaf, over, kind, first] = [p, t, c, null, "", null];
   if (c) pickedAt = Date.now();
   else at("search").value = "";
   draw();
@@ -556,29 +600,34 @@ function rewind(path, depth) {
 
 function up() {
   if (rising || wanted) return; // pressed twice: once is up one level, twice could leave the page
+  if (!busy) quieted(); // an answer goes up by itself, and says that it is saved there
   if (history.state?.depth) {
     rising = true;
     return history.back();
   }
+  over = null;
   if (leaf) leaf = null; else if (topic) topic = null; else proj = null; // shown without a way to it, as after the screen became wide
   draw();
 }
 
 addEventListener("popstate", (e) => {
+  if (!rising && !wanted) quieted(); // the browser's own Back
   rising = false;
   if (wanted) { // on the way to somewhere else: now that the old levels are left, put the new ones on
     enter(wanted, 0);
     wanted = null;
     return;
   }
-  [proj, topic, leaf] = [e.state?.proj ?? null, e.state?.topic ?? null, e.state?.card ?? null];
-  first = null;
+  if (!over) first = null; // from a topic back to the card that stood open by itself
+  [proj, topic, leaf, over] = [e.state?.proj ?? null, e.state?.topic ?? null, e.state?.card ?? null, e.state?.over ?? null];
   draw();
   backTo(tops[e.state?.depth ?? 0]);
+  if (leaf?.type === "link" && led?.name !== leaf.id) look(leaf.id).then(draw, () => {}); // another link came between, or the page was opened again
 });
 
 /** A card or report, in "All projects": where a message's link goes. */
 function inNeeds(id, type) {
+  if (type === "fin" && place === "msgs" && !at("search").value.trim()) return level(null, null, { id, type }); // Back comes to Messages again
   place = "turn";
   phoneViews.clear(); // a view might not have it
   at("search").value = ""; // or All projects would be hidden behind the results, and Back would show them again
@@ -599,16 +648,33 @@ const howLong = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} day${s < 172800 ?
 
 /** Why it stands there. How long a session has sat idle is counted to when the Mac was last heard. */
 function lineOf(t) {
+  if (doneOf(t).out) return doneOf(t).out;
   if (t.answered) return "You answered. The Mac hasn't taken it yet.";
   const heard = data.machines[0]?.at;
   return t.since && heard ? t.line.replace("sat idle,", `sat idle for ${howLong(Date.parse(heard) / 1000 - t.since)},`) : t.line;
 }
 
-const cardName = (c) => (c.private ? "A private card. Answer it on the Mac." : c.kind === "plan" && c.title ? c.title : topLine(planRules.cardLines(c.text)[0]).replaceAll("**", ""));
+const cardName = (c) => (c.private ? "A private card. Answer it on the Mac." : c.short || (c.kind === "plan" && c.title ? c.title : topLine(planRules.cardLines(c.text)[0]).replaceAll("**", "")));
+/** Under its line: how long it takes and since when it waits. A server of before has no size. */
+const cardNote = (c) => viewRules.lineWords([c.size?.words ?? (c.kind === "plan" ? "Plan" : ""), when(c.at)].filter(Boolean).join(" · "), c);
+
+/** Opens what was written on a plan, a topic or a project there; Back comes to the list it was pressed in. false: it isn't such a line, or that place is gone. */
+function whereAsked(x) {
+  const to = viewRules.askedAt(x);
+  if (!to) return false;
+  const on = data.cards.some((c) => c.id === to.card);
+  if (on) level(at("search").value.trim() || place === "msgs" ? null : ALL, null, { id: to.card, type: "card" });
+  else if (topicOf(ALL, to.topic)) toTopic(to.topic, { type: "list" }, ALL);
+  else if (to.project && lineAt(to.project)) toTopic(null, { type: "list" }, to.project);
+  else return false;
+  document.querySelector(`[data-said="${CSS.escape(x.at)}"]`)?.scrollIntoView({ block: "center" });
+  return true;
+}
 
 /** A line of a list: a press gives it a page of its own, one level under where it is pressed. */
 function row(x, type, noProject) {
   const b = button(undefined, () => {
+    if (whereAsked(x)) return;
     const loose = at("search").value.trim() || place === "msgs"; // from the search or a message: Back comes there again
     level(loose ? null : proj ?? ALL, loose ? null : topic, { id: x.id, type });
   }, "row"), t = el("span", undefined, "t");
@@ -616,15 +682,19 @@ function row(x, type, noProject) {
   const sub = (words) => { if (words) t.append(el("span", words, "sub")); };
   if (type === "card") {
     b.append(el("span", undefined, "dot"));
-    t.append(cardName(x));
-    sub([noProject ? "" : projectOf(x), x.waiting ? "awaiting a reply" : "", later(x) ? `put off until ${dayWords(x.until)}` : ""].filter(Boolean).join(" · "));
-    return put(b, t, el("span", x.kind === "plan" ? "Plan" : when(x.at), "s"));
+    t.append(el("span", cardName(x), "short"));
+    sub([cardNote(x), noProject ? "" : projectOf(x), x.waiting ? "awaiting a reply" : "", later(x) ? `put off until ${dayWords(x.until)}` : ""].filter(Boolean).join(" · "));
+    return put(b, t);
   }
   b.append(el("span", type === "fin" ? "✓" : "›", type === "fin" ? "tick" : "st"));
   t.append(x.private ? `A private ${type === "fin" ? "report" : "message"}. Read it on the Mac.` : type === "fin" ? x.title : headline(x.text));
-  sub([noProject ? "" : x.project, type === "msgs" && !x.private ? who(x) : ""].filter(Boolean).join(" · "));
+  sub(viewRules.lineWords([noProject ? "" : x.project, type === "msgs" && !x.private ? who(x) : ""].filter(Boolean).join(" · "), { replied: x.replied, result: type === "fin" && x.thread?.length }));
   return put(b, t, el("span", when(x.at), "s"));
 }
+
+/** The topic a card, a result, a message or a task is on, less the one that is open. */
+const itsTopic = (has) => projects().filter((p) => p.project !== "Private").flatMap((p) => p.topics).find((t) => t.id !== topic && has(t));
+const topicLink = (t, x) => link(`Topic: ${t.title} ›`, () => toTopic(t.id, x), "its");
 
 const NODES = { card: cardNode, fin: finNode, msgs: msgNode };
 
@@ -634,9 +704,14 @@ const item = (x, type, noProject) => ({ key: `row:${type}:${x.id}`, sig: JSON.st
 function node(x, type) {
   if (type === "card" && x.plan && plans[x.id] === undefined) fetchPlan(x.id);
   const mine = data.pressed.filter((p) => p.card === x.id);
-  const sig = [x, mine, mine.length && waits(), [...open].filter((k) => k.includes(x.id)), marks[x.id], picks[x.id], plans[x.id] !== undefined && plans[x.id] !== null, plans[x.id] === null,
+  const sig = [x, sentFrom[`fin:${x.id}`], mine, mine.length && waits(), [...open].filter((k) => k.includes(x.id)), marks[x.id], picks[x.id], plans[x.id] !== undefined && plans[x.id] !== null, plans[x.id] === null,
     type === "msgs" && data.cards.some((c) => c.id === x.card)];
-  return { key: `open:${type}:${x.id}`, sig: JSON.stringify(sig), make: () => NODES[type](x) };
+  const its = x.private ? null : itsTopic((t) => t.cards.includes(type === "msgs" ? x.card : x.id) || [t.page?.came, t.page?.answers].some((l) => l?.some((y) => y.of === x.id)));
+  return { key: `open:${type}:${x.id}`, sig: JSON.stringify([sig, its?.id, its?.title]), make: () => {
+    const out = NODES[type](x);
+    if (its) out.querySelector(".by").after(topicLink(its, { id: x.id, type }));
+    return out;
+  } };
 }
 
 const fixed = (key, sig, make) => ({ key, sig: JSON.stringify(sig), make });
@@ -687,11 +762,24 @@ function grouped(cards, name = "group") {
   });
 }
 
-function folded(key, name, list, inside, extra) {
+/** A group as one line, until it is pressed: its name and number, and under them `words`, what helps most. `inside()`: what is in it. */
+function foldLine(key, name, n, words, inside, extra) {
+  if (!n) return [];
   const shown = open.has(key);
-  return [fixed(`fold:${key}`, [name, list.length, shown, extra?.textContent], () => put(el("div", undefined, "sect"),
-    link(`${shown ? "▾" : "▸"} ${name} (${list.length})`, toggle(key), "quiet"), shown ? extra : null)), ...(shown ? list.map(inside) : [])];
+  return [fixed(`fold:${key}`, [name, n, words, shown, extra?.textContent], () => {
+    const b = put(button(undefined, toggle(key), "fold"), el("span", shown ? "▾" : "▸"), put(el("span", undefined, "t"), put(el("span"), el("b", name), ` · ${n}`), words ? el("span", words, "sub") : null));
+    b.setAttribute("aria-expanded", shown);
+    return put(el("div", undefined, "foldline"), b, shown ? extra : null);
+  }), ...(shown ? inside() : [])];
 }
+const folded = (key, name, list, make, extra) => foldLine(key, name, list.length, "", () => list.map(make), extra);
+
+/** Open tasks as one line; opened, those to do and then the backlog. `make`: a task's line; `todo`: how the first are drawn, if not simply in their order. */
+const taskFold = (key, name, now, back, make, todo = () => capped(key, now, make)) => foldLine(key, name, now.length + back.length, viewRules.taskWords(now.length, back.length), () => [...todo(),
+  ...(back.length ? [sect(`back:${key}`, `Backlog · ${back.length}`, 0), ...capped(`back:${key}`, back, make)] : [])]);
+/** The tasks that are due: more than three are one line. `lines()`: what is drawn of them. */
+const dueFold = (key, due, lines) => (due.length <= viewRules.DUE_SHOWN ? lines() : foldLine(key, "Due", due.length, viewRules.lateWords(due.filter((t) => viewRules.isLate(t, today())).length), lines));
+const today = () => new Date().toLocaleDateString("en-CA");
 
 /** What needs the person on a line. The server says which cards and tasks ("t:" and its id) are its own; a card answered since is gone from them. */
 const onLine = (l) => urgent([...cardsBy(l.ids).filter((c) => !later(c)), ...forMe().filter((t) => l.ids.includes(`t:${t.id}`))]);
@@ -707,8 +795,8 @@ function lineNode(key, name, n, side, sub, on) {
 const stateOf = (l) => (onLine(l).length ? "needs" : l.rest);
 
 function projectLine(l, sel) {
-  const mine = onLine(l), state = stateOf(l);
-  return lineNode(lineKey(l), l.name, mine.length, l.side, mine.length ? itsName(mine[0]) : state === "done" || state === "tasks" ? "" : l.first, sel === lineKey(l));
+  const mine = onLine(l), state = stateOf(l), waits = state === "blocked" ? (projects().find((p) => p.project === l.project)?.topics ?? []) : [];
+  return lineNode(lineKey(l), l.name, mine.length, waits.some((t) => t.waiting) ? viewRules.backWords(waits) : l.side, mine.length ? itsName(mine[0]) : state === "done" || state === "tasks" ? "" : l.first, sel === lineKey(l));
 }
 
 const heading = (key, words) => fixed(`h:${key}`, words, () => el("h4", words));
@@ -732,7 +820,7 @@ function firstLevel(sel) {
 }
 
 const unusedAnswers = () => data.pressed.filter((p) => p.state === "unused").map(pressed);
-const pressed = (p) => fixed(`press:${p.id}`, [p, p.state === "waiting" && waits()], () => pressedNode(p));
+const pressed = (p) => fixed(`press:${p.id}`, [p, !!wayTo(p), p.state === "waiting" && waits()], () => pressedNode(p));
 
 /** All projects: its views and what the pressed one shows (page.views.js). */
 const allProjects = () => [fixed("head:all", "all", () => put(el("div", undefined, "head"), el("h3", "All projects"))), ...phoneViews.all()];
@@ -741,21 +829,25 @@ const allProjects = () => [fixed("head:all", "all", () => put(el("div", undefine
 function needsMe(more) {
   const waits = (t) => t.step || t.request; // a subtask and a family request wait for an answer
   const mine = forMe(), due = mine.filter((t) => !waits(t)); // a task that is only due asks less than what waits for an answer
-  const cards = [...needs(), ...mine.filter(waits)];
-  return [
-    ...(cards.length ? grouped(cards) : due.length || more ? [] : [empty("Nothing needs you.")]),
-    ...(due.length ? [heading("due", `Due · ${due.length}`), ...grouped(due, "due")] : []),
-  ];
+  const family = mine.filter((t) => t.request); // these stand first, whatever the project
+  const cards = [...needs().filter((c) => !c.waiting), ...mine.filter((t) => t.step && !t.request)];
+  return {
+    asks: [...(family.length ? [sect("family", "From the family", family.length), ...family.map((t) => taskItem(t, false))] : []), ...(cards.length ? grouped(cards) : family.length || due.length || more ? [] : [empty("Nothing needs you.")])],
+    due: dueFold("due", due, () => [...(due.length && due.length <= viewRules.DUE_SHOWN ? [heading("due", `Due · ${due.length}`)] : []), ...grouped(due, "due")]),
+  };
 }
 
-/** Folded at the end of All projects, whatever is pressed. `view`: the one that is; without it a card that waits for a reply stands above. */
+/** A task on the list that was put off. With no view pressed it stands under "Put off", as on the Mac; a view has it among its own. */
+const putOff = (t) => (t.asleep ?? 0) > Date.now() && (t.state === "todo" || t.state === "doing");
+
+/** Folded at the end of All projects, whatever is pressed. `view`: the one that is. */
 function foldedAway(view) {
-  const off = data.cards.filter(later), rest = data.pressed.filter((p) => p.state !== "unused"), replied = view ? needs().filter((c) => c.waiting) : [];
+  const off = [...data.cards.filter(later), ...(view ? [] : tasks().filter(putOff))], rest = data.pressed.filter((p) => p.state !== "unused"), replied = needs().filter((c) => c.waiting);
   return [
-    ...(replied.length ? folded("replied", "Waiting for a reply", replied, (c) => item(c, "card")) : []),
-    ...(data.fin.length && view?.what !== "result" ? folded("fin", "Finished", sorted("fin", data.fin), (f) => item(f, "fin"), sorter("fin")) : []),
-    ...(rest.length ? folded("pressed", "You answered", rest, pressed) : []),
-    ...(off.length ? folded("off", "Put off", off, (c) => item(c, "card")) : []),
+    ...folded("replied", "Waiting for a reply", replied, (c) => item(c, "card")),
+    ...(view?.what !== "result" ? folded("fin", viewRules.FINISHED, sorted("fin", data.fin), (f) => item(f, "fin"), sorter("fin")) : []),
+    ...folded("pressed", "You answered", rest, pressed),
+    ...folded("off", "Put off", off, (x) => (isTask(x) ? taskItem(x, false) : item(x, "card"))),
   ];
 }
 
@@ -770,12 +862,12 @@ const lineName = (t) => lineAt(t.under ?? `area:${t.area}`)?.name ?? t.under ?? 
 
 // --- a task's buttons ---------------------------------------
 
-// Which buttons a task has is the server's (`t.do`), and it refuses any other. Here: what each is called, and what its line says once pressed.
+// Which buttons a task has, and their words, are the server's (`t.buttons`: which of `data.tasks.buttons`), and it refuses any other. Here: what is asked first, and what its line says once pressed.
 const PLACES = ["home", "errands", "phone", "computer", "driving", "online"].map((p) => [p, p]);
 const DAYS = [["today", "Today"], ["tomorrow", "Tomorrow"], ["week", "In a week"], ["none", "No date"]];
 const DID = {
   done: () => "Done", doing: () => "In progress", off: () => "Not on it", backlog: () => "To the backlog",
-  snooze: (v) => `Snoozed: ${SNOOZES.find(([value]) => value === v)?.[1]}`, wait: (v) => `Waiting until ${v}`,
+  back: () => "Back on your list", snooze: (v) => `Put off: ${SNOOZES.find(([value]) => value === v)?.[1]}`, wait: (v) => `Waiting until ${v}`,
   due: (v) => `Date: ${DAYS.find(([value]) => value === v)?.[1] ?? v}`, context: (v) => `Place: ${v}`,
   "do-it": () => "On your list", "not-now": () => "To the backlog", cant: () => "Can't",
 };
@@ -790,8 +882,7 @@ function pressTask(t, what, value = "") {
   if (was && !was.why) return; // one at a time on a line
   const key = JSON.stringify([t.id, what, value]), p = { key, do: what, value, name: unsure.get(key) ?? newName() };
   presses.set(t.id, p);
-  open.delete(`snooze:${t.id}`);
-  open.delete(`more:${t.id}`);
+  for (const k of foldsOf(t)) open.delete(k);
   if (what === "done") p.timer = setTimeout(() => sendTask(t.id), UNDO);
   else sendTask(t.id);
   draw();
@@ -835,7 +926,7 @@ async function sendTask(id) {
 }
 
 /** The page is being left: a Done that waits for Undo goes now. */
-const leaving = () => { for (const [id, p] of presses) if (!p.sent) sendTask(id); };
+const leaving = () => { for (const [key, p] of signs) if (!p.sent) sendSign(key); for (const [id, p] of presses) if (!p.sent) sendTask(id); };
 addEventListener("pagehide", leaving);
 document.addEventListener("visibilitychange", () => { if (document.hidden) leaving(); });
 
@@ -853,38 +944,40 @@ function dateRow(t, what, label) {
 function toTask(t) {
   const go = el("a", data.tasks.words, "web");
   [go.href, go.target, go.rel] = [`${data.tasks.link}${encodeURIComponent(t.id.replace(/^t/, ""))}`, "_blank", "noopener noreferrer"];
-  return put(el("div"), go);
+  return go;
 }
 
 // Done on a recurring task says which date was seen, so it is closed for that one only
 const seen = (t, what) => (what === "done" && t.recurring && !t.request ? t.due ?? t.repeats_on ?? "" : "");
 
+/** What a button asks before anything is sent. */
+const ASKS = {
+  snooze: (t) => [choicesRow(SNOOZES, (when) => pressTask(t, "snooze", when))], wait: (t) => [dateRow(t, "wait", "Wait")],
+  due: (t) => [choicesRow(DAYS, (v) => pressTask(t, "due", v)), dateRow(t, "due", "Set date")], context: (t) => [choicesRow(PLACES, (v) => pressTask(t, "context", v), t.context)],
+};
+const foldsOf = (t) => [`more:${t.id}`, ...Object.keys(ASKS).map((what) => `asks:${what}:${t.id}`)];
+
+/** Its buttons, those under More, and under the row it stands in what the open one asks: one at a time. */
 function taskButtons(t) {
-  const can = new Set(t.do), out = el("div", undefined, "go"), snooze = `snooze:${t.id}`, rest = `more:${t.id}`;
-  const act = (what, words, className) => (can.has(what) ? button(words, () => pressTask(t, what, seen(t, what)), className) : null);
-  if (can.has("do-it")) {
-    return put(out, put(el("div", undefined, "btns"), act("do-it", "Do it", "main"), act("not-now", "Not now"), act("done", "Done"), act("cant", "Can't")), toTask(t));
-  }
-  out.append(put(el("div", undefined, "btns"), act("done", "Done", "main"), act("doing", "I'm on it"), act("off", "Not on it"),
-    can.has("snooze") ? button("Snooze", toggle(snooze), open.has(snooze) ? "on" : "") : null, button("More", toggle(rest), open.has(rest) ? "on" : "")));
-  if (open.has(snooze) && can.has("snooze")) out.append(choicesRow(SNOOZES, (when) => pressTask(t, "snooze", when)));
-  if (open.has(rest)) {
-    if (can.has("wait")) out.append(el("h4", "Wait until"), dateRow(t, "wait", "Wait"));
-    if (can.has("backlog")) out.append(put(el("div", undefined, "btns"), act("backlog", "Move to backlog")));
-    if (can.has("due")) out.append(el("h4", "Change date"), choicesRow(DAYS, (v) => pressTask(t, "due", v)), dateRow(t, "due", "Set date"));
-    out.append(el("h4", "Change place"), choicesRow(PLACES, (v) => pressTask(t, "context", v), t.context), toTask(t));
-  }
-  return out;
+  const { show, more } = data.tasks.buttons?.[t.buttons] ?? NO_BUTTONS, [rest, ...asks] = foldsOf(t);
+  const one = (b) => {
+    if (!t.do.includes(b.id)) return toTask(t); // nothing to press: the way to the task itself
+    if (!ASKS[b.id]) return button(b.label, () => pressTask(t, b.id, seen(t, b.id)), b.main ? "main" : "");
+    const fold = `asks:${b.id}:${t.id}`, shown = open.has(fold);
+    return button(b.label, () => { for (const k of asks) open.delete(k); if (!shown) open.add(fold); draw(); }, shown ? "on" : "");
+  };
+  const row = (list, last) => [put(el("div", undefined, "btns"), ...list.map(one), last), ...list.filter((b) => ASKS[b.id] && open.has(`asks:${b.id}:${t.id}`)).flatMap((b) => ASKS[b.id](t))];
+  return put(el("div", undefined, "go"), ...row(show, more.length ? moreButton(rest) : null), ...(open.has(rest) ? row(more) : []));
 }
 
 /** Two lines, no columns. A press opens it in its place, with its buttons. `noProject`: under its project's own name. */
 function taskItem(t, noProject = true) {
   const key = `task:${t.id}`, on = open.has(key), name = noProject ? "" : lineName(t), p = presses.get(t.id);
   const did = p && !p.why ? `${DID[p.do](p.value)}${p.sent && !p.ok ? ", saving…" : ""}` : "";
-  const asleep = (t.asleep ?? 0) > Date.now() ? `snoozed until ${new Date(t.asleep).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
+  const asleep = (t.asleep ?? 0) > Date.now() ? `put off until ${new Date(t.asleep).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
   const sub = [did, name, WHERE[t.context] ?? t.context, t.minutes && `${t.minutes} min`, t.when, STATE[t.state], asleep, t.request && `from ${t.request}`].filter(Boolean).join(" · ");
-  const parts = [`snooze:${t.id}`, `more:${t.id}`].map((k) => open.has(k));
-  return fixed(key, [t, on, sub, p?.sent, p?.why, parts], () => {
+  const parts = foldsOf(t).map((k) => open.has(k)), its = on && itsTopic((x) => x.made?.includes(t.id));
+  return fixed(key, [t, data.tasks.buttons?.[t.buttons], on, sub, p?.sent, p?.why, parts, its?.id, its?.title], () => {
     const b = button(undefined, toggle(key), "row"), words = el("span", undefined, "t");
     b.dataset.id = t.id;
     words.append(t.title);
@@ -901,6 +994,7 @@ function taskItem(t, noProject = true) {
     const out = put(el("div", undefined, on ? "task on" : "task"), put(el("div", undefined, "line"), put(tap, box), b));
     if (p?.do === "done" && !p.sent) out.append(put(el("div", undefined, "go"), button("Undo", () => undo(t.id))));
     if (p?.why) out.append(el("p", p.why, "st no go"));
+    if (its) out.append(put(el("div", undefined, "go"), topicLink(its, { id: t.id, type: "task" })));
     if (on && !did) out.append(taskButtons(t));
     return out;
   });
@@ -929,9 +1023,11 @@ function sessions(key, list, steps = []) {
     old.length ? link(shown ? "Show fewer" : `${old.length} earlier`, toggle(key), "quiet") : null);
 }
 
-function topicLine(t, n) {
-  const sub = t.state === "idea" ? t.line || STANDS.idea : lineOf(t);
-  const side = [t.state === "done" ? "" : stepsDone(t), t.page?.new ? `${t.page.new} new` : ""].filter(Boolean).join(" · ");
+/** `n`: its place in the order. `wait`: of one that waits, {words, day} as `waitGroups` in view.js gives them. */
+function topicLine(t, n, wait) {
+  const its = [t.state === "done" ? "" : stepsDone(t), t.page?.new ? `${t.page.new} new` : ""].filter(Boolean);
+  const sub = wait ? [...wait.words, ...its].join(" · ") : t.state === "idea" ? t.line || STANDS.idea : lineOf(t);
+  const side = wait ? wait.day : its.join(" · ");
   return fixed(`topic:${t.id}`, [t.title, sub, side, t.state, n], () => {
     const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${t.state}`);
     return put(button(undefined, () => level(proj, t.id), "row"), mark,
@@ -939,32 +1035,39 @@ function topicLine(t, n) {
   });
 }
 
-/** A line's page: what needs the person on no topic here, its topics by where they stand, and the sessions on none. */
+/** A line's page: what needs the person and the topics that stopped or are in progress; then a line each for the other states and the tasks; then the
+ *  sessions on no topic. Which states are open comes with the projects (`OPEN` in core/topics.py); from an older Mac it doesn't, and all are. */
 function projectView(l) {
   const key = lineKey(l), p = projects().find((x) => !l.area && (x.project ?? "") === key) ?? { topics: [], cards: [], sessions: [], queue: false, done: 0 };
   const side = p.topics.length ? `${p.done} of ${p.topics.length} done` : l.side;
   const out = [fixed(`head:${key}`, [l.name, side], () => put(el("div", undefined, "head"), el("h3", l.name), el("span", side, "st")))];
   const b = l.area ? undefined : boxOf(l.project);
   if (b) out.push(...projectBox(b));
-  // a card that waits for a session's reply is in no line's `ids`, and stays on its project's page all the same
-  const replied = needs().filter((c) => c.waiting && !l.area && (c.private ? "Private" : c.project ?? null) === l.project).map((c) => c.id);
-  const under = new Set(p.topics.flatMap((t) => t.cards)), loose = cardsBy([...new Set([...p.cards.map((c) => c.id), ...l.ids, ...replied])]).filter((c) => !under.has(c.id));
+  const opened = projects().find((x) => x.open)?.open ?? Object.keys(STANDS), of = (state) => p.topics.filter((t) => t.state === state);
+  const cards = urgent(cardsBy([...new Set([...l.ids, ...p.cards.map((c) => c.id)])]).filter((c) => !later(c) && !c.waiting)), there = new Set(cards.map((c) => c.id));
+  const bare = of("needs").filter((t) => !t.cards.some((id) => there.has(id))); // one whose question stands here isn't said twice: the opened question has the way to it
   const mine = tasks().filter((t) => (l.project !== null ? t.under === l.project : !t.under && t.area === l.area)), due = mine.filter((t) => t.needs);
-  if (loose.length || due.length) out.push(sect("loose", p.topics.length ? "Needs you, on no topic" : "Needs you", 0), ...loose.map((c) => item(c, "card", true)), ...due.map((t) => taskItem(t)));
-  for (const [state, name] of Object.entries(STANDS)) {
-    const mine = p.topics.filter((t) => t.state === state), ordered = state === "planned" && p.queue;
-    if (!mine.length) continue;
-    if (state === "done") out.push(...folded(`done:${key}`, `${mine.length} done`, mine, (t) => topicLine(t)));
-    else out.push(sect(state, ordered ? "Planned, in this order" : name, 0), ...mine.map((t, i) => topicLine(t, ordered ? i + 1 : 0)));
-  }
-  const rest = mine.filter((t) => !t.needs), now = rest.filter((t) => t.state !== "backlog"), old = rest.filter((t) => t.state === "backlog");
-  if (now.length) out.push(sect("tasks", `Tasks · ${now.length}`, 0), ...capped(`tasks:${key}`, now, (t) => taskItem(t)));
-  if (old.length) {
-    const unfolded = open.has(`back:${key}`);
-    out.push(fixed(`fold:back:${key}`, [old.length, unfolded], () => put(el("div", undefined, "sect"), link(`${unfolded ? "▾" : "▸"} Backlog (${old.length})`, toggle(`back:${key}`), "quiet"))),
-      ...(unfolded ? capped(`back:${key}`, old, (t) => taskItem(t)) : []));
-  }
-  if (!mine.length && !loose.length && !p.topics.length && !p.sessions.length) out.push(empty("Nothing open"));
+  const n = cards.length + due.length + bare.filter((t) => !t.answered).length;
+  // a card that waits for a session's reply is in no line's `ids`, and stays on its project's page all the same
+  const replied = needs().filter((c) => c.waiting && !l.area && (c.private ? "Private" : c.project ?? null) === l.project);
+  const nothing = !mine.length && !cards.length && !replied.length && !p.topics.length && !p.sessions.length;
+  if (cards.length || bare.length || due.length) {
+    const steps = due.filter((t) => t.step || t.request), dated = due.filter((t) => !steps.includes(t)); // a subtask and a family request wait for an answer: never folded
+    out.push(sect("needs", n ? `${STANDS.needs} · ${n}` : STANDS.needs, 0), ...cards.map((c) => item(c, "card", true)), ...bare.map((t) => topicLine(t)), ...steps.map((t) => taskItem(t)),
+      ...dueFold(`due:${key}`, dated, () => dated.map((t) => taskItem(t))));
+  } else if (!nothing) out.push(empty("Nothing needs you."));
+  const group = (state) => {
+    const list = of(state), nr = (i) => (state === "planned" && p.queue ? i + 1 : 0);
+    const inside = () => (state === "blocked" ? viewRules.waitGroups(list).flatMap((g) => [...(g.name ? [sect(`wait:${g.name}`, `${g.name} · ${g.rows.length}`, 0)] : []), ...g.rows.map((r) => topicLine(r.topic, 0, r.topic.waiting && r))])
+      : list.map((t, i) => topicLine(t, nr(i))));
+    if (!opened.includes(state)) return foldLine(`state:${state}:${key}`, STANDS[state], list.length, viewRules.stateTail(state, list), inside);
+    return list.length ? [sect(state, `${STANDS[state]} · ${list.length}`, 0), ...inside()] : [];
+  };
+  const others = Object.keys(STANDS).filter((s) => s !== "needs" && s !== "done"), rest = mine.filter((t) => !t.needs);
+  out.push(...others.filter((s) => opened.includes(s)).flatMap(group), ...others.filter((s) => !opened.includes(s)).flatMap(group),
+    ...taskFold(`tasks:${key}`, "Tasks", rest.filter((t) => t.state !== "backlog"), rest.filter((t) => t.state === "backlog"), (t) => taskItem(t)), ...group("done"),
+    ...folded(`replied:${key}`, "Waiting for a reply", replied, (c) => item(c, "card", true)));
+  if (nothing) out.push(empty("Nothing open"));
   if (p.sessions.length) out.push(sect("loose-sessions", "Sessions on no topic", 0),
     fixed(`ses:${key}`, [p.sessions, open.has(`ses:${key}`)], () => sessions(`ses:${key}`, p.sessions)));
   return out;
@@ -972,10 +1075,10 @@ function projectView(l) {
 
 // --- writing and pressing on a topic's page and in a project's box ------------
 
-// Which buttons a topic has is the server's (`t.do`), and both it and the Mac refuse any other. Here: what each is called, in the Mac's words.
+// Which buttons a topic has, and their words, are the server's (`t.buttons`), and both it and the Mac refuse any other. Here: what was pressed, in words.
 const PUT_OFF = [["1", "Put off till tomorrow"], ["7", "Put off a week"], ["30", "Put off a month"]];
 const PRESSED = { say: "You: ", ask: "You: ", new: "New topic", start: "Start", room: "When there is room", "room-now": "Start it now", "room-off": "Not any more", done: "Done",
-  reopen: "Put it back on the list", first: "First", off: "Put off", unblock: "Not put off any more" };
+  reopen: "Put it back on the list", first: "First", off: "Put off", unblock: "Bring it back", "show-plan": "Show me the plan", "not-right": "Not right", ok: "OK", "ok-off": "Take the OK back" };
 const sentFrom = {}; // a box's key -> how often its words were saved: it is drawn anew then, and so empty
 const names = new Map(); // a press with no reply keeps its name, so pressed again it is the same press: {name, at}
 /** Not for ever: pressed again much later it is meant anew, and the old name would be passed over as done. */
@@ -989,6 +1092,7 @@ const pressName = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (
 
 /** [what was pressed, its words] */
 function pressedWords(p) {
+  if (p.do === "ok" && p.text) return ["You pressed: ", "OK to all"]; // its words are a time and ids
   if (p.do === "off") return ["You pressed: ", PUT_OFF.find(([days]) => days === p.text)?.[1] ?? PRESSED.off];
   return p.do === "say" || p.do === "ask" ? ["You: ", p.text] : p.text ? [`${PRESSED[p.do]}: `, p.text] : ["You pressed: ", PRESSED[p.do]];
 }
@@ -1013,6 +1117,7 @@ async function act(id, what, words = "", key = null) {
     if (reply.ok) {
       if (key) emptied(key, words);
       open.delete(`more:${id}`);
+      open.delete(`ask:${id}`);
       movedAt = Date.now(); // the buttons may stand elsewhere now
       say(kept());
     } else say(reply.text, true);
@@ -1048,25 +1153,28 @@ async function addThere(words, key) {
   draw();
 }
 
-/** A box with its buttons under it, which wait for words: [[label, press(words)]], the first the main one. */
-function wordsBox(key, hint, list) {
-  const all = list.map(([label, press], i) => button(label, () => press((drafts[key] ?? "").trim()), i ? "" : "main"));
-  const check = () => { for (const b of all) b.disabled = !(drafts[key] ?? "").trim(); };
-  const out = put(el("div", undefined, "write"), box(key, hint, check), put(el("div", undefined, "btns"), ...all));
+/** A box with its buttons under it, which wait for words: [[label, press(words)]], the first the main one. `rest`: the fold of those under More. */
+function wordsBox(key, hint, list, more = [], rest = "") {
+  const made = ([label, press], main) => button(label, () => press((drafts[key] ?? "").trim()), main ? "main" : "");
+  const all = list.map((b, i) => made(b, !i)), under = open.has(rest) ? more.map((b) => made(b)) : [];
+  const check = () => { for (const b of [...all, ...under]) b.disabled = !(drafts[key] ?? "").trim(); };
+  const out = put(el("div", undefined, "write"), box(key, hint, check), put(el("div", undefined, "btns"), ...all, more.length ? moreButton(rest) : null, ...under));
   check();
   return out;
 }
 
+const moreButton = (fold) => button(open.has(fold) ? "Less" : "More", toggle(fold), open.has(fold) ? "on" : "");
 const adds = () => `Add as a task: ${talk?.agent ?? "the agent"} picks the project, which may not be this one.`;
 const boxOf = (project) => (project ? (data.boxes ?? []).find((b) => b.project === project) : undefined);
-const makes = (b, key) => ["New topic", (words) => act(b.id, "new", words, key)];
 
 /** One thing the person wrote, its reply, and what can be done about it. */
 function talkNode(x, again, start) {
-  return entry(x.fresh, el("b", `You: ${x.text}`), x.at, x.reply ? linked(el("p", undefined, "words"), x.reply) : null,
+  const out = entry(x.fresh, el("b", `You: ${x.text}`), x.at, x.about ? el("p", `On “${x.about.slice(0, 60)}”`, "st") : null, x.reply ? linked(el("p", undefined, "words"), x.reply) : null,
     x.state === "way" ? el("p", "On its way…", "st") : x.state === "none" ? el("p", ["No answer came.", x.why].filter(Boolean).join(" "), "st") : null,
     x.state === "none" && again ? link("Send again", again) : null, x.needs ? el("p", `This needs work done: ${x.needs}`, "st wait") : null,
     start ? button("Start a session on it", start) : null);
+  out.dataset.said = x.at; // a line of Messages or the search leads here
+  return out;
 }
 
 /** With Overview shut the Mac is heard but takes nothing in: after some minutes the page says what it waits for. */
@@ -1074,9 +1182,13 @@ const waitsFor = (p) => (!data.machines.some(away) && Date.now() - Date.parse(p.
 
 /** What was pressed and what became of it. That it is on its way is said by the machine that took it, not by whether the Mac is awake. */
 function pressRow(p) {
+  return fixed(`on:${p.id}`, [p, p.state === "waiting" && waitsFor(p), when(p.at)], () => pressEntry(p));
+}
+
+function pressEntry(p) {
   const [did, words] = pressedWords(p);
-  return fixed(`on:${p.id}`, [p, p.state === "waiting" && waitsFor(p), when(p.at)], () => entry(false, put(el("span"), el("b", did), words), p.at,
-    p.state === "waiting" ? el("p", waitsFor(p), "st wait") : p.state === "claimed" ? el("p", "On its way…", "st") : el("p", notUsed(p), "st no")));
+  return entry(false, put(el("span"), el("b", did), words), p.at,
+    p.state === "waiting" ? el("p", waitsFor(p), "st wait") : p.state === "claimed" ? el("p", "On its way…", "st") : el("p", notUsed(p), "st no"));
 }
 
 const going_ = (p) => p.state !== "unused";
@@ -1085,37 +1197,93 @@ const going_ = (p) => p.state !== "unused";
 function underWay() {
   if (!data || data.machines.some(away)) return false;
   const fresh = (x) => Date.now() - Date.parse(x.at) < 600000;
-  return [...projects().flatMap((p) => p.topics.map((t) => [t.pressed, t.page?.talk])), ...(data.boxes ?? []).map((b) => [b.pressed, b.quick])]
+  return [...projects().flatMap((p) => p.topics.map((t) => [t.pressed, t.page?.talk])), ...(data.boxes ?? []).map((b) => [b.pressed, b.quick]), ...projects().map((p) => [p.pressed, []]), ...data.fin.map((f) => [f.pressed, []])]
     .some(([pressed, talk]) => (pressed ?? []).some((p) => going_(p) && fresh(p)) || (talk ?? []).some((x) => x.state === "way" && fresh(x)));
 }
 
 /** Under a project's name: the box, what was pressed there, and the quick questions with their replies. */
 function projectBox(b) {
-  const key = `box:${b.id}`, sent = b.pressed ?? [];
-  return [fixed(key, [b.id, sentFrom[key], adds()], () => put(el("div"), wordsBox(key, "A question, a task or a new topic", [["Ask", (words) => act(b.id, "ask", words, key)], ["Add as a task", (words) => addThere(words, key)],
-    makes(b, key), ["When there is room", (words) => act(b.id, "room", words, key)]]), el("p", adds(), "st note"))),
-  ...b.quick.map((x, i) => fixed(`quick:${b.id}:${i}:${x.at}`, [x, when(x.at)], () => talkNode(x, () => act(b.id, "ask", x.text)))), ...sent.map(pressRow)];
+  const key = `box:${b.id}`, sent = b.pressed ?? [], rest = `more:${b.id}`, { show, more } = b.buttons ?? NO_BUTTONS;
+  const made = (x) => [x.label, (words) => (x.id === "task" ? addThere(words, key) : act(b.id, x.id, words, key))];
+  const p = projects().find((p) => p.project === b.project), since = wasOn?.id === b.id ? wasOn.since : p?.since, made_ = (p?.topics ?? []).filter((t) => t.page?.unopened);
+  const quick = b.quick.map((x) => ({ ...x, fresh: Boolean(since && x.reply_at && Date.parse(x.reply_at) > Date.parse(since)) }));
+  return [...(show.length ? [fixed(key, [b.id, sentFrom[key], adds(), open.has(rest)], () => put(el("div"), wordsBox(key, show[0].box, show.slice(1).map(made), more.map(made), rest), open.has(rest) ? el("p", adds(), "st note") : null))] : []),
+  ...made_.map((t) => fixed(`made:${t.id}`, t.title, () => put(el("div", undefined, "more"), link(viewRules.newTopic(t.title), () => level(b.project, t.id))))),
+  ...quick.map((x, i) => fixed(`quick:${b.id}:${i}:${x.at}`, [x, when(x.at)], () => talkNode(x, () => act(b.id, "ask", x.text)))), ...sent.map(pressRow)];
 }
 
-/** The box at the bottom of a topic, and its buttons as the Mac has them. */
-function topicBox(t) {
-  const can = new Set(t.do ?? []), key = `say:${t.id}`, b = boxOf(projects().find((p) => p.topics.includes(t))?.project), rest = `more:${t.id}`, shown = open.has(rest);
-  if (!can.size) return [];
-  const held = new Set((t.pressed ?? []).filter(going_).map((p) => p.do)); // pressed, and not yet seen on this page
-  const one = (what, label, main, words = "") => {
-    if (!can.has(what)) return null;
-    const out = button(label, () => act(t.id, what, words), main ? "main" : "");
-    out.disabled = held.has(what);
+// --- signing off what is done: the same buttons on a topic's page and on its line in a list, from the server ---
+
+const signs = new Map(); // what was signed here -> {timer, sent, why, name}, until the list has it: OK waits four seconds for Undo, as Done on a task does
+
+/** `of`: [[id, words]], a topic, or the projects of an "OK to all", each with a time and the ids of those it signs. */
+function sign(key, of) {
+  if (signs.get(key) && !signs.get(key).why || Date.now() - movedAt < 500) return;
+  signs.set(key, { of, name: signs.get(key)?.name ?? of.map(pressName), timer: setTimeout(() => sendSign(key), UNDO) }); // pressed again after no reply it is the same press
+  draw();
+}
+
+async function sendSign(key) {
+  const p = signs.get(key);
+  if (!p || p.sent) return;
+  clearTimeout(p.timer);
+  p.sent = true;
+  sends++; // a list asked for before this is from before it
+  draw();
+  try {
+    for (const [i, [id, words]] of p.of.entries()) {
+      const r = await fetch("/topic", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, keepalive: true, body: JSON.stringify({ id, do: "ok", words, press: p.name[i] }), signal: AbortSignal.timeout(LIMIT) });
+      const reply = await r.json();
+      if (!reply.ok) { p.why = reply.text; p.name = null; break; }
+    }
+    if (!p.why) { p.ok = ++sends; say(kept()); }
+  } catch {
+    p.why = "No reply, so it may not be saved. Press it again: it counts once.";
+  }
+  draw();
+  await load();
+}
+
+/** The button that signs, or its Undo, or that it is on its way. `sent`: what was pressed there, as the server has it. */
+function signButton(key, label, of, main, sent = []) {
+  const p = signs.get(key);
+  if (p && !p.why && !p.sent) return button("Undo OK", () => { clearTimeout(p.timer); signs.delete(key); draw(); }, "main");
+  if (p && !p.why || sent.some((x) => x.do === "ok" && going_(x))) return el("span", "OK, on its way…", "st");
+  return button(label, () => sign(key, of), main ? "main" : "");
+}
+
+/** What a topic's own buttons are drawn from, beside the topic. */
+const doneSig = (t) => { const p = signs.get(t.id); return [t.buttons, t.pressed, p && [!!p.sent, p.why], open.has(`wrong:${t.id}`), sentFrom[`wrong:${t.id}`]]; };
+
+/** Its buttons once it is done, and under them the box of Not right. */
+function doneButtons(t) {
+  const list = t.buttons?.show ?? [], fold = `wrong:${t.id}`, ask = list.find((b) => b.words), held = (id) => (t.pressed ?? []).some((p) => p.do === id && going_(p));
+  const one = (b) => {
+    if (b.id === "ok") return signButton(t.id, b.label, [[t.id, ""]], b.main, t.pressed);
+    const out = button(b.label, b.words ? toggle(fold) : () => act(t.id, b.id), open.has(fold) && b.words ? "on" : b.main ? "main" : "");
+    out.disabled = held(b.id);
     return out;
   };
-  const step = t.steps.find((s) => !s.done), plan = !t.steps.length || step?.n === 0;
-  const start = !can.has("room-now") && t.state !== "done" && (plan ? t.state !== "needs" : step); // else it is only under a reply that needs work
+  return [put(el("div", undefined, "btns"), ...list.map(one)), signs.get(t.id)?.why ? el("p", signs.get(t.id).why, "st no") : null,
+    ask && open.has(fold) && !held(ask.id) ? wordsRow(fold, ask.words.ask, ask.words.send, (words) => act(t.id, ask.id, words, fold), true) : null].filter(Boolean);
+}
+
+/** The box at the bottom of a topic, and its buttons as the server gives them. */
+function topicBox(t) {
+  if (!t.do?.length) return [];
+  const key = `say:${t.id}`, rest = `more:${t.id}`, ask = `ask:${t.id}`, { show, more, say: words } = t.buttons ?? NO_BUTTONS;
+  const held = new Set((t.pressed ?? []).filter(going_).map((p) => p.do)); // pressed, and not yet seen on this page
+  const one = (b) => {
+    const out = button(b.label, b.ask ? toggle(ask) : () => act(t.id, b.id), b.main ? "main" : "");
+    out.disabled = held.has(b.id);
+    return out;
+  };
+  const shown = [...show, ...(open.has(rest) ? more : [])], off = shown.find((b) => b.ask && !held.has(b.id));
   return [
-    fixed(key, [t.id, b?.id, sentFrom[key]], () => wordsBox(key, "Write here. The reply comes here.", [["Ask", (words) => act(t.id, "say", words, key)], ["Add as a task", (words) => addThere(words, key)], ...(b ? [makes(b, key)] : [])])),
-    fixed(`do:${t.id}`, [t.do, [...held], shown, start && [plan, t.page?.next]], () => put(el("div", undefined, "does"),
-      put(el("div", undefined, "btns"), start ? one("start", plan ? "Make a plan" : `Start: ${t.page?.next || step.name}`, true) : null, one("room-now", "Start it now", true), one("room-off", "Not any more"),
-        one("room", "When there is room"), one("reopen", "Put it back on the list"), can.has("done") ? button(shown ? "Less" : "More", toggle(rest), shown ? "on" : "") : null),
-      shown ? put(el("div", undefined, "btns"), one("done", "Done"), one("first", "First"), ...PUT_OFF.map(([days, label]) => one("off", label, false, days)), one("unblock", "Not put off any more")) : null)),
+    fixed(key, [t.id, sentFrom[key]], () => wordsBox(key, "Write here. The reply comes here.", [["Ask", (words) => act(t.id, "say", words, key)]])),
+    doneOf(t).out ? fixed(`do:${t.id}`, doneSig(t), () => put(el("div", undefined, "does"), ...doneButtons(t))) : fixed(`do:${t.id}`, [t.buttons, [...held], open.has(rest), open.has(ask)], () => put(el("div", undefined, "does"), words ? el("p", words, "st") : null,
+      put(el("div", undefined, "btns"), ...show.map(one), more.length ? moreButton(rest) : null, ...(open.has(rest) ? more.map(one) : [])),
+      off && open.has(ask) ? choicesRow(off.ask.map(([label, days]) => [days, label]), (days) => act(t.id, "off", days)) : null)),
   ];
 }
 
@@ -1127,9 +1295,9 @@ const SHOWN = 10; // of what came out and of answers: the newest, and "N more"
 const NOTHING_LEFT = /^\W*(nothing|none)( is)?( left)?\W*$/i;
 
 /** Opening a topic is a press: what was on it is seen, on the Mac too. A look alone changes nothing there. */
-async function markSeen(t) {
-  const page = t.page, newest = page?.new_at ?? "";
-  if (!page || document.hidden || (page.since && !page.new) || lookedAt[t.id] === newest) return;
+async function markSeen(t, page = t.page) {
+  const newest = page?.new_at ?? "";
+  if (!page || document.hidden || (page.since && !page.new && !page.unopened) || lookedAt[t.id] === newest) return;
   lookedAt[t.id] = newest;
   try {
     const r = await fetch("/answer", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, keepalive: true,
@@ -1140,15 +1308,17 @@ async function markSeen(t) {
   }
 }
 
-/** Topics with something new, the newest first, less the one that is open. */
-const news = () => projects().flatMap((p) => p.topics.filter((t) => t.page?.new && t.id !== topic).map((t) => ({ p, t })))
-  .sort((a, b) => (Date.parse(b.t.page.new_at) || 0) - (Date.parse(a.t.page.new_at) || 0));
+let wasOn = null; // the same of a project's page, whose news are the replies to quick questions
+/** Topics and projects with something new, the newest first, less what is open: [{project, id, title, at}]. */
+const news = () => projects().flatMap((p) => [...(p.new && (topic || proj !== p.project) ? [{ project: p.project, id: null, title: `${p.new === 1 ? "1 reply" : `${p.new} replies`} for you: ${p.project}`, at: p.new_at }] : []),
+  ...p.topics.filter((t) => t.page?.new && t.id !== topic).map((t) => ({ project: p.project ?? "", id: t.id, title: `Next new: ${t.title}`, at: t.page.new_at }))])
+  .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
 
 /** The bar on top: the way up, and the way to the next topic with something new. Each name is cut off where it doesn't fit, never wrapped. */
 function bar(words, press = up) {
   const next = news()[0];
-  return fixed(`back:${words}:${press === up}`, [words, next && [next.t.id, next.t.title]], () => put(el("div", undefined, "up"),
-    words ? link(`‹ ${words}`, press, "to") : null, next ? link(`Next new: ${next.t.title} ›`, () => level(next.p.project ?? "", next.t.id), "next") : null));
+  return fixed(`back:${words}:${press === up}`, [words, next], () => put(el("div", undefined, "up"),
+    words ? link(`‹ ${words}`, press, "to") : null, next ? link(`${next.title} ›`, () => level(next.project, next.id), "next") : null));
 }
 
 /** A folded line of the page and, open, what is under it. */
@@ -1190,6 +1360,24 @@ function noteNode(n) {
   });
 }
 
+/** What the user decided on: the plan's text opens under its line, the picture in a tab of its own. */
+function decidedNode(x) {
+  const key = `decided:${x.id}`, shown = open.has(key);
+  return fixed(key, [x, when(x.at), shown, shown && plans[x.id]], () => {
+    const words = `${x.head}, ${when(x.at)}`;
+    const head = /^https:\/\//.test(x.url) ? Object.assign(el("a", words, "web"), { href: x.url, target: "_blank", rel: "noopener noreferrer" }) : !x.opens ? el("span", words) : link(`${shown ? "▾" : "▸"} ${words}`, () => {
+      if (!open.delete(key)) {
+        open.add(key);
+        if (!plans[x.id]) fetchPlan(x.id); // it never changes
+      }
+      draw();
+    });
+    const out = put(el("div", undefined, "entry"), head, x.sub ? el("p", x.sub, "st") : null);
+    if (shown) out.append(plans[x.id] ? markdown(plans[x.id]) : el("p", plans[x.id] === null ? "Can't get it now. Press the name twice to try again." : "Loading…", "st"));
+    return out;
+  });
+}
+
 function topicView(t) {
   const page = t.page;
   if (was?.id !== t.id || page?.new) was = { id: t.id, since: page?.since };
@@ -1205,14 +1393,15 @@ function topicView(t) {
     }
   }
   const answers = (page?.answers ?? []).map((a) => ({ ...a, fresh: fresh(a.at) }));
-  const came = (page?.came ?? []).map((x) => ({ ...x, fresh: x.kind !== "you" && fresh(x.at) }));
+  const came = (page?.came ?? []).map((x) => ({ ...x, fresh: x.kind !== "you" && fresh(x.at) || (x.thread ?? []).some((m) => !m.you && fresh(m.at)) }));
   const talk = (page?.talk ?? []).map((x) => ({ ...x, fresh: fresh(x.reply_at) }));
   const count = [...answers, ...came, ...talk].filter((x) => x.fresh).length + (page?.asked ?? []).filter(fresh).length;
   const side = stepsDone(t);
-  const head = fixed(`head:${t.id}`, [t.title, t.state, lineOf(t), side, t.description, t.about, strip, t.wait], () => put(el("div", undefined, "head"), el("h3", t.title),
+  const head = fixed(`head:${t.id}`, [t.title, t.state, lineOf(t), side, t.description, t.about, t.came_out, t.signed && when(doneOf(t).at), strip, t.wait, t.do], () => put(el("div", undefined, "head"), el("h3", t.title),
     put(el("p"), el("b", STANDS[t.state], `mark ${t.state}`), lineOf(t) && lineOf(t) !== STANDS[t.state] ? `. ${lineOf(t)}` : ""),
+    doneOf(t).see ? linked(el("p", undefined, "fact"), `See it: ${doneOf(t).see}`) : null, doneOf(t).status === "signed" ? el("p", `Signed off ${when(doneOf(t).at)}`, "st") : null,
     t.description || t.about ? el("p", t.description || t.about, t.description ? "" : "st") : null,
-    ...strip.map((x) => el("p", x, "fact")), t.wait ? el("p", "Read this one on the Mac.", "fact") : null));
+    ...strip.map((x) => el("p", x, "fact")), t.wait && !t.do?.includes("show-plan") ? el("p", "Read this one on the Mac.", "fact") : null));
   const jump = count ? fixed(`new:${t.id}`, [count, when(since)], () => put(el("div", undefined, "more"),
     link(`${count} new since you looked, ${when(since)} ↓`, () => at("list").querySelector("[data-fresh]")?.scrollIntoView({ block: "center" })))) : null;
 
@@ -1235,12 +1424,14 @@ function topicView(t) {
     out.push(fold(key, `Your answers (${n})${unseen ? ` · ${unseen} new` : ""}`, () => newest(`all-answers:${t.id}`, rows, page.older_answers).filter(Boolean),
       [answers, open.has(`all-answers:${t.id}`), answers.map((a) => when(a.at))]));
   }
+  const decided = viewRules.decidedOf(t, true);
+  if (decided.length) out.push(sect(`decided:${t.id}`, "What you decided on", 0), ...decided.map((x) => decidedNode(x)));
   const notes = t.notes ?? [];
   if (notes.length || came.length) out.push(sect(`came:${t.id}`, "What came out", 0), ...notes.map(noteNode));
   if (came.length) {
     const word = { step: "✓ Step done: ", you: "You: ", reply: "Reply: " };
     const rows = came.map((x) => ({ fresh: x.fresh, node: entry(x.fresh, linked(el("span"), `${word[x.kind] ?? ""}${x.text}`), x.at,
-      x.left && !NOTHING_LEFT.test(x.left) ? el("p", `Left: ${x.left}`, "st") : null) }));
+      x.left && !NOTHING_LEFT.test(x.left) ? el("p", `Left: ${x.left}`, "st") : null, ...(x.thread ?? []).map((m) => saidBy(m.you ? "You: " : "Reply: ", m.text))) }));
     out.push(fixed(`came-list:${t.id}`, [came, page.older_came, open.has(`all-came:${t.id}`), came.map((x) => when(x.at))],
       () => put(el("div"), ...newest(`all-came:${t.id}`, rows, page.older_came))));
   }
@@ -1259,9 +1450,25 @@ function topicView(t) {
   return out.filter(Boolean);
 }
 
+/** The list a line was pressed in. */
+const listName = () => (at("search").value.trim() ? "Search" : place === "msgs" ? "Messages" : proj === ALL || topic ? "All projects" : "Projects");
+
+/** The name of what a topic was opened from, for the way back to it. */
+function overName() {
+  if (over.type === "list") return listName();
+  if (over.type === "link") return led?.got?.text ? headline(led.got.text).replaceAll("**", "") : "Back";
+  const x = over.type === "task" ? tasks().find((t) => t.id === over.id) : (over.type === "card" ? data.cards : over.type === "fin" ? data.fin : data.msgs).find((y) => y.id === over.id);
+  return !x ? "Back" : over.type === "card" ? cardName(x) : x.title || headline(x.text);
+}
+
 /** What is open below the first level, with the way up: a card's own page, a topic, a line, or All projects. */
 function inside() {
   const l = proj === ALL ? null : lineAt(proj), name = proj === ALL ? "All projects" : l?.name ?? "Projects";
+  if (leaf?.type === "link") {
+    const got = led?.name === leaf.id ? led.got : null, card = got?.state === "open" && data.cards.find((c) => c.id === got.id);
+    if (card) shown = card.id;
+    return [bar(name), card ? node(card, "card") : !got || got.state === "open" ? empty("Looking for that card…") : fixed(`link:${leaf.id}`, [got, got.waits && waits()], () => linkNode(got))];
+  }
   if (leaf) {
     const list = leaf.type === "card" ? data.cards : leaf.type === "fin" ? data.fin : data.msgs, x = list.find((y) => y.id === leaf.id);
     const to = proj === null ? (at("search").value.trim() ? "Search" : place === "msgs" ? "Messages" : "Projects") : topic ? topicOf(proj, topic)?.title ?? name : name;
@@ -1269,8 +1476,8 @@ function inside() {
     return [bar(to), x ? node(x, leaf.type) : empty("That one is gone from the list.")];
   }
   const t = topic && topicOf(proj, topic);
-  if (t) return [bar(name), ...topicView(t)];
-  const top = wide.matches ? (news().length ? [bar("")] : []) : [bar("Projects")];
+  if (t) return [bar(over ? overName() : name), ...topicView(t)];
+  const top = over ? [bar(overName())] : wide.matches ? (news().length ? [bar("")] : []) : [bar("Projects")];
   return proj === ALL || !l ? [...top, ...allProjects()] : [...top, ...projectView(l)];
 }
 
@@ -1308,7 +1515,7 @@ function results(q) {
     for (const [name, list] of [["", null], ...groups]) out.append(button(name ? `${name} ${list.length}` : "All", () => { kind = name; draw(); }, kind === name ? "on" : ""));
     return out;
   });
-  if (!groups.length) return [empty(`Nothing with "${q}".`)];
+  if (!groups.length) return [empty(`Nothing with "${q}". Of what was said, only the last week is here: the Mac has more.`)];
   return [chips, ...groups.filter(([name]) => !kind || kind === name).flatMap(([name, list, make]) => [sect(`found:${name}`, name, list.length), ...(name === "Tasks" ? capped("found", list, make) : list.map(make))])];
 }
 
@@ -1318,6 +1525,7 @@ async function fetchPlan(id) {
   try {
     const r = await fetch(`/plan/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(LIMIT) });
     plans[id] = r.ok ? (await r.json()).plan : null;
+    if (!mayRead().has(id)) delete plans[id]; // it turned private on the way
   } catch {
     plans[id] = null;
   }
@@ -1325,6 +1533,13 @@ async function fetchPlan(id) {
   draw();
 }
 fetchPlan.going = new Set();
+/** Whose texts may be here by the newest list: an open plan's, one that was decided on, a topic's note. */
+const mayRead = () => new Set([...data.cards.filter((c) => c.plan).map((c) => c.id), ...projects().flatMap((p) => p.topics).flatMap((t) => [...(t.decided ?? []), ...(t.notes ?? [])].map((x) => x.id))]);
+/** What turned private, or is gone, goes from this page's memory too. */
+function forget() {
+  const may = mayRead();
+  for (const id of Object.keys(plans)) if (!may.has(id)) delete plans[id];
+}
 
 /** Puts these in one side of the page. What is there already and hasn't changed stays the same element, and the one being typed in isn't
  *  moved, so a list that comes in costs no typed word and no place. */
@@ -1363,8 +1578,8 @@ function age() {
 
 /** The two words, and on Messages the chat and its box. Needs nothing from /waiting. */
 function frame() {
-  const q = at("search").value.trim(), messages = place === "msgs" && !q && !leaf;
-  at("find").hidden = Boolean(leaf); // a card's own page has the way back and nothing above to type in
+  const q = at("search").value.trim(), messages = place === "msgs" && !q && !leaf && !over;
+  at("find").hidden = Boolean(leaf || over); // a card's own page has the way back and nothing above to type in
   at("chat").hidden = at("adding").hidden = !messages;
   drawChat();
   const words = at("words"), n = data ? number() : 0, asks = (talk?.sent ?? []).filter((m) => m.state === "asks").length;
@@ -1387,14 +1602,14 @@ function draw() {
   // what is gone is left: a topic or a line of the list. A card's own page stays and says so, so nothing moves under a finger.
   if (!leaf && !rising) {
     const had = [proj, topic];
-    if (topic && !topicOf(proj, topic)) topic = null;
-    if (proj !== null && proj !== ALL && !lineAt(proj)) [proj, topic] = [null, null];
+    if (topic && !topicOf(proj, topic)) topic = over = null;
+    if (proj !== null && proj !== ALL && !lineAt(proj)) [proj, topic, over] = [null, null, null];
     if ((had[0] !== proj || had[1] !== topic) && history.state?.depth) rewind(levels(proj, topic, null), history.state.depth); // or Back goes up to what is gone
   }
   const split = wide.matches && place === "turn" && !q;
   document.body.classList.toggle("wide", split);
   shown = null;
-  const [items, side] = split ? sides() : [leaf ? inside() : q ? results(q) : place === "msgs" ? msgs() : proj !== null ? inside() : [...(news().length ? [bar("")] : []), ...firstLevel(null)], []];
+  const [items, side] = split ? sides() : [leaf || over ? inside() : q ? results(q) : place === "msgs" ? msgs() : proj !== null ? inside() : [...(news().length ? [bar("")] : []), ...firstLevel(null)], []];
   if (gone) {
     items.unshift(fixed(`gone:${gone.id}`, gone, () => put(el("div", undefined, "card"), el("p", "That card was closed meanwhile. What you had typed:"), el("p", gone.words, "words"),
       link("Forget it", () => { gone = null; draw(); }))));
@@ -1402,8 +1617,12 @@ function draw() {
   const active = document.activeElement, field = active?.dataset?.k, caret = field ? [active.selectionStart, active.selectionEnd] : null;
   show("left", items);
   show("side", side);
-  const opened = !q && !leaf && topic && place === "turn" ? topicOf(proj, topic) : null;
+  const here = over || !q && !leaf && place === "turn", opened = here && topic ? topicOf(proj, topic) : null, page = here && !topic && proj && projects().find((p) => p.project === proj);
   if (opened) markSeen(opened);
+  if (page?.id && (page.new || !page.since && boxOf(proj)?.quick.length)) {
+    if (wasOn?.id !== page.id || page.new) wasOn = { id: page.id, since: page.since };
+    markSeen(page, page);
+  } else if (!page && !leaf) wasOn = null;
   if (!topic) was = null; // left: the next opening counts from the look that was just made. A card of it, opened and closed, keeps the marks
   if (field && document.activeElement?.dataset?.k !== field) {
     const again = at("list").querySelector(`[data-k="${CSS.escape(field)}"]`);
@@ -1418,18 +1637,63 @@ function keepTyped(now) {
   if (words) gone = { id: shown, words };
 }
 
-// A card's link is this address with the card's name after `#`. Which card that is can't be told here, as the Mac's names are changed on the way, but
-// the name starts with its project: All projects opens with that project's cards all shown. The name is only compared, never drawn.
+// A card's link is this address with the card's name after `#`. The Mac's names never come here: of each card there is what `called` in core/road.py makes
+// of its name, which this page works out from the address too. The server says what became of that card; one that is open is drawn as any other.
 let followed = history.state ? "" : location.hash.slice(1); // a page that is at a level already stays there
-function follow() {
-  let project = "";
-  try { project = decodeURIComponent(followed).split(":")[0]; } catch {} // a broken `%`
+let led = null; // the last one asked about: {name, got}
+async function look(name) {
+  const r = await fetch(`/card/${encodeURIComponent(name)}`, { signal: AbortSignal.timeout(LIMIT) });
+  if (!r.ok && r.status !== 404) throw new Error();
+  led = { name, got: r.ok ? await r.json() : null };
+  return led.got;
+}
+async function follow() {
+  let key = "";
+  try { key = decodeURIComponent(followed); } catch {} // a broken `%`
   followed = "";
-  if (!project || place !== "turn" || !needs().some((c) => c.project === project)) return;
+  if (!key) return;
+  history.replaceState({ root: true }, "", location.pathname); // followed once: coming back here doesn't do it again, and the same link pressed again does
+  let name = null;
+  try {
+    const sum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+    name = Array.from(new Uint8Array(sum).slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
+    if (!(await look(name))) name = null;
+  } catch { name = null; }
+  if (leaf || topic || proj !== null && proj !== ALL) return; // something was opened meanwhile
+  if (!name) return toItsProject(key.split(":")[0]);
+  place = "turn";
+  at("search").value = "";
+  phoneViews.clear();
+  level(ALL, null, { id: name, type: "link" });
+}
+
+/** With a Mac of before this, or no reply: the link's name starts with its project, so All projects opens with that project's cards all shown. */
+function toItsProject(project) {
+  if (place !== "turn" || !needs().some((c) => c.project === project)) return;
   open.add(`group:${project}`);
+  if (!needs().some((c) => c.project === project && !c.waiting)) open.add("replied"); // all of them wait for a reply: that group is folded
   phoneViews.clear();
   level(ALL);
 }
+
+/** The card of a link that isn't open any more, or isn't here. */
+function linkNode(x) {
+  const out = el("section", undefined, "card");
+  if (x.state === "gone") {
+    return put(out, el("h3", "That card isn't here"), el("p", "It may be private, or so new that the Mac hasn't sent it yet, or from before this phone was switched on. The same link on the Mac says which."));
+  }
+  const [first, ...rest] = planRules.cardLines(x.text);
+  put(out, byLine(x, projectOf(x)), x.topic ? topicLink(x.topic, { id: leaf.id, type: "link" }) : null, inline(el("h3"), topLine(first)), rest.length ? laid(rest) : null);
+  if (x.state === "closed") return put(out, el("p", "It was closed without your answer: nobody needs one any more.", "st"));
+  return put(out, x.answer ? saidBy("You answered: ", x.answer) : el("p", "You answered it. Your words are on the Mac.", "words"), x.waits ? el("p", waits(), "st wait") : null);
+}
+
+// a link pressed while the page is open here changes only what is after the `#`
+addEventListener("hashchange", () => {
+  if (history.state) return; // Back, past one
+  followed = location.hash.slice(1);
+  if (data) follow();
+});
 
 async function load() {
   if (busy) return;
@@ -1440,9 +1704,14 @@ async function load() {
     const now = await r.json();
     if (sends !== before) return; // a press went out meanwhile; this list is from before it
     keepTyped(now);
+    const waited = data && waiting();
     data = now;
+    forget();
+    for (const [key, p] of signs) if (p.ok && p.ok <= before) signs.delete(key);
     for (const [id, p] of presses) if (p.ok && p.ok <= before) presses.delete(id); // done, and this list has it
     if (followed) follow();
+    else if (leaf?.type === "link" || led) look(leaf?.type === "link" ? leaf.id : led.name).then(draw, () => {}); // also while something lies over it: its card may turn private
+    if ([kept(), waits()].includes(at("said").textContent) && waited && !waiting()) quieted(); // the Mac took it
     draw();
     // the tasks are being read, and there are none yet or they are old: look again soon rather than in twenty seconds
     const got = data.tasks;

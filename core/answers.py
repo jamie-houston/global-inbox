@@ -16,7 +16,7 @@ def hears(card, own, desk, up):
 
 def untold(m):
     """Is this a Discuss from the phone that no session was told of yet? It is saved first and told after, so it is held in between."""
-    return m["kind"] == "discuss" and m["held"] and not m["sent"] and not m["over"] and not m.get("moved")  # those from the older files were typed first
+    return m["kind"] in ("discuss", "say") and m["held"] and not m["sent"] and not m["over"] and not m.get("failed") and (m["kind"] == "say" or not m.get("moved"))  # those from the older files were typed first
 
 
 def waits(m):

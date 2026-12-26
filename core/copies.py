@@ -29,6 +29,9 @@ def make(repo, work, branch, base):
 
 
 def commit(work, gitdir, message):
+    """Not if there is a repo in the copy that the run made: git asks such a one how it stands, and then runs what its settings say."""
+    if any(name.casefold() == ".git" and at != work for at, folders, files in os.walk(work) for name in folders + files):
+        raise CopyError("the run made a git repo of its own in the copy, and git would run what that says")
     env = {"GIT_DIR": gitdir, "GIT_WORK_TREE": work}
     git(work, "add", "-A", env=env)
     if git(work, "status", "--porcelain", env=env):

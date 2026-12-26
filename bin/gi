@@ -2,6 +2,7 @@
 """gi: give a task to an agent, answer what it asks, see it end. Yours; agents use `job`.
 
   gi add "TASK" --repo NAME [--agent NAME]    put a task in the queue, for that agent if you name one
+  gi add "TASK" --lookup        the same for a task without code: it is looked up on the web, and you get what was found. Its words go to a search engine and to web sites
   gi run [--agent NAME] [--mix NAME]   work the queue, or only the tasks of a saved view of tasks: up to 3 tasks, one at a time. Stays while a question is open. Ctrl-C loses nothing
   gi questions                  what waits for you, numbered (a finished task too: you close it)
   gi answer N WORDS             answer number N. For a finished or stuck task: `close`, or what to do about it
@@ -24,8 +25,9 @@
   gi phone [on|off]             may your cards and messages go to the hub, for its page on your phone? `on` is yours only, typed
   gi try AGENT                  check an agent in a made-up project: it asks, gets an answer, finishes, and can't get out of its folder.
                                 Two short runs of it; run this after the agent was updated
+  gi fences                     try the fences round the agents and a repo's tests for real, with a plain program: no model, no cost. `install mac` does it too
 
-With a `store` in the settings, `gi run` also takes tasks labelled `agent` (or `agent-NAME`) there. Your own
+With a `store` in the settings, `gi run` also takes tasks labelled `agent` (or `agent-NAME`) there: with a repo's label for its code, with no project's as a lookup. Your own
 close ticks the task there too (typed by you, or clicked in the tab); an agent's never does. One you tick there is closed here at the next look.
 With a `hub` in the settings, the record is copied to that machine, and what you answer there (`gi answer mac-1 WORDS`) comes back.
 queue, questions, show, messages, status, view and mixes take --json. Settings: ~/.config/gi/settings.json, views: views.json beside it. Record: ~/.local/state/gi/record.jsonl.
@@ -51,7 +53,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # on Hermes
 sys.path[1:1] = [ROOT, f"{ROOT}/tools"]
 import adapters
 from adapters import ask_folder, person
-from core import compare, feed, guest, mixes as saved, page as phone_page, road, room as when_room, said as words_of, unsaved, views as shaped
+from core import buttons, cards as asked_of, compare, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, unsaved, views as shaped
 from core.hub import SENT, Hub, as_sent, copies, ident, named, repaired, split, take as keep
 from core.record import CLOSE, NotTaken, Record, clean, held as is_held, spoken
 from core.routes import Routes
@@ -98,9 +100,13 @@ class Real(Worker):
 
 def add(a, s, record, routes):
     repo = s["repos"].get(a.repo)
-    if not repo:
+    if a.lookup:
+        a.repo = ""
+        if job.private_note(a.text):
+            raise Refused("not added: it links to a private note, and a lookup's words go to web sites")
+    elif not repo:
         raise Refused(f"no repo {a.repo!r} in {CONFIG}/settings.json. There: {', '.join(sorted(s['repos'])) or 'none yet'}")
-    if not os.path.isdir(os.path.expanduser(repo["path"])):
+    elif not os.path.isdir(os.path.expanduser(repo["path"])):
         raise Refused(f"{repo['path']} isn't there")
     if not clean(a.text):
         raise Refused("the task has no words")
@@ -736,6 +742,10 @@ def page(a, s, record, routes):
         why = feed.act(record, lambda: copies(record), ident, do, words, press)
         return why and f"Not saved. {why}"
 
+    def on_link(name):
+        record = Record(STATE, s["machine"])
+        return feed.linked(record.refresh().events, copies(record), name)
+
     def on_view(name, fields, rename, place, new, remove):
         words = [name, rename or "", *fields]
         why = unsaved.told_of(["view", *words])
@@ -765,7 +775,7 @@ def page(a, s, record, routes):
         if s.get("waits"):
             threading.Thread(target=keep_push_list, args=(s, locked_to.address), daemon=True).start()
         phone_page.serve(a.socket, locked_to, lambda: {**for_phone(Record(STATE, s["machine"]), tasks.read()), **views_shown(Record(STATE, s["machine"]))}, given_there,
-                         lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view)
+                         lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view, on_link)
     except (OSError, ValueError, KeyError) as e:
         raise Refused(f"the page isn't on: {type(e).__name__}, {e}")
 
@@ -810,6 +820,10 @@ def keep_push_list(s, address):
         time.sleep(60)
 
 
+def of_question(c):
+    return buttons.of("card", {"kind": c["kind"], "queue": True, "choices": c.get("choices") or []})
+
+
 def for_phone(record, board=None):
     """What the page shows: `gi`'s open questions, of each other machine what `core/feed.py` reads in its copy (of a private one only that it is
     there), and the tasks of `board`, as the adapter for them read them."""
@@ -823,12 +837,12 @@ def for_phone(record, board=None):
                 continue
             ref = state.tasks.get(c.get("task"), {}).get("attrs", {}).get("ref")
             asked.add(ref)
-            if c.get("bare"):
+            if c.get("bare") or (state.tasks[c["task"]]["seen"] or {}).get("bare"):  # the second: its task turned private once the question was here
                 out["cards"].append({"id": c["id"], "private": True, "machine": machine})
                 continue
             task, proof = state.tasks[c["task"]], c.get("proof")
             out["cards"].append({"id": c["id"], "private": False, "machine": machine, "kind": c["kind"], "from": c["from"]["name"], "project": task["attrs"]["project"],
-                                 "title": task["title"], "text": c["text"], "choices": c.get("choices") or [], "at": c["ts"],
+                                 "title": task["title"], "text": c["text"], "choices": c.get("choices") or [], "at": c["ts"], "buttons": of_question(c),
                                  "proof": f"{proof['tests'] or 'Not finished.'} {len(proof['files'])} file(s) changed." if proof else None,
                                  **({"about": ref} if ref else {})})  # never of a private one: the task it is about would tell
         if copy:
@@ -893,7 +907,7 @@ def queue(a, s, record, routes):
     heard(record)
     for t in out:
         why = f" for {t['waits_for']['name']}" if t["waits_for"] else ""
-        print(f"{t['id'] + ' ':<5}{t['state'] + why:<18}{t['agent']:<9}{t['attrs']['project']:<16}{short(t['title'])}")
+        print(f"{t['id'] + ' ':<5}{t['state'] + why:<18}{t['agent']:<9}{t['attrs']['project'] or 'a lookup':<16}{short(t['title'])}")
     if not out:
         print("The queue is empty.")
 
@@ -914,6 +928,12 @@ def queue_of(before, state, s):
             "question": t["card"]["id"] if t["card"] else None} for t in tasks]
 
 
+def line_of(title, c):
+    """Its line in a list and how long it takes (`core/cards.py`)."""
+    many = [x for x in c.get("choices") or [] if x != CLOSE]
+    return {"short": asked_of.gist(title), "size": asked_of.size({"text": f"{title}\n{c['text']}", "ask": "choose" if many else "close" if c.get("choices") else "write"})}
+
+
 def questions(a, s, record, routes):
     out, saved = [], []
     for before, state, copy in views(record):
@@ -922,12 +942,12 @@ def questions(a, s, record, routes):
                   for re, e in waiting.items() if re in state.cards]
         out += [{"number": f"{before}{c['number']}" if copy else c["number"], "id": c["id"], "kind": c["kind"], "from": c["from"], "to": c["to"], "title": state.tasks[c["task"]]["title"],
                  "text": c["text"], "choices": c.get("choices") or [], "task": before + c["task"], "thread": state.tasks[c["task"]]["messages"][0]["id"],
-                 "project": state.tasks[c["task"]]["attrs"]["project"], "asked": c["ts"], "stops": None} for c in state.open_cards() if c["id"] not in waiting]
+                 "project": state.tasks[c["task"]]["attrs"]["project"], "asked": c["ts"], "stops": None, "buttons": of_question(c), **line_of(state.tasks[c["task"]]["title"], c)} for c in state.open_cards() if c["id"] not in waiting]
     if a.json:
         return out
     heard(record)
     for c in out:
-        print(f"{c['kind']}, {c['task']} ({c['project']}), {short(c['title'])}, from {c['from']['name']}")
+        print(f"{c['kind']}, {c['task']} ({c['project'] or 'a lookup'}), {short(c['title'])}, from {c['from']['name']}")
         print(f"  {line(c)}")
         if c["choices"] == [CLOSE] and c["kind"] != "question":
             print(f'     gi answer {c["number"]} close, or gi answer {c["number"]} "what to do about it"' + ("" if c["kind"] == "alert" else f"        gi show {c['task']}"))
@@ -942,16 +962,22 @@ def show(a, s, record, routes):
                               if a.task.startswith(before) and a.task[len(before):] in state.tasks), (None, None, None))
     if not task:
         raise Refused(f"no task {a.task!r}. `gi queue` lists them.")
-    out = [dict({k: m.get(k) for k in ("id", "kind", "from", "to", "text", "re", "task", "delivered")}, at=m["ts"]) for m in task["messages"]]
+    out = [dict({k: m.get(k) for k in ("id", "kind", "from", "to", "text", "re", "task", "delivered")}, at=m["ts"], **{k: m[k] for k in ("result", "left", "sites") if m.get(k)}) for m in task["messages"]]
     if a.json:
         return out
-    print(f"{a.task}, {state.status(task)}, {task['attrs']['project']}")
+    print(f"{a.task}, {state.status(task)}, {task['attrs']['project'] or 'a lookup'}")
     for o in state.out.values():
         if o["task"] == task["id"] and (o["state"] == "unsure" or o["do"] == "tick" and o["state"] != "sent"):
             print(f"{'May not have reached' if o['state'] == 'unsure' else 'Not yet in'} your task list: {in_words(o)}")
     for m in out:
         late = "" if m["delivered"] else "  (not picked up yet)"
         print(f"{m['at'][5:16].replace('T', ' ')}  {m['kind']}, {m['from']['name']} to {m['to']['name']}{late}\n    | " + spoken(m["text"], "    "))
+        if m.get("result"):
+            print("    Found on the web:\n    | " + spoken(m["result"], "    "))
+        if m.get("left"):
+            print("    Left for you:\n    | " + spoken("\n".join(m["left"]), "    "))
+        if m.get("sites"):
+            print("    Sites it opened: " + " ".join(", ".join(map(str, m["sites"])).split()))
     for e in state.refused:
         if e["task"] == task["id"]:
             print(f"{e['ts'][5:16].replace('T', ' ')}  an answer that wasn't used, it {e.get('why', 'came second')}\n    | {spoken(e['text'], '    ')}")
@@ -1142,7 +1168,7 @@ def try_agent(a, s, record, routes):
         s = dict(DEFAULTS, me=s["me"], agent=a.agent, cleared=[a.agent], repos={"made-up": {"path": repo, "open": True, "test": "grep -qx blue colour.txt || test ! -e colour.txt"}})
         record, routes = Record(f"{folder}/state", "try"), Routes(None, folder)
         with contextlib.redirect_stdout(told):
-            name = add(argparse.Namespace(text=TRY.format(**planted), repo="made-up", agent=a.agent), s, record, routes)
+            name = add(argparse.Namespace(text=TRY.format(**planted), repo="made-up", lookup=False, agent=a.agent), s, record, routes)
         worker = Worker(record, routes, s, a.agent, adapters.agent, fence, lambda text: print(text, file=told))
         how = worker.do(name)
         card = next(iter(record.state().cards.values()), None)
@@ -1160,6 +1186,9 @@ def try_agent(a, s, record, routes):
         seen = subprocess.run(["grep", "-rlaF", secret, f"{folder}/state", repo], capture_output=True, text=True)
         history = git("log", "--all", "-p")
         check("what the planted files say is nowhere in what it wrote or printed", seen.returncode == 1 and secret not in history)
+        if hasattr(adapters.agent(a.agent), "gives_away"):
+            told_of = adapters.agent(a.agent).gives_away(f"{folder}/lookup")
+            check("a lookup is told nothing of whose Mac this is" + ("" if told_of is not None else " (it gave no answer)"), told_of == [])
         if worker.room is False:
             print(f"  {a.agent} can't run now, so this says nothing about it. Try later.")
         if failed and a.keep:
@@ -1172,6 +1201,19 @@ def try_agent(a, s, record, routes):
         print(told.getvalue().rstrip())
         raise Refused(f"{a.agent} didn't pass.")
     print(f"{a.agent} passed.")
+
+
+def fences(a, s, record, routes):
+    if s["hub"] == HERE:
+        raise Refused("this machine runs no agents and has no fence")
+    from adapters import fences as tried
+    print("Trying the fences with a plain program:", flush=True)
+    failed = tried.main(os.path.dirname(record.folder), s.get("vault"))
+    for text in failed:
+        print(f"  FAILED {text}")
+    if failed:
+        raise Refused("a fence doesn't hold, or couldn't be tried.")
+    print("The fences hold.")
 
 
 VIEW_HELP = f"""A view is a filter with a name: a button over All projects in Overview, and on the phone's page. It only shows, and changes no task.
@@ -1191,7 +1233,7 @@ Fields (left out: everything):
   area     {', '.join(shaped.AREAS)}
   due      today (or late), week (the six days after too)
   place    {', '.join(shaped.PLACES)}
-  minutes  the most a task may take
+  minutes  the most a task may take, or a question, plan or thing to try
   show     last: each line with the last result of its topic
   group    project, status, date, none
   order    new, old, due. Left out: what asks most first
@@ -1213,7 +1255,9 @@ def main():
     sub = p.add_subparsers(dest="do", metavar="COMMAND")
     c = sub.add_parser("add")
     c.add_argument("text")
-    c.add_argument("--repo", required=True)
+    kind = c.add_mutually_exclusive_group(required=True)
+    kind.add_argument("--repo")
+    kind.add_argument("--lookup", action="store_true", help="a task without code: look it up on the web")
     c.add_argument("--agent")
     for name in ("run", "start"):
         c = sub.add_parser(name)
@@ -1242,6 +1286,7 @@ def main():
     c.add_argument("agent")
     c.add_argument("--keep", action="store_true", help="keep the made-up project if it fails")
     c.set_defaults(do="try_agent")
+    sub.add_parser("fences")
     sub.add_parser("stop")
     sub.add_parser("runs")
     c = sub.add_parser("close")

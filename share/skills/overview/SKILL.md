@@ -35,6 +35,9 @@ When you are done, or stuck:
 You do one step. After the yes to your plan: if it has one chunk, run `task-session topic join NAME --step 1`, do it, then report. If it has more,
 report the plan and stop: the person starts each step from Overview, in a session of its own.
 
+Was it the last step, so that the topic is done after it? Then also say how the person can see it, in one plain sentence each:
+`task-session topic result NAME "What came out" --see "Where to look, or what to try"`. Without it the topic says "Not said yet whether it is live".
+
 `--left` names what still has to be done. Add `--unfinished` if your step isn't finished. A step is ticked once you have reported and your session is
 closed.
 

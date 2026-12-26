@@ -19,6 +19,8 @@ FIELDS = ("under", "area", "context", "minutes", "priority", "due", "deadline", 
 SECRET = "A task to read in Todoist"  # for a title that looks like a password or account number
 OPEN = "Open in Todoist"
 SNOOZE = ("hour", "day", "week", "month")
+CONTINUE = re.compile(r"(?m)^Continue: \S")  # as `task-session` writes it on a task
+PRIVATE = re.compile(r"(?i)\bprivate(/|%2f)")  # a note under private/
 AGAIN = 60  # seconds before the dashboard is asked anew
 PATIENCE, MOST = 30, 5_000_000  # seconds and bytes a reading may take
 DOING = 30  # seconds for the dashboard to do what a button asks
@@ -48,6 +50,8 @@ def asked(t, do, value, today):
         return None if value else ("/api/tasks/move", {"id": ident, "to": "doing" if do == "doing" else "todo"})
     if do == "snooze":
         return ("/api/tasks/snooze", {"id": ident, "when": value}) if value in SNOOZE else None
+    if do == "back":
+        return None if value else ("/api/tasks/back", {"id": ident})
     if do == "backlog":
         return None if value else ("/api/tasks/not-now", {"id": ident})
     if do == "wait":
@@ -70,6 +74,8 @@ def task(item, state):
         out["repeats_on"] = item["repeats_on"]
     if item.get("request"):  # a family request, and from whom
         out["request"] = clean(item["request"])
+    if CONTINUE.search(item.get("description") or "") and not PRIVATE.search(f"{item['title']}\n{item['description']}"):
+        out["session"] = True  # that one is on it, never which: the line itself stays here
     return out
 
 

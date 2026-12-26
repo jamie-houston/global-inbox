@@ -84,7 +84,7 @@ def ident(events):
 
 class Copy(Record):
     """Another machine's record, as far as it came here. `heard`: which record it is (`of`), when it last spoke (`at`), how much of ours
-    it has (`have`, of our record `ours`)."""
+    it has (`have`, of our record `ours`), which `VERSION` of `core/road.py` it has (`road`, 0 for an older one)."""
 
     def __init__(self, folder, machine):
         if not re.fullmatch(r"[a-z0-9]{1,20}", str(machine)):
@@ -203,7 +203,7 @@ def take(record, batch):
         copy.keep(batch["record"], batch["lines"])
         # when the person last used that machine, by our clock. One that doesn't say (an older `gi` after an undo) isn't taken as left
         says = type(batch.get("idle")) is int and batch["idle"] >= 0
-        copy.hear(touched=int(time.time()) - batch["idle"] if says else None)
+        copy.hear(touched=int(time.time()) - batch["idle"] if says else None, road=batch.get("road", 0))
         with open(f"{copy.folder}/routes.md.new", "w", encoding="utf-8") as f:
             f.write(batch["routes"])
         os.replace(f"{copy.folder}/routes.md.new", f"{copy.folder}/routes.md")
@@ -270,7 +270,7 @@ class Hub:
             lines = [looked_at(e, self.record.machine) for e in [e for e in all_bare if e["n"] > sent][:BATCH]]
             at = next((e for e in all_bare if e["n"] == sent), None)
             idle = self.idle() if self.idle and road.on(events) else None  # for the push that opens the phone's page
-            reply = self.adapter.swap({**({} if idle is None else {"idle": int(idle)}), "machine": self.record.machine, "record": ours, "routes": self.routes.text, "lines": lines,
+            reply = self.adapter.swap({**({} if idle is None else {"idle": int(idle)}), "road": road.VERSION, "machine": self.record.machine, "record": ours, "routes": self.routes.text, "lines": lines,
                                        "at": named(at) if at else None, "last": named(all_bare[-1] if all_bare else None),
                                        "got": {"of": copy.heard.get("of"), **named(copy.events[-1] if copy.events else None)}})
             if reply["machine"] != self.adapter.name:
@@ -287,7 +287,7 @@ class Hub:
                     note_split(self.record, found)
                     if self.adapter.name in split_now:
                         copy.aside()
-                copy.keep(reply["record"], reply["lines"], ours=ours, have=reply["have"])
+                copy.keep(reply["record"], reply["lines"], ours=ours, have=reply["have"], road=self.phone)
                 self.settle(copy)
                 stuck = reply["lines"] and copy.last() < reply["lines"][-1]["n"]
             if stuck:  # or every later line is fetched and left, for good

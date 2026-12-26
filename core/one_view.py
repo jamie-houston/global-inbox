@@ -2,7 +2,7 @@
 The Mac's screen draws these, and the phone is meant to take the same ones. Nothing here reads anything: it is all handed in."""
 import datetime
 
-from core import topics
+from core import buttons as table, topics
 
 # where a line stands, in the order they show: a topic's states, then "Only tasks" and "Nothing open" before the finished ones
 ORDER = [*(s for s in topics.STANDS if s != "done"), "tasks", "nothing", "done"]
@@ -35,23 +35,14 @@ REQUEST = ("do-it", "not-now", "done", "cant")  # a family request has these and
 
 
 def buttons(task, now):
-    """What may be done to an open task from the phone: the fixed list of words, those that fit this one. The Mac offers the same, and
-    what it refuses isn't here. `now`: seconds."""
-    if task.get("request"):
-        return list(REQUEST)
-    state, repeats = task["state"], task.get("recurring")
-    asleep = (task.get("asleep") or 0) > now * 1000
-    out = ["done", "off" if state == "doing" else "doing"]
-    if state in ("todo", "doing") and not asleep:  # the others are never under "Needs me"
-        out.append("snooze")
-    if not repeats:  # another date would drop the recurrence
-        out.append("wait")
-    # the backlog has no dates, so a task with one would lose it; a sub-task would leave its parent
-    if state not in ("backlog", "doing") and not (repeats or task.get("due") or task.get("step")) and task.get("area") != "inbox":
-        out.append("backlog")
-    if not repeats and state != "backlog":
-        out.append("due")
-    return [*out, "context"]
+    """What may be pressed on an open task from the phone: the words of its buttons there. `now`: seconds."""
+    got = drawn(task, now)
+    return [b["id"] for half in ("show", "more") for b in got[half] if b["id"] != "store"]  # that one is a link
+
+
+def drawn(task, now):
+    """Its buttons as the phone draws them (`core/buttons.py`)."""
+    return table.for_phone(table.of("task", {**task, "asleep": (task.get("asleep") or 0) > now * 1000}))
 
 
 def lines(projects, tasks, needs, notes=frozenset(), live=frozenset(), off=()):

@@ -7,53 +7,33 @@ import { theme } from "herdr";
 import * as lib from "./lib.js";
 import * as lines from "./lines.js";
 import * as shape from "./list-shape.js";
-import { Shaping } from "./list-shaping.js";
+import { Saved } from "./list-shaping.js";
 
 const { rules } = lines;
-const MORE = "view", LEFT = "outside"; // how many lines are shown, and what isn't in the picks, among what else is unfolded
+const MORE = "view", SIGNED = "signed", LEFT = "outside", MISSED = "missed"; // how many lines are shown, and what isn't in the picks, among what else is unfolded
 
-export class Views {
+export class Views extends Saved {
   constructor(view) {
-    this.view = view;
-    this.list = null; // `gi view`: null until it is read
-    this.error = null; // why it couldn't be read
-    this.on = ""; // the pressed one's name
-    this.draft = null; // what is picked in Filter and not kept: a view in full, without a name
-    this.turn = 0; // changes made here: a reading of the list that began before one is old
-    this.shaping = new Shaping(this);
+    super(view);
     this.things = null; // {data, glance, what, all}: worked out once for each reading
     this.folded = null; // {key, data, list}: what is folded under it
     this.made = null; // {key, ...}: what the pressed one shows, worked out before the draw where it can be
   }
 
-  /** The pressed view, as it is kept; null: none, or one that is gone. */
-  get pressed() { return this.list?.find((v) => v.name === this.on) ?? null; }
-  /** What is shown: the picks that aren't kept, else the pressed view; null: everything. */
-  get shape() { return this.draft ?? this.pressed; }
   /** The same, if it is a list here and not the table of tasks. */
   get now() { return this.shape?.what === "task" ? null : this.shape; }
   /** The pressed view of tasks, which the worker can be started on: as it is kept, so not while its picks are changed. It knows no "active" project. */
   get worked() { const v = this.pressed; return v?.what === "task" && !this.draft && v.project !== rules.ACTIVE ? v : null; }
 
-  lit(v) { return this.view.topics.allProjects && this.on === v.name; }
+  lit(v) { return this.view.topics.allProjects && super.lit(v); }
 
-  /** After every change of the list, the pressed one or the picks: the table follows, and picks that change nothing are none. */
+  /** The table follows too. */
   sync() {
-    if (this.draft && this.list && shape.same(this.draft, this.pressed ?? shape.PLAIN)) this.draft = null;
+    super.sync();
     const tasks = this.shape?.what === "task";
     this.view.topics.mode = tasks ? "tasks" : "need";
     this.view.query = tasks ? shape.queryOf(shape.full(this.shape)) : lib.PLAIN;
-    this.shaping.boxes();
   }
-
-  /** A reading of `gi view`, settled. */
-  take(got) {
-    if (got.status === "fulfilled") this.list = got.value;
-    this.error = got.status === "fulfilled" ? null : String(got.reason?.message ?? got.reason);
-    this.sync();
-  }
-
-  async read() { this.take((await Promise.allSettled([this.view.json(["view"])]))[0]); }
 
   /** What is shown is another: worked out before the draw. */
   changed(cx) {
@@ -88,11 +68,7 @@ export class Views {
 
   /** All of them, on as many lines as it takes, and under them what is shown and the way to change it. */
   row() {
-    const t = theme(), view = this.view;
-    const row = h_flex().id("views").w_full().flex_wrap().gap(6).items_center().px(10).pt(6);
-    (this.list ?? []).forEach((v, n) => row.child(view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.press(v, cx), this.lit(v), t)));
-    if (this.error) row.child(div().min_w(0).text_size(12).text_color(t.blocked).child(`Can't read your views: ${lib.plain(this.error, false)}`));
-    const out = v_flex().w_full().flex_none().pb(4).border_b(1).border_color(t.border).child(row);
+    const out = v_flex().w_full().flex_none().pb(4).border_b(1).border_color(theme().border).child(this.buttons());
     this.shaping.draw(out);
     return out;
   }
@@ -117,6 +93,17 @@ export class Views {
   /** How many things are shown; null when that isn't said: with nothing picked, or nothing read. */
   count() { return !this.shape || !this.view.data ? null : this.now ? this.ready().d.n : this.table().n; }
 
+  /** Under a view, or the table, with nothing in it: the topics that fit, if there are. Worked out once for each reading and shape. */
+  topicsInstead() {
+    const { data, whose, alone } = this.view, glance = this.view.topics.data, key = JSON.stringify([this.shape, whose, lib.localToday()]);
+    if (!this.shape || !data) return null;
+    if (this.others?.key !== key || this.others.data !== data || this.others.glance !== glance) {
+      const keep = (x) => lib.visible({ ...lib.place(data, x.project), ...(x.area && { area: x.area }) }, whose);
+      this.others = { key, data, glance, found: lines.instead(this.shape, { ...data, glance, alone }, { keep }) };
+    }
+    return this.others.found && this.topicsLine(this.others.found);
+  }
+
   /** While picks aren't kept, no more than half a view: what needs the user and isn't in it, folded, on top. Together with what is in it, that is the number
    *  on Projects. */
   outside() {
@@ -135,9 +122,9 @@ export class Views {
   ready() {
     const view = this.view, now = this.now, { data } = view, glance = view.topics.data;
     if (!now || !data) return (this.made = null);
-    const v = rules.tidy(now), size = view.unfolded.get(MORE) ?? lines.SHOWN;
+    const v = rules.tidy(now), size = view.unfolded.get(MORE) ?? lines.SHOWN, signs = view.unfolded.get(SIGNED) || 0;
     const at = Date.now(), today = lib.localToday(new Date(at));
-    const key = JSON.stringify([v, size, view.whose, [...view.closed], today]);
+    const key = JSON.stringify([v, size, signs, view.unfolded.has(MISSED), view.whose, [...view.closed], today]);
     if (this.made?.key === key && this.made.data === data && this.made.glance === glance) return this.made;
     const whole = { ...data, glance, alone: view.alone };
     if (this.things?.data !== data || this.things.glance !== glance || this.things.what !== v.what) this.things = { data, glance, what: v.what, all: lines.thingsOf(whole, at, rules.kinds(v.what)) };
@@ -146,17 +133,21 @@ export class Views {
     // narrowed by place or time: what is due but doesn't fit is said first, as in the table
     const wide = v.place || v.minutes ? { ...v, place: "", minutes: 0 } : null;
     const missed = wide ? seen.filter((x) => rules.isDue(x, today) && rules.fits(wide, x, today) && !rules.fits(v, x, today)) : [];
-    const line = (x) => lines.lineOf(x, v, at, today);
-    const d = lines.drawn(seen, v, { data: whole, now: at, today, size }), byId = new Map(seen.map((x) => [x.id, x]));
-    const top = missed.length ? [{ sect: lib.DUE_GROUP, n: missed.length }, ...missed.map(line)] : [];
-    return (this.made = { key, data, glance, d, top, byId, size, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id).pick).filter(Boolean) });
+    const line = (x) => lines.lineOf(x, v, at, today), paged = seen.some((x) => x.out && rules.fits(v, x, today)); // these are tall: a press shows the next ones in their place
+    const d = lines.drawn(seen, v, { data: whole, now: at, today, ...(paged ? { size: lines.DONE_SHOWN, page: size / lib.OPEN_STEP - 1 } : { size }), signs: Math.ceil(signs / lib.OPEN_STEP) }), byId = new Map(seen.map((x) => [x.id, x]));
+    const many = missed.length > lib.DUE_SHOWN && { fold: MISSED, name: lib.DUE_GROUP, n: missed.length, open: view.unfolded.has(MISSED) };
+    const top = !missed.length ? [] : [many || { sect: lib.DUE_GROUP, n: missed.length }, ...(many && !many.open ? [] : missed.map(line))];
+    return (this.made = { key, data, glance, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id).pick).filter(Boolean) });
   }
 
   /** Both worked out now, not in the draw, which Herdr stops if it takes long: after a reading, a press, and "N more". */
   prepare() {
     if (!this.view.data) return;
-    if (this.ready()) this.under();
+    if (this.view.data.board) lib.taskGroups(this.view.data); // All projects counts every task, also folded: kept with the reading
+    const got = this.ready();
+    if (got) this.under();
     else if (this.shape) this.table();
+    if (this.shape && !(got ? got.d.n : this.table().n)) this.topicsInstead();
     this.outside();
   }
 
@@ -180,16 +171,55 @@ export class Views {
     if (d.missing) box.child(say(d.missing, t.blocked));
     if (d.empty) {
       box.child(div().w_full().p(14).text_size(13).text_color(t.dim).child("Nothing here now. The line above says what this view looks for."));
+      const topics = this.topicsInstead();
+      if (topics) box.child(topics);
       box.child(h_flex().gap(6).px(14).children(this.draft ? [] : [view.button("empty-filter", "Change the filter", () => { this.shaping.box = "filter"; })]).child(view.button("empty-all", "Show everything", (cx) => { view.choose("topics", cx); view.topics.inside = true; })));
     }
-    for (const r of [...got.top, ...d.rows]) box.child(r.sect ? view.entry(r) : this.line(got.byId.get(r.id), r));
-    if (d.n > got.size) box.child(view.entry({ more: MORE, words: `${d.n - got.size} more`, to: got.size + lib.OPEN_STEP }));
+    if (view.topics.told) box.child(say(view.topics.told, t.working));
+    for (const r of [...got.top, ...d.rows]) box.child(r.fold ? view.entry(r) : r.sect ? this.head(r) : this.line(got.byId.get(r.id), r));
+    if (got.paged) this.pages(box, MORE, d.n, d.page + 1);
+    else if (d.n > got.size) box.child(view.entry({ more: MORE, words: `${d.n - got.size} more`, to: got.size + lib.OPEN_STEP }));
+    if (!d.signed) return;
+    const open = view.unfolded.get(SIGNED);
+    box.child(view.entry({ fold: SIGNED, name: rules.STATUS.signed, n: d.signed.n, open: !!open }));
+    if (!open) return;
+    for (const r of d.signed.rows) box.child(this.line(got.byId.get(r.id), r));
+    this.pages(box, SIGNED, d.signed.n, got.signs / lib.OPEN_STEP);
+  }
+
+  /** The way to the next page of topics that are done, and back. `page`: from 1. */
+  pages(box, key, n, page) {
+    const left = n - page * lines.DONE_SHOWN;
+    if (left > 0) box.child(this.view.entry({ more: key, words: `${left} more`, to: (page + 1) * lib.OPEN_STEP }));
+    if (page > 1) box.child(this.view.entry({ more: key, back: true, words: "Back to the newer ones", to: (page - 1) * lib.OPEN_STEP }));
+  }
+
+  /** A group's name and number, and "OK to all" where it has more than one that is done and unsigned. */
+  head(r) {
+    const row = this.view.entry(r);
+    if (!r.ok) return row;
+    const { of } = r.ok, runs = of.map((p) => ["topic", "--project", p.project, "--until", String(p.until), "--", "ok", ...p.ids]);
+    return h_flex().w_full().items_center().pr(10).child(div().flex_1().min_w(0).child(row)).child(this.view.topics.signButton(`ok-all:${of.map((p) => p.project).join()}`, r.ok.label, runs));
+  }
+
+  /** A topic that is done: what came out and how to see it, whole, and its buttons: beside it, or under it where it is narrow. */
+  over(x, r, right) {
+    const t = theme(), { topics, narrow } = this.view, on = !!x.open.name && this.view.there?.topic === x.open.name;
+    const shown = x.buttons(), words = (s, color) => div().w_full().min_w(0).text_size(12).text_color(color).child(s);
+    const body = v_flex().id(`view-${x.id}`).flex_1().min_w(0).cursor_pointer().hover((s) => s.bg(on ? t.selected : t.raised))
+      .child(h_flex().gap(8).items_center().w_full().min_w(0).child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title)).child(div().flex_none().text_size(12).text_color(t.dim).child(right)))
+      .child(words(r.sub, t.muted)).children([r.see, r.kept].filter(Boolean).map((s) => words(s, t.dim)))
+      .on_click((e, cx) => { if (!(e?.click_count > 1)) topics.show(x.open.name, cx, x.open.key); });
+    const buttons = h_flex().gap(6).flex_none().children(topics.doneButtons(x.open.name, shown)), box = topics.wrongBox(x.open.name, shown);
+    return v_flex().w_full().px(10).py(5).bg(on ? t.selected : t.background)
+      .child(narrow ? v_flex().w_full().gap(4).child(h_flex().w_full().child(body)).child(buttons) : h_flex().w_full().gap(10).items_start().child(body).child(buttons)).children(box ? [box] : []);
   }
 
   line(x, r) {
     const view = this.view, right = [r.on, r.side].filter(Boolean).join(" · ");
-    if (x.open) return view.topics.row(`view-${x.id}`, false, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => view.topics.show(x.open.name, cx, x.open.key));
+    if (x.out) return this.over(x, r, right);
+    if (x.open) return view.topics.row(`view-${x.id}`, !!x.open.name && view.there?.topic === x.open.name, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => view.topics.show(x.open.name, cx, x.open.key));
     const dot = x.what === "task" ? { works: "green", blocked: "yellow", needs: "red" }[x.status] ?? "grey" : x.what === "result" ? "green" : x.what === "message" ? "grey" : "red";
-    return view.entry({ row: { id: x.pick, dot, title: r.title, sub: r.sub, right, late: r.late, closes: x.todoist && `t${x.todoist}` } });
+    return view.entry({ row: { id: x.pick, dot, title: r.title, sub: r.sub, right, ...(x.size && { note: right }), late: r.late, closes: x.todoist && `t${x.todoist}` } });
   }
 }

@@ -15,6 +15,11 @@ with contextlib.suppress(ImportError):  # `made_up.py` isn't in the copy others 
     made_up_settings(os.path.expanduser("~"))
 
 
+def part(ts, name):
+    """Where `task-session` has this name: in the part that knows Herdr and Claude (`tools/sessions.py`), or in itself."""
+    return ts.app if hasattr(ts.app, name) else ts
+
+
 def summary(done):
     """For a file that runs its tests in processes of their own (`done`, their results): print the count unittest would end with.
     `tools/one_run.py` goes by it: how many ran, how many were skipped."""

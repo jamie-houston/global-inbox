@@ -46,10 +46,10 @@ const phoneViews = (() => {
     const topics = [], waits = [], lastOf = new Map(), newest = new Map();
     for (const p of d.projects ?? []) for (const t of p.topics) {
       const where = t.private ? HIDDEN : place(p.project), last = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply").at(-1);
-      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { status: t.state, step: rules.stepOf(t), at: last?.at ?? null, last: last?.text ?? "" });
+      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", ...rules.doneOf(t), owner: p });
       topics.push(it);
       for (const c of t.cards) lastOf.set(c, it.last);
-      if (it.at && !(Date.parse(newest.get(p.project)?.at) >= Date.parse(it.at))) newest.set(p.project, it);
+      if (it.came && !(Date.parse(newest.get(p.project)?.came) >= Date.parse(it.came))) newest.set(p.project, it);
       // a plan, or a change to one, that waits without a card: its words are on the Mac
       if (t.wait) waits.push(thing(`wait:${t.id}`, t.wait === "took" ? "question" : "plan", t, "topic", where, { status: "needs", step: t.wait === "took" ? "" : "plan", last: it.last, line: "Read this one on the Mac" }));
     }
@@ -57,7 +57,7 @@ const phoneViews = (() => {
     const cards = d.cards.filter((c) => !c.waiting && !(c.rec && c.until * 1000 > now)).map((c) => {
       const kind = c.private ? "question" : c.kind === "plan" ? "plan" : c.rec && c.kind === "todo" ? "try" : "question", about = byId.get(c.about);
       if (about && !about.step) asked.add(about.id); // the question stands for its task, with its dates; a subtask is there itself, as in the number
-      return thing(`card:${c.id}`, kind, c, "card", c.private ? HIDDEN : place(c.project), { status: "needs", step: kind === "plan" ? "plan" : "", at: c.at ?? null, last: lastOf.get(c.id) ?? "", ...(about && !about.step && dates(about)) });
+      return thing(`card:${c.id}`, kind, c, "card", c.private ? HIDDEN : place(c.project), { status: "needs", step: kind === "plan" ? "plan" : "", at: c.at ?? null, last: lastOf.get(c.id) ?? "", minutes: (c.size?.secs ?? 0) / 60, ...(about && !about.step && dates(about)) });
     });
     const tasks = list.filter((t) => !asked.has(t.id)).map((t) => {
       const asleep = isAsleep(t, now), yours = !asleep && (t.state === "todo" || t.state === "doing") && (t.step || t.request);
@@ -65,7 +65,7 @@ const phoneViews = (() => {
     });
     const projects = (d.lines ?? []).filter((l) => l.project).map((l) => {
       const mine = newest.get(l.project);
-      return thing(`project:${l.project}`, "project", l, "project", l.project === "Private" ? HIDDEN : place(l.project), { status: stateOf(l), at: mine?.at ?? null, last: mine ? `${mine.raw.title}: ${mine.last}` : "", line: [l.first, l.side].filter(Boolean).join(" · ") });
+      return thing(`project:${l.project}`, "project", l, "project", l.project === "Private" ? HIDDEN : place(l.project), { status: stateOf(l), at: mine?.came ?? null, last: mine ? `${mine.raw.title}: ${mine.last}` : "", line: [l.first, l.side].filter(Boolean).join(" · ") });
     });
     const rows = (all, kind, type) => (all ?? []).map((m) => thing(`${kind}:${m.id}`, kind, m, type, m.private ? HIDDEN : place(m.project), { at: m.at }));
     return [...cards, ...waits, ...topics, ...projects, ...tasks, ...rows(d.msgs, "message", "msgs"), ...rows(d.fin, "result", "fin")];
@@ -262,16 +262,37 @@ const phoneViews = (() => {
   const titleOf = (x) => (x.type === "card" ? cardName(x.raw) : x.type === "project" ? x.raw.name : x.private && x.type !== "topic" ? `A private ${x.type === "fin" ? "report" : "message"}. Read it on the Mac.`
     : x.type === "msgs" ? headline(x.raw.text) : x.raw.title);
   // a topic or card opens one level under All projects, so Back comes here; a project is a level of the list itself
-  const go = (x) => (x.type === "project" ? level(x.raw.project) : x.type === "topic" ? level(ALL, x.raw.id) : level(ALL, null, { id: x.raw.id, type: x.type }));
+  const go = (x) => (whereAsked(x.raw) ? null : x.type === "project" ? level(x.raw.project) : x.type === "topic" ? level(ALL, x.raw.id) : level(ALL, null, { id: x.raw.id, type: x.type }));
+
+  /** A topic that is done: what came out and how to see it, whole, with its buttons under it. */
+  function over(x, v) {
+    const day = `${x.status === "signed" ? "OK " : ""}${when(x.at)}`, where = v.group === "project" ? "" : x.projectName || "No project";
+    return fixed(`view:${x.id}`, [x.raw.id, x.raw.title, where, x.out, x.see, x.kept, day, doneSig(x.raw)], () => {
+      const b = put(button(undefined, () => go(x), "row"), put(el("span", undefined, "t"), el("b", x.raw.title), el("span", x.out, "sub"), x.see ? el("span", `See it: ${x.see}`, "sub see") : null, x.kept ? el("span", x.kept, "sub see") : null, where ? el("span", where, "sub") : null), el("span", day, "s"));
+      b.dataset.id = x.id;
+      return div("over", b, ...doneButtons(x.raw), ...(x.raw.pressed ?? []).filter((p) => p.do === "not-right" || p.state === "unused").map(pressEntry));
+    });
+  }
+
+  /** "OK to all", beside the name of a group: it signs those of it that are on the screen. A project needs an id for it, which an older server doesn't send. */
+  function allOf(some, got) {
+    const ok = rules.allOk(some, got.all);
+    if (!ok) return null;
+    const of = ok.of.map(({ project, until, ids }) => [some.find((x) => x.project === project).owner, [until, ...ids].join(" ")]), key = `all:${ok.of.map((p) => p.project).join()}`;
+    return of.every(([p]) => p.id) ? put(el("span", undefined, "all"), signButton(key, ok.label, of.map(([p, until]) => [p.id, until]), false, of.flatMap(([p]) => p.pressed ?? [])), signs.get(key)?.why ? el("span", signs.get(key).why, "st no") : null) : null;
+  }
 
   function line(x, v) {
     if (x.what === "task") return taskItem(x.raw, v.group === "project");
+    if (x.out) return over(x, v);
     const topic = x.what === "topic", whole = x.what === "project", title = titleOf(x);
     const where = v.group === "project" || whole ? "" : x.projectName || (x.area && x.area[0].toUpperCase() + x.area.slice(1));
     const sub = v.show === "last" ? x.last || NOTHING : topic ? (x.status === "done" ? "" : lineOf(x.raw)) : x.type === "msgs" && !x.private ? who(x.raw) : x.line;
-    const side = [topic || whole ? v.group !== "status" && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], x.at && when(x.at)].filter(Boolean).join(" · ");
-    return fixed(`view:${x.id}`, [x.raw.id, title, where, sub, side, x.what], () => {
-      const b = button(undefined, () => go(x), "row"), t = put(el("span", undefined, "t"), title, sub ? el("span", sub, "sub") : null, where ? el("span", where, "sub") : null);
+    const card = x.type === "card" && !x.private; // its size and since when it waits stand under its line, as in the other lists
+    const side = card ? "" : [topic || whole ? v.group !== "status" && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], x.at && when(x.at)].filter(Boolean).join(" · ");
+    const note = card ? [x.raw.size ? "" : KIND[x.what], cardNote(x.raw)].filter((w, i, all) => w && all.indexOf(w) === i).join(" · ") : rules.lineWords("", { replied: x.raw.replied, result: x.type === "fin" && x.raw.thread?.length });
+    return fixed(`view:${x.id}`, [x.raw.id, title, where, sub, side, note, x.what], () => {
+      const b = button(undefined, () => go(x), "row"), t = put(el("span", undefined, "t"), el("span", title, card ? "short" : ""), note ? el("span", note, "sub") : null, sub ? el("span", sub, "sub") : null, where ? el("span", where, "sub") : null);
       b.dataset.id = x.id;
       return put(b, el("span", x.private ? "●" : MARK[x.what], topic ? `mark ${x.status}` : "st"), t, el("span", side, "s"));
     });
@@ -284,12 +305,14 @@ const phoneViews = (() => {
     const out = [], lost = draft ? outside(got) : [];
     if (lost.length) out.push(...folded("outside", "Waits for you or is due, and isn't in this", lost, (x) => line(x, rules.PLAIN)));
     if (missing(v)) out.push(empty(`${noTasks()} So this list may be short.`));
-    if (got.missed.length) out.push(sect("due", "Due, whatever fits", 0), ...got.missed.map((x) => line(x, { ...v, group: "none" })));
+    const missed = () => got.missed.map((x) => line(x, { ...v, group: "none" })), late = "Due, whatever fits";
+    if (got.missed.length > rules.DUE_SHOWN) out.push(...foldLine("missed", late, got.missed.length, "", missed));
+    else if (got.missed.length) out.push(sect("due", late, 0), ...missed());
     let room = most.get(MORE) ?? TASKS_SHOWN;
     for (const g of rules.arrange(v, got.found, got.today)) {
       const some = g.things.slice(0, room);
       if (!some.length) break;
-      if (g.name) out.push(sect(`view:${g.name}`, g.name, g.things.length));
+      if (g.name) out.push(sect(`view:${g.name}`, g.name, g.things.length, allOf(some, got)));
       out.push(...some.map((x) => line(x, v)));
       room -= some.length;
     }
@@ -299,6 +322,11 @@ const phoneViews = (() => {
       out.push(empty("Nothing here now. The line above says what this view looks for."),
         fixed("empty-view", !!draft, () => div("btns", draft ? null : button("Change the filter", () => { what = "filter"; draw(); }), button("Show everything", () => { what = ""; show(""); }))));
     }
+    const log = { ...v, status: "signed", group: "none", order: "new" }; // under what is done and waits for an OK: what has it
+    const signed = v.what === "topic" && v.status === "done" ? got.all.filter((x) => rules.fits(log, x, got.today)) : [];
+    if (signed.length) {
+      out.push(...foldLine("signed", rules.STATUS.signed, signed.length, "", () => capped("signed", rules.arrange(log, signed, got.today)[0].things, (x) => line(x, log))));
+    }
     if (got.unplaced) {
       const one = got.unplaced === 1, none = [v.place && "place", v.minutes && "time"].filter(Boolean).join(" or ");
       out.push(empty(`${got.unplaced} task${one ? " has" : "s have"} no ${none}, so ${one ? "it isn't" : "they aren't"} listed.`));
@@ -307,14 +335,16 @@ const phoneViews = (() => {
     return out;
   }
 
-  /** Nothing pressed: what waits for the person, what is due, then every other task, the backlog folded. */
+  /** Nothing pressed: what waits for the person, then a line each for what is due, if that is much, and every other task. */
   function everything() {
     const things = thingsOf(data), waits = things.filter((x) => x.id.startsWith("wait:")), row = (t) => taskItem(t, false);
-    const once = new Set(things.filter((x) => x.what === "task").map((x) => x.raw.id)), rest = tasks().filter((t) => !t.needs && once.has(t.id)); // a question stands for its task
-    const mine = rest.filter((t) => t.state !== "backlog"), back = rest.filter((t) => t.state === "backlog"), shown = open.has("back:all");
-    return [...needsMe(waits.length > 0), ...(waits.length ? [sect("waits", "Waits for you on the Mac", waits.length), ...waits.map((x) => line(x, { ...rules.PLAIN, group: "none" }))] : []),
-      ...(noTasks() ? [empty(noTasks())] : []), ...(mine.length ? [heading("rest", `All other tasks · ${mine.length}`), ...capped("all", mine, row)] : []),
-      ...(back.length ? [fixed("fold:back:all", [back.length, shown], () => put(el("div", undefined, "sect"), link(`${shown ? "▾" : "▸"} Backlog (${back.length})`, toggle("back:all"), "quiet"))), ...(shown ? capped("back:all", back, row) : [])] : [])];
+    const once = new Set(things.filter((x) => x.what === "task").map((x) => x.raw.id)), rest = tasks().filter((t) => !t.needs && !putOff(t) && once.has(t.id)); // a question stands for its task
+    const mine = rest.filter((t) => t.state !== "backlog"), back = rest.filter((t) => t.state === "backlog"), { asks, due } = needsMe(waits.length > 0);
+    // by where they stand, as on the Mac: fifty at first, over all of them
+    const states = Object.keys(rules.TASK_STATES), inOrder = [...mine].sort((a, b) => states.indexOf(a.state) - states.indexOf(b.state)), by = (s) => inOrder.filter((t) => t.state === s);
+    const todo = () => capped("rest", inOrder, (t) => [...(by(t.state)[0] === t ? [sect(`rest:${t.state}`, `${rules.TASK_STATES[t.state]} · ${by(t.state).length}`, 0)] : []), row(t)]).flat();
+    return [...asks, ...(waits.length ? [sect("waits", "Waits for you on the Mac", waits.length), ...waits.map((x) => line(x, { ...rules.PLAIN, group: "none" }))] : []),
+      ...due, ...(noTasks() ? [empty(noTasks())] : []), ...taskFold("rest", "All other tasks", inOrder, back, row, todo)];
   }
 
   /** All of All projects under its name: what wasn't used is on top whatever is pressed, and what is folded is under it. */

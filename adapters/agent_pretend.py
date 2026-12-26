@@ -6,6 +6,7 @@ MODEL = "script"
 OPEN_ONLY = "GI_PRETEND_OPEN_ONLY" in os.environ
 WAITS = os.environ.get("GI_PRETEND_WAITS")
 SHELL = True
+LOOKS_UP = True
 CANT_ENFORCE = "everything"
 
 
@@ -16,6 +17,11 @@ def start(run):
 def cost(log):
     from adapters import agent_claude  # a pretend run says its cost as Claude does
     return agent_claude.cost(log)
+
+
+def opened(log):
+    from adapters import agent_claude
+    return agent_claude.opened(log)
 
 
 def ended(code, log):

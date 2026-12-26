@@ -90,6 +90,8 @@ def not_for(adapter, name, named, project, repos):
     """Why this agent may not have a task of this project, or None. `named`: a person chose this agent for it."""
     if not adapter:
         return f"there is no agent {name}"
+    if not project:  # a task without code
+        return None if getattr(adapter, "LOOKS_UP", False) else f"{name} has no web here, so it does no lookups"
     if adapter.OPEN_ONLY and repos.get(project, {}).get("open") is not True:
         return f"{name} only gets projects marked open, and {project} isn't (`open` in the settings)"
     if adapter.OPEN_ONLY and not named:
@@ -136,10 +138,10 @@ class Worker:
         return "a session has it" if ref in on else None
 
     def unread(self, task):
-        """It comes from a list that must be read first: just now if it was never started, once in this `gi run` (or tried) if it was."""
+        """It comes from a list that must be read first: just now if it was never started or its words go to the web, once in this `gi run` (or tried) if it was."""
         if not task["seen"] or (task["runs"] and not self.link):
             return False
-        return not (self.link and (self.link.fresh() or task["runs"] and (self.link.at or self.link.failed)))
+        return not (self.link and (self.link.fresh() or task["runs"] and not job.lookup(task) and (self.link.at or self.link.failed)))
 
     # what it writes
 
@@ -252,6 +254,9 @@ class Worker:
         """Commit what is in the copy and take the copy away. (the files changed, what went wrong or None). If git fails, the copy stays where it
         is, and the task's next run begins with trying this again."""
         repo = run["repo"]
+        if not repo:  # a lookup: nothing to keep but what it said
+            shutil.rmtree(run["work"], ignore_errors=True)
+            return [], None
         try:
             if os.path.isdir(run["work"]):
                 copies.commit(run["work"], run["gitdir"], f"gi {task['id']}{' (' + note + ')' if note else ''}: {task['title'].splitlines()[0][:60]}\n\nAgent: {run['agent']} {run['model']}")
@@ -322,7 +327,8 @@ class Worker:
             return self.finish(run, task, how, text, after, failure, files, tested if how == "done" else None)
 
     def start(self, task, failure):
-        repo, name = self.repo(task), task["id"]
+        name, web = task["id"], job.lookup(task)
+        repo = {"path": ""} if web else self.repo(task)
         if task["runs"] and os.path.isdir(task["runs"][-1]["work"]):  # git failed when it was put away
             stuck = self.put_away(task["runs"][-1], task, "unfinished")[1]
             if stuck:
@@ -333,19 +339,23 @@ class Worker:
         folder = f"{self.record.folder}/runs/{name}-{number}"
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(f"{folder}/job")
-        if task["runs"]:
+        if web:
+            os.mkdir(f"{folder}/work")
+            branch = base = gitdir = ""
+        elif task["runs"]:
             branch, base = task["runs"][0]["branch"], task["runs"][0]["base"]
         else:
             branch, base, n = f"gi/{name}", copies.git(repo["path"], "rev-parse", "HEAD"), 1
             while copies.has_branch(repo["path"], branch):  # another task's, from before the record was cleared
                 n += 1
                 branch = f"gi/{name}-{n}"
-        had = copies.has_branch(repo["path"], branch)
-        gitdir = copies.make(repo["path"], f"{folder}/work", branch, base)
+        had = not web and copies.has_branch(repo["path"], branch)
+        if not web:
+            gitdir = copies.make(repo["path"], f"{folder}/work", branch, base)
         state = self.record.state()
         answers = [m["id"] for m in state.unread(task)]
         run = {"ev": "started", "task": name, "run": f"{name}-{number}", "agent": self.name, "model": self.adapter.MODEL, "branch": branch,
-               "base": base, "folder": folder, "repo": repo["path"], "work": f"{folder}/work", "gitdir": gitdir, "with": answers}
+               "base": base, "folder": folder, "repo": repo["path"], "work": f"{folder}/work", "gitdir": gitdir, "with": answers, **({"lookup": True} if web else {})}
         with open(f"{folder}/job/task.md", "w", encoding="utf-8") as f:
             f.write(job.brief(task, had, failure, f"{folder}/job/said.jsonl", self.adapter.SHELL))
         with self.record.alone():  # asked and written in one: whoever puts a session on the task writes to the record too
@@ -364,9 +374,13 @@ class Worker:
     def watch(self, run, deadline):
         """Start the agent and wait for its ending. (how, text, the task it waits for)."""
         folder, said = run["folder"], f"{run['folder']}/job/said.jsonl"
-        self.child = None
-        argv, env, words = self.adapter.start(run)
-        with open(f"{folder}/log", "w") as log, open(f"{folder}/words", "w+") as stdin, open(f"{folder}/pid", "w") as alive:
+        self.child, self.found = None, {}
+        web, more = run.get("lookup"), {}
+        if web:  # the person's own words only: what an earlier run found has addresses that a page may have given it
+            t = self.record.state().tasks[run["task"]]
+            more["sites"] = job.sites("\n".join([t["title"], t["text"], *(m["text"] for m in t["messages"] if m["kind"] == "answer")]))
+        argv, env, words = self.adapter.start({**run, **more})
+        with open(f"{folder}/log", "w") as log, open(f"{folder}/words", "w+") as stdin, open(f"{folder}/pid", "w") as pid, open(f"{folder}/pid") as alive:
             stdin.write(words)
             stdin.seek(0)
             fcntl.flock(alive, fcntl.LOCK_EX)
@@ -376,7 +390,7 @@ class Worker:
             except OSError as e:
                 self.room = False
                 return "later", f"{self.name} couldn't be started: {e}", None
-            alive.write(str(self.child.pid))
+            pid.write(str(self.child.pid))
         asked, late, leave = None, False, None
         try:
             while self.child.poll() is None:
@@ -395,6 +409,11 @@ class Worker:
             raise
         kill(self.child.pid)
         code = self.child.wait()
+        if web and hasattr(self.adapter, "answer"):
+            got = self.adapter.answer(tail(f"{folder}/log", LOG))
+            if got:
+                with open(said, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(got) + "\n")
         reports, ending, wrong = cut(job.read(said))
         if reports:
             self.record.write(*(self.message("note", self.agent, self.me, text, run["task"]) for text in reports))
@@ -403,11 +422,21 @@ class Worker:
                 self.ask(run, ending)
             return "asked", "", None
         if ending:
+            if web:
+                self.found = self.what_it_found(ending)
             return ending["how"], ending["text"], ending.get("after")
         if late:
-            return "later", f"It ran over {MINUTES} minutes.", None
+            return "cant" if web else "later", f"It ran over {MINUTES} minutes.", None
         self.room, why = self.adapter.ended(code, tail(f"{folder}/log", LOG))
-        return "later", f"It wrote no ending. {'What it wrote does not read: ' + wrong if wrong else why}", None
+        return "cant" if web and self.room else "later", f"It wrote no ending. {'What it wrote does not read: ' + wrong if wrong else why}", None  # each try of a lookup costs
+
+    @staticmethod
+    def what_it_found(ending):
+        """`result` and `left` of a lookup, as they are kept."""
+        result, left = clean(ending.get("result") or "", job.RESULT + 1), [" ".join(clean(x, job.LEFT_LINE).split()) for x in ending.get("left") or []]
+        if len(result) > job.RESULT:
+            result = result[:job.RESULT] + f"\n(cut at {job.RESULT} characters)"
+        return {k: v for k, v in (("result", result), ("left", [x for x in left if x][:job.LEFT])) if v}
 
     def ask(self, run, ending):
         c = self.card("question", ending["text"], run["task"], choices=[c for c in (" ".join(clean(x, 100).split()) for x in ending.get("choices") or []) if c], run=run["run"])
@@ -416,6 +445,8 @@ class Worker:
 
     def test(self, run, task):
         """Run the repo's tests on a copy of what the agent left, behind the fence. (what failed or None, what to say about it)."""
+        if job.lookup(task):
+            return None, None
         repo = self.repo(task)
         if not repo.get("test"):
             return None, "No tests are set for this project."
@@ -452,12 +483,15 @@ class Worker:
         if how == "done" and failure:
             how, text = "cant", f"The tests still fail after {FIXES} tries at fixing them. {text}\n{failure[-1500:]}"
         if how in ("done", "cant"):
-            proof = dict(where, tests=tested if how == "done" else None)
-            c = self.card("finished" if how == "done" else "cant", text, name, choices=["close"], proof=proof, run=run["run"])
+            proof, found = dict(where, tests=tested if how == "done" else None), {}
+            if job.lookup(task):
+                sites = self.adapter.opened(tail(f"{run['folder']}/log", LOG))
+                proof, found = None, {**self.found, **({"sites": sites} if sites else {})}
+            c = self.card("finished" if how == "done" else "cant", text, name, choices=["close"], proof=proof, run=run["run"], **found)
         self.end(run, how, text, after=after if how == "blocked" else None, counts=self.room)
         words = spoken(clean(text), "     ")
-        branch = f"Branch {run['branch']}" if files else "No files changed"
-        self.say({"done": f"  {name} done: {words} {tested} {branch}",
+        made = f"`gi show {name}` has what it found." if job.lookup(task) else f"{tested} " + (f"Branch {run['branch']}" if files else "No files changed")
+        self.say({"done": f"  {name} done: {words} {made}",
                   "cant": f"  {name} can't: {words}",
                   "blocked": f"  {name} waits for {after}: {words}",
                   "later": f"  {name} will be tried again at the next `gi run`: {words}"}[how])

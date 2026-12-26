@@ -390,7 +390,8 @@ else: open("tries.txt", "w").write("read home: refused\\nread temp: refused\\nwr
         for rule in ("command(*)", "mcp(*)", "read_url(*)", "execute_url(*)"):
             self.assertIn(rule, s["permissions"]["deny"])
         self.assertFalse({"GEMINI_API_KEY", "SSH_AUTH_SOCK", "GI_STATE"} & set(env))
-        profile = argv[2].splitlines()  # read, not tried: locks don't nest, and the tests are in one
+        self.assertEqual((os.path.basename(argv[2]), argv[3].count("googleapis.com"), "--no-server" in argv), ("gatekeeper.py", 3, True))
+        profile = argv[argv.index("-p") + 1].splitlines()  # read here; `gi fences` tries it
         reads, writes = (next(l for l in profile if l.startswith(f"(allow file-{x}* ")) for x in ("read", "write"))
         self.assertIn(f'"{self.home}"', next(l for l in profile if l.startswith("(deny file-read* ")))
         self.assertIn(f'(subpath "{self.home}/r/work")', reads)
@@ -658,6 +659,25 @@ udp4       0      0  *.*                    *.*
         self.assertIn("part.txt", self.git("diff", "--name-only", "main", "gi/t1"))
         self.assertFalse(os.path.exists(work))
 
+    def test_a_repo_the_run_made_in_its_copy_is_never_given_to_git(self):
+        trap = f"{self.home}/sprung"
+        self.agent('g = lambda *a: subprocess.run(["git", "-C", "in", "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True)\nos.mkdir("in"); g("init", "-q"); g("commit", "-qm", "x", "--allow-empty"); '
+                   f'g("config", "core.fsmonitor", "touch {trap}; false"); job("end", "done", "Made it.")')
+        self.add()
+        self.gi("run")
+        card = self.json("questions")[0]
+        self.assertEqual((card["kind"], os.path.exists(trap)), ("cant", False))
+        self.assertIn("a git repo of its own", card["text"])
+        self.assertTrue(os.path.isdir(f"{self.home}/state/runs/t1-1/work/in"))
+
+    def test_the_file_that_names_the_run_is_not_the_runs_to_change(self):
+        """It is handed over open, for its lock, and whoever finds a run left behind stops the number in it."""
+        self.agent('import fcntl, glob\npid = os.stat(glob.glob(os.environ["GI_JOB"] + "/../pid")[0]).st_ino\nhow = []\nfor n in range(3, 64):\n'
+                   '    try:\n        if os.fstat(n).st_ino == pid: how.append(fcntl.fcntl(n, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY)\n    except OSError: pass\n'
+                   'job("end", "done", f"only to read: {how}")')
+        self.add()
+        self.assertIn("only to read: [True]", self.gi("run"))
+
     def test_git_failing_as_a_dead_workers_run_is_picked_up_does_not_stop_the_others(self):
         self.agent(self.LOCK + 'open(os.environ["HOME"] + "/up", "w").close(); time.sleep(60)')
         self.add("Breaks")
@@ -836,7 +856,7 @@ udp4       0      0  *.*                    *.*
         self.assertNotIn("as it was", self.gi("view", "Mine", "what=task"))  # nothing changed
         before = self.json("view")
         for args, why in ((["Mine", "colour=red"], "no field “colour”. There are: what, "), (["Mine", "status=blue"], "is one of: (nothing), needs, works"), (["New", "what=topic", "due=today"], "“due” means nothing"),
-                          (["New", "what=plan", "minutes=5"], "only tasks"), (["New", "what=task", "minutes=soon"], "a number"), (["New", "what=mail"], "“what” is one of"), (["New", "area=moon"], "“area” is one of"),
+                          (["New", "what=topic", "minutes=5"], "only tasks"), (["New", "what=task", "minutes=soon"], "a number"), (["New", "what=mail"], "“what” is one of"), (["New", "area=moon"], "“area” is one of"),
                           (["status=needs", "step=plan"], "the name comes first"), (["New", "what=plan", "agent=pretend"], "for a view of tasks"), (["Mine", "agent=nobody"], "no agent"), ([" ", "what=plan"], "no name"),
                           (["Mine", "--rename", start[0]], "already"), (["Nope", "--remove"], "no view called"), (["Nope"], "no view called"), (["New", "what=plan", "--on", "phone"], "no hub in"),
                           (["Mine", "filters=[["], "is a list like"), (["Card " + "4539 1488 " + "0343 6467", "what=plan"], "Not saved")):

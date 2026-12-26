@@ -9,29 +9,37 @@ import hmac
 import re
 import secrets
 
-VERSION = 3  # what the hub must know before the phone may be switched on
-SHAPE = 5  # raise it when more or less goes of a line the hub may already have: the hub then fetches the whole half again, with no off and on
+VERSION = 5  # what the hub must know before the phone may be switched on. Each side tells the other its own (`core/hub.py`), so an older one gets no word it doesn't know
+SINCE = {4: ("show-plan",), 5: ("ok", "ok-off", "not-right")}  # words on a topic, by the first road that knows them
+SHAPE = 6  # raise it when more or less goes of a line the hub may already have: the hub then fetches the whole half again, with no off and on
 # What may be pressed on the page of a topic and in the box of a project: these words and no others, on the hub and here
-ON_TOPIC = ("say", "start", "room", "room-now", "room-off", "done", "reopen", "first", "off", "unblock")
-ON_PROJECT = ("ask", "new", "room")
-ON_PAGE = frozenset((*ON_TOPIC, *ON_PROJECT))
-WORDED = ("say", "ask", "new")  # these carry words of the person's, and `room` does on a project; `off` carries one of PUT_OFF, the others nothing
+ON_TOPIC = ("say", "start", "room", "room-now", "room-off", "done", "reopen", "first", "off", "unblock", "show-plan", "ok", "ok-off", "not-right")
+ON_PROJECT = ("ask", "new", "room", "ok")  # `ok` carries a time and ids: `all_ok` in core/topics.py
+ON_RESULT = ("not-right",)  # and on something that came out
+ON_PAGE = frozenset((*ON_TOPIC, *ON_PROJECT, *ON_RESULT))
+WORDED = ("say", "ask", "new", "not-right")  # these carry words of the person's, and `room` does on a project; `off` carries one of PUT_OFF, the others nothing
 PUT_OFF = ("1", "7", "30")  # days
 CLAIM = 600  # seconds a machine has a press for itself once it said so
 WEEK = 7 * 86400  # finished work this old at the switch still goes along
 
 # kind of line: (the id it carries, which fields go, which go of a private one or None if none of it does). `at` always goes. A field that isn't here never does
 LIST = {
-    "card": ("id", ("ask", "text", "choices", "recommended", "summary", "plan", "project", "until", "title", "heard"), ("until",)),  # `heard`: the hub's own name for a visit (`core/guest.py`)
+    "card": ("id", ("ask", "text", "choices", "recommended", "summary", "plan", "project", "until", "title", "heard"), ("until",)),  # `heard`: the hub's own name for a visit (`core/guest.py`). And `called`, for its link
     "card_end": ("card", ("how",), ("how",)),
     "snooze": ("card", ("until",), ("until",)),  # of a private card too, so the phone shows it put off
-    "said": ("id", ("kind", "text", "result", "left", "project"), ("kind",)),  # and `card`, the id of the card it was said on
+    "said": ("id", ("kind", "text", "result", "left", "project"), ("kind",)),  # and `card`, the id of the card it was said on; of Not right `on_report`, the result's, and `look`, the bare words
     "passed": ("said", ("how", "text"), None),
     # a topic or a project as `core/topics.py` gives it. It is made with everything private covered; here its ids are changed
     "view": ("of", ("what",), None),
+    "cover": ("of", (), ()),  # this card or message is private by now: `covered`
     "taken": (None, ("press", "how", "why"), None),  # what became of a press on the page: its id is the hub's own
     "claim": (None, ("press", "until"), None),  # which machine is at it now, until when at most: the line's own `machine`
 }
+
+
+def unknown(version):
+    """The words on a topic that a side of this version doesn't know."""
+    return tuple(w for since, words in SINCE.items() if version < since for w in words)
 
 
 def line(on):
@@ -63,6 +71,12 @@ def changed(secret, ident):
     return hmac.new(secret.encode(), ident.encode(), hashlib.sha256).hexdigest()[:16]
 
 
+def called(key):
+    """What the page knows a card's link by. The link has the card's name, which stays on this machine; the page works this out from it (`page.js`), so
+    it has no secret in it. Never of a private card: a name can be guessed."""
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
 def pressed(events, copies):
     """What the person pressed on the hub's page and nobody, by `events`, this machine's, or a copy, did anything with yet, in the order it was pressed. Only the hub's own half counts."""
     done = {e["press"] for half in (events, *(copy.events for copy in copies)) for e in half if e.get("ev") == "taken" and isinstance(e.get("press"), str)}
@@ -84,6 +98,12 @@ def claims(*halves):
     return out
 
 
+def covered(events):
+    """The ids of the cards and messages that turned private after they were written. The words may be on the hub already: there the page passes them over
+    (`lines` in core/feed.py), and here they don't go again."""
+    return {e["of"] for e in events if e.get("ev") == "cover" and isinstance(e.get("of"), str)}
+
+
 def shut(e):
     """What may go of one of these lines if its words may not, or None."""
     name, _, fields = LIST[e["ev"]]
@@ -103,15 +123,17 @@ def outgoing(events, skipped, dates={}):
     before = next(i for i in range(len(events) - 1, -1, -1) if events[i] is switch)
     ended = {e["card"] for i, e in enumerate(events[:before]) if e.get("ev") == "card_end" and i not in skipped}
     cards, said, keys, out = {}, {}, {}, {}  # of each that goes, is it private; and which card had this key last
-    stands = {e["of"]: i for i, e in enumerate(events[:before]) if e.get("ev") == "view" and i not in skipped}  # of what was before the switch, the newest
+    # Only the newest picture of each thing counts, so of an older one the hub hears that there was a line: sent whole again, they were 43 of every 44 bytes
+    stands = {e["of"]: i for i, e in enumerate(events) if e.get("ev") == "view" and i not in skipped}
+    since_then = covered(events)
     for i, e in enumerate(events):
         if e.get("ev") not in LIST or i in skipped:
             continue
-        ev, private = e["ev"], bool(e.get("private"))
+        ev, private = e["ev"], bool(e.get("private")) or e["ev"] in ("card", "said") and e["id"] in since_then
         name, fields, _ = LIST[ev]
         if not all(re.fullmatch("[a-z_-]{1,20}", e[k]) for k in ("ask", "kind", "how") if e.get(k)):
             continue  # one of the code's own words, which go of a private line too: anything else there isn't one
-        if ev == "view" and i < before and stands.get(e["of"]) != i:
+        if ev == "view" and stands.get(e["of"]) != i:
             continue
         if ev == "card":
             keys[e.get("key")] = e["id"]
@@ -130,6 +152,9 @@ def outgoing(events, skipped, dates={}):
             if i < before and not (e["kind"] == "report" and e["at"] >= since):
                 continue
             said[e["id"]] = private
+        elif ev == "cover":
+            if e["of"] not in cards and e["of"] not in said:
+                continue
         elif ev == "passed":
             if e["said"] not in said:
                 continue
@@ -137,12 +162,21 @@ def outgoing(events, skipped, dates={}):
         new = {"ev": ev, "bare": True, "at": e["at"], **{k: e[k] for k in fields if e.get(k) is not None}}  # bare: there is more of it, here
         if name:
             new[name] = changed(switch["secret"], e[name])
+        if ev == "card" and not private and e.get("key"):
+            new["called"] = called(e["key"])
         if ev == "view" and e.get("what", {}).get("cards"):
             new["what"] = {**e["what"], "cards": [changed(switch["secret"], c) for c in e["what"]["cards"]]}
+        if ev == "view" and e.get("what", {}).get("decided"):  # a plan is asked for by its card's id
+            new["what"] = {**new["what"], "decided": [{**d, "id": changed(switch["secret"], d["id"])} for d in e["what"]["decided"]]}
+        if ev == "view" and e.get("what", {}).get("page"):  # a line that is a message says which, and one written on a plan on which
+            page = e["what"]["page"]
+            new["what"] = {**new["what"], "page": {**page, **{k: [{**x, **{f: changed(switch["secret"], x[f]) for f in ("of", "card") if f in x}} for x in page[k]] for k in ("answers", "came", "talk")}}}
         if ev == "view" and e.get("what", {}).get("topic"):  # a topic's note says which topic, by the id that topic has there
             new["what"] = {**e["what"], "topic": changed(switch["secret"], e["what"]["topic"])}
         if ev == "said" and e.get("key") and keys.get(e["key"]) in cards:
             new["card"] = changed(switch["secret"], keys[e["key"]])
+        if ev == "said" and e.get("on_report"):
+            new.update(on_report=changed(switch["secret"], e["on_report"]), look=e.get("look"))
         if ev == "passed" and e["how"] != "came":
             new.pop("text", None)
         new = shut(new) if private else new

@@ -27,6 +27,14 @@ export function queryOf(v) {
   return { filters, by: { status: "state", date: "due" }[v.group] ?? v.group, sort: v.order || "rank" };
 }
 
+/** Which things of `lines.thingsOf` have the filters that only the table knows (priority, label, agent): a test for one. */
+export function filtered(view, data) {
+  if (!view.filters.length) return () => true;
+  const { groups } = lib.taskList(data, { ...queryOf(PLAIN), filters: view.filters }, { open: new Map([["all", Infinity]]) });
+  const picks = new Set(groups.flatMap((g) => g.rows.flatMap((l) => [l.id, `c:t:${l.ref}`])));
+  return (t) => picks.has(t.pick);
+}
+
 /** Is a line of the table in the view's project or area? */
 export function keeps(v, projects, data) {
   if (v.area && !v.project) return (l) => lib.visible(l, { kind: "area", value: v.area });

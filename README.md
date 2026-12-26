@@ -85,8 +85,12 @@ You now have a tab with a terminal.
 
 **4. Overview**
 
-This is the folder that this guide is in. In Finder press Cmd-Shift-H: that is your home folder. Drag this folder there and name it `overview`. It runs from
-there, so keep it. Then, in Terminal:
+This is the folder that this guide is in. It has to stand in your home folder and be called `overview`:
+
+- **You have it as a folder:** in Finder press Cmd-Shift-H, which is your home folder. Drag this folder there and name it `overview`.
+- **You get it with git:** `git clone`, then its address, then `~/overview`.
+
+It runs from there, so keep it. Then, in Terminal:
 
 ```sh
 sh ~/overview/install.sh
@@ -115,14 +119,14 @@ You should see: a tab named Overview, with **first-project** on the left. Keep t
    Cat poem: four lines about a cat, in poem.txt. Plan it as one chunk, and ask me on a card if the cat is black or orange
    ```
 
-2. Click **Cat poem**, then **Make a plan**. A new tab opens with Claude in it.
+2. Press **Your new topic: Cat poem**, under the box, then **Make a plan**. A new tab opens with Claude in it.
 3. "Trust this folder?" Press the down arrow, then Enter (Yes). It is the folder of this one project, and Yes lets Claude work in it. Claude asks this once
    for each project.
 4. Claude says what it will do and waits. Type `go`, press Enter, and go back to the Overview tab.
 5. Within a minute you see **Needs you. Is the cat black or orange?** Press one. (In a hurry? Press **Refresh**.)
 6. Next comes the plan. Read it to the end and press **Approve**.
 7. Under **What came out** it says that the poem is there. It is in `~/overview-notes/areas/work/first-project/poem.txt`.
-8. Close Claude's tab: click it, then press Cmd-W. Within two minutes the topic is **Done**.
+8. Close Claude's tab: click it, then press Cmd-W. Within two minutes the topic is **Done**. Good? Press **OK**. Not good? Press **Put it back on the list**.
 
 A plan with more parts stops after step 6. Close its tab, and the topic's page has a button that starts the next part.
 
@@ -148,10 +152,12 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 | A session runs, but its topic doesn't show it | Claude's hooks are off. At work they can be switched off for everybody: ask whoever manages Claude |
 | Claude stops to ask before each `task-session` command | Choose the answer that says not to ask again |
 | A finished session's step isn't ticked | Close its tab, and leave Overview open for two minutes |
+| A topic is done and says "Not said yet whether it is live" | Nothing is wrong: its session left out one sentence. What it reported is on the topic's page |
 
 ## Bring it up to date, or move it
 
-Put the new folder in the place of the old one and run `sh ~/overview/install.sh` again. The same after you move or rename the folder.
+Put the new folder in the place of the old one (with git: `git -C ~/overview pull`) and run `sh ~/overview/install.sh` again. The same after you move or
+rename the folder. Your settings, notes, topics and answers stay. An open Overview tab takes the new version by itself; a session that is open goes on as it was.
 
 ## Take it off
 
@@ -173,8 +179,20 @@ this folder. Delete those yourself if you want.
 - A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on.
 - Help: nobody promises to answer.
 
-`gi`, also in here, gives a task to an agent that works alone in a copy of your repo: `gi --help`. For some agents its fences rest on `sandbox-exec`, which Apple
-calls deprecated. Try it on something small first: `gi try claude`.
+## Tasks for an agent that works alone
+
+`gi`, also in here, gives a task to an agent that works by itself, in a copy of your repo. You type it in Terminal; its questions come up in Overview.
+
+1. `gi try claude` checks that it works here: two short runs of Claude in a made-up project, a minute or two.
+2. Name your repo in `~/.config/gi/settings.json`: `"repos": {"billing": {"path": "~/src/billing", "test": "npm test"}}`. `test` is what checks its work.
+3. `gi add "Mend the typo in the README" --repo billing`, then `gi run`. What it made stays on a branch of its own: nothing is merged or pushed.
+   `gi questions` says what waits for you, and `gi answer 1 close` ends a task that is finished.
+
+`gi add "What is new in Python 3.14?" --lookup` looks something up on the web and needs no repo. The words of such a task go to a search engine and to web sites, so
+put nothing of your employer's in it.
+
+For some agents its fences rest on `sandbox-exec`, which Apple calls deprecated; `gi fences` tries them for real, at no cost. Claude must be the one its own
+installer puts in `~/.local/bin`, not npm's, or `gi` starts nothing. All commands: `gi --help`.
 
 ## Licence
 
