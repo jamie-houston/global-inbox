@@ -85,6 +85,19 @@ Press a project at the left.
 - **Needs you:** only this project's questions and plans.
 - **Below that:** its topics. A topic is one thing being worked on. What stopped or is in progress is open; **Planned**, **Waiting**, **No plan yet** and **Done** are a line each: press one to open it.
 - **Go to session** opens the Claude tab that works on it.
+- **Decisions,** beside the project's name: what is decided on it and still counts. See [below](#a-projects-decisions).
+
+### A project's decisions
+
+The button is there once the project has a `decisions.md` in its folder, which comes with its first decision. It opens where your details open.
+
+1. Press a subject to open or shut it. The first is open.
+2. Looking for one? Type a word in **Search these decisions**. It looks in every subject.
+3. Want to change one? Press **Open in Obsidian**: this page only reads. A change shows here within seconds.
+
+"Syncthing kept two versions" on top means a second copy of the file lies beside it, under the name shown: compare them and delete one.
+
+The phone has no such page yet: read and change the same file in Obsidian there.
 
 ## A topic
 

@@ -101,11 +101,11 @@ def look_up(run, folder, program, env):
 
 
 def start(run):
-    """`run["budget"]`, if it has one: stop at that many dollars, and say each step as it comes, so that whoever started it can stop it sooner."""
+    """It says each step as it comes: only so does it say when the plan's limit resets. `run["budget"]`, if it has one: stop at that many dollars."""
     folder = os.path.realpath(run["folder"])
     argv = [os.path.realpath(shutil.which("claude") or "/usr/local/bin/claude"), "-p", "--restricted", "--strict-mcp-config", "--permission-mode", "acceptEdits", "--permission-prompts", "none",
             "--tools", "Read,Edit,Write,Glob,Grep", *(["--model", MODEL, "--effort", EFFORT] if EFFORT else []), "--no-session-persistence",
-            *(["--max-budget-usd", run["budget"], "--output-format", "stream-json", "--verbose"] if run.get("budget") else ["--output-format", "json"]), f"--add-dir={folder}/job"]
+            *(["--max-budget-usd", run["budget"]] if run.get("budget") else []), "--output-format", "stream-json", "--verbose", f"--add-dir={folder}/job"]
     words = f"Read {folder}/job/task.md and do what it says. If this folder has a CLAUDE.md or AGENTS.md, read that first."
     env, config, sites = {k: os.environ[k] for k in KEEP if k in os.environ}, None, []
     if not practice_lock.locked():  # a test is locked already, and locks don't nest
@@ -133,9 +133,19 @@ def said(log, key):
 
 def ended(code, log):
     got = said(log, "result") or said(log, "total_cost_usd")  # over its limit it says no `result`
-    text, error = (str(got.get("result") or got.get("errors") or got.get("subtype")), got.get("is_error")) if got else (log, code != 0)
+    # with no last line, only what isn't a step is read: a step holds the files it read, and their words say nothing of the plan
+    said_beside = "\n".join(l for l in log.splitlines() if not l.startswith('{"type"'))
+    text, error = (str(got.get("result") or got.get("errors") or got.get("subtype")), got.get("is_error")) if got else (said_beside, code != 0)
     room = not (error and (re.search(r"\blimit\b|log ?in|authenticat|connect", text, re.I) or not got and re.search(r"^sandbox-exec: |^Traceback|can't open file", log, re.M)))
     return room, f"Exit code {code}. Its last words: {text.strip()[-500:] or 'none'}"
+
+
+def resets(log):
+    """When the limit that refused it has room again, in seconds since 1970, as its `rate_limit_event` says it (tried: 2.1.358 describes `resetsAt` so).
+    A minute later than it says, as this Mac's clock and theirs differ. None if it named no refusal, or no time within the eight days after now: the longest limit is a week."""
+    info = said(log, "rate_limit_info").get("rate_limit_info")
+    at = info.get("resetsAt") if isinstance(info, dict) and info.get("status") == "rejected" else None
+    return at + 60 if type(at) in (int, float) and time.time() < at + 60 < time.time() + 8 * 86400 else None
 
 
 def answer(log):

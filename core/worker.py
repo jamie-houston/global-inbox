@@ -3,6 +3,7 @@ the task and can only reach the worker through the one file in its run's folder.
 import contextlib
 import fcntl
 import json
+import math
 import os
 import shlex
 import shutil
@@ -12,7 +13,7 @@ import tempfile
 import time
 
 from core import copies, job, mixes, store, topics
-from core.record import clean, spoken
+from core.record import clean, clock, spoken
 from core.unsaved import cut
 
 TASKS_A_RUN = 3
@@ -111,7 +112,7 @@ class Worker:
         `awake()`: held while an agent works on a task, so the machine doesn't sleep. `by`: who started this worker."""
         self.record, self.routes, self.settings, self.given, self.adapters, self.fence, self.say = record, routes, settings, given, adapters, fence, say
         self.link, self.mix, self.awake, self.by, self.me = link, mix, awake, by, (settings["me"], "person")
-        self.began, self.child, self.room = None, None, True
+        self.began, self.child, self.room, self.until = None, None, True, None
 
     def choose(self, task):
         """Who does it: the agent named for this run, else the task's own, else the one in the settings. (name, why it may not or None)."""
@@ -171,10 +172,19 @@ class Worker:
         self.began = self.record.state().worker["n"]
         self.recover()
         taken, skip, cants, told, full, refused = set(), set(), 0, False, set(), set()
+        back, parked, paused = {}, {}, False  # by agent: when its full plan has room again, and the tasks that wait for that
         try:
             while True:
                 reading = self.link and self.link.reading()  # asked first: what it adds while we look isn't in this state
                 state = self.look()
+                for agent in [a for a, at in back.items() if time.time() >= at]:
+                    del back[agent]
+                    full.discard(agent)
+                    skip -= parked.pop(agent, set())
+                    paused = False
+                    if self.link:  # it may have been days: the list is read again before anything starts
+                        self.link.at, self.link.failed = None, False
+                    self.say(f"  {agent}'s plan has reset: trying again.")
 
                 def inside(name):
                     return not self.mix or name in taken or mixes.holds(self.mix, state.tasks[name])
@@ -200,6 +210,9 @@ class Worker:
                     cants = cants + 1 if how == "cant" else 0
                     if not self.room:
                         full.add(self.name)
+                        if self.until and how == "later":
+                            back[self.name] = self.until
+                            parked.setdefault(self.name, set()).add(task)
                         self.say(f"  {self.name} can't run now. Its tasks stay in the queue, for it; `gi run` tries again.")
                     if cants == CANTS_IN_A_ROW:
                         return self.say("  stopped: two tasks in a row couldn't be done. `gi questions` says why.")
@@ -211,6 +224,13 @@ class Worker:
                     continue
                 waiting = [c for c in state.open_cards() if c["kind"] == "question" and may(c["task"])]
                 if not waiting:
+                    due = sorted((at, a) for a, at in back.items() if any(t["id"] in parked[a] for t in state.ready()))
+                    if due:
+                        if not paused:
+                            self.say(f"  waiting for {due[0][1]}'s plan to reset, {clock(due[0][0])}. Ctrl-C or `gi stop` ends the wait; nothing is lost.")
+                            paused = True
+                        time.sleep(POLL * 15)  # it may be days, and each look works out the whole record
+                        continue
                     left = sum(inside(t["id"]) for t in state.ready())
                     if len(state.ready()) > left:
                         self.say(f"  {len(state.ready()) - left} other task(s) in the queue aren't in “{self.mix['name']}”.")
@@ -282,7 +302,7 @@ class Worker:
     def do(self, name):
         """Run it until it ends one way, handing failing tests straight back. Returns how it ended."""
         self.name = self.choose(self.record.state().tasks[name])[0]
-        self.adapter, self.agent, self.room = self.adapters(self.name), (self.name, "agent"), True
+        self.adapter, self.agent, self.room, self.until = self.adapters(self.name), (self.name, "agent"), True, None
         deadline, failure, fixes = time.monotonic() + MINUTES * 60, None, 0
         while True:
             task = self.record.state().tasks[name]
@@ -427,7 +447,13 @@ class Worker:
             return ending["how"], ending["text"], ending.get("after")
         if late:
             return "cant" if web else "later", f"It ran over {MINUTES} minutes.", None
-        self.room, why = self.adapter.ended(code, tail(f"{folder}/log", LOG))
+        log = tail(f"{folder}/log", LOG)
+        if os.path.getsize(f"{folder}/log") > LOG:  # cut inside a line: the rest of a step passes for the program's own words, and holds what it read
+            log = log.partition("\n")[2]
+        self.room, why = self.adapter.ended(code, log)
+        if not self.room and hasattr(self.adapter, "resets"):
+            at = self.adapter.resets(log)
+            self.until = math.ceil(at) if at else None
         return "cant" if web and self.room else "later", f"It wrote no ending. {'What it wrote does not read: ' + wrong if wrong else why}", None  # each try of a lookup costs
 
     @staticmethod
@@ -488,7 +514,7 @@ class Worker:
                 sites = self.adapter.opened(tail(f"{run['folder']}/log", LOG))
                 proof, found = None, {**self.found, **({"sites": sites} if sites else {})}
             c = self.card("finished" if how == "done" else "cant", text, name, choices=["close"], proof=proof, run=run["run"], **found)
-        self.end(run, how, text, after=after if how == "blocked" else None, counts=self.room)
+        self.end(run, how, text, after=after if how == "blocked" else None, counts=self.room, **({"until": self.until} if self.until and not self.room else {}))
         words = spoken(clean(text), "     ")
         made = f"`gi show {name}` has what it found." if job.lookup(task) else f"{tested} " + (f"Branch {run['branch']}" if files else "No files changed")
         self.say({"done": f"  {name} done: {words} {made}",

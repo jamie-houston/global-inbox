@@ -10,6 +10,7 @@
   gi show TASK                  everything said about a task, and where its changes are
   gi messages                   everything said, newest first, and what became of what you said
   gi status                     what is running
+  gi status --week              the last 7 days of this machine's record, in seven numbers
   gi runs                       every run on this machine: when, who started it, minutes, how it ended, its cost, and a total a day
   gi start [--agent NAME] [--mix NAME]   the same, beside you: it goes on when the terminal closes. Yours only, typed or clicked
   gi view                       your views: the buttons over All projects in Overview, each a filter with a name
@@ -55,7 +56,7 @@ import adapters
 from adapters import ask_folder, person
 from core import buttons, cards as asked_of, compare, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, unsaved, views as shaped
 from core.hub import SENT, Hub, as_sent, copies, ident, named, repaired, split, take as keep
-from core.record import CLOSE, NotTaken, Record, clean, held as is_held, spoken
+from core.record import CLOSE, NotTaken, Record, clean, clock, held as is_held, spoken
 from core.routes import Routes
 from core.store import Link, NotSent, Unsure, words as in_words
 from core.worker import Refused, Worker, cost, line, lock, not_for
@@ -792,7 +793,7 @@ def push_list(record, address):
     """What the server's check `phone-waiting` needs for the push that opens the page: the cards that can be answered there, each by its
     id, since when and put off until when; and when the person last used a machine that says so. No words, and no private card."""
     cards = [[c.get("heard") or c["id"], int(datetime.datetime.fromisoformat(c["at"]).timestamp()), int(c.get("until") or 0)]
-             for c in for_phone(record)["cards"] if not c["private"] and not c.get("waiting")]
+             for c in for_phone(record)["cards"] if not c["private"] and not c.get("waiting") and not c.get("quiet")]
     return {"url": address, "cards": cards, "touched": max((c.heard["touched"] for c in copies(record) if c.heard.get("touched") is not None), default=None)}
 
 
@@ -1053,13 +1054,86 @@ def hub_status(s, record):
     return found
 
 
+def week(record):
+    """The seven numbers of a week of use, from the record's lines of this machine. What the record can't tell is said, with the nearest that it has."""
+    state, now = record.state(), time.time()
+    skipped = {i for i, _ in state.skipped}
+    stamp = lambda e: datetime.datetime.fromisoformat(e["ts"]).timestamp()
+    lately = lambda e: stamp(e) >= now - 7 * 86400
+    events = [e for i, e in enumerate(record.events) if i not in skipped]
+    said = [m for m in state.messages if lately(m)]
+    ends = [e for e in events if e["ev"] == "ended" and lately(e)]
+    hows = {how: sum(e["how"] == how for e in ends) for how in ("done", "asked", "blocked", "cant", "later")}
+    full = sum(e.get("counts") is False for e in ends)
+
+    answers = {m["re"]: m for m in state.messages if m["kind"] == "answer"}
+    asked = [m for m in said if m["kind"] in ("question", "alert")]
+    finished = [m for m in said if m["kind"] == "answer" and state.cards[m["re"]]["kind"] == "finished"]
+    back = sum(m["text"] != CLOSE for m in finished)
+    minutes = sorted((stamp(answers[q["id"]]) - stamp(q)) / 60 for q in asked if q["id"] in answers)
+    is_open = lambda q: q["id"] not in answers and not state.tasks[q["task"]]["closed"]
+    open_ = [m for m in state.messages if m["kind"] in ("question", "alert") and is_open(m)]  # older ones too: those were missed most
+    unanswered = sum(q["id"] not in answers and not is_open(q) for q in asked)
+    oldest = max((now - stamp(q) for q in open_), default=0)
+    old = f" (oldest {round(oldest / 3600)} h)" if open_ else ""
+    median = (minutes[(len(minutes) - 1) // 2] + minutes[len(minutes) // 2]) / 2 if minutes else 0
+
+    words, renamed = {}, set()
+    for e in events:
+        if e["ev"] == "seen" and "title" in e:  # one that only says it left the list has none; once a task ran, its words stay as they were
+            now_says = (e["title"], e.get("text"))
+            if lately(e) and words.get(e["task"], now_says) != now_says:
+                renamed.add(e["task"])
+            words[e["task"]] = now_says
+    helped = {m["task"] for m in said if m["kind"] == "answer" and state.cards[m["re"]]["kind"] == "cant" and m["text"] != CLOSE}
+
+    mixes = [e["mix"] for e in events if e["ev"] == "worker" and e.get("mix") and lately(e)]
+    views = ", ".join(f"“{n}” {mixes.count(n)}" for n in sorted(set(mixes))) or "none"
+    named = sum(bool(t["attrs"].get("agent")) and any(lately(r) for r in t["runs"]) for t in state.tasks.values())
+
+    costs, unknown = {}, 0
+    for e in ends:
+        if type(e.get("cost")) in (int, float):
+            costs[e["task"]] = costs.get(e["task"], 0) + e["cost"]
+        elif e.get("run"):
+            unknown += 1
+    use = "no run said what it cost"
+    if costs:
+        most = max(costs, key=costs.get)
+        total = sum(costs.values())
+        use = f"${total:.2f} at list price over {len(costs)} task(s), ${total / len(costs):.2f} each, most ${costs[most]:.2f} ({most})"
+
+    ways = [str(m.get("via") or "unknown") for m in said if m["kind"] == "answer" and m["from"]["kind"] == "person"]
+    ways = [w.split(",")[0] for w in ways]
+    where = ", ".join(f"{w} {ways.count(w)}" for w in sorted(set(ways))) or "nothing answered"
+
+    print(f"The last 7 days on this machine, since {datetime.datetime.fromtimestamp(now - 7 * 86400).strftime('%b %-d at %H:%M')}.")
+    print(f"1. How runs ended: done {hows['done']}, asked {hows['asked']}, blocked {hows['blocked']}, can't {hows['cant']}, try later {hows['later']}"
+          + (f" ({full} of them the agent couldn't run: no room, no sign-in or no connection)" if full else "") + ".")
+    print(f"2. Asks you didn't need, and work you undid: the record can't tell. Nearest: {len(asked)} questions asked; "
+          f"{back} of {len(finished)} finished tasks you answered went back with words.")
+    print("3. Minutes from ask to answer here: " + (f"median {median:.0f}, longest {minutes[-1]:.0f} ({len(minutes)} answered)" if minutes else "nothing answered")
+          + f". Not answered: {len(open_)} still open{old}, {unanswered} closed without an answer. Whether you missed one isn't recorded.")
+    print(f"4. Reworded before an agent could do it: the record can't tell why words changed. Nearest: {len(renamed)} task(s) got new words in your list "
+          f"before an agent started; {len(helped)} got your words after a can't.")
+    print(f"5. What you wanted to pick by: not in the record. Nearest: views you ran: {views}; {named} task(s) named an agent.")
+    print(f"6. Plan use: {use}" + (f"; {unknown} run(s) didn't say" if unknown else "") + f". Runs the agent couldn't do (as in 1): {full}. "
+          "Whether your own sessions were slowed isn't recorded.")
+    print(f"7. When you wanted the page, and where you were: not in the record; note it yourself. Nearest, where answers came from: {where}.")
+
+
 def status(a, s, record, routes):
+    if a.week:
+        return week(record)
     state, busy = record.state(), not lock_free(record)
     on = next((t for t in state.tasks.values() if t["running"]), None) if busy else None
     by = on["runs"][-1] if on else state.worker if busy and state.worker else {"agent": None, "model": None}
+    full = state.out_of_room()
     out = {"queue": (state.worker or {}).get("mix") or "tasks" if busy else None, "mix": (state.worker or {}).get("mix"), "task": on["id"] if on else None, "agent": by["agent"], "model": by["model"], "since": on["runs"][-1]["ts"] if on else None, "ends": state.ends,
            "last": list(state.last.values()), "lines": said(record),
-           "agents": [{"name": n, "model": adapters.agent(n).MODEL, "room": None, "open_only": adapters.agent(n).OPEN_ONLY} for n in adapters.agents()],
+           "agents": [{"name": n, "model": adapters.agent(n).MODEL,
+                       "room": datetime.datetime.fromtimestamp(full[n]).astimezone().isoformat(timespec="seconds") if n in full else None,
+                       "open_only": adapters.agent(n).OPEN_ONLY} for n in adapters.agents()],  # room: when its full plan has room again
            "hub": hub_status(s, record), "split": split(record), "unsent": sum(o["state"] in ("waiting", "sending") for o in state.out.values()),
            "ticks": [{"task": o["task"], "ref": o["ref"], "state": o["state"]} for o in state.out.values() if o["do"] == "tick" and o["state"] != "sent"]}
     if a.json:
@@ -1068,6 +1142,8 @@ def status(a, s, record, routes):
           else "A worker is on, between tasks." if busy else "No worker is running.")
     ends = ", ".join(f"{n} {how}" for how, n in state.ends.items())
     print(f"This run: {ends}." if ends and busy else f"Last run: {ends}." if ends else "Nothing has ended yet.")
+    for name, at in sorted(full.items()):
+        print(f"{name} is out of room until {clock(at)}.")
     print(f"{len(state.ready())} task(s) ready, {sum(len(v.open_cards()) for _, v, _ in views(record))} waiting for you.")
     for h in out["hub"] or []:
         print(f"{h['name']}: {ago(h['at'])}. {h['unsent']} {'answer(s) it has not picked up' if s['hub'] == HERE else 'line(s) waiting to go there'}.")
@@ -1311,7 +1387,10 @@ def main():
         c = sub.add_parser(name)
         if name == "show":
             c.add_argument("task")
-        c.add_argument("--json", action="store_true")
+        kind = c.add_mutually_exclusive_group() if name == "status" else c
+        kind.add_argument("--json", action="store_true")
+        if name == "status":
+            kind.add_argument("--week", action="store_true", help="the last 7 days, in seven numbers")
     a = p.parse_args()
     if not a.do:
         p.print_help()

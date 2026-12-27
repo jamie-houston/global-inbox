@@ -1,4 +1,9 @@
 {
+ "gi-status": {
+  "free": [
+   "ends"
+  ]
+ },
  "gi-queue": {
   "free": [
    "attrs"
@@ -78,7 +83,7 @@
   ]
  },
  "task-session-glance": {
-  "optional": ["asked_by", "record", "summary", "file", "request", "room", "until", "card_off", "done", "args", "mac", "words", "short", "size", "waiting", "replied", "none", "thread", "unopened", "card", "about", "quick", "since", "new", "new_at", "read", "buttons"],
+  "optional": ["asked_by", "looked", "record", "summary", "file", "request", "room", "until", "card_off", "done", "args", "mac", "words", "short", "size", "waiting", "replied", "none", "thread", "unopened", "card", "about", "quick", "since", "new", "new_at", "read", "buttons"],
   "free": ["chips"]
  },
  "task-session-messages": {
@@ -93,6 +98,7 @@
  "task-session-cards": {
   "optional": [
    "request",
+   "looked",
    "key",
    "ask",
    "choices",

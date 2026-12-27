@@ -454,8 +454,10 @@ function cardNode(c) {
   const talk = c.rec ? thread(c) : null;
   if (talk) out.append(talk);
   const { answers, words, foot } = cardButtons(c, key);
-  return put(out, answers, words, ...foot);
+  return put(out, answers, words, ...foot, looked(c));
 }
+
+const looked = (c) => { const words = viewRules.lookedAt(c); return words ? el("p", words, "st looked") : null; };
 
 /** What is sent to the person outside, and what they answered (`core/guest.py`). Somebody else's words: as plain text, so none of it is a link or hidden. */
 function guestNodes(c) {
@@ -463,7 +465,7 @@ function guestNodes(c) {
   if (rest.length) out.push(el("blockquote", rest.join("\n\n"), "words"));
   if (c.summary.length) out.push(put(el("ul"), ...c.summary.map((s) => put(el("li"), `${s.split("\n")[0]} `, el("b", s.split("\n").slice(1).join(" "))))));
   const { answers, words, foot } = cardButtons(c, key);
-  return [...out, thread(c), answers, words, ...foot];
+  return [...out, thread(c), answers, words, ...foot, looked(c)];
 }
 
 function planNodes(c) {
@@ -543,9 +545,10 @@ const who = (m) => (m.kind === "answer" || m.kind === "discuss" ? "you" : "to yo
 function msgNode(m) {
   const out = put(el("section", undefined, "card"), byLine(m, projectOf(m)));
   if (m.private) return put(out, el("h3", "A private message"), el("p", "Its words stay on the Mac. Read it there."));
-  out.append(el("p", who(m), "st"), el("p", m.text, "words"));
+  out.append(el("p", [who(m), viewRules.saidWord(m)].filter(Boolean).join(" · "), "st"), el("p", m.text, "words"));
   if (m.about) out.append(el("p", `About: ${m.about}`, "st"));
   if (m.came) out.append(put(el("p", undefined, "words"), el("b", "Came back: "), m.came));
+  if (m.kind === "answer" && m.says) out.append(el("p", m.says, "st"));
   const card = m.card && data.cards.find((c) => c.id === m.card);
   return put(out, put(el("div", undefined, "foot"), card ? link("Open its card", () => inNeeds(card.id, "card")) : null,
     m.kind === "report" ? link("Read the report", () => inNeeds(m.id, "fin")) : null));
@@ -711,7 +714,7 @@ function row(x, type, noProject) {
   }
   b.append(el("span", type === "fin" ? "✓" : "›", type === "fin" ? "tick" : "st"));
   t.append(x.private ? `A private ${type === "fin" ? "report" : "message"}. Read it on the Mac.` : type === "fin" ? x.title : headline(x.text));
-  sub(viewRules.lineWords([noProject ? "" : x.project, type === "msgs" && !x.private ? who(x) : ""].filter(Boolean).join(" · "), { replied: x.replied, result: type === "fin" && x.thread?.length }));
+  sub(viewRules.lineWords([noProject ? "" : x.project, type === "msgs" && !x.private ? who(x) : "", type === "msgs" ? viewRules.saidWord(x) : ""].filter(Boolean).join(" · "), { replied: x.replied, result: type === "fin" && x.thread?.length }));
   return put(b, t, el("span", when(x.at), "s"));
 }
 

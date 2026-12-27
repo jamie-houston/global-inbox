@@ -24,5 +24,13 @@ def opened(log):
     return agent_claude.opened(log)
 
 
+def resets(log):
+    said = log.partition("back at ")[2].split()
+    return float(said[0]) if said else None
+
+
 def ended(code, log):
+    if "GI_PRETEND_ENDS_AS_CLAUDE" in os.environ:
+        from adapters import agent_claude
+        return agent_claude.ended(code, log)
     return "no room" not in log, f"Exit code {code}. Its last words: {log.strip()[-500:] or 'none'}"

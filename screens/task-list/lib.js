@@ -535,10 +535,18 @@ export function whoseLabel(data, whose = ALL) {
 /** The strip under the words: what the worker is doing. `status` is `gi status --json`. */
 /** `mix`: the picked saved mix that shows tasks, or null; only one of those can be started. */
 export function worker(status, now = Date.now(), mix = null, queue = []) {
-  const strip = working(status, now, mix, queue), split = status?.split;
+  const found = working(status, now, mix, queue), split = status?.split;
+  const full = (status?.agents ?? []).filter((a) => Date.parse(a.room) > now).map((a) => `${a.name} is out of room until ${clockOf(a.room, now)}`);
+  const strip = full.length ? { ...found, text: `${full.join(" · ")} · ${found.text}` } : found; // in front: the end is cut off first
   if (!split) return strip;
   const when = ago(split.at, now);
   return { ...strip, text: `A split with Hermes was repaired ${when === "now" ? "just now" : `${when} ago`} · ${strip.text}` }; // in front: the end is cut off first
+}
+
+/** The time alone today, else with the day in front. */
+function clockOf(iso, now) {
+  const then = new Date(iso), time = then.toTimeString().slice(0, 5);
+  return then.toDateString() === new Date(now).toDateString() ? time : `${then.toLocaleString("en-US", { month: "short", day: "numeric" })}, ${time}`;
 }
 
 function working(status, now, mix, queue) {
@@ -647,7 +655,7 @@ function todayCard(data, pick, now) {
     pick, tool: "task-session", item: i, number: null, task: i.task ?? null, key: i.key ?? null,
     sender: { name: ["question", "plan", "unanswered"].includes(i.kind) ? "session" : i.kind === "waits" ? "topic" : "Todoist", round: false }, message: i.message ?? null,
     title: i.title, text: i.text ?? "", kind: KIND_CARD[i.kind] ?? i.kind, project: place(data, i.project ?? i.under).project, when: i.due ? `due ${i.due}` : "",
-    report: "", proof: null, bullets: i.summary ?? [], due: i.due ?? "", deadline: i.deadline ?? "", plan: i.file ?? "",
+    report: "", proof: null, bullets: i.summary ?? [], due: i.due ?? "", deadline: i.deadline ?? "", plan: i.file ?? "", looked: globalThis.viewRules.lookedAt(i),
     ...(task ? { answers: [], words: null, standard: [], rows: taskOf(i.buttons) } : rowsOf(i.buttons)),
     record: i.kind === "plan" && i.file ? i.record ?? null : null, // a plan's text is read by this (card-plan.js)
     stop: false, closeTask: false, taskCard: task,
@@ -1156,7 +1164,6 @@ export function boardCard(data, pick, today = localToday(), now = Date.now()) {
 export const SAID_SHOWN = 50; // a page: Herdr stops a draw that takes too long
 /** Which messages: with people, or between agents only (never mixed in, never counted); and from or to one name, or "" for anyone. */
 export const TALK = { agents: false, who: "", page: 0 };
-const SAID_WORDS = { saved: "not picked up yet", held: "held", sent: "handed over", arrived: "no answer yet", answered: "answered", way: "on its way", none: "no answer came", ended: "ended, no answer", closed: "task closed", refused: "not used" };
 
 /** Both lists as one, newest first. `id` is the line's; `message` the one the commands take. */
 function everySaid(data) {
@@ -1165,7 +1172,7 @@ function everySaid(data) {
 }
 const nameOf = (data, who) => (who.kind === "person" && who.name === data.said?.mine?.me ? "you" : who.name);
 const ofTalk = (data, talk) => everySaid(data).filter((m) => (m.from.kind !== "person" && m.to.kind !== "person") === talk.agents);
-const saidWords = (m) => (m.over && m.state === "ended" ? "ended, settled" : SAID_WORDS[m.state] ?? m.kind);
+const saidWords = (m) => globalThis.viewRules.saidWord(m) || m.kind;
 const oneLine = (text) => clip(String(text ?? "").slice(0, 400).replace(/\*\*/g, "").replace(/\s+/g, " ").trim(), 200);
 
 /** The messages of one view. Only picked out here: `messageLine` words the ones a page shows, as hundreds would be too slow to draw. */
@@ -1175,7 +1182,7 @@ export function messagesOf(data, talk = TALK, whose = ALL) {
   return ofTalk(data, talk).filter((m) => (!talk.who || m.from.name === talk.who || m.to.name === talk.who) && inWhose(m.project));
 }
 export const messageLine = (data, m, now = Date.now()) => ({ id: m.id, mark: m.from.kind, who: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`,
-  title: oneLine(m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended" && !m.over });
+  title: oneLine(m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended" });
 
 /** Where a message that was written on a plan, a topic or a project opens: {name, key, pick}, the topic (null: the project's page), its project and the plan's card
  *  while that is open. null: it has a page of its own, as one has whose topic is gone, or that its project doesn't show any more. */
@@ -1327,7 +1334,7 @@ export function leftSide(data, glance, { whose = ALL, gone, open = new Map(), pi
     const at = l.project ? place(data, l.project) : { area: l.area ?? "", projectId: "" };
     const replied = !!asked.get(l.project)?.new;
     const back = state === "blocked" ? backWords((glance.projects ?? []).find((p) => p.project === l.project)?.topics ?? []) : "";
-    return { key, name: l.name, state, back: back && lineWords(back, { replied }), dot: STAND_DOTS[state] ?? "ring", line: mine.length ? mine[0].title : state === "done" || state === "tasks" || state === "nothing" ? "" : l.first, side: lineWords(l.side, { replied }), buttons: l.buttons, n: mine.length, byArea: !l.project, shown: mine.length > 0 || visible(at, whose) };
+    return { key, name: l.name, state, back: back && lineWords(back, { replied }), dot: STAND_DOTS[state] ?? "ring", line: mine.length ? mine[0].title : state === "done" || state === "tasks" || state === "nothing" ? "" : l.first, side: lineWords(l.side, { replied }), buttons: l.buttons, decisions: l.decisions, n: mine.length, byArea: !l.project, shown: mine.length > 0 || visible(at, whose) };
   }).filter((r) => r.shown);
   const words = { ...glance?.stands, ...LINE_WORDS };
   const states = STATES.map((state) => {
@@ -1337,6 +1344,48 @@ export function leftSide(data, glance, { whose = ALL, gone, open = new Map(), pi
     return { state, name: words[state] ?? state, n: all.length, rows: shown, more: all.length <= STATE_SHOWN ? "" : whole ? "Show fewer" : `${all.length - shown.length} more` };
   }).filter((g) => g.n);
   return { states, areas: rows.filter((r) => r.byArea), rows: Object.fromEntries(rows.map((r) => [r.key, r])) };
+}
+
+// --- a project's decisions, as `task-session decided PROJECT --json` gives them (core/decided.py). This only reads. ---
+
+export const DEC = "dec:"; // the Decisions page where a topic's name stands (`Topics.open`): then the project's key
+export const FOUND_MOST = 40; // lines a search shows: more would stop a draw
+
+/** Where Obsidian has the note. Made from the note's name, never from an address that stands in the text (`openable` refuses those). */
+export const obsidianUrl = (got) => `obsidian://open?vault=${encodeURIComponent(got.vault)}&file=${encodeURIComponent(got.note)}`;
+
+export const wasWords = (x) => [x.src, x.was && `(was: ${x.was})`].filter(Boolean).join(" ");
+export const tableMarkdown = ({ head, rows }) => {
+  const wide = Math.max(head.length, ...rows.map((r) => r.length), 1), row = (cells) => `| ${Array.from({ length: wide }, (_, i) => cells[i] ?? "").join(" | ")} |`;
+  return [row(head), row(Array(wide).fill("---")), ...rows.map(row)].join("\n");
+};
+
+/** The lines that have these words, under their subject, at most `FOUND_MOST`: {groups: [{name, items}], more}. A table keeps its names
+ *  and the rows that have them; a smaller heading isn't a line. */
+export function decisionsFound(got, words) {
+  const sought = words.trim().toLowerCase(), has = (x) => shownText(x).toLowerCase().includes(sought);
+  const groups = [];
+  let shown = 0, more = 0;
+  for (const s of got.subjects) {
+    const items = [];
+    for (const item of s.items) {
+      if (item.smaller !== undefined) continue;
+      const lines = item.rows ? item.rows.filter((r) => has(r.join(" "))) : has(item.text ?? `${item.words} ${wasWords(item)}`) ? [item] : [];
+      const take = lines.slice(0, FOUND_MOST - shown);
+      shown += take.length;
+      more += lines.length - take.length;
+      if (take.length) items.push(item.rows ? { head: item.head, rows: take } : item);
+    }
+    if (items.length) groups.push({ name: s.name, items });
+  }
+  return { groups, more };
+}
+
+/** Where these words stand in a line's Markdown, as [start, end], for `highlight_range`. */
+export function foundRanges(markdown, words) {
+  const sought = words.trim().toLowerCase(), low = markdown.toLowerCase(), out = [];
+  for (let at = sought ? low.indexOf(sought) : -1; at >= 0; at = low.indexOf(sought, at + sought.length)) out.push([at, at + sought.length]);
+  return out;
 }
 
 /** Answers nobody took, on top of what needs you; not counted. */

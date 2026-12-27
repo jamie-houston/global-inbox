@@ -5,7 +5,7 @@
 // Herdr keeps with the view.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, ScrollHandle } from "gpui-base";
-import { theme } from "herdr";
+import { exec, theme } from "herdr";
 import * as lib from "./lib.js";
 
 const idsOf = (entries) => entries.filter((x) => x.row).map((x) => x.row.id);
@@ -32,6 +32,8 @@ export class Topics {
     this.told = ""; // what became of the last Not right
     this.sending = null; // {name, text} on its way to `task-session`, so it shows from the press on
     this.reading = null; // {key, text} of the note that is open under its line
+    this.decided = new Map(); // a Decisions page's name -> {raw, got, error}: what was read of the project's decisions.md
+    this.reads = new Set(); // the pages whose file is being read
     this.page = ScrollHandle.new(); // where the right side is scrolled to
     this.deep = ScrollHandle.new(); // narrow: a topic's own, so its project's page keeps its place under it
     this.sideScroll = ScrollHandle.new(); // and the left side's, for when a page takes its place
@@ -52,7 +54,7 @@ export class Topics {
   }
 
   /** A made-up state for `herdr-app check`. */
-  apply(s) { Object.assign(this, s, s.folds && { folds: new Set(s.folds) }); }
+  apply(s) { Object.assign(this, s, s.folds && { folds: new Set(s.folds) }, s.decided && { decided: new Map(Object.entries(s.decided)) }); }
 
   /** The left side, as `lib.leftSide` lays it out. */
   side() {
@@ -118,6 +120,7 @@ export class Topics {
     this.news = false;
     this.look(name, cx);
     if (name) this.view.sayBox(name); else this.lookOn(proj, cx);
+    this.readDecided(cx);
     this.proj = proj;
     this.view.projectBox(proj);
     this.view.pick = null;
@@ -417,7 +420,7 @@ export class Topics {
   newsBar(out, opened, key) {
     const t = theme(), view = this.view;
     const list = lib.newsList(this.data, (p) => view.shows(p), opened, key);
-    if (!list.length && (!opened || opened.startsWith("card:"))) return;
+    if (!list.length && (!opened || opened.startsWith("card:") || opened.startsWith(lib.DEC))) return;
     const bar = h_flex().gap(8).items_center().px(10).py(4).border_b(1).border_color(t.border).child(div().flex_1());
     if (!list.length) return out.child(bar.child(div().text_size(12).text_color(t.dim).child("Nothing new")));
     bar.child(view.button("news-list", `${list.length} with news`, (cx) => { this.news = !this.news; cx.notify(); }, this.news))
@@ -490,7 +493,12 @@ export class Topics {
     const tasks = lib.projectTasks(key, open, view.unfolded, view.pick);
     this.unlisted(box, [...this.needIds({ asks, due }, others), ...idsOf(tasks)]);
     if (this.from && !view.narrow) box.child(this.cardBack());
-    box.child(h_flex().gap(8).items_center().px(10).pt(10).child(div().flex_1().min_w(0).text_size(16).font_semibold().child(line.name)).child(div().flex_none().text_size(12).text_color(t.muted).child(line.side)));
+    const head = h_flex().gap(8).items_center().px(10).pt(10).child(div().flex_1().min_w(0).text_size(16).font_semibold().child(line.name)).child(div().flex_none().text_size(12).text_color(t.muted).child(line.side));
+    if (line.decisions) {
+      const page = lib.DEC + key;
+      head.child(view.button("decisions", "Decisions", (cx) => this.show(page, cx, key), view.there?.topic === page || this.open === page));
+    }
+    box.child(head);
     if (this.busy) box.child(div().px(10).text_size(12).text_color(t.working).child("Working…"));
     this.ask(box, line);
     if (line.state === "nothing") box.child(div().p(14).text_size(13).text_color(t.dim).child("Nothing open"));
@@ -713,9 +721,94 @@ export class Topics {
     return box;
   }
 
+  /** The open Decisions page's file, read again: when the page opens, with Refresh, and every few seconds while it is open. A draw
+   *  follows only when it says something else. */
+  readDecided(cx) {
+    const name = this.open;
+    if (!name?.startsWith(lib.DEC) || this.reads.has(name)) return;
+    this.reads.add(name);
+    this.readAt = Date.now();
+    cx.spawn(async (cx) => {
+      const was = this.decided.get(name);
+      let next;
+      try {
+        const r = await this.view.session(["decided", name.slice(lib.DEC.length), "--json"]);
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `task-session decided exited ${r.code}`);
+        next = { raw: r.stdout, got: JSON.parse(r.stdout) };
+      } catch (e) {
+        next = { ...was, raw: undefined, error: lib.plain(e?.message ?? e) };
+      }
+      this.reads.delete(name);
+      if (was && was.raw === next.raw && was.error === next.error) return;
+      this.decided.set(name, next);
+      cx.notify();
+    });
+  }
+
+  openNote(got, cx) {
+    cx.spawn(async (cx) => {
+      const r = await exec("open", [lib.obsidianUrl(got)]);
+      if (r.code !== 0) { this.view.notice = `Obsidian didn't open: ${lib.plain(r.stderr || `open exited ${r.code}`)}`; cx.notify(); }
+    });
+  }
+
+  /** A project's decisions, by subject: folds with the first one open, so a long file stays within Herdr's time for a draw. */
+  decisions(box, name, back) {
+    const t = theme(), view = this.view, key = name.slice(lib.DEC.length), now = this.decided.get(name), got = now?.got;
+    const say = (x, color = t.dim) => div().px(10).w_full().min_w(0).text_size(view.big(12)).text_color(color).child(x);
+    if (back) box.child(h_flex().px(10).pt(10).child(view.button("topics-back", `‹ ${key}`, (cx) => this.show(null, cx, key))));
+    const head = h_flex().flex_wrap().gap(10).items_center().px(10).pt(back ? 4 : 10)
+      .child(div().flex_1().min_w(160).text_size(view.big(16)).font_semibold().child(`Decisions: ${key}`));
+    if (got?.file) head.child(div().flex_none().text_size(12).text_color(t.dim).child(`${got.total} that count now`)).child(view.button("dec-obsidian", "Open in Obsidian", (cx) => this.openNote(got, cx)));
+    box.child(head);
+    if (now?.error) box.child(say(`Can't read the decisions: ${now.error}`, t.blocked));
+    if (!got) return now?.error ? box : box.child(say("Loading…"));
+    if (!got.file) return box.child(say("The file isn't there any more."));
+    if (got.conflicts.length) box.child(say(`Syncthing kept two versions: ${got.conflicts.join(", ")}. The page shows the usual one.`, t.working));
+    const input = view.inputs.get(`find:${name}`), find = input?.value().trim() ?? "";
+    if (input) box.child(div().mx(10).my(4).border(1).border_color(t.border).rounded(6).px(8).py(4).child(Input.new(input))
+      .on_key_down((e, cx) => { if (e.keystroke === "escape") { input.set_value(""); view.save(); cx.notify(); } }));
+    const item = (id, x) => {
+      if (x.smaller !== undefined) return div().px(10).pt(6).w_full().min_w(0).text_size(view.big(12)).font_semibold().text_color(t.muted).child(lib.shownText(x.smaller));
+      if (x.text !== undefined && !/[[`*]|:\/\//.test(x.text)) return say(x.text); // words with nothing to press or set are dim, as "who said it" is
+      if (x.words === undefined) return div().px(10).w_full().min_w(0).text_color(x.rows ? t.foreground : t.dim).child(view.plans.text(id, x.rows ? lib.tableMarkdown(x) : x.text, find));
+      const words = v_flex().flex_1().min_w(0).child(view.plans.text(id, x.words, find));
+      const source = lib.wasWords(x);
+      if (source) words.child(div().w_full().min_w(0).text_size(view.big(11.5)).text_color(t.dim).child(lib.shownText(source).replaceAll("`", "")));
+      return h_flex().gap(8).items_start().px(10).py(2).w_full().min_w(0).child(div().flex_none().text_size(view.big(13)).text_color(t.dim).child("•")).child(words);
+    };
+    if (find) {
+      const { groups, more } = lib.decisionsFound(got, find);
+      groups.forEach((g, i) => {
+        if (g.name) box.child(say(lib.shownText(g.name), t.muted).pt(8).font_semibold());
+        g.items.forEach((x, j) => box.child(item(`found-${i}-${j}`, x)));
+      });
+      if (!groups.length) box.child(say("No decision has that word."));
+      if (more) box.child(say(`${more} more: type a longer word.`));
+      return box;
+    }
+    if (!got.subjects.length) box.child(say("Nothing is written in it yet."));
+    const first = got.subjects.findIndex((s) => s.name);
+    got.subjects.forEach((s, i) => {
+      let open = true;
+      if (s.name) {
+        const fold = `${name}:${i}:${s.name}`;
+        open = view.unfolded.get(fold) ?? i === first;
+        box.child(h_flex().id(`dec-fold-${i}`).gap(8).items_center().px(10).py(5).w_full().border_t(1).border_color(t.border).cursor_pointer().hover((h) => h.bg(t.raised))
+          .child(div().w(12).flex_none().text_color(t.dim).child(open ? "▾" : "▸"))
+          .child(div().flex_1().min_w(0).text_size(view.big(13)).font_semibold().child(lib.shownText(s.name)))
+          .child(div().flex_none().text_size(12).text_color(t.dim).child(s.n ? String(s.n) : ""))
+          .on_click((_e, cx) => { view.unfolded.set(fold, !open); view.save(); cx.notify(); }));
+      }
+      if (open) s.items.forEach((x, j) => box.child(item(`dec-${i}-${j}`, x)));
+    });
+    return box;
+  }
+
   /** One topic, into `box`: on top where it stands, then steps and tasks beside your answers, then what came out. `back`: with the way
    *  back to its project, which a search result doesn't have. `whole`: the lists shown whole from the start. */
   one(box, name, back = true, whole = new Set()) {
+    if (name.startsWith(lib.DEC)) return this.decisions(box, name, back);
     const t = theme(), all = new Set([...whole, ...["answers", "came"].filter((k) => this.folds.has(`${k}:${name}`))]);
     const c = lib.topicView(this.data, name, Date.now(), { was: this.was?.name === name ? this.was.since : undefined, all });
     if (!c) {

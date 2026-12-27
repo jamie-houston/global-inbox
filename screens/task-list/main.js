@@ -133,7 +133,8 @@ export default class NeedsMe extends View {
       this.mail.tick(cx);
       if (Date.now() - this.checkedAt >= 10000) this.checkAdded(cx);
     });
-    cx.timer.every(5000, (cx) => this.watchSessions(cx)); // a session stopped at a question shows within 15 s, and goes once answered
+    // a session stopped at a question shows within 15 s, and goes once answered; an open Decisions page shows a change to its file
+    cx.timer.every(5000, (cx) => { this.watchSessions(cx); if (window()?.visible) this.topics.readDecided(cx); });
     this.refresh(cx);
     this.mail.refresh(cx);
     this.takeLink(cx); // a link that opened this tab
@@ -329,11 +330,22 @@ export default class NeedsMe extends View {
   /** The box to write in a topic, made once and never while drawing. Its words are kept like a card's. */
   sayBox(name) {
     const id = `say:${name}`;
+    if (name.startsWith(lib.DEC)) return this.findBox(name);
     if (name.startsWith("card:") || this.inputs.has(id)) return;
     const input = InputState.new({ placeholder: "Write here, then Enter. The reply comes here." });
     if (this.savedWords[id]) input.set_value(this.savedWords[id]);
     input.on("submit", (_e, cx) => this.topics.say(name, cx));
     input.on("change", () => this.save());
+    this.inputs.set(id, input);
+  }
+
+  /** The search box of a project's Decisions page: it draws again as it is typed in. */
+  findBox(name) {
+    const id = `find:${name}`;
+    if (this.inputs.has(id)) return;
+    const input = InputState.new({ placeholder: "Search these decisions" });
+    if (this.savedWords[id]) input.set_value(this.savedWords[id]);
+    input.on("change", (_e, cx) => { this.save(); cx.notify(); });
     this.inputs.set(id, input);
   }
 
@@ -552,6 +564,7 @@ export default class NeedsMe extends View {
       cx.notify();
     });
     this.refreshSaid(cx);
+    if (force) this.topics.readDecided(cx);
     if (force || !this.boardTried || Date.now() - this.boardTried >= 55000) this.refreshBoard(cx); // once a minute, as the Tasks panel does
   }
 
@@ -565,6 +578,7 @@ export default class NeedsMe extends View {
     this.arrive(read, cx);
     this.settle(cx);
     this.plans.read(cx);
+    if (!this.topics.decided.has(this.topics.open)) this.topics.readDecided(cx); // a page that came back with the window
     if (this.sought) this.readPlans(cx); // a plan that came in since
     this.lookSoon(cx);
     const c = lib.card(this.data, this.pick, null);
@@ -1627,6 +1641,7 @@ export default class NeedsMe extends View {
           .child(div().w_full().min_w(0).text_size(12).child(m.text ?? "")));
       }
     }
+    if (c.looked) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(c.looked));
     return side;
   }
 

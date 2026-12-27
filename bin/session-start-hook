@@ -100,6 +100,17 @@ def label(record):
     subprocess.run([hc, "label", terminal, *words], capture_output=True, timeout=8)
 
 
+def decisions(sid):
+    """One line for a session on a project that has a `decisions.md`: where it is, and the two commands. `task-session` knows where, and says nothing if there is none."""
+    try:
+        with open(os.path.join(STATE, "sessions.json")) as f:
+            project = json.load(f)[sid].get("project")
+    except (OSError, ValueError, KeyError):
+        return
+    if project and project != "none":
+        print(subprocess.run([f"{HOME_BIN}/task-session", "decided", project, "--start"], capture_output=True, text=True, timeout=8).stdout, end="", flush=True)
+
+
 def main():
     event = json.load(sys.stdin)
     sid, cwd = event.get("session_id"), event.get("cwd") or os.getcwd()
@@ -127,6 +138,7 @@ def main():
         label(record)
         if record.get("topic"):  # into the record at once; if this fails, the next `task-session` takes it from here
             subprocess.run([f"{HOME_BIN}/task-session", "look", "--quick"], capture_output=True, timeout=8)
+    decisions(sid)
 
 
 if __name__ == "__main__":

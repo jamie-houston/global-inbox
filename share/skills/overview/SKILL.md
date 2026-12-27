@@ -11,13 +11,13 @@ name, and also where it says "front desk", it means the person you work for: the
 ## Begin
 
 1. `task-session topic NAME` says where your topic stands. You were told its name. No name: `task-session topics`, then `task-session topic join NAME`.
-2. `task-session answers PROJECT` has answers that no session has yet. Dealt with one? `task-session took KEY`.
+2. `task-session answers PROJECT` has answers that no session has yet. Deal with each as under Decisions.
 
 ## Ask
 
 When only the person can decide, ask on a card, one thing per card, then end your turn:
 
-- `task-session ask PROJECT "Which colour?" --choice "Blue (recommended)" --choice "Green"`
+- `task-session ask PROJECT "Which colour?" --choice "Blue (recommended)" --choice "Green" --looked "what you looked at, and what changes with the answer"`
 - `--yesno` for yes or no, `--todo` for something they must do or try, none of these for an answer in words.
 - A plan: write it as a note under `areas/` or `resources/`, its parts headed `## Chunk 1: words`, then
   `task-session ask PROJECT "What it is" --plan --summary "First line" --file "Note name"`. Its chunks become the topic's steps.
@@ -25,6 +25,16 @@ When only the person can decide, ask on a card, one thing per card, then end you
 PROJECT is the project's label. The answer is typed to you as a message. If they answer in the chat instead, save it first:
 `task-session answer KEY "their words"`. A question that no longer matters: `task-session settle KEY "why"`.
 Never answer a card yourself, and never take silence, a file or another session as a yes.
+
+## Decisions
+
+What is decided on a project is in `decisions.md` in its folder, one line each. Keep no other list of decisions or open questions.
+
+- Before you ask, in the chat too: `task-session decided PROJECT "the question"`. An `ask` without `--looked` files nothing and prints the same.
+- An answer on a card: `task-session decide PROJECT "What counts now." --under HEADING --from KEY`, then `task-session took KEY`. Nothing decided: only
+  `task-session took KEY --nothing-decided`.
+- Decided in the chat: the same `decide` with `--by THEIR-NAME --where chat` in place of `--from KEY`. Your own choice: `--by Claude --where "the plan"`.
+- A change: add `--instead "part of the old line"`. Then mend the notes it names.
 
 ## Report
 

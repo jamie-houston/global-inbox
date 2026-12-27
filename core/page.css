@@ -73,6 +73,7 @@ button.on .rec { color:#0b3d22; }
 .st { color:var(--dim); font-size:14px; }
 .st.wait { color:var(--yellow); }
 .st.no { color:var(--red); }
+.st.looked { font-size:12px; }
 #chat { padding-top:6px; }
 .say, .reply { width:fit-content; max-width:85%; margin:6px 0; padding:8px 12px; border-radius:12px; white-space:pre-wrap; }
 .say { margin-left:auto; background:#28446f; }

@@ -179,6 +179,11 @@
   const lineWords = (words, { replied, result } = {}) => [replied && "replied", result && "you said: not right", words].filter(Boolean).join(" · ");
   /** Where a line of Messages or the search opens, if not on a page of its own: where it was written. {card, topic, project}, each null if it isn't that. */
   const askedAt = (m) => (m.asked ? { card: m.asked.card, topic: m.asked.topic, project: m.asked.card || m.asked.topic ? null : m.project ?? "" } : null);
+  /** What became of a message, in a list's words, on every screen. The code that has the record says which it is (`stands` in core/answers.py); "" for one it says nothing of. */
+  const SAID = { saved: "not picked up yet", held: "held", sent: "handed over", arrived: "no answer yet", answered: "answered", dealt: "dealt with", way: "on its way", none: "no answer came", ended: "ended, no answer", closed: "task closed", refused: "not used" };
+  const saidWord = (m) => SAID[m.state] ?? "";
+  /** At the foot of a card: what the session looked at before it asked. */
+  const lookedAt = (c) => (c.looked ? `Looked at first: ${c.looked}` : "");
   const newTopic = (title) => `Your new topic: ${title} ›`;
 
   const OVER = ["done", "signed"];
@@ -292,5 +297,5 @@
     return { some, more: some.length < row.options.length };
   }
 
-  globalThis.viewRules = { numbers, offered, spoken, awaits, lineWords, askedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

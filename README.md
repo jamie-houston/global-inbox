@@ -135,6 +135,8 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 - **A project:** ask Claude, in any session: `Use the overview skill and make a project for the billing app`. It is one note in a folder of its own,
   like the first one.
 - **Its code:** sessions start in the project's repo if that repo is in `~/src` and has the same name as the project's folder.
+- **Your own skills:** if you have skills that plan, ask or keep lists, give Claude [your-own-skills.md](your-own-skills.md). It says which lines to add so that
+  they work together with Overview, and changes nothing before your yes.
 - **Other folders:** change them in `~/.config/gi/settings.json`. `vault` is your notes folder (projects are under `areas/` in it), `repos_folder` where
   your repos are. Add `"me": "sam"` and sessions call you Sam.
 

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+import time
 import unicodedata
 
 from core import road, unsaved
@@ -30,6 +31,12 @@ def clean(text, limit=4000):
 def spoken(text, before):
     """An agent's words to print: every line after the first begins with `before` and a bar, so none can pass for a line of `gi`'s own."""
     return f"\n{before}| ".join([" ".join(l.split()) for l in str(text).splitlines() if l.strip()] or [""])
+
+
+def clock(at):
+    """A time to come, in seconds since 1970, as a person reads it."""
+    then = datetime.datetime.fromtimestamp(at)
+    return then.strftime("%H:%M" if then.date() == datetime.date.today() else "%b %-d at %H:%M")
 
 
 class NotTaken(Exception):
@@ -186,6 +193,7 @@ class State:
     def __init__(self, events):
         self.tasks, self.cards, self.messages, self.worker, self.stop, self.ends = {}, {}, [], None, None, {}
         self.last = {}  # the last run of each saved mix, by its name
+        self.back = {}  # by agent: what its newest run that ended said of when its plan has room again, or None
         self.settled, self.refused, self.forwards = set(), [], []  # answers by id: taken or not, not used, and given here for another machine
         self.said, self.asked, self.pressed = set(), set(), set()  # ids of what was said (`core/said.py`), of what was asked (`core/cards.py`) and of presses on the phone's page
         self.out = {}  # what goes back to the list a task came from, in order
@@ -389,6 +397,8 @@ class State:
     def on_ended(self, e):
         t = self.tasks[e["task"]]
         t["ended"], t["running"] = e["how"], e["how"] == "again"  # again: the worker hands it straight back
+        if e.get("run") and t["runs"] and e["how"] not in ("again", "stopped"):
+            self.back[t["runs"][-1]["agent"]] = e.get("until")
         t["after"] = e.get("after")
         t["laters"] = t["laters"] + 1 if e["how"] == "later" and e.get("counts", True) else t["laters"] if e["how"] in ("later", "again", "stopped") else 0
         if e["how"] not in ("again", "stopped"):
@@ -440,6 +450,10 @@ class State:
         self.stop = e
         if self.worker and self.worker.get("mix"):
             self.last[self.worker["mix"]].update(at=e["ts"], stopped=True)
+
+    def out_of_room(self):
+        """{agent: when its plan has room again} for those that said a time that is still to come."""
+        return {a: at for a, at in self.back.items() if type(at) in (int, float) and time.time() < at < time.time() + 8 * 86400}
 
     def unread(self, t):
         return [m for m in t["messages"] if m["kind"] == "answer" and not m["delivered"]]

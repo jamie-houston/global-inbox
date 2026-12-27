@@ -35,11 +35,14 @@ KINDS = {
 RESUME = ("-r", "--resume", "-c", "--continue")
 
 # Lighter starts. A lane is a session that does one step of one story; it gets no account memory,
-# only the skills below, no Agent tool, and a 200k compact window. Every session starts without Claude in Chrome (`--chrome` asks for it).
+# only the skills below, no Agent tool, a 200k compact window and shorter command output. Every session starts without Claude in Chrome (`--chrome` asks for it).
 LANES = ("plan", "impl", "review", "deploy", "docs", "publish", "task", "unattended", "answer", "room")
 READS_ONLY = ("answer", "room")  # `claude -p` runs of task-session, shut to the folders they are given
 KEEP_SKILLS = ("project", "wrap-up", "hermes", "now")
 COMPACT_WINDOW = 200_000
+WINDOW_VAR = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"  # beats every model's own window, so a new model can't switch ours off
+BASH_CHARS = 20_000  # a command's longer output goes to a file and a lane sees 2 KB of it (30,000 is the default); `route` prints 16,400
+NO_CONNECTORS = "global-inbox"  # its lanes don't use the claude.ai connectors
 LANE_OFF_PLUGINS = ("mattpocock-skills@claude-plugins-official", "commit-commands@anthropic-plugin-directory")  # skillOverrides can't reach a plugin's skills
 # What the CLI and the plugins list besides ~/.claude/skills. A name that isn't there is ignored; a new one shows up as
 # growth in the lane's skill list in the weekly cost facts.
@@ -96,11 +99,14 @@ def command(kind, args, env, dispatched=False):
     # inherited from the session that started this one, either would override the row
     env.pop("FORCE_PROMPT_CACHING_5M", None)
     env.pop("ENABLE_PROMPT_CACHING_1H", None)
+    if env.get(WINDOW_VAR) == str(COMPACT_WINDOW):  # a lane's, not somebody's own choice
+        del env[WINDOW_VAR]
     return ["claude", *own, *args], env
 
 
-def lane_overlay(settings, home):
-    """The user's settings with a lane's trims applied: memory off, every skill but KEEP_SKILLS off, compact window."""
+def lane_overlay(settings, home, project=None):
+    """The user's settings with a lane's trims applied: memory off, every skill but KEEP_SKILLS off, compact window, shorter
+    command output, and for NO_CONNECTORS no claude.ai connectors."""
     out = dict(settings)
     out["autoMemoryEnabled"] = False
     names = set(OTHER_SKILLS)
@@ -110,10 +116,10 @@ def lane_overlay(settings, home):
     off.update({n: "off" for n in names if n not in KEEP_SKILLS})
     out["skillOverrides"] = off
     out["enabledPlugins"] = dict(settings.get("enabledPlugins") or {}, **{p: False for p in LANE_OFF_PLUGINS})
-    models = dict(settings.get("modelSettings") or {})
-    for model in set(models) | {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}:
-        models[model] = dict(models.get(model) or {}, autoCompactWindow=COMPACT_WINDOW)
-    out["modelSettings"] = models
+    out["env"] = dict(settings.get("env") or {}, **{WINDOW_VAR: str(COMPACT_WINDOW)})
+    out["bashOutputMaxChars"] = BASH_CHARS
+    if project == NO_CONNECTORS:
+        out["disableClaudeAiConnectors"] = True
     return out
 
 
@@ -186,7 +192,7 @@ def pin(args, env, now=None, kind=None):
         with open(source) as f:
             settings = json.load(f)
         if kind in LANES and (kind in READS_ONLY or not alone()):
-            settings = lane_overlay(settings, os.path.dirname(source))
+            settings = lane_overlay(settings, os.path.dirname(source), env.get("GI_PROJECT"))
         if env.get("GI_PRIVATE"):
             settings = open_private(settings)
         if kind in READS_ONLY:

@@ -160,10 +160,12 @@ export class Plans {
     return bar;
   }
 
-  text(id, words) {
+  text(id, words, find = "") {
     const { text, open } = lib.planText(words);
     const press = (url, cx) => { const to = lib.openable(url); if (open.has(to)) this.view.mail.openUrl(to, cx); };
-    return div().w_full().min_w(0).text_size(this.view.big(13)).child(TextView.markdown(id, text).raw_html(false).on_link_click(press));
+    let shown = TextView.markdown(id, text).raw_html(false).on_link_click(press);
+    for (const [from, to] of lib.foundRanges(text, find)) shown = shown.highlight_range(from, to, theme().border);
+    return div().w_full().min_w(0).text_size(this.view.big(13)).child(shown);
   }
 
   fold(id, label, key) {

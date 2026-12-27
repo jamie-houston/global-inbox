@@ -19,9 +19,16 @@
                                        topic (NAME adds it, no:NAME takes it off), agent. `none` clears project, due and agent.
                                        Only values the task list already knows; `agent` only by the user: typed, or `--via screen`
     task-session waiting ID DATE       mark waiting on someone, follow up on DATE (YYYY-MM-DD)
-    task-session ask WHERE TEXT [--yesno | --todo | --choice C … | --plan --summary L … --file NOTE] [--slug NAME] [--topic NAME]
+    task-session ask WHERE TEXT [--yesno | --todo | --choice C … | --plan --summary L … --file NOTE] [--slug NAME] [--topic NAME] [--looked "WHAT"]
                                        record a question or a plan for the user. WHERE: a project (label, note name or folder) or a task's id.
-                                       TEXT `-`: its lines come from stdin, kept as they are (steps, commands)
+                                       TEXT `-`: its lines come from stdin, kept as they are (steps, commands).
+                                       A session's question on a project isn't filed without --looked: it gets the nearest decisions, answers and
+                                       notes back first. --looked says what was looked at and what changes with the answer; it stands on the card
+    task-session decided PROJECT ["WORDS"]   the project's decisions.md: its headings, or the lines nearest to these words, with earlier answers and notes.
+                                       --json: all of it by subject, for the project's page.
+                                       --missing: the answers of which nobody wrote down what came of them
+    task-session decide PROJECT "WHAT COUNTS" --under HEADING (--from KEY | --by WHO --where WHERE)   write one line there. --from: who and when come from
+                                       that answered card. A session's own choice is `--by desk`. --instead "PART OF THE OLD LINE": in the place of that one
     task-session ask PROJECT TEXT --for NAME [--choice C …] [--why W] [--link "WORDS https://…" …] [--title T] [--group G]
                                        a question for the one person outside who may be asked (`ask` in the settings): a card with exactly the
                                        words they will see, and nothing goes before the user presses Send. TEXT `-` with a JSON list on stdin,
@@ -70,7 +77,8 @@
     task-session answers PROJECT       a project's open cards, and the user's answers that nobody has taken
     task-session answers [--ids]       the answers that wait for the front desk, of every project
     task-session answers --passed      today's answers from Overview or the phone that went to another session
-    task-session took KEY…             these answers are dealt with
+    task-session took KEY… [--nothing-decided]   these answers are dealt with. A session's are only once a line in decisions.md names the card, or with
+                                       --nothing-decided; a thing to try and a plan that was only approved need neither
     task-session later KEY tomorrow|week   hide a question until then (the Questions panel; the card panel uses snooze)
     task-session snooze ITEM hour|day|week|month   hide a card item (t:<task id>, q:<key> or e:<email id>,…) until then (day: 6:00 tomorrow); changes no date or deadline
     task-session unsnooze ITEM         show it again
@@ -144,6 +152,7 @@ from core import answers as record_answers
 from core import asked as record_asked
 from core import buttons
 from core import cards as record_cards
+from core import decided as record_decided
 from core import guest, hub, one_view, road
 from core import record as record_file
 from core import room as record_room
@@ -183,7 +192,7 @@ MAX_UNATTENDED = 2
 SAVES_NOTHING = ("find", "snoozes")  # these keep no words: what is typed after any other may hold no card number or password
 TAKES_HELD = ("start", "open", "continue", "unattended")  # these hand a task's held answers to a session
 # these start a session or type into one: the same press again, while the first still runs, does nothing
-USES_CARDS = ("ask", "questions", "cards", "topics", "topic", "projects-at-a-glance", "answer", "answers", "took", "talk", "talk-task", "reply", "settle", "later", "snooze", "unsnooze", "board", "projects",
+USES_CARDS = ("ask", "questions", "cards", "topics", "topic", "projects-at-a-glance", "answer", "answers", "took", "decide", "decided", "talk", "talk-task", "reply", "settle", "later", "snooze", "unsnooze", "board", "projects",
               "presses", "person", "private", "messages", "linked", "review", "start", "open", "continue", "unattended", "back")  # these first take in what is still in a note
 ONCE = ("start", "open", "continue", "pause", "unattended", "again", "answer", "talk", "talk-task", "discuss", "review", "handover", "begin", "resume")
 # what an unattended run may never do, on top of being told: send mail, close or delete a task, or
@@ -251,9 +260,10 @@ def task_id(raw):
 
 def open_tasks(every=False):
     """`every`: what this list says of cards is noted too: a `Question:` line on a task, or a task that closed."""
-    cols = json.loads(hermes("what-now.py", "board"))["columns"]
+    data = json.loads(hermes("what-now.py", "board"))
+    cols = data["columns"]
     if every:
-        take_lines(cols)
+        take_lines(cols, data.get("asks"))
     return [t for name, items in cols.items() if name != "done" for t in items]
 
 
@@ -925,8 +935,9 @@ def board(filters):
     args = [x for k in FILTERS if filters.get(k) for x in (f"--{k}", filters[k])]
     data = json.loads(hermes("what-now.py", "board", *args, *(["--all"] if args else [])))
     whole = data.pop("all", None)  # every open task, sent beside a filtered board: the count ignores the filters
+    asked = data.pop("asks", None)
     every = data if not args else {"columns": whole} if whole is not None else json.loads(hermes("what-now.py", "board"))  # an older Hermes
-    take_lines(every["columns"])
+    take_lines(every["columns"], asked if asked is not None else every.pop("asks", None))
     found = [q for q in open_questions() if due(q)]
     per = collections.Counter(q["task"] for q in found if q["task"])
     if args:  # a family request shows whatever is filtered
@@ -1338,16 +1349,21 @@ def answered_questions():
     """The answered ones that no session has: neither handed to one nor said to be dealt with. Each with its `answer`."""
     log, live = {m["id"]: m for m in said_log()}, app.running_ids()
     return [{**shown_card(c), "answer": log[c["said"]]["text"]} for c in all_cards().values()
-            if c["end"] and c["end"]["how"] == "answered" and c["said"] in log and not log[c["said"]]["over"]
-            and (not log[c["said"]]["sent"] or ended_silent(log[c["said"]], live))]
+            if c["end"] and c["end"]["how"] == "answered" and c["said"] in log and not log[c["said"]]["over"] and not log[c["said"]].get("hermes")
+            and untaken(log[c["said"]], live)]
 
 
-def ended_silent(m, live):
-    """Did the session that asked get this answer and end without a word? Then the project's next one has to see it. A task's own comes back as a card (`lost`)."""
-    sid = m["sent"].get("sid")
-    if m["task"] or m["came"] or sid in live or m["sent"]["at"] > time.time() - STARTING:
+def stands(m, live, seen=False):
+    return record_answers.stands(m, live, time.time(), seen, STARTING, "Hermes" if m.get("hermes") else None)
+
+
+def untaken(m, live):
+    """Has nobody this answer, or did the session that asked end on it without a word? Then the project's next one has to see it. A task's own comes back as a card (`lost`)."""
+    if not m["sent"]:
+        return stands(m, live)[0] in ("saved", "held")
+    if m["task"] or stands(m, live)[0] != "ended":
         return False
-    found = app.history(sid)
+    found = app.history(m["sent"].get("sid"))
     return not (found and app.heard(found, m["sent"]["start"], m["mark"])[1])
 
 
@@ -1551,7 +1567,7 @@ def linked(name):
     return json.dumps(found, ensure_ascii=False)
 
 
-def ask(where, text, kind=None, choices=(), slug=None, topic=None):
+def ask(where, text, kind=None, choices=(), slug=None, topic=None, looked=None):
     """A question for the user on a project (its label, note name or folder) or on a task."""
     if not text.strip():
         raise Stop("the question is empty")
@@ -1575,7 +1591,7 @@ def ask(where, text, kind=None, choices=(), slug=None, topic=None):
         except Stop as e:
             raise e if tid else Stop(f"no active project {where!r}, and it is no task id")
     slugs = numbered(slug) if slug else (f"q-{tid[-6:]}-{n}" for n in itertools.count(1)) if tid and path else iter(lambda: f"{'' if tid else 'q-'}{uuid.uuid4().hex[:6]}", None)
-    key = new_question({**shape(text, kind, choices), "topic": topic, "title": t.get("title")}, inbox_name(path) if path else project and card_place(project), tid, slugs)
+    key = new_question({**shape(text, kind, choices), "topic": topic, "title": t.get("title"), "looked": looked}, inbox_name(path) if path else project and card_place(project), tid, slugs)
     return f"asked as {key}; stop here until {OWNER} answers{asked_as(key)}{'' if topic else no_topic()}{cut_line(text)}"
 
 
@@ -1630,7 +1646,7 @@ def ask_plan(project, text, summary, file, slug=None, topic=None, mac_only=False
         if topic:
             on_plan(topic)
             said = steps_found(topic, file) if record_topics.headings(words) else said
-    return f"filed as {key}; {OWNER} approves, changes or discusses it from the card; {said}{asked_as(key)}{cut_line(text)}"
+    return f"filed as {key}; {OWNER} approves, changes or discusses it from the card; {said}{asked_as(key)}{cut_line(text)}{near_choices(found, words)}"
 
 
 def plan_path(file):
@@ -1668,7 +1684,7 @@ def still_that_plan(card):
         raise Unused("note", "the plan's note can't be found, so your answer isn't saved. The card stays open")
     if now.get("plan_is") == card.get("plan_is"):
         return
-    new = {k: v for k, v in card.items() if k in ("ev", "key", "ask", "text", "summary", "note", "project", "todo", "title", "topic", "by", "hand", "was", "private", "moved", "mac", "screen")}
+    new = {k: v for k, v in card.items() if k in ("ev", "key", "ask", "text", "summary", "note", "project", "todo", "title", "topic", "by", "hand", "was", "private", "moved", "mac", "screen", "looked")}
     new.update(now, id=made_up("plan", card["id"], now.get("plan_is")), at=time.time())
     with book().record.alone():
         try:
@@ -1716,7 +1732,12 @@ def task_of(card):
     return next((t for t in open_tasks() if t["id"] == card["todo"]), None) if card.get("todo") else None
 
 
-def save_answer(card, text, mid=None, after=()):
+def for_hermes(card, text):
+    """Does this answer go to Hermes? Typed words on a task's card don't: somebody has to read those, so they go as on any card."""
+    return bool(card.get("hermes")) and (not card.get("todo") or text.lower() in {c.lower() for c in card["choices"]})
+
+
+def save_answer(card, text, mid=None, after=(), pressed=False):
     """The answer, its card's end and that it is held, in one write; `after`: lines that go with them. `mid`: the message's id, if it has one already.
     -> (that id, the session that gets it or None, the card's task, why nobody can be told or None, does this very session have it)"""
     why = record_cards.unfit(card, text)
@@ -1726,12 +1747,18 @@ def save_answer(card, text, mid=None, after=()):
         still_that_plan(card)
     if record_room.asks(card):
         still_that_change(card, text)
-    if card.get("ask") in guest.KINDS and any(os.environ.get(k) for k in SESSION_ENV):
+    theirs = card.get("ask") in guest.KINDS or card.get("hermes") and not pressed  # `pressed`: on the phone, whatever run takes it in
+    if theirs and any(os.environ.get(k) for k in SESSION_ENV):
         raise Stop(f"not saved: only {OWNER} presses this one, in Overview or on the phone")
     sent = sent_out(card) if card.get("ask") == "send" and text == guest.SEND else None
     key, tid = card["key"], card.get("todo")
     no_answers_away()
     t, gets, away, private = None, None, None, False
+    if for_hermes(card, text):  # it goes to Hermes (`send_asks`), to no session and not to the desk
+        said = said_line("answer", text, key=key, about=card["text"].replace("**", ""), mark=f"A: {text}", screen=True, hermes=card["hermes"], **on_card(card))
+        close_card(card, "answered", said, said=said["id"], after=after)
+        drop_extras(key)
+        return said["id"], None, None, None, False
     try:
         t = task_of(card)
         gets = hears(card, t)
@@ -1759,7 +1786,11 @@ def save_answer(card, text, mid=None, after=()):
 
 def answer(key, text):
     card = find_card(key)
-    mid, gets, t, away, mine = save_answer(card, " ".join(text.split()))
+    text = " ".join(text.split())
+    mid, gets, t, away, mine = save_answer(card, text)
+    if for_hermes(card, text):
+        send_asks()
+        return "saved. Hermes gets it; what it did stands under your answer in Messages."
     try:
         if away:
             raise away
@@ -1783,7 +1814,7 @@ def settle(key, why):
     if not why:
         raise Stop("say why it is settled")
     card = find_card(key)
-    if card.get("ask") == "heard" and any(os.environ.get(k) for k in SESSION_ENV):
+    if (card.get("ask") == "heard" or card.get("hermes")) and any(os.environ.get(k) for k in SESSION_ENV):
         raise Stop(f"only {OWNER} closes this one: it holds answers they haven't looked at")
     close_card(card, "settled", why=why, private=bool(private_rules.names_private(why) or why_private(own_id(), time.time())))
     drop_extras(card["key"])
@@ -1845,8 +1876,9 @@ def passed_on():
                      and ((m["sent"] or {}).get("sid") != main if m["sent"] else not m["over"] and m["id"] not in waiting))
 
 
-def took(keys):
-    """These answers are dealt with: it takes the place of deleting the item from the inbox."""
+def took(keys, nothing=False):
+    """These answers are dealt with, and what came of each is kept: the line in the project's `decisions.md` that names its card, or that `nothing` was decided.
+    A session is refused one that has neither. The user's own press isn't: `decided --missing` goes on naming it."""
     cards, ids, waiting = all_cards(), [], {q["card"]["id"] for q in answered_questions()}
     for key in dict.fromkeys(keys):
         ended = {k: c for k, c in cards.items() if c["end"] and c["end"]["how"] == "answered"}
@@ -1855,16 +1887,224 @@ def took(keys):
             raise Stop(f"no answered card {key!r}. Nothing changed")
         ids.append(card["said"])
     log = {m["id"]: m for m in book().log()}
+    for key, mid in zip(keys, ids):
+        if log.get(mid, {}).get("hermes"):
+            raise Stop(f"{key} goes to Hermes by itself. Nothing changed")
     # who has the words: the session they were typed to, and the one that asked, which hears them (never of a plan)
     mine = {c["said"] for c in cards.values() if own_id() and (c.get("by") == own_id() and c.get("ask") != "plan"
                                                               or (log.get(c.get("said"), {}).get("sent") or {}).get("sid") == own_id())}
     if in_session() and any(unreadable(log[mid]) for mid in ids if mid in log and mid not in mine):
         raise Stop(f"Nothing changed: you can't read an answer of these, so it isn't dealt with. {READ_AT}")
-    over = {mid for mid, m in log.items() if m["over"]}
-    for mid in ids:
-        if mid not in over:
-            note_passed(mid, "over")
+    lines, missing = [], []
+    for key, mid in dict(zip(dict.fromkeys(keys), ids)).items():
+        m, card = log.get(mid) or {}, next(c for c in cards.values() if c["said"] == mid)
+        path = m and decisions_of(card, m)
+        if path and owes(card, m):
+            line = record_decided.line_with(record_decided.content(path) or "", card_name(card, cards))
+            if line or nothing:
+                new = {"text": line} if line and not private_rules.names_private(line) else {}
+                if (m["dealt"] or {}).get("how") != ("written" if line else "nothing") or (m["dealt"] or {}).get("text") != new.get("text"):
+                    lines.append(passed_line(mid, "written" if line else "nothing", **new))
+            elif any_session() and not m["dealt"]:  # dealt with already: it isn't asked for again
+                missing.append(key)
+        if not m.get("over"):
+            lines.append(passed_line(mid, "over"))
+    if missing:
+        raise Stop("Nothing changed: what came of " + ("this answer" if len(missing) == 1 else "these answers") + " isn't written down: " + ", ".join(missing) + '. For each: `task-session decide PROJECT "WHAT COUNTS NOW" '
+                   '--under HEADING --from KEY`, then `took` again. Where nothing was decided: `task-session took KEY --nothing-decided`')
+    book().add(*lines)
     return f"{len(ids)} dealt with"
+
+
+# --- decisions: `decisions.md` in the project's folder (core/decided.py) -------------
+
+def decisions_path(p):
+    """Where this project's decisions are. One that has no folder of its own has a file with its name."""
+    return f"{VAULT}/{p['folder']}/" + (record_decided.NAME if p["own"] else f"{p['name']} {record_decided.NAME}")
+
+
+def decisions_of(card, m):
+    """That file for the project of an answered card, or None if it is on none."""
+    found = next((p for p in project_notes() if card.get("project") == card_place(p) or m.get("project") and m["project"] in (p["label"], p["name"])), None)
+    return found and decisions_path(found)
+
+
+def card_name(card, cards):
+    """What a line calls a card by: its key, or its id where two answered ones have the same key."""
+    same = [c for c in cards.values() if c["key"] == card["key"] and (c["end"] or {}).get("how") == "answered"]
+    return card["id"] if len(same) > 1 else card["key"]
+
+
+def kept_private(card, m=None):
+    """Are these words that stay in Overview on this Mac: on a private card, or of a session that has read private notes, by now or then?"""
+    return bool(shut(card) or card.get("mac") or m and (unreadable(m) or m.get("mac")) or {card["id"], m and m["id"]} & road.covered(book().record.events)
+                or (labelled().get(card.get("by")) or {}).get("private"))
+
+
+def owes(card, m):
+    """Must what came of this answer be written down? Not of a private one, nor of one that Hermes carries out."""
+    return not card.get("hermes") and record_decided.owes(card, m["text"]) and not kept_private(card, m)
+
+
+def answered_here(p):
+    """[(card, its answer)] of this project, private ones too, oldest first."""
+    log = {m["id"]: m for m in book().log()}
+    return [(c, log[c["said"]]) for c in all_cards().values() if c["end"] and c["end"]["how"] == "answered" and c["said"] in log
+            and (c.get("project") == card_place(p) or log[c["said"]].get("project") in (p["label"] or p["name"], p["name"]))]
+
+
+def note_lines(p):
+    """[(file:line, words)] of the project's notes, less its decisions. Of a folder it shares only its own note."""
+    folder, out = f"{VAULT}/{p['folder']}", []
+    for path in sorted(glob.glob(f"{glob.escape(folder)}/**/*.md", recursive=True)) if p["own"] else [p["path"]]:
+        if os.path.realpath(path) == os.path.realpath(decisions_path(p)) or private_rules.is_private(os.path.realpath(path)):
+            continue
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            out += [(f"{os.path.relpath(path, folder)}:{n}", line.strip()) for n, line in enumerate(read(path).split("\n"), 1) if len(line.strip()) > 12]
+    return out
+
+
+def near(p, words, notes=True):
+    """What was decided, answered or noted nearest to these words, to print; "" if nothing is."""
+    path, cards, there = decisions_path(p), all_cards(), answered_here(p)
+    kept = [(f"line {first + 1}{f', {heading}' if heading else ''}", line) for first, _, heading, line in record_decided.rows(record_decided.content(path) or "")]
+    said = [(f"card {card_name(c, cards)}, {datetime.date.fromtimestamp(m['at'])}", f"{' '.join(c['text'].split())} → {' '.join(m['text'].split())}")
+            for c, m in there if not kept_private(c, m) and c.get("ask") != "todo"]
+    found = record_decided.nearest(words, [(3, kept), (2, said), (3, note_lines(p) if notes else [])])
+    return "\n".join(f"{name}:\n" + "\n".join(f"- {where}: {line}" for where, line in lines)
+                     for name, lines in zip((f"Decided ({path})", "Answered before", "In the notes"), found) if lines)
+
+
+def private_ones(p):
+    n = sum(kept_private(c, m) for c, m in answered_here(p))
+    return f"\n({n} private answer{'s' if n > 1 else ''} on this project {'are' if n > 1 else 'is'} left out: {OWNER} has {'them' if n > 1 else 'it'} in Overview)" if n else ""
+
+
+def look_first(where, text, kind, looked):
+    """Stop a session that asks on a project before it has seen what is nearest to its question."""
+    if len(re.findall(r"[^\W\d_]{2,}", looked or "")) > 1 or kind in ("todo", "plan") or not any_session():  # one word, or a dot, says nothing
+        return
+    p = asking_project(where)
+    if not p:
+        try:
+            p = task_project(task(task_id(where)), project_notes())
+        except Stop:  # `ask` says what is wrong with it
+            p = None
+    if p:
+        found = near(p, text)
+        raise Stop("Not asked yet. " + (f"Nearest to it:\n{found}" if found else NOTHING_NEAR) + private_ones(p) + "\n\n" +
+                   ("If one of these answers it, use that and don't ask. If none does" if found else "Is an answer needed at all, and did you look at what is live? Then") +
+                   ', ask again with --looked "what you looked at, and what changes with the answer". That stands on the card.')
+
+
+def near_choices(p, plan):
+    """For a plan that is filed: what is nearest to each question under its `## Choices`."""
+    out = [f"\nNearest to “{q}”\n{found}" for q in record_decided.questions(plan) for found in [near(p, q, notes=False)] if found]
+    return "\nIs one of its choices decided already? Then take it out and file the plan again." + "".join(out) if out else ""
+
+
+def decisions_project(name):
+    found = asking_project(name) or next((p for p in project_notes() if name in (p["label"], p["name"], os.path.basename(p["folder"]))), None)
+    if not found:
+        raise Stop(f"no project {name!r}")
+    return found
+
+
+def decided(name, words=None, missing=False):
+    p = decisions_project(name)
+    path, cards = decisions_path(p), all_cards()
+    if missing:
+        rows = [(c, m) for c, m in answered_here(p) if not m["dealt"] and owes(c, m)]
+        return ("Answered, and nobody wrote down what came of it. For each: `task-session decide PROJECT … --from KEY` and `task-session took KEY`, or `took KEY --nothing-decided`\n" + "\n".join(
+            f"- {card_name(c, cards)}, {datetime.date.fromtimestamp(m['at'])}: {record_cards.gist(c['text'])}\n  → {' '.join(m['text'].split())[:SHOWN_ANSWER]}" for c, m in rows) if rows else "Nothing is missing.") + private_ones(p)
+    if words:
+        return (near(p, words) or NOTHING_NEAR) + private_ones(p)
+    text = record_decided.content(path)
+    if text is None:
+        return f"No {os.path.basename(path)} yet: the first `task-session decide` makes it, in {os.path.dirname(path)}"
+    return "\n".join([path, *(f"{n}: {h}" for n, h in record_decided.headings(text))])
+
+
+def has_decisions(p):
+    """Is there a file for the page to show? A look at the folder; it isn't read."""
+    path = os.path.realpath(decisions_path(p))
+    return os.path.isfile(path) and not private_rules.is_private(path)
+
+
+def decisions_page(name):
+    """`decided PROJECT --json`: what the project's page draws of `decisions.md`. `file` is None where there is none."""
+    p = decisions_project(name)
+    path = decisions_path(p)
+    text = record_decided.content(path) if has_decisions(p) else None
+    total, subjects = record_decided.page(text or "")
+    stem = glob.escape(path.removesuffix(".md"))
+    return {"project": p["label"] or p["name"], "file": None if text is None else path, "vault": os.path.basename(os.path.normpath(VAULT)),
+            "note": os.path.relpath(path, VAULT).removesuffix(".md"), "total": total, "subjects": subjects,
+            "conflicts": sorted(os.path.basename(f) for f in glob.glob(f"{stem}.sync-conflict-*.md"))}
+
+
+def start_line(name):
+    """What a session that begins on this project is told, if it has decisions. It only looks if the file is there."""
+    p = asking_project(name) if name and name != "none" else None
+    path = p and decisions_path(p)
+    if not path or not os.path.isfile(path):
+        return ""
+    label = shlex.quote(p["label"] or p["name"])
+    return (f"What is decided on this project is in {path}: read the part you work on. Before you ask anything: `task-session decided {label} \"the question\"`. "
+            f"What {OWNER} decides, also in chat: `task-session decide {label} \"what counts now\" --under HEADING` with `--from KEY` (an answered card) or `--by WHO --where WHERE`.")
+
+
+def decide(name, what, under=None, key=None, by=None, where=None, instead=None):
+    """Write one decision in the project's file, and say which open cards it may settle and which notes still say the old thing."""
+    p, what = decisions_project(name), re.sub(r"^[-*+] ", "", " ".join(what.split()))
+    path, at = decisions_path(p), datetime.datetime.now()
+    if not what:
+        raise Stop("the decision is empty")
+    if bool(key) == bool(by and where) or key and (by or where):
+        raise Stop("say where it comes from: --from KEY, or --by WHO with --where WHERE")
+    if not under and not instead:
+        raise Stop("say --under which heading; `task-session decided PROJECT` lists them")
+    if any_session() and why_private(own_id(), time.time()):
+        raise Stop("not written: this session counts as private, and the file is read by every session and synced. What was decided stays in Overview")
+    if key:
+        cards = all_cards()
+        card = record_cards.find({k: c for k, c in cards.items() if c["end"] and c["end"]["how"] == "answered"}, key)
+        m = card and next((m for m in book().log() if m["id"] == card["said"]), None)
+        if not m:
+            raise Stop(f"no answered card {key!r}")
+        if kept_private(card, m):
+            raise Stop("not written: that answer is private, so it stays in Overview. `task-session took KEY` needs no line for it")
+        by, where, at = (guest_page() or {}).get("name") or "They" if card.get("ask") == "heard" else Owner, f"card `{card_name(card, cards)}`", datetime.datetime.fromtimestamp(m["at"])
+    by, where = " ".join(by.split()), " ".join(where.split())
+    if private_rules.names_private([what, by, where, under or ""]) or private_rules.is_private(os.path.realpath(path)):
+        raise Stop("not written: it names a private note")
+
+    def how(text):
+        new = text if text is not None else record_decided.start(p["name"], at.year)
+        line = f"- {record_decided.sentence(what)} {by}, {record_decided.day(new, at)}, {where}."
+        if instead:
+            new, old = record_decided.replaced(new, instead, line)
+            return new, (line, old)
+        return record_decided.added(new, line, under), (line, None)
+    try:
+        line, old = record_decided.change(path, f"{STATE}/decisions.lock", how)
+    except record_decided.NotOne as e:
+        raise Stop("Nothing changed: " + str(e) + (". Give more of it:\n" if e.found else "; see `task-session decided PROJECT \"WORDS\"`") + "\n".join(f"- line {n}: {w[:SHOWN_ANSWER]}" for n, w in e.found[:5]))
+    except OSError as e:
+        raise Stop(f"not written: {e}")
+    out = [f"written in {path}:\n{line}"]
+    late = record_decided.stale(old, what, note_lines(p)) if old else []
+    if late:
+        out.append("These notes may still say the old thing. Put it right, or link to the decision:\n" + "\n".join(f"- {w}: {t}" for w, t in late))
+    mine = [(c["key"], c["text"]) for c in all_cards().values() if not c["end"] and c["key"] != key and c.get("project") == card_place(p) and not kept_private(c) and c.get("ask") not in ("todo", "plan")]
+    settles = record_decided.nearest(what, [(3, mine)])[0]
+    if settles:
+        out.append("Still open, and near to it. If it answers one: `task-session settle KEY \"<why>\"`\n" + "\n".join(f"- {k}: {record_cards.gist(t)}" for k, t in settles))
+    return "\n".join(out)
+
+
+NOTHING_NEAR = "Nothing near it in the decisions, the answers so far or the notes."
+SHOWN_ANSWER = 200  # letters of an answer or a line in a list
 
 
 def waits_for_reply(thread):
@@ -2104,7 +2344,7 @@ def guest_page():
     return found if found["name"] and found["from"] and found["page"] and settings.get("hub.name") else None
 
 
-def ask_person(where, text, name, choices=(), why=None, links=(), title=None, group=None, slug=None, topic=None):
+def ask_person(where, text, name, choices=(), why=None, links=(), title=None, group=None, slug=None, topic=None, looked=None):
     who = guest_page()
     if not who:
         raise Stop(f"nobody outside can be asked: `ask` ({'name, from, page'}) or `hub` is missing in {settings.file()}")
@@ -2137,7 +2377,7 @@ def ask_person(where, text, name, choices=(), why=None, links=(), title=None, gr
         raise Stop("not asked: its words name a private note")
     words = guest.asks(asked, who["name"], project["label"] or project["name"])
     # each question's id is made here, at random: it says nothing of the card, and a Send that was cut off and tried again gives the same ones
-    q = {**shape(words, None, []), "kind": "send", "choices": [guest.SEND, guest.DONT], "topic": topic, "send": [{"id": uuid.uuid4().hex[:16], **one} for one in asked]}
+    q = {**shape(words, None, []), "kind": "send", "choices": [guest.SEND, guest.DONT], "topic": topic, "looked": looked, "send": [{"id": uuid.uuid4().hex[:16], **one} for one in asked]}
     key = new_question(q, inbox_name(path), None, numbered(asked_slug(slug)) if slug else (f"send-{uuid.uuid4().hex[:6]}" for _ in itertools.count()))
     return f"filed as {key}. Nothing goes to {who['name']} before {OWNER} presses Send, and the answers come back to this project{asked_as(key)}{'' if topic else no_topic()}"
 
@@ -2262,7 +2502,7 @@ def person(what=None, name=None):
 SAID_DAYS, SAID_MOST = 30, 200
 SAY_MOST = 100  # of what was written on a topic or a project, beside those
 FINISHED_DAYS, FINISHED_MOST = 7, 500  # the reports, apart: a busy week of them doesn't fit among the newest
-SHOWS_SAID = ("messages", "cards", "questions", "answers", "topics", "topic", "projects-at-a-glance", "reports", "projects", "linked", "person")  # the commands that print what was said or asked
+SHOWS_SAID = ("messages", "decided", "decide", "cards", "questions", "answers", "topics", "topic", "projects-at-a-glance", "reports", "projects", "linked", "person")  # the commands that print what was said or asked
 HIDDEN = "(private: read it on the Mac)"
 HIDE = False  # `main` sets it: one of those, run by a session that may not read private words. The others send the words on, and need them
 STARTING = 60  # seconds a session gets to register itself before it counts as ended
@@ -2418,13 +2658,20 @@ def handed(mid, sid, before):
     note_passed(mid, "sent", sid=sid, start=before[1] if before[0] == sid else 0)
 
 
-SAYS = {"saved": "Saved. No session has it yet: the next one on this reads it.",
-        "held": "Held on this Mac: its session hasn't been opened since. Go to session hands it over.",
-        "sent": "Handed to the session. Not seen arriving yet.",
-        "arrived": "The session has it and is still open. No answer yet.",
-        "answered": "The session answered.",
-        "ended": "The session got it, and ended without answering.",
-        "never": "The session ended, and these words were never seen in it."}
+def came_back(m, path, facts):
+    """Were these words seen in their session's transcript (`path`)? What it said after them is noted, once, and is in `came` from then on."""
+    if not (m["sent"] and not m["came"] and path):
+        return False
+    sid = m["sent"].get("sid")
+    arrived, words, then = app.heard(path, m["sent"]["start"], m["mark"])
+    if words:
+        words = unsaved.cut(words)
+        private = bool(m.get("private") or why_private(sid, then) or private_rules.names_private(words))
+        if (facts.get(sid) or {}).get("private") or app.scan(path, 0, VAULT)[0]:
+            words = "(It read private notes, so its words stay in the session.)"
+        m["came"] = covered({"text": words[:4000], "at": time.time(), "private": private})
+        note_passed(m["id"], "came", text=words[:4000], **({"private": True} if private else {}))
+    return arrived
 
 
 def messages():
@@ -2441,25 +2688,15 @@ def messages():
     title = lambda sid: "a private session" if hush(sid) else (facts.get(sid) or {}).get("title") or ""
     for m in [m for m in log if m["at"] > time.time() - SAID_DAYS * 86400][:-SAID_MOST - 1:-1]:
         persons = m["kind"] in ("answer", "discuss")
-        sid, arrived, now = (m["sent"] or {}).get("sid") if persons else m["by"], None, ""
-        path = paths.get(sid)
+        sid, now, says = (m["sent"] or {}).get("sid") if persons else m["by"], "", ""
         if persons:
-            if m["sent"] and not m["came"] and path:
-                arrived, words, then = app.heard(path, m["sent"]["start"], m["mark"])
-                if words:
-                    words = unsaved.cut(words)
-                    private = bool(m.get("private") or why_private(sid, then) or private_rules.names_private(words))
-                    if (facts.get(sid) or {}).get("private") or app.scan(path, 0, VAULT)[0]:
-                        words = "(It read private notes, so its words stay in the session.)"
-                    m["came"] = covered({"text": words[:4000], "at": time.time(), "private": private})
-                    note_passed(m["id"], "came", text=words[:4000], **({"private": True} if private else {}))
-            now = ("answered" if m["came"] else "arrived" if arrived and sid in live else
-                   "sent" if m["sent"] and (sid in live or m["sent"]["at"] > time.time() - STARTING) else "ended" if m["sent"] else
-                   "held" if m["task"] and record_answers.waits(m) else "saved")
+            arrived = came_back(m, paths.get(sid), facts)
+            now, says = stands(m, live, arrived)
+        theirs = m["kind"] == "answer" and m.get("hermes")
         out.append({"id": m["id"], "at": iso(m["at"]), "kind": m["kind"], "from": me if persons else who(sid),
-                    "to": who(s["main"]) if m["kind"] == "report" or m.get("on_report") else me if m["kind"] == "reply" else who(sid),
+                    "to": {"name": "Hermes", "kind": "agent"} if theirs else who(s["main"]) if m["kind"] == "report" or m.get("on_report") else me if m["kind"] == "reply" else who(sid),
                     "text": m["text"], "about": m["about"], "key": m["key"], "task": m["task"], "project": m["project"], "state": now,
-                    "says": SAYS["never" if now == "ended" and not arrived else now] if now else "", "over": m["over"],
+                    "says": says, "over": m["over"],
                     "session": {"id": sid, "title": title(sid), "alive": sid in live} if sid else None,
                     "came": {"text": m["came"]["text"], "at": iso(m["came"]["at"])} if m["came"] else None,
                     **({"result": m.get("result"), "left": m.get("left")} if m["kind"] == "report" else {})})
@@ -2477,7 +2714,7 @@ def messages():
             m["thread"] = threads.get(m["id"], [])
             m["replied"] = bool(m["thread"]) and m["thread"][-1]["who"] != ME
             m["waits"] = says.get(waits_on.get(m["id"]), "") if m["thread"] and not m["replied"] and "none" not in m["thread"][-1] else ""
-        back = m["kind"] == "answer" and m["state"] == "ended" and not m["over"] and m["task"] in todos  # as `lost` has it
+        back = m["kind"] == "answer" and m["state"] == "ended" and m["task"] in todos  # as `lost` has it
         m["buttons"] = buttons.of("message", {**m, "back": back, "old": m["id"] not in still}, ALONE)
     return {"me": me["name"], "messages": out, "finished": finished}
 
@@ -2510,7 +2747,7 @@ def lost(found):
             continue
         if m["key"]:
             last.setdefault(m["key"], m["state"] == "ended")
-        if m["kind"] == "answer" and m["state"] == "ended" and not m["over"] and m["task"]:  # one on a project: `ended_silent`
+        if m["kind"] == "answer" and m["state"] == "ended" and m["task"]:  # one on a project: `untaken`
             answers.setdefault(m["task"], []).append(m)
     return {k for k, v in last.items() if v}, answers
 
@@ -2893,9 +3130,9 @@ def new_card(q, key, there, project, n, cards, writers, **more):
     lines = [record_cards.ending(c, "replaced") for c in cards.values() if c["key"] == key and not c["end"]]
     sid, at = writers[0] if writers else (None, before.get("at") or time.time())
     title = q["task"] and (q.get("title") or next((t["title"] for items in ((load_cache()["tasks"] or {}).get("columns") or {}).values() for t in items if t["id"] == q["task"]), None))
-    names = names_note(q) or private_rules.names_private([key, title or "", ANSWER.split(more.get("was") or "")[0]])  # its name and its other lines are kept too
+    names = names_note(q) or private_rules.names_private([key, title or "", q.get("looked") or "", ANSWER.split(more.get("was") or "")[0]])  # its name and its other lines are kept too
     card = {"ev": "card", "id": made_up("card", key, card_words(q), n), "at": at or time.time(), "key": key, "ask": q["kind"], "text": q["text"], "choices": q["choices"],
-            "recommended": q["recommended"], "summary": q.get("summary"), "note": q.get("file"), "project": project, "todo": q["task"], "title": title, "topic": q.get("topic"), "by": sid, "change": q.get("change"), "send": q.get("send"), **more}
+            "recommended": q["recommended"], "summary": q.get("summary"), "note": q.get("file"), "project": project, "todo": q["task"], "title": title, "topic": q.get("topic"), "by": sid, "change": q.get("change"), "send": q.get("send"), "looked": q.get("looked"), **more}
     card = {k: v for k, v in card.items() if v is not None and v != []}
     if not more.get("answered") and q.get("file"):
         card.update(plan_fields(q["file"]))
@@ -2999,14 +3236,72 @@ def telling(project, new, old):
     return out
 
 
-def take_lines(columns):
+def take_lines(columns, asks=None):
     """What a fresh board says of cards: a task that closed takes its own along, and `Question:` lines go the way of the notes: the card
-    first, then the line comes off its task. With Hermes away that is done later."""
+    first, then the line comes off its task. With Hermes away that is done later. `asks`: Hermes's own questions, None if it didn't say."""
     let_go(columns)
+    take_asks(asks)
     if cards_away() or not any(lines(t, "Question") for name, items in columns.items() if name != "done" for t in items):
         return
     with contextlib.suppress(Stop, subprocess.TimeoutExpired):  # what isn't off its task yet comes off next time
         lines_off()
+
+
+ASK_GONE = "the event is over or has a place"
+TASK_ASK_GONE = "Hermes isn't asking about that task now"  # done, changed, or an address needed the place
+
+
+def take_asks(asks):
+    """Hermes's own questions: a new one becomes a card, on no project, and one Hermes no longer has takes its card along.
+    Only a press of the user's answers it (`save_answer`), and no push is sent for it (`quiet`)."""
+    if asks is None or cards_away():
+        return
+    with book().record.alone():
+        had = collections.defaultdict(list)
+        for c in all_cards().values():
+            if c.get("hermes"):
+                had[c["hermes"]].append(c)
+        lines = []
+        for a in asks:
+            before = had.pop(a["id"], [])
+            if any(not c["end"] or c["end"].get("why") not in (ASK_GONE, TASK_ASK_GONE) for c in before):  # open, answered or settled by the user: one card an ask
+                continue
+            card = {"ev": "card", "id": made_up("hermes", a["id"], len(before)), "at": time.time(), "key": f"ask:{a['id']}{f'-{len(before)}' if before else ''}",
+                    "ask": "choose", "text": a["text"], "choices": a["choices"], "hermes": a["id"], "quiet": True}
+            if a.get("todo"):  # about a task: the card is on it, and closes when it is ticked elsewhere
+                card["todo"] = a["todo"]
+            if private_rules.names_private([a["text"], a["choices"]]):
+                card["private"] = card["screen"] = True
+            lines.append(card)
+        gone = (c for found in had.values() for c in found if not c["end"])
+        book().put(*lines, *(record_cards.ending(c, "settled", why=TASK_ASK_GONE if c.get("todo") else ASK_GONE) for c in gone), known=True)
+
+
+def unsent_asks():
+    """The user's answers that Hermes hasn't taken yet."""
+    return [m for m in book().log() if m["kind"] == "answer" and m.get("hermes") and not m["over"]]
+
+
+def send_asks():
+    """Give Hermes the answers to its questions. One it can't be given now is tried again at the next look; twice for one ask does it once."""
+    if not unsent_asks():
+        return
+    with lock_file("asks.lock") as turn:  # a file of its own: closing `doing` here would drop the lock of the command around this
+        try:
+            fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        for m in unsent_asks():  # again: another run may have sent them meanwhile
+            try:
+                with unlocked():
+                    got = json.loads(hermes("hermes-asks.py", "answer", m["hermes"], given=m["text"]))
+                words = record_said.unsaved.cut(" ".join(str(got["words"]).split())[:300])
+            except (Stop, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as e:
+                if "ssh: connect to host" in str(e):  # away: each of the others would wait as long for nothing
+                    return
+                continue
+            private = {"private": True} if m.get("private") else {}
+            book().add(passed_line(m["id"], "came", text=words, **private), passed_line(m["id"], "over"))
 
 
 def lines_off():
@@ -3071,7 +3366,7 @@ def back_cards():
         with book().record.alone():
             messages = {m["id"]: m for m in book().log()}
             taken = lambda c: c["said"] not in messages or messages[c["said"]]["over"]
-            going = [c for c in record_cards.all_of(book()).values() if c.get("ask") not in guest.KINDS and (not c["end"] or c["end"]["how"] == "answered" and not taken(c))]
+            going = [c for c in record_cards.all_of(book()).values() if c.get("ask") not in guest.KINDS and not c.get("hermes") and (not c["end"] or c["end"]["how"] == "answered" and not taken(c))]
             paths, known, s = {inbox_name(p): p for p in inbox_notes()}, asked_before(), state()
             own = paths.get(inbox_name(OWN_INBOX), f"{VAULT}/{OWN_INBOX}")
             notes, asleep, used = {}, s.get("snoozed", {}), set()
@@ -3474,8 +3769,9 @@ def all_tasks(cache, old_ok=False, fresh=False):
     """(every task on the board by id, when it was read if Hermes could not be reached now). `old_ok`: never read at all is fine too.
     `fresh`: the last one read won't do."""
     try:
-        columns = json.loads(hermes("what-now.py", "board"))["columns"]
-        cache["tasks"] = {"at": datetime.datetime.now().isoformat()[:16], "columns": columns}
+        data = json.loads(hermes("what-now.py", "board"))
+        columns = data["columns"]
+        cache["tasks"] = {"at": datetime.datetime.now().isoformat()[:16], "columns": columns, "asks": data.get("asks")}
         stale = None
     except (Stop, subprocess.TimeoutExpired):
         if not cache["tasks"] and old_ok:
@@ -3528,10 +3824,11 @@ def project_list(old_ok=False, fresh=False):
     """Everything `projects` knows, the left-out sessions included, and the board's columns it was worked out from."""
     cache = load_cache()
     sessions = all_sessions(cache)
+    send_asks()  # before the board is read: what Hermes says of an answer is in the list that follows
     tasks, stale = all_tasks(cache, old_ok, fresh)
     save_cache(cache)
     if not stale:
-        take_lines(cache["tasks"]["columns"])
+        take_lines(cache["tasks"]["columns"], cache["tasks"].get("asks"))
     projects, s, saved = project_notes(), state(), labelled()
     linked = {m[1]: tid for tid, t in tasks.items()
               for value in lines(t, "Continue") for m in [re.match(r"mac (\S+) ", value)] if m}
@@ -3716,7 +4013,7 @@ def cards(old_ok=False):
             else ["answer", *(["change"] if theirs else []), "talk", "snooze"] + (["pics"] if any(a["pics"] for a in q["card"].get("answers") or []) else []) + (["go"] if t and "go" in session_actions(t, in_main) else []) + (["see"] if q["card"].get("change") else []), q["text"], key=q["key"],
             ask=q["kind"], at=datetime.datetime.fromtimestamp(q["card"]["at"]).astimezone().isoformat(timespec="seconds"), choices=q["choices"], recommended=q["recommended"], thread=threads.get(q["key"], []), **topic(q["task"], q),
             **({"summary": heard_rows(q["card"]) if any_session() else q["card"]["summary"], "theirs": HEARD} if q["kind"] == "heard" and q["text"] != HIDDEN else {}),
-            **({"task": t["id"]} if t and not plan else {}), **({"summary": q["summary"], "file": q["file"], "record": q["card"]["id"]} if plan else {}),
+            **({"looked": q["card"]["looked"]} if q["card"].get("looked") and q["text"] != HIDDEN else {}), **({"task": t["id"]} if t and not plan else {}), **({"summary": q["summary"], "file": q["file"], "record": q["card"]["id"]} if plan else {}),
             **({"asked_by": q["card"]["by"]} if q["card"].get("by") and app.transcript(q["card"]["by"]) else {}), **under(t, c))
     for tid, ms in dropped.items():
         ident, t = "a:" + ms[0]["id"], by_id.get(tid)
@@ -3916,7 +4213,7 @@ def take_press(press):
             if press["do"] == "discuss":
                 save_talk(card, text, mid, taken())
             else:
-                save_answer(card, text, mid, [taken()])
+                save_answer(card, text, mid, [taken()], pressed=True)
             return [mid]
         except Unused as e:
             why = e.why
@@ -6159,6 +6456,23 @@ def write_views():
         if new:
             book().record.add(*new)
             book().wrote()
+    write_stands(since_then)
+
+
+def write_stands(covered):
+    """What Messages says of each answer of the last week, for the phone's page: a copy, written where it changed. The page can't see this machine's sessions, so it works nothing out."""
+    live, facts, new = app.running_ids(), {f["sid"]: f for f in load_cache()["sessions"].values()}, []
+    paths = {app.session_of(p): p for p in app.histories()}
+    for m in said_log():
+        if m["kind"] != "answer" or m.get("private") or m["id"] in covered or m["at"] < time.time() - road.WEEK:
+            continue
+        seen = not m["over"] and came_back(m, paths.get((m["sent"] or {}).get("sid")), facts)
+        word, says = stands(m, live, seen)
+        says = unsaved.cut(says)  # as the record keeps it
+        if ((m["stands"] or {}).get("is"), (m["stands"] or {}).get("text")) != (word, says):
+            new.append(passed_line(m["id"], "stands", **{"is": word, "text": says}))
+    if new:
+        book().add(*new)
 
 
 def turned_since(saved, seen_vault, told=frozenset()):
@@ -6302,6 +6616,10 @@ def overview():
         if line["project"]:
             line["buttons"] = buttons.of("project", line, ALONE)
     add_loners(seen["projects"], every, door)
+    notes = {p["label"] or p["name"]: p for p in project_notes()}
+    for line in lines:
+        if line["project"] in notes and has_decisions(notes[line["project"]]):
+            line["decisions"] = True
     away = CARDS_AWAY if read["tasks_as_of"] else None
     return {**seen, "lines": lines, "stands": record_topics.STANDS, "loose": old["loose"], "tasks_as_of": old["tasks_as_of"],
             "cards": None if away or HIDE else read, "cards_error": away, **said_anywhere(seen["projects"])}
@@ -6515,7 +6833,8 @@ def resume(sid, message=None):
     title = "a private session" if in_session() and why_private(sid, time.time()) else facts["title"]  # `herdr-app ls` shows a tab's name to any session
     words, done = taking(None, sid, lambda: held_for_asker(sid, None) if ALONE else [])
     message, before = "\n\n".join(filter(None, [words(), message])), app.spot(sid)
-    term = app.new_tab(title, facts["cwd"], [LAUNCH, "task", "--resume", sid, *(["--", message] if message else [])])
+    kind = "hand" if (labelled().get(sid) or {}).get("role") == "hand" else "task"  # the user's own gets no lane's limits
+    term = app.new_tab(title, facts["cwd"], [LAUNCH, kind, "--resume", sid, *(["--", message] if message else [])])
     done(sid, before)
     return f"reopened the session ({term})"
 
@@ -6691,7 +7010,21 @@ def main(argv):
     ap.add_argument("project", nargs="?")
     ap.add_argument("--ids", action="store_true")
     ap.add_argument("--passed", action="store_true")
-    sub.add_parser("took").add_argument("keys", nargs="+", metavar="key")
+    tk = sub.add_parser("took")
+    tk.add_argument("keys", nargs="+", metavar="key")
+    tk.add_argument("--nothing-decided", action="store_true")
+    dd = sub.add_parser("decided")
+    dd.add_argument("project")
+    dd.add_argument("words", nargs="*")
+    dd.add_argument("--missing", action="store_true")
+    dd.add_argument("--json", action="store_true")  # for the project's page: the whole file by subject
+    dd.add_argument("--start", action="store_true")  # the SessionStart hook's: the line a session gets, or nothing
+    de = sub.add_parser("decide")
+    de.add_argument("project")
+    de.add_argument("what")
+    de.add_argument("--from", dest="key")
+    for name in ("under", "by", "where", "instead"):
+        de.add_argument(f"--{name}")
     hp = sub.add_parser("handover").add_mutually_exclusive_group()
     hp.add_argument("--take", action="store_true")
     hp.add_argument("--close", action="store_true")
@@ -6732,7 +7065,7 @@ def main(argv):
             sp.add_argument("--mac-only", action="store_true")
             sp.add_argument("--for", dest="who")
             sp.add_argument("--link", action="append", default=[])
-            for word in ("why", "title", "group"):
+            for word in ("why", "title", "group", "looked"):
                 sp.add_argument(f"--{word}")
             g = sp.add_mutually_exclusive_group()
             g.add_argument("--plan", dest="kind", action="store_const", const="plan")
@@ -6763,6 +7096,17 @@ def main(argv):
     a = p.parse_args(argv)
     if a.cmd == "asked":  # before anything is taken in or looked at: it changes nothing (the panel "Your side")
         print(asked(a.json))
+        return 0
+    if a.cmd == "decided" and a.start:  # nor here: a session waits for it as it starts
+        line = start_line(a.project)
+        print(line, end="\n" if line else "")
+        return 0
+    if a.cmd == "decided" and a.json:  # nor here: an open page asks every few seconds, and only the one file is read
+        try:
+            print(json.dumps(decisions_page(a.project)))
+        except (Stop, OSError, UnicodeDecodeError) as e:
+            print(f"task-session: {e}", file=sys.stderr)
+            return 1
         return 0
     try:
         if old_there():
@@ -6835,7 +7179,13 @@ def main(argv):
             print(passed_on() if a.passed else answers(a.project, a.ids))
             return 0
         if a.cmd == "took":  # no lock: it only adds
-            print(took(a.keys))
+            print(took(a.keys, a.nothing_decided))
+            return 0
+        if a.cmd == "decided":  # no lock: it only reads
+            print(decided(a.project, " ".join(a.words), a.missing))
+            return 0
+        if a.cmd == "decide":  # the file's own lock
+            print(decide(a.project, a.what, a.under, a.key, a.by, a.where, a.instead))
             return 0
         if a.cmd == "projects":  # no lock: it only reads, and must not hold up a button
             print(projects_json())
@@ -6933,7 +7283,8 @@ def main(argv):
         if a.cmd == "handover" and a.take:
             wait_for_old()
         if a.cmd == "ask":  # before the lock: stdin may take its time
-            a.text = asked_words(a.text)
+            a.text, a.looked = asked_words(a.text), " ".join((a.looked or "").split())[:600] or None
+            look_first(a.id, a.text, a.kind, a.looked)
         tid = task_id(a.id) if "id" in a and a.cmd != "ask" else None  # `ask` takes a project too
         press = once(json.dumps(argv)) if a.cmd in ONCE else contextlib.nullcontext(True)
         unlocked_ones = ("pause", "leftoff")  # pause waits on a session that runs leftoff, and locks its own write
@@ -6983,7 +7334,7 @@ def main(argv):
             elif a.cmd == "ask":
                 if not a.who and (a.why or a.link or a.title or a.group):
                     raise Stop("--why, --link, --title and --group go with --for NAME")
-                print(ask_person(a.id, a.text, a.who, a.choice, a.why, a.link, a.title, a.group, a.slug, a.topic) if a.who else ask_plan(a.id, a.text, a.summary, a.file, a.slug, a.topic, a.mac_only) if a.kind == "plan" else ask(a.id, a.text, a.kind, a.choice, a.slug, a.topic))
+                print(ask_person(a.id, a.text, a.who, a.choice, a.why, a.link, a.title, a.group, a.slug, a.topic, a.looked) if a.who else ask_plan(a.id, a.text, a.summary, a.file, a.slug, a.topic, a.mac_only) if a.kind == "plan" else ask(a.id, a.text, a.kind, a.choice, a.slug, a.topic, a.looked))
                 if own_id() and "\n" not in a.text and len(a.text) > WALL and not (a.who and a.text.startswith("[")):
                     print("It is asked as it is, but it is one long paragraph, which is hard to read on a card. Next time: the question first, "
                           "then short labelled lines, with steps numbered.")

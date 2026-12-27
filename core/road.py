@@ -24,11 +24,11 @@ WEEK = 7 * 86400  # finished work this old at the switch still goes along
 
 # kind of line: (the id it carries, which fields go, which go of a private one or None if none of it does). `at` always goes. A field that isn't here never does
 LIST = {
-    "card": ("id", ("ask", "text", "choices", "recommended", "summary", "plan", "project", "until", "title", "heard"), ("until",)),  # `heard`: the hub's own name for a visit (`core/guest.py`). And `called`, for its link
+    "card": ("id", ("ask", "text", "choices", "recommended", "summary", "plan", "project", "until", "title", "heard", "quiet", "looked"), ("until",)),  # `looked`: what who asks looked at first. `heard`: the hub's own name for a visit (`core/guest.py`). `quiet`: no push for it. And `called`, for its link
     "card_end": ("card", ("how",), ("how",)),
     "snooze": ("card", ("until",), ("until",)),  # of a private card too, so the phone shows it put off
     "said": ("id", ("kind", "text", "result", "left", "project"), ("kind",)),  # and `card`, the id of the card it was said on; of Not right `on_report`, the result's, and `look`, the bare words
-    "passed": ("said", ("how", "text"), None),
+    "passed": ("said", ("how", "text", "is"), None),  # `is` and `text` of `stands`: what Messages says of an answer (`stands` in core/answers.py)
     # a topic or a project as `core/topics.py` gives it. It is made with everything private covered; here its ids are changed
     "view": ("of", ("what",), None),
     "cover": ("of", (), ()),  # this card or message is private by now: `covered`
@@ -131,7 +131,7 @@ def outgoing(events, skipped, dates={}):
             continue
         ev, private = e["ev"], bool(e.get("private")) or e["ev"] in ("card", "said") and e["id"] in since_then
         name, fields, _ = LIST[ev]
-        if not all(re.fullmatch("[a-z_-]{1,20}", e[k]) for k in ("ask", "kind", "how") if e.get(k)):
+        if not all(re.fullmatch("[a-z_-]{1,20}", e[k]) for k in ("ask", "kind", "how", "is") if e.get(k)):
             continue  # one of the code's own words, which go of a private line too: anything else there isn't one
         if ev == "view" and stands.get(e["of"]) != i:
             continue
@@ -177,7 +177,7 @@ def outgoing(events, skipped, dates={}):
             new["card"] = changed(switch["secret"], keys[e["key"]])
         if ev == "said" and e.get("on_report"):
             new.update(on_report=changed(switch["secret"], e["on_report"]), look=e.get("look"))
-        if ev == "passed" and e["how"] != "came":
+        if ev == "passed" and e["how"] not in ("came", "stands"):
             new.pop("text", None)
         new = shut(new) if private else new
         if new:

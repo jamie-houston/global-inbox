@@ -1,5 +1,7 @@
 """What people and sessions said to each other, in the record; and `Said` keeps the words of `core/cards.py` and `core/topics.py` too. Two kinds of line: `said`, somebody's words, and `passed`, what became of them:
-`held` for its session or the desk, `sent` to one, what `came` back, `over` (nothing more is needed), `closed` (its card's thread ends here).
+`held` for its session or the desk, `sent` to one, what `came` back, `over` (nothing more is needed), `closed` (its card's thread ends here),
+how an answer was dealt with: `written` (`text`: its line in the project's `decisions.md`, as it was then) or `nothing` was decided, of which the last counts,
+and `stands`, the word and the sentence of `answers.stands`, copied for the phone's page, which can't see this machine's sessions.
 The words of a private one are in `private.jsonl` beside the record and never in it: there the line says only that there is one, and when."""
 import json
 import os
@@ -9,6 +11,7 @@ from core import unsaved
 from core.record import Record, State
 
 FLAGS = ("held", "over", "closed")  # a second one of these says nothing new
+DEALT = ("written", "nothing")
 TALK = ("discuss", "reply")  # the kinds that make a card's thread
 QUIET = 30 * 86400  # a task has no answer that ends its thread: it goes after this long
 KEPT = 10  # messages of a thread
@@ -172,13 +175,17 @@ def fold(events):
                 for m in out.values():
                     if m["kind"] == "discuss" and thread(m) == thread(e) and not m["came"]:
                         m["came"] = {k: e[k] for k in ("text", "at", "private", "moved") if k in e}
-            out[e["id"]] = {**e, "held": False, "sent": None, "came": None, "over": False, "closed": False}
+            out[e["id"]] = {**e, "held": False, "sent": None, "came": None, "over": False, "closed": False, "dealt": None, "stands": None}
     for e in events:
         m = out.get(e["said"]) if e["ev"] == "passed" else None
         if not m:
             continue
         if e["how"] in FLAGS:
             m[e["how"]] = True
+        elif e["how"] in DEALT:
+            m["dealt"] = e
+        elif e["how"] == "stands":
+            m["stands"] = e
         elif e["how"] in ("taken", "failed"):  # what the user wrote in a topic: an answering run has it, or none will come
             m[e["how"]] = e
         elif e["how"] in ("sent", "came") and (not m[e["how"]] or e["at"] < m[e["how"]]["at"]):  # two readers may both have noted what came: the first counts
