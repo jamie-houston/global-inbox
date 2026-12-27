@@ -223,6 +223,7 @@ async function send(card, words, what = "answer", keys = []) {
     const reply = await r.json();
     if (reply.ok) {
       for (const k of keys) delete drafts[k];
+      if (what === "answer") delete marks[card.id], delete picks[card.id];
       say(waits());
       if (what === "answer") {
         data.cards = data.cards.filter((c) => c.id !== card.id);
@@ -254,8 +255,27 @@ function box(key, hint, watch) {
   t.placeholder = hint;
   t.maxLength = 4000;
   t.value = drafts[key] ?? "";
-  t.oninput = () => { drafts[key] = t.value; if (watch) watch(); };
+  t.oninput = () => { drafts[key] = t.value; keepPlans(); if (watch) watch(); };
   return t;
+}
+
+// What is marked, picked and typed on a plan stays on the phone, through a reload too, until it is sent or its card is gone.
+const PLANS_KEPT = "gi-plans";
+try {
+  const kept = JSON.parse(localStorage.getItem(PLANS_KEPT)) ?? {};
+  Object.assign(marks, kept.marks);
+  Object.assign(picks, kept.picks);
+  Object.assign(drafts, kept.notes);
+} catch {} // nothing kept, or nothing that reads
+function keepPlans() {
+  const notes = Object.fromEntries(Object.entries(drafts).filter(([k, v]) => v && /^[vw]:/.test(k)));
+  try { localStorage.setItem(PLANS_KEPT, JSON.stringify({ marks, picks, notes })); } catch {} // full or forbidden: then a reload loses it
+}
+/** Of cards that aren't in the list any more, nothing is kept. */
+function dropPlans() {
+  const there = new Set(data.cards.flatMap((c) => [c.id, c.heard]));
+  for (const kept of [marks, picks]) for (const id of Object.keys(kept)) if (!there.has(id)) delete kept[id];
+  for (const key of Object.keys(drafts)) if (/^[vw]:/.test(key) && !there.has(key.slice(2, key[0] === "v" ? key.lastIndexOf(":") : undefined))) delete drafts[key];
 }
 
 /** A box and its button, which waits for words. */
@@ -491,12 +511,15 @@ function planNodes(c) {
   }
   const notes = form.parts.map((_, i) => note(i));
   const reply = () => planReply(form, (i) => mine[i], (i) => drafts[note(i)], (i) => chosen[i]); // at the press: typing draws nothing
-  const yes = reply().approve === undefined ? null : ["Approve", unless([key], () => send(c, reply().approve, "answer", notes))];
-  out.push(approveBar(reply().words, reply().label, unless([key], () => send(c, reply().answer, "answer", notes)), yes));
+  const goes = (which) => unless([key], () => (reply().missing ? say(reply().missing, true) : send(c, reply()[which], "answer", notes)));
+  const r = reply();
+  out.push(approveBar(r.words, r.label, goes("answer"), r.approve === undefined ? null : [r.approveLabel, goes("approve")], r.lead, r.notes));
   return [...out, el("p", "Or change the plan as a whole:", "st"), change, ...foot];
 }
 
-const approveBar = (words, label, press, yes) => put(el("div", undefined, "bar"), el("span", words), button(label, press, "main"), yes ? button(...yes) : null);
+/** `lead`: the second button is the main one. */
+const approveBar = (words, label, press, yes, lead, notes = []) => put(el("div", undefined, "bar"), put(el("span", words), ...notes.map((n) => el("small", n))),
+  button(label, press, lead ? "" : "main"), yes ? button(...yes, lead ? "main" : "") : null);
 
 function finNode(f) {
   const out = el("section", undefined, "card");
@@ -1597,6 +1620,7 @@ function draw() {
   if (data) phoneViews.fresh(data);
   frame();
   if (!data) return;
+  keepPlans();
   age();
   const q = at("search").value.trim().toLowerCase();
   // what is gone is left: a topic or a line of the list. A card's own page stays and says so, so nothing moves under a finger.
@@ -1706,6 +1730,7 @@ async function load() {
     keepTyped(now);
     const waited = data && waiting();
     data = now;
+    dropPlans();
     forget();
     for (const [key, p] of signs) if (p.ok && p.ok <= before) signs.delete(key);
     for (const [id, p] of presses) if (p.ok && p.ok <= before) presses.delete(id); // done, and this list has it
@@ -1733,6 +1758,14 @@ wide.addEventListener("change", () => {
   else draw();
 });
 const refresh = () => { if (!document.hidden) { load(); loadTalk(); } };
+at("refresh").onclick = async () => {
+  const b = at("refresh");
+  b.disabled = true;
+  b.textContent = "Reading…";
+  await Promise.all([load(), loadTalk()]);
+  b.disabled = false;
+  b.textContent = "Refresh";
+};
 document.addEventListener("visibilitychange", refresh);
 setInterval(refresh, 20000);
 setInterval(() => { if (!document.hidden && underWay()) load(); }, 5000); // a reply shows within seconds

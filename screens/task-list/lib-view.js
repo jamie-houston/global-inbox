@@ -276,5 +276,21 @@
     return out;
   }
 
-  globalThis.viewRules = { spoken, awaits, lineWords, askedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  // --- how many each choice gives, so that a drop-down can leave out those with nothing. "Line shows", Group and Order leave nothing out ---
+
+  const COUNTED = ["what", "project", "status", "step", "due", "place", "minutes", "priority", "topic"];
+
+  /** The number of each choice of a row of `picks`, the other picks as they are. `count(view)`: how many things it shows, null: not to be said.
+   *  `whole`: the view as the screen keeps it. */
+  const numbers = (row, view, count, whole = tidy) => row.options.map((o) => (COUNTED.includes(row.key) ? count(whole({ ...view, ...o.set })) : null));
+
+  /** The choices to offer: [{set, on, i, label}] with `i` its place among all of them, and `more` if some are held back. The first is "everything" and
+   *  the picked one says what is picked: both always stand. `n`: `numbers`, or null. `all`: "Show all" was pressed. */
+  function offered(row, n, all) {
+    const short = (label) => (label.length > 60 ? `${label.slice(0, 59)}…` : label);
+    const some = row.options.map((o, i) => ({ ...o, i, label: `${short(o.label)}${n?.[i] == null ? "" : ` · ${n[i]}`}` })).filter((o) => all || !o.i || o.on || n?.[o.i] !== 0);
+    return { some, more: some.length < row.options.length };
+  }
+
+  globalThis.viewRules = { numbers, offered, spoken, awaits, lineWords, askedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

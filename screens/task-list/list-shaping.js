@@ -59,6 +59,8 @@ export class Shaping {
     this.views = views;
     this.box = ""; // what is open: "filter", "name" (of a view to save) or "edit"
     this.menu = ""; // the drop-down whose choices are showing
+    this.showAll = false; // those with nothing in them too
+    this.counts = null; // {key, data, menu, n}: the number of each choice, worked out before the draw
     this.input = null; // the name box
     this.names = new Map(); // Edit views: a view's name -> its box
     this.said = null; // what the last change did, with the way back: {words, back: [step]}
@@ -87,6 +89,16 @@ export class Shaping {
     this.box = this.box === box ? "" : box;
     this.menu = "";
     this.boxes();
+  }
+
+  /** The numbers of the open drop-down's choices. The panel calls it wherever it works things out ahead of a draw. */
+  number() {
+    const { view, views } = this;
+    if (this.box !== "filter" || !this.menu || !view.data) return;
+    const v = this.now, data = views.whole(), key = JSON.stringify([this.menu, v, view.whose, [...view.closed], lib.localToday()]);
+    if (this.counts?.key === key && this.counts.data === view.data && this.counts.glance === data.glance) return;
+    const row = shape.picks(v, views.projects(), view.data.board).find((r) => r.key === this.menu);
+    this.counts = row ? { key, data: view.data, glance: data.glance, menu: this.menu, n: shape.numbers(row, v, shape.counter(data, { seen: views.seen(), table: (w) => views.tasksIn(w) })) } : null;
   }
 
   // --- changing the list. A step: {args, after, undo, undone}: a command, what it means here, and the same to take it back ---
@@ -196,9 +208,13 @@ export class Shaping {
   drops(out, v, projects, t) {
     const { view, views } = this, rows = shape.picks(v, projects, view.data?.board), open = rows.find((r) => r.key === this.menu);
     const box = v_flex().w_full().gap(6).px(10).py(6).bg(t.surface);
-    box.child(h_flex().w_full().flex_wrap().gap(6).children(rows.map((r) => view.button(`drop-${r.key}`, `${r.name}: ${lib.clip(r.now, 40)} ${r === open ? "▴" : "▾"}`, () => { this.menu = r === open ? "" : r.key; }, r === open || !r.plain, t))));
-    if (open) box.child(div().id("choices").w_full().max_h(170).overflow_y_scrollbar().child(h_flex().w_full().flex_wrap().gap(6)
-      .children(open.options.map((o, n) => view.button(`choice-${n}`, lib.clip(o.label, 60), (cx) => { this.menu = ""; views.put({ ...v, ...o.set }, cx); }, o.on, t)))));
+    box.child(h_flex().w_full().flex_wrap().gap(6).children(rows.map((r) => view.button(`drop-${r.key}`, `${r.name}: ${lib.clip(r.now, 40)} ${r === open ? "▴" : "▾"}`, () => { this.menu = r === open ? "" : r.key; this.showAll = false; this.number(); }, r === open || !r.plain, t))));
+    if (open) {
+      const { some, more } = shape.offered(open, this.counts?.menu === open.key ? this.counts.n : null, this.showAll);
+      box.child(div().id("choices").w_full().max_h(170).overflow_y_scrollbar().child(h_flex().w_full().flex_wrap().gap(6)
+        .children(some.map((o) => view.button(`choice-${o.i}`, o.label, (cx) => { this.menu = ""; views.put({ ...v, ...o.set }, cx); }, o.on, t)))
+        .children(more ? [view.button("choices-all", "Show all", () => { this.showAll = true; }, false, t)] : [])));
+    }
     out.child(box);
   }
 

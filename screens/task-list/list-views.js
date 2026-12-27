@@ -90,6 +90,12 @@ export class Views extends Saved {
     return this.rows;
   }
 
+  /** How many tasks the table would have for these picks, without what is due and doesn't fit. */
+  tasksIn(v) {
+    const { view } = this, { groups } = lib.taskList(view.data, shape.queryOf(v), { keep: view.taskKeep(v), open: new Map([["all", Infinity]]) });
+    return groups.reduce((n, g) => n + (g.name === lib.DUE_GROUP ? 0 : g.n), 0);
+  }
+
   /** How many things are shown; null when that isn't said: with nothing picked, or nothing read. */
   count() { return !this.shape || !this.view.data ? null : this.now ? this.ready().d.n : this.table().n; }
 
@@ -126,10 +132,9 @@ export class Views extends Saved {
     const at = Date.now(), today = lib.localToday(new Date(at));
     const key = JSON.stringify([v, size, signs, view.unfolded.has(MISSED), view.whose, [...view.closed], today]);
     if (this.made?.key === key && this.made.data === data && this.made.glance === glance) return this.made;
-    const whole = { ...data, glance, alone: view.alone };
+    const whole = this.whole();
     if (this.things?.data !== data || this.things.glance !== glance || this.things.what !== v.what) this.things = { data, glance, what: v.what, all: lines.thingsOf(whole, at, rules.kinds(v.what)) };
-    const places = new Map(), on = (p) => places.get(p) ?? places.set(p, lib.place(data, p)).get(p);
-    const seen = this.things.all.filter((x) => lib.visible({ ...on(x.project), ...(x.area && { area: x.area }) }, view.whose) && !view.gone({ ref: x.what === "task" ? x.id.slice(5) : null, id: x.pick }));
+    const seen = this.things.all.filter(this.seen());
     // narrowed by place or time: what is due but doesn't fit is said first, as in the table
     const wide = v.place || v.minutes ? { ...v, place: "", minutes: 0 } : null;
     const missed = wide ? seen.filter((x) => rules.isDue(x, today) && rules.fits(wide, x, today) && !rules.fits(v, x, today)) : [];
@@ -138,6 +143,15 @@ export class Views extends Saved {
     const many = missed.length > lib.DUE_SHOWN && { fold: MISSED, name: lib.DUE_GROUP, n: missed.length, open: view.unfolded.has(MISSED) };
     const top = !missed.length ? [] : [many || { sect: lib.DUE_GROUP, n: missed.length }, ...(many && !many.open ? [] : missed.map(line))];
     return (this.made = { key, data, glance, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id).pick).filter(Boolean) });
+  }
+
+  /** What the things of a list here are made of. */
+  whole() { const { view } = this; return { ...view.data, glance: view.topics.data, alone: view.alone }; }
+
+  /** May this thing be seen: "Whose" lets it by, and it wasn't just closed. */
+  seen() {
+    const { view } = this, places = new Map(), on = (p) => places.get(p) ?? places.set(p, lib.place(view.data, p)).get(p);
+    return (x) => lib.visible({ ...on(x.project), ...(x.area && { area: x.area }) }, view.whose) && !view.gone({ ref: x.what === "task" ? x.id.slice(5) : null, id: x.pick });
   }
 
   /** Both worked out now, not in the draw, which Herdr stops if it takes long: after a reading, a press, and "N more". */
@@ -149,6 +163,7 @@ export class Views extends Saved {
     else if (this.shape) this.table();
     if (this.shape && !(got ? got.d.n : this.table().n)) this.topicsInstead();
     this.outside();
+    this.shaping.number();
   }
 
   /** Under a view: what waits for a reply, finished, answered today and put off, folded. Kept as `ready` is, and by which card is open. */

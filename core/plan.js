@@ -38,22 +38,31 @@
     return { parts, choices, rest };
   }
 
+  const KEEPS = "What you type is kept until you send it."; // under the plan's button, on both screens
+
   /** What the person marked on a plan in parts: `mine(i)` is "OK", "Change", "Ask" or nothing, `words(i)` what they typed there, and
-   *  `chosen(i)` the answer picked for choice i (nothing: the first, which is the recommended one). -> the bar's words and button, and the answer.
-   *  With questions and no change asked, also `approve`: the answer of an Approve button beside it, with the typed questions in it. */
+   *  `chosen(i)` the answer picked for choice i (nothing: the first, which is the recommended one). -> the bar's words, its small lines `notes`
+   *  and its button `label` with the `answer`. Once something is marked Change or Ask there can be a second button, `approveLabel`: `approve` is its
+   *  answer, a yes with what was typed in it. `lead`: that one is the main button. `missing`: a part marked Change has no words, and neither goes. */
   function planReply(form, mine, words, chosen) {
     const marked = form.parts.map((_, i) => mine(i));
     const n = (word) => marked.filter((m) => m === word).length, changes = n("Change"), asked = n("Ask"), ok = n("OK");
     const chose = form.choices.map(([q, o], i) => `. ${q} ${o[chosen(i) ?? 0]}`).join("");
     const mineOf = form.choices.filter((_, i) => chosen(i) !== undefined).length;
     const picked = mineOf ? ` Choices picked: ${mineOf} of ${form.choices.length}.` : "";
-    if (!changes && !asked) return { words: (ok ? `${ok} of ${form.parts.length} marked OK` : "Nothing marked: all parts are OK as written") + (picked && `.${picked}`), label: "Approve all", answer: `Approved${chose}` };
+    if (!changes && !asked) return { words: (ok ? `${ok} of ${form.parts.length} marked OK` : "Nothing marked: all parts are OK as written") + (picked && `.${picked}`), label: "Approve all", answer: `Approved${chose}`, notes: [KEEPS] };
     const back = marked.map((m, i) => (m === "Change" || m === "Ask" ? `part ${i + 1}, ${m.toLowerCase()}: ${(words(i) ?? "").trim() || "(no words)"}` : "")).filter(Boolean).join("; ");
     const count = [changes && `${changes} to change`, asked && `${asked} asked`].filter(Boolean).join(", ");
-    if (changes) return { words: `${count}. The rest is OK.${picked}`, label: "Send this back", answer: `Change: ${back}${chose}` };
-    const questions = marked.map((m, i) => (m === "Ask" && (words(i) ?? "").trim() ? `part ${i + 1}, ask: ${words(i).trim()}` : "")).filter(Boolean).join("; ");
+    const typed = (word) => marked.map((m, i) => (m === word && (words(i) ?? "").trim() ? `part ${i + 1}, ${word.toLowerCase()}: ${words(i).trim()}` : "")).filter(Boolean).join("; ");
+    const questions = typed("Ask"), asking = questions && `. Questions: ${questions}`;
+    if (changes) {
+      const empty = marked.map((m, i) => (m === "Change" && !(words(i) ?? "").trim() ? `part ${i + 1}` : "")).filter(Boolean);
+      return { words: `${count}. The rest is OK.${picked}`, label: "Send answers", answer: `Change: ${back}${chose}`, approveLabel: "Approve with my changes",
+        approve: `Approved${chose}. Changes: ${typed("Change")}${asking}`, lead: true, notes: ["Send answers sends your marks and notes. It isn't a yes yet.", KEEPS],
+        ...(empty.length && { missing: `Write what should change in ${empty.join(" and ")} first` }) };
+    }
     return { words: `${count}. Approve says yes now${questions && ", and your questions go with it"}.${picked}`, label: "Send my questions", answer: `Change: ${back}${chose}`,
-      approve: `Approved${chose}${questions && `. Questions: ${questions}`}` };
+      approveLabel: "Approve", approve: `Approved${chose}${asking}`, notes: [KEEPS] };
   }
 
   /** A card's text as lines to draw: [{mark, text}], with {gap: true} for an empty one. `mark`: a step's number or a bullet's dot, "" for none. */

@@ -64,7 +64,14 @@ Before a session builds something bigger, it shows you its plan.
 1. Press a part to read it.
 2. Something wrong in it? Press **Change** or **Ask** on that part, and say what.
 3. Pick under **Choices for you**. The recommended one is picked already.
-4. Press **Approve all**. If you marked a part, the button says **Send this back**.
+4. Press **Approve all**.
+
+If you marked a part **Change**, there are two buttons:
+
+- **Approve with my changes** is a yes. What you typed goes with it, and is built in.
+- **Send answers** sends your marks and notes. It isn't a yes yet: you get a new version to approve.
+
+Write something at each part marked **Change**, or neither button goes: it says which part is empty. What you type is kept until you send it.
 
 Nothing is built before you approve.
 

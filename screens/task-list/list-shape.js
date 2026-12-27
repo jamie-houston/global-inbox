@@ -1,7 +1,7 @@
 // Shaping a view, with no UI in it: a view in full, what the table of tasks shows for it, its words, and the `gi view` commands that make it,
 // change it and take that back. What means something for which view is core/view.js's. The drop-downs are list-shaping.js.
 import * as lib from "./lib.js";
-import { rules } from "./lines.js";
+import { missing, rules, thingsOf } from "./lines.js";
 
 export const PLAIN = { ...rules.PLAIN, agent: null, filters: [] }; // everything
 export const TASKS = { ...PLAIN, what: "task", group: "status" }; // the table of tasks with nothing picked
@@ -62,6 +62,25 @@ function kept(v, key, name, board) {
   const options = [{ label: "any", set: { filters: others }, on: now === undefined }, ...all.map((x) => ({ label: label(x), set: { filters: [...others, [key, x]] }, on: String(x) === String(now) }))];
   return { key, name, options, now: options.find((o) => o.on).label, plain: options[0].on };
 }
+
+// --- how many each choice gives (core/view.js has which are offered, the same as on the phone) ---
+
+/** For one reading: how many things a view has, of those `seen` lets by; null: not all it goes by is read. `table`: the count of a view of
+ *  tasks, for a panel that shows those as its table. */
+export function counter(data, { seen = () => true, table = null, now = Date.now() } = {}) {
+  const made = new Map(), today = lib.localToday(new Date(now));
+  return (view) => {
+    if (missing(data, view)) return null;
+    if (table && view.what === "task") return table(view);
+    if (!made.has(view.what)) made.set(view.what, thingsOf(data, now, rules.kinds(view.what)).filter(seen));
+    const fit = filtered(view, data);
+    return made.get(view.what).filter((t) => rules.fits(view, t, today) && fit(t)).length;
+  };
+}
+
+/** As core/view.js has them; a view here keeps more than the phone's. */
+export const numbers = (row, v, count) => rules.numbers(row, v, count, full);
+export const { offered } = rules;
 
 export const { nameOf, another } = rules;
 

@@ -131,12 +131,13 @@ export class Plans {
     cx.notify();
   }
 
-  /** `which`: "answer", the bar's own button, or "approve", the Approve beside "Send my questions". */
+  /** `which`: "answer", the bar's own button, or "approve", the one beside it. */
   send(c, cx, which = "answer") {
     if (this.view.inputs.get(c.pick)?.value().trim()) { this.view.notice = lib.SEND_FIRST; return; }
     const form = this.texts.get(c.record)?.form;
-    const words = form ? this.reply(c.pick, form)[which] : "Approved";
-    if (words) this.view.press("answer", cx, words);
+    const reply = form ? this.reply(c.pick, form) : { answer: "Approved" };
+    if (reply.missing) this.view.notice = reply.missing;
+    else if (reply[which]) this.view.press("answer", cx, reply[which]);
   }
 
   reply(line, form) { return lib.planReply(form, this.marks[line], (i) => this.wordsOf(line, form.parts[i].key)); }
@@ -147,14 +148,15 @@ export class Plans {
     const got = c.record && this.texts.get(c.record);
     if (got?.text === undefined) return null;
     const t = theme();
-    const r = got.form ? this.reply(c.pick, got.form) : { words: "Read it to the end, then approve", label: "Approve" };
+    const r = got.form ? this.reply(c.pick, got.form) : { words: "Read it to the end, then approve", label: "Approve", notes: [] };
     // where it is narrow the words take a line of their own and the buttons go under them
     const bar = h_flex().flex_wrap().gap(8).items_center().w_full().px(12).py(8).border_t(1).border_color(t.border).bg(t.surface);
     const words = v_flex().flex_1().min_w(180);
     if (!end) words.child(div().w_full().min_w(0).truncate().text_size(12).font_semibold().text_color(t.foreground).child(c.title)); // which plan it approves
-    bar.child(words.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(r.words)))
-      .child(this.view.button(`plan-send${end}`, r.label, (cx) => this.send(c, cx), true));
-    if (r.approve !== undefined) bar.child(this.view.button(`plan-approve${end}`, "Approve", (cx) => this.send(c, cx, "approve")));
+    words.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(r.words));
+    for (const note of r.notes) words.child(div().w_full().min_w(0).text_size(11).text_color(t.dim).child(note));
+    bar.child(words).child(this.view.button(`plan-send${end}`, r.label, (cx) => this.send(c, cx), !r.lead));
+    if (r.approve !== undefined) bar.child(this.view.button(`plan-approve${end}`, r.approveLabel, (cx) => this.send(c, cx, "approve"), !!r.lead));
     return bar;
   }
 

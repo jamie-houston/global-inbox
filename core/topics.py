@@ -291,7 +291,7 @@ NOTHING = re.compile(r"(?i)\W*(?:nothing|none)(?: is)?(?: left)?\W*")
 STUCK, MISSING = re.compile(r"(?i)\W*(?:stuck|blocked (?:on|by))\b"), re.compile(r"(?i)\W*(?:stuck|blocked|missing|needs?|waiting|waits)\b")
 YES = re.compile(r"(?i)\s*(?:(?:approved?|yes|ok|okay)(?:,? (?:approved?|go ahead|please|thanks|thank you))*[\s.!]*)")
 CHANGE = re.compile(r"(?i)\s*(?:change|no|not|don['’]?t|stop|wait|drop)\b")  # how an answer to a plan begins that isn't a yes
-ASKED = re.compile(r"(?s)\. Questions: part \d+, ask: .*\Z")  # what Approve adds for questions asked on a plan (core/plan.js)
+ASKED = re.compile(r"(?s)\. (?:Changes: part \d+, change|Questions: part \d+, ask): .*\Z")  # what an approval adds for what was typed on a plan (core/plan.js)
 UNSAID = "It has reported, but no session that builds said that nothing is left"
 LOOKED_AT = "It was looked at, and nothing is left to do"
 
@@ -337,7 +337,7 @@ def step_name(s, cover=lambda e, text: text, numbers=False):
 def is_yes(text, plan=None):
     """Is this answer to a plan a clear yes: only that, or with what the Approve button adds for the plan's `## Choices` (`Approved. Which? Red`)?
     Anything else leaves Plan open and is a question for the front desk: a wrong yes would tick it.
-    Questions that went with the Approve button don't take the yes back."""
+    Changes and questions that went with an Approve button don't take the yes back."""
     text = ASKED.sub("", text or "")
     chosen = ""
     for block in re.split(r"(?m)^### ", "".join(re.findall(r"(?msi)^## Choices[ \t]*$(.*?)(?=^## |\Z)", plan or "")))[1:]:

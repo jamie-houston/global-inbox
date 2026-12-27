@@ -1206,8 +1206,8 @@ export default class NeedsMe extends View {
   }
 
   /** Is a line one of the table's: in Whose, in the view's project or area, and not just closed? */
-  taskKeep() {
-    const mine = keeps(this.views.shape, this.views.projects(), this.data);
+  taskKeep(shape = this.views.shape) {
+    const mine = keeps(shape, this.views.projects(), this.data);
     return (l) => lib.visible(l, this.whose) && mine(l) && !(l.ref && this.closed.has(l.ref) && !lib.tickOf(this.data, l.ref));
   }
 

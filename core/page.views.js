@@ -9,6 +9,7 @@ const phoneViews = (() => {
   const STATE = { doing: "works", waiting: "blocked", backlog: "idea", todo: "planned" };
   let on = "", draft = null; // the pressed view's name, and what is picked and kept by nobody: both outlast a reload
   let what = "", said = null; // what is open: "filter", "name" or "edit"; and what the last change did, with the way back
+  let showAll = false; // the Filter's choices: also those with nothing in them, until the next pick
   try {
     const was = JSON.parse(localStorage.getItem(KEPT)) ?? {};
     [on, draft] = [String(was.on ?? ""), was.draft ? rules.tidy(was.draft) : null];
@@ -104,7 +105,7 @@ const phoneViews = (() => {
   /** With two sides a kept view shows before any level is open. Once something is pressed there, All projects is open: else a card would take its place. */
   const redraw = () => (proj === null ? level(ALL) : draw());
   function show(name, picks = null) {
-    [on, draft] = [name, picks && rules.tidy(picks)];
+    [on, draft, showAll] = [name, picks && rules.tidy(picks), false];
     most.clear();
     open.delete("outside");
     keep();
@@ -113,8 +114,16 @@ const phoneViews = (() => {
   const clear = () => { [on, draft, what] = ["", null, ""]; keep(); };
 
   // the private line is no project to pick: what is in it would be told by what is not
-  const named = () => lines().filter((l) => l.project && l.project !== "Private").map((l) => ({ project: l.project, name: l.name }));
-  const picksOf = (v) => rules.picks(v, named(), { steps: true });
+  const named = (d = data) => (d.lines ?? []).filter((l) => l.project && l.project !== "Private").map((l) => ({ project: l.project, name: l.name }));
+  const picksOf = (v, d = data) => rules.picks(v, named(d), { steps: true });
+
+  /** The Filter's rows as they are offered: {key, name, some, more}, by the same rules as on the Mac. A number is what picking it shows. None is said
+   *  where the tasks it goes by weren't read, nor of everything with no view pressed: that list has none. */
+  function choices(v, d, all, isPressed = false) {
+    const things = thingsOf(d), today = dayOf(d);
+    const count = (w) => (!d.tasks?.at && needsTasks(w) || !isPressed && same(w, rules.PLAIN) ? null : things.filter((x) => rules.fits(w, x, today)).length);
+    return picksOf(v, d).map((r) => ({ key: r.key, name: r.name, ...rules.offered(r, rules.numbers(r, v, count), all) }));
+  }
 
   function suggest(v) {
     const some = picksOf(v).filter((r) => !r.options[0].on && !["show", "group", "order"].includes(r.key)).map((r) => (r.key === "due" ? `due ${r.now}` : r.key === "status" || r.key === "step" ? r.now.toLowerCase() : r.now));
@@ -196,7 +205,7 @@ const phoneViews = (() => {
     for (const k of Object.keys(drafts)) if (k.startsWith("view:n:")) delete drafts[k];
     redraw();
   }
-  const filter = () => { what = what === "filter" ? "" : "filter"; redraw(); };
+  const filter = () => { [what, showAll] = [what === "filter" ? "" : "filter", false]; redraw(); };
 
   function field(key, value, label, enter) {
     const input = el("input");
@@ -230,15 +239,15 @@ const phoneViews = (() => {
   }
 
   function drops(v) {
-    const rows = picksOf(v);
-    return fixed("drops", rows, () => div("drops", ...rows.map((r) => {
+    const rows = choices(v, data, showAll, !!pressed()), more = rows.some((r) => r.more);
+    return fixed("drops", [rows, more], () => div("drops", ...rows.map((r) => {
       const s = el("select");
-      r.options.forEach((o, i) => s.append(new Option(o.label, i)));
-      s.value = r.options.findIndex((o) => o.on);
+      r.some.forEach((o) => s.append(new Option(o.label, o.i)));
+      s.value = r.some.find((o) => o.on)?.i ?? "";
       s.dataset.pick = r.key;
-      s.onchange = () => show(on, { ...v, ...r.options[s.value].set });
+      s.onchange = () => show(on, { ...v, ...r.some.find((o) => o.i === +s.value).set });
       return put(el("label"), el("b", r.name), s);
-    })));
+    }), more ? link("Show all", () => { showAll = true; redraw(); }) : null));
   }
 
   /** Something is picked that isn't kept: change the pressed view, make a new one, or put it back. */
@@ -299,7 +308,8 @@ const phoneViews = (() => {
   }
 
   /** Which lists this view needs that weren't read. */
-  const missing = (v) => noTasks() && (rules.kinds(v.what).includes("task") || v.area || v.project === rules.ACTIVE);
+  const needsTasks = (v) => rules.kinds(v.what).includes("task") || v.area || v.project === rules.ACTIVE;
+  const missing = (v) => noTasks() && needsTasks(v);
 
   function view(v, got) {
     const out = [], lost = draft ? outside(got) : [];
@@ -353,5 +363,5 @@ const phoneViews = (() => {
     return [...head(got?.found.length), ...unusedAnswers(), ...(v ? view(v, got) : everything()), ...foldedAway(v)];
   }
 
-  return { all, clear, fresh, shape, thingsOf, worked, outside };
+  return { all, choices, clear, fresh, shape, thingsOf, worked, outside };
 })();
