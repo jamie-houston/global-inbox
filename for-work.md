@@ -23,7 +23,7 @@ This repo is public now: `https://github.com/jamie-houston/global-inbox`. It is 
 After the update, run `gi fences`. With a Python that gets no list of ports, `tests` and `antigravity` should now refuse to start and say why. Please report what
 you see. If they still let calls through, say that first.
 
-## 3. Two jobs that help
+## 3. Jobs that help
 
 Only with the code in this repo, and nothing of an employer's.
 
@@ -38,6 +38,31 @@ shell, so let it write what it finds in a file on its branch:
 
 Then check each find yourself, and report: how many were true, how many false, what it missed that you saw, how long it took, which model it ran on, and what the
 connection needs before such a job is easy. That decides which jobs go to other agents than Claude.
+
+**C. Mend a button that does nothing.** Nobody works on it here, so it is yours. On a topic's page, "2 new since you looked, 2h ↓" often does nothing when pressed: `new-here`
+in `screens/task-list/topics.js`. Read in the code, not tried live:
+
+- a topic opened from Search draws its page in `screens/task-list/main.js` (`page()`) without the scroll handle that the press uses;
+- elsewhere nothing asks for a new drawing after the scroll, and nothing moves if the new thing is in sight already;
+- a new answer marks the whole block of steps and answers, not the answer.
+
+Done when a press always shows something: it goes to the first new thing and marks it for a moment, also when that is in sight already, on the project's page and from
+Search. Try it in Overview itself, not only in a test. Do B1 first: this gives away its answer.
+
+**D. Settings for folders.** Your workspaces patch has a first version of one; nobody works on these here either. Three settings, and without them everything stays
+exactly as it is:
+
+- `project_folders`: where project and plan notes are looked for. Without it: `areas/` and `resources/`.
+- `repo:` in a project's note: the code folder of that project, one per project. Without it: the folder of the same name.
+- `adapters_folder`: your own adapters stay outside this repo, so an update doesn't touch them.
+
+Done when a made-up home with notes under another folder, a repo of another name and an adapter outside the repo works, and the tests here pass unchanged. One
+patch for each setting.
+
+**E. Use it for a few days and write down what annoys you.** What was missing, in the way, wrong or hard to find, and what you did instead. The owner's own words
+where possible, newest first. No need to mend any of it.
+
+The order is A, B, C, D. E goes on beside them.
 
 ## 4. What to send back
 
