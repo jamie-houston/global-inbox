@@ -1,4 +1,4 @@
-// The saved views, for Overview (list-views.js) and "Any view" alike: which there are, which is pressed, and what is picked beside it.
+// The saved views, for Overview (list-views.js): which there are, which is pressed, and what is picked beside it.
 // Under the views' buttons: what is shown in words, "Filter" with its drop-downs, "Save as a view", and "Edit views". Nothing is kept until a button
 // here runs `gi view`; each one can be undone. What a pick means is core/view.js's, the words and commands list-shape.js's.
 import { div } from "gpui-kit";

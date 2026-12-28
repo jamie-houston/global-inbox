@@ -7,6 +7,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, ScrollHandle } from "gpui-base";
 import { exec, theme } from "herdr";
 import * as lib from "./lib.js";
+import { bubble, freshLine, note } from "./talks.js";
 
 const idsOf = (entries) => entries.filter((x) => x.row).map((x) => x.row.id);
 
@@ -17,8 +18,9 @@ export class Topics {
     this.error = null; // why the last reading failed; the list before it stays
     this.proj = null; // the picked line's key ("area:home" by area, "" the topics without a project); null: All projects
     this.mode = "need"; // of All projects: "need" (everything, or the pressed view: list-views.js) or "tasks" (the table of tasks)
-    this.from = null; // the card the open topic was opened from, and where that stood: Back is one step, to there
-    this.open = null; // the opened topic's name, or `card:KEY` for an answer on no topic
+    this.trail = []; // the pages come through to this one, oldest first: where each stood (`mark`). Back goes there again, step by step
+    this.open = null; // the opened topic's name, or `card:KEY` for an answer on no topic, `lib.TALKPAGE` and an id for a talk
+    this.talkAt = new Map(); // talk id: where its line stood, for Back
     this.was = null; // {name, since}: when the user had looked at the opened topic before, so its new things stay marked
     this.putting = null; // the message on no topic that a topic is being picked for; "s:ID": the session a project is being picked for
     this.changing = null; // the old answer that a new one is being typed for
@@ -43,14 +45,70 @@ export class Topics {
 
   get scroll() { return this.view.narrow && this.open ? this.deep : this.page; }
 
-  /** Narrow, "‹ Back" on top: from a topic to the page under it, from a page to the projects. Nothing is scrolled. */
+  /** Narrow, "‹ Back" on top: the page come from; with none, from a topic to the page under it, from a page to the projects. */
   back(cx) {
-    if (this.from) return this.toCard(cx);
-    if (this.open) { this.look(this.open, cx); this.open = null; }
+    if (this.trail.length) return this.stepBack(cx);
+    if (this.open === lib.JOBS) { this.open = null; this.inside = false; }
+    else if (this.open) { this.look(this.open, cx); this.open = null; }
     else { this.lookOn(this.proj, cx); this.inside = false; }
     this.view.notice = null;
     this.view.save();
     cx.notify();
+  }
+
+  /** Where the screen is now, to come back to. Its scroll handles go along, so that the page comes back where it was left. */
+  mark(at = 0) {
+    const v = this.view, { word, sought, order, pick } = v, { proj, mode, open, inside, page, deep } = this, { on, draft, there } = v.views;
+    return { word, sought, order, pick, proj, mode, open, inside, page, deep, on, draft, there, at };
+  }
+
+  /** Go somewhere by `go`, which may change the word or end a search on the way, and remember where from. */
+  visit(go, here = this.mark()) {
+    const was = this.trail;
+    this.page = ScrollHandle.new(); // the one kept has the old page's place
+    this.deep = ScrollHandle.new();
+    go();
+    this.trail = [...was, here].slice(-30);
+  }
+
+  stepBack(cx) {
+    const v = this.view, to = this.trail.pop();
+    if (this.open !== lib.JOBS) this.look(this.open, cx);
+    if (!this.open) this.lookOn(this.proj, cx);
+    const { proj, mode, open, inside, page, deep } = to;
+    Object.assign(this, { proj, mode, open, inside, page, deep, putting: null, told: "", news: false });
+    v.word = to.word;
+    Object.assign(v.views, { on: to.on, draft: to.draft, there: to.there });
+    v.views.sync();
+    if (to.sought) { v.searchBox.set_value(to.sought); v.seek(cx); }
+    if (open && open !== lib.JOBS) v.sayBox(open);
+    v.projectBox(proj);
+    v.open(to.pick, cx);
+    v.order = to.order;
+    if (to.at) this.scroll.scroll_to_item(to.at); // no jump when that line is in sight already
+    v.notice = null;
+    v.save();
+    cx.notify();
+  }
+
+  /** The name of a page in the trail, as it is now. */
+  placeName({ word, sought, pick, proj, open, inside }) {
+    const v = this.view;
+    if (open?.startsWith(lib.TALKPAGE)) return lib.clip(lib.talkView(this.data, open.slice(lib.TALKPAGE.length))?.rows[0]?.text ?? "Talk", 40);
+    if (open === lib.JOBS) return "Jobs"; // no topic, though its id stands where one's does
+    if (open?.startsWith(lib.DEC)) return "Decisions";
+    if (open) return lib.clip(lib.topicOf(this.data, open)?.title ?? "Back", 40);
+    if (pick) return lib.clip(lib.card(v.data, pick, null)?.title.split("\n")[0] ?? "Back", 40);
+    if (sought) return "Search";
+    if (word !== "topics") return lib.WORDS.find(([w]) => w === word)[1];
+    if (proj !== null) return this.side().rows[proj]?.name || proj;
+    return v.narrow && !inside ? "Projects" : "All projects";
+  }
+
+  /** The way back, one button: to the page come from, by its name; with none, `words` and `press`. */
+  upBar(words, press) {
+    const to = this.trail.at(-1);
+    return h_flex().px(10).pt(10).child(this.view.button("topics-back", to ? `‹ ${this.placeName(to)}` : words, to ? (cx) => this.stepBack(cx) : press));
   }
 
   /** A made-up state for `herdr-app check`. */
@@ -88,6 +146,7 @@ export class Topics {
     if (this.allTasks) return []; // there nothing opens by itself
     if (this.opened) return this.opened.startsWith("card:") ? [] : (lib.topicOf(this.data, this.opened)?.cards.filter((c) => c.needs || c.waits_for_reply) ?? []).map((c) => `c:${c.id}`);
     if (this.needsMe) return v.views.now ? v.views.ids() : v.one().ids;
+    if (v.views.here && v.views.now) return v.views.ids();
     if (!this.data) return [];
     const side = this.side(), key = this.key(side);
     const need = lib.needsByLine(v.data, this.data, { whose: v.whose, gone: (l) => v.gone(l) }).get(key) ?? [];
@@ -108,18 +167,20 @@ export class Topics {
   }
 
   /** `proj`: the line picked at the left (null: All projects); `name`: a topic in it, or an answer on no topic. */
-  show(name, cx, proj = this.proj) {
+  show(name, cx, proj = this.proj, fresh = false, at = 0) {
     if (this.view.main && name && !name.startsWith("card:")) return this.view.toDetails({ topic: name, key: proj ?? "" });
+    // `fresh`: picked in the list at the side, so there is nothing to go back through
+    if (!fresh && (name !== this.open || proj !== this.proj)) return this.visit(() => this.show(name, cx, proj, true), this.mark(at));
+    this.trail = [];
     if (this.open !== name) this.look(this.open, cx); // what came while it was open was in sight
     if (!this.open) this.lookOn(this.proj, cx);
-    this.from = null;
     this.open = name;
     this.inside = true;
     this.putting = null;
     this.told = "";
     this.news = false;
     this.look(name, cx);
-    if (name) this.view.sayBox(name); else this.lookOn(proj, cx);
+    if (name && name !== lib.JOBS) this.view.sayBox(name); else if (!name) this.lookOn(proj, cx);
     this.readDecided(cx);
     this.proj = proj;
     this.view.projectBox(proj);
@@ -134,42 +195,29 @@ export class Topics {
 
   /** From a card to its topic. */
   fromCard(topic, c, cx) {
-    const v = this.view, { word, sought, order } = v, { proj, mode, open } = this, { on, draft } = v.views;
-    if (!v.main && (word !== "topics" || sought)) v.choose("topics", cx);
-    this.show(topic.name, cx, topic.project ?? "");
-    if (!v.main) this.from = { pick: c.pick, title: lib.clip(c.title.split("\n")[0], 40), word, sought, order, proj, mode, open, on, draft }; // else both stand where they were
+    const v = this.view;
+    this.visit(() => {
+      if (!v.main && (v.word !== "topics" || v.sought)) v.choose("topics", cx);
+      this.show(topic.name, cx, topic.project ?? "", true);
+    });
   }
 
   /** From a line of Messages or the search to where it was written; Back comes to that list. `at`: `askedOn` of lib.js. */
   toAsked(at, cx) {
-    const v = this.view, { word, sought, order } = v, { proj, mode, open } = this, { on, draft } = v.views, inMain = v.main && at.name;
-    if (!inMain) v.choose("topics", cx);
-    this.show(at.name, cx, at.key);
-    if (inMain) return; // both stand where they were
-    if (at.pick && lib.card(v.data, at.pick, null)) v.show(at.pick, cx);
-    this.from = { pick: null, title: sought ? "Search" : lib.WORDS.find(([w]) => w === word)[1], word, sought, order, proj, mode, open, on, draft };
+    const v = this.view, name = at.talk ? lib.TALKPAGE + at.talk : at.name;
+    if (v.main && name) { // both stand where they were
+      if (at.talk) this.readTalk(at.talk, cx);
+      return this.show(name, cx, at.key);
+    }
+    this.visit(() => {
+      v.choose("topics", cx);
+      this.show(name, cx, at.key, true);
+      if (at.talk) this.readTalk(at.talk, cx);
+      if (at.pick && lib.card(v.data, at.pick, null)) v.show(at.pick, cx);
+    }, { ...this.mark(), pick: null });
     v.save();
     cx.notify();
   }
-
-  /** And back to it, in the list it was opened in. */
-  toCard(cx) {
-    const v = this.view, { pick, word, sought, order, proj, mode, open, on, draft } = this.from;
-    this.look(this.open, cx);
-    this.from = null;
-    Object.assign(this, { proj, mode, open });
-    v.word = word;
-    Object.assign(v.views, { on, draft });
-    v.views.sync();
-    if (sought) { v.searchBox.set_value(sought); v.seek(cx); }
-    v.open(pick, cx);
-    v.order = order;
-    v.save();
-    cx.notify();
-  }
-
-  /** From where the open page was come to, a card or a list: Back. */
-  cardBack() { return h_flex().px(10).pt(10).child(this.view.button("topics-back", `‹ ${this.from.title}`, (cx) => this.toCard(cx))); }
 
   /** Say that the user has looked at a project's page, where a quick question got its reply. */
   lookOn(key, cx) {
@@ -274,7 +322,7 @@ export class Topics {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await this.view.session(["topic", "--", "say", name, text], 240000); // typing into a busy session can take minutes
+        const r = await this.view.session(name.startsWith(lib.TALKPAGE) ? ["topic", "--", "more", name.slice(lib.TALKPAGE.length), text] : ["topic", "--", "say", name, text], 240000); // typing into a busy session can take minutes
         if (r.code !== 0) this.view.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session topic exited ${r.code}`);
         else { done?.(); if (input && input.value().trim() === text) { input.set_value(""); this.view.save(); } }
       } catch (e) {
@@ -335,7 +383,7 @@ export class Topics {
     if (!view.narrow) return root.child(body.child(this.left(side)).child(this.right(side)));
     if (!this.inside) return root.child(body.child(this.left(side)));
     const under = this.opened && side.rows[this.key(side)];
-    return root.child(view.backBar(this.from ? `‹ ${this.from.title}` : under ? `‹ ${under.name}` : "‹ Back", (cx) => this.back(cx))).child(body.child(this.right(side)));
+    return root.child(view.backBar(this.trail.length ? `‹ ${this.placeName(this.trail.at(-1))}` : under ? `‹ ${under.name}` : this.opened === lib.JOBS ? "‹ Projects" : "‹ Back", (cx) => this.back(cx))).child(body.child(this.right(side)));
   }
 
   head(box, words) {
@@ -348,14 +396,14 @@ export class Topics {
     const list = v_flex().id("projects").size_full().overflow_y_scrollbar().track_scroll(this.sideScroll).pb(10);
     // boxed when whole: Herdr uses an element up
     const column = () => (view.narrow ? v_flex().id("left").flex_1().min_w(0) : v_flex().id("left").w("33%").min_w(280).max_w(480).flex_none()).h_full().min_h(0).child(list);
-    const picked = this.opened?.startsWith("card:") ? undefined : this.key(side);
+    const jobs = this.opened === lib.JOBS, picked = jobs || this.opened?.startsWith("card:") ? undefined : this.key(side);
     const n = lib.counts(view.data, view.whose).needs;
-    list.child(this.row("project-all", picked === null, "", "All projects", n ? "What needs you" : "Nothing needs you", "", (cx) => this.show(null, cx, null), 0, n));
+    list.child(this.row("project-all", picked === null, "", "All projects", n ? "What needs you" : "Nothing needs you", "", (cx) => this.show(null, cx, null, true), 0, n));
     if (!this.data) {
       list.child(div().px(10).py(4).text_size(12).text_color(this.error ? t.blocked : t.dim).child(this.error ? `Can't read the projects: ${lib.plain(this.error, false)}` : "Loading…"));
       return column();
     }
-    const line = (r) => list.child(this.row(`project-${r.key}`, picked === r.key, r.dot, r.name, r.line, r.back || r.side, (cx) => this.show(null, cx, r.key), 0, r.n));
+    const line = (r) => list.child(this.row(`project-${r.key}`, picked === r.key, r.dot, r.name, r.line, r.back || r.side, (cx) => this.show(null, cx, r.key, true), 0, r.n));
     for (const g of side.states) {
       this.head(list, `${g.name} · ${g.n}`);
       g.rows.forEach(line);
@@ -368,6 +416,7 @@ export class Topics {
       this.head(list, "No project, by area");
       side.areas.forEach(line);
     }
+    view.jobs.line(list, jobs);
     if (view.alone && !side.states.length) list.child(div().px(10).py(6).w_full().min_w(0).text_size(12).text_color(t.dim).child("No project yet. A project is a note under areas/ in your notes folder that begins with `type: project`. Ask Claude to make one: its skill `overview` says how."));
     return column();
   }
@@ -398,13 +447,21 @@ export class Topics {
     const list = { kids: [], child(x) { this.kids.push(x); return this; } }; // the card's place in it is what Herdr scrolls to
     const all = !opened && key === null, tasks = all && this.mode === "tasks";
     if (all) out.child(view.halves());
+    else if (view.views.here) out.child(view.views.pageRow());
     if (!tasks && this.data) this.newsBar(out, opened, key);
+    // every other page has its own; `open`: a topic Filter shut, and this is its page
+    if (this.trail.length && !view.narrow && (!this.open || opened === lib.JOBS)) list.child(this.upBar());
     if (tasks) view.taskHead(out);
     if (tasks) { this.nobody(list); view.taskRows(list); this.below(list); }
+    else if (opened === lib.JOBS) view.jobs.page(list);
     else if (opened?.startsWith("card:")) this.looseOne(list, opened.slice(5), !view.narrow);
     else if (opened) this.one(list, opened, !view.narrow); // narrow: "‹ Back" stands on top, outside what scrolls
     else if (key === null && view.views.now) { this.nobody(list); view.views.draw(list); this.below(list); }
     else if (key === null) this.all(list, lead?.id);
+    else if (view.views.here && view.views.now) {
+      list.child(div().px(10).pt(10).text_size(16).font_semibold().child(side.rows[key].name));
+      view.views.draw(list);
+    }
     else this.project(list, side.rows[key]);
     const at = view.reveal && view.reveal === view.pick && view.inPlace ? list.kids.indexOf(view.cardEl) : -1;
     // under All tasks the card's line is above it, and both are wanted in sight
@@ -492,7 +549,6 @@ export class Topics {
     const open = lib.tasksOn(view.data, key, { skip, gone: (l) => view.gone(l) }), { asks, due } = this.needOn(key, need);
     const tasks = lib.projectTasks(key, open, view.unfolded, view.pick);
     this.unlisted(box, [...this.needIds({ asks, due }, others), ...idsOf(tasks)]);
-    if (this.from && !view.narrow) box.child(this.cardBack());
     const head = h_flex().gap(8).items_center().px(10).pt(10).child(div().flex_1().min_w(0).text_size(16).font_semibold().child(line.name)).child(div().flex_none().text_size(12).text_color(t.muted).child(line.side));
     if (line.decisions) {
       const page = lib.DEC + key;
@@ -558,38 +614,108 @@ export class Topics {
   /** Under a project's name: the box, what became of lines added there, and the quick questions with their replies. */
   ask(box, line) {
     const view = this.view, t = theme(), key = line.key, input = view.inputs.get(`box:${key}`);
-    if (!input || line.name !== line.key) return; // a label with no project note ("Credit cards") has nothing to ask or file under
+    if (!input || line.name !== line.key) return this.talkLines(box, key); // a label with no project note ("Credit cards") has nothing to ask or file under
     const row = h_flex().flex_wrap().gap(8).items_center().px(10).py(4)
       .child(div().flex_1().min_w(200).border(1).border_color(t.border).rounded(6).px(8).py(4).child(Input.new(input)));
     const { show = [], more = [] } = line.buttons ?? {}, press = (b) => row.child(view.button(`box-${b.id}`, b.label, (cx) => this.boxPress(key, b.id, cx), b.main));
     show.filter((b) => b.id).forEach(press);
-    const open = more.length > 0 && this.more === `box:${key}`;
-    if (more.length) row.child(this.moreButton("box-more", `box:${key}`));
-    if (open) more.forEach(press);
+    const open = this.more === `box:${key}`;
+    if (more.length || view.page) row.child(this.moreButton("box-more", `box:${key}`));
+    if (open) { more.forEach(press); if (view.page) row.child(view.copyButton("project", key)); }
     box.child(row);
-    if (open) box.child(div().px(10).w_full().min_w(0).text_size(12).text_color(t.muted).child("Add as a task: Hermes picks the project, which may not be this one."));
+    if (open && more.length) box.child(div().px(10).w_full().min_w(0).text_size(12).text_color(t.muted).child("Add as a task: Hermes picks the project, which may not be this one."));
     for (const x of lib.newTopics(this.data, key)) box.child(h_flex().px(10).child(view.button(`made-${x.name}`, x.words, (cx) => this.show(x.name, cx, key), true)));
     for (const a of view.added.filter((a) => a.project === key)) box.child(div().px(10).w_full().child(view.addedLine(a)));
-    for (const x of lib.quickOn(this.data, key, Date.now(), this.wasOn?.key === key ? this.wasOn.since : undefined)) this.said(box, x);
+    this.talkLines(box, key);
   }
 
-  /** One thing the user wrote, its reply, and the buttons under it. */
+  /** The talks of the foot, a line each: what it began with and the newest words. A project's, with those of its topics, or a topic's (`name`).
+   *  The newest ten, then "N older", as far as a draw holds. `mark`: called before the first unread one. */
+  talkLines(box, key, name, mark) {
+    const t = theme(), view = this.view, p = this.data.projects.find((p) => (p.project ?? "") === (key ?? ""));
+    const all = lib.footTalks(this.data, key, name, Date.now(), name ? (this.was?.name === name ? this.was.since : undefined) : this.wasOn?.key === key ? this.wasOn.since : undefined);
+    const fold = `talks:${name ?? key}`, older = all.length - 10 + (name ? 0 : p?.older_quick ?? 0);
+    const shown = all.slice(0, this.folds.has(fold) ? lib.ROWS_MOST : 10);
+    for (const x of shown) {
+      if (x.fresh) mark?.();
+      this.talkAt.set(x.id, box.kids?.length ?? 0);
+      box.child(h_flex().id(`talk-${x.id}`).w_full().min_w(0).gap(8).px(10).py(3).cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => this.showTalk(x.id, key, cx))
+        .child(div().flex_none().w(8).h(8).mt(5).rounded(4).border(1).border_color(x.fresh ? t.accent : t.border).bg(x.fresh ? t.accent : t.background))
+        .child(v_flex().flex_1().min_w(0).child(div().w_full().min_w(0).truncate().text_size(view.big(13)).font_semibold().child(x.title))
+          .child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child([x.under, x.on, x.newest].filter(Boolean).join(" · "))))
+        .child(div().flex_none().text_size(12).text_color(t.dim).child(x.when)));
+    }
+    if (!this.folds.has(fold) && older > 0) box.child(h_flex().px(10).child(view.button(`talks-${name ?? key}`, `${older} older`, (cx) => { this.folds.add(fold); cx.notify(); })));
+    if (this.folds.has(fold) && all.length > shown.length) box.child(div().px(10).text_size(12).text_color(t.dim).child(`${all.length - shown.length} older: in Messages, or Search`));
+  }
+
+  /** Open a talk's own page; Back comes to where this was, with the line it was opened from in sight. */
+  showTalk(id, key, cx) {
+    this.readTalk(id, cx);
+    this.show(lib.TALKPAGE + id, cx, key, false, this.talkAt.get(id) ?? 0);
+  }
+
+  /** Say that the user has opened this talk, where that ends something: read on one screen is read on both. */
+  readTalk(id, cx) {
+    this.readNew = null;
+    const c = lib.talkView(this.data, id);
+    if (c && (c.fresh || !c.rows.some((x) => x.read))) this.sawIt(`talk:${id}`, c.read, cx);
+  }
+
+  /** A talk's page: the chat, oldest on top, and the box. */
+  talkPage(box, id, back) {
+    const t = theme(), view = this.view, c = lib.talkView(this.data, id, Date.now(), this.wasOn?.since);
+    if (c && this.readNew?.id !== id) this.readNew = { id, from: c.rows.find((x) => x.fresh)?.id };
+    if (back) box.child(this.upBar("‹ Back", (cx) => this.show(null, cx, this.proj, true)));
+    if (!c) return box.child(div().px(10).text_size(12.5).text_color(t.dim).child(this.data ? "That talk is gone from the list." : "Loading…"));
+    if (c.topic) box.child(h_flex().px(10).child(view.button("talk-topic", `Topic: ${lib.clip(c.topic.title, 60)} ›`, (cx) => this.show(c.topic.name, cx, c.key))));
+    else if (c.key) box.child(h_flex().px(10).child(view.button("talk-project", `Project: ${c.key} ›`, (cx) => this.show(null, cx, c.key))));
+    let divided = false, after = false;
+    const older = this.folds.has(`older:${id}`) ? 0 : Math.max(0, c.rows.length - 10); // a long talk: a draw has its time
+    if (older) box.child(h_flex().px(10).child(view.button("talk-older", `${older} older`, (cx) => { this.folds.add(`older:${id}`); cx.notify(); })));
+    for (const x of c.rows.slice(older)) {
+      after ||= x.id === this.readNew.from;
+      if ((x.fresh || after) && !divided) { divided = true; box.child(div().px(10).w_full().child(freshLine())); }
+      this.said(box, after ? { ...x, fresh: true } : x);
+    }
+    this.writeBox(box, lib.TALKPAGE + id, "Ask");
+    const send = c.rows[c.rows.length - 1].send, more = `more:${id}`, open = this.folds.has(more);
+    const row = h_flex().flex_wrap().gap(8).px(10);
+    if (send || view.page) row.child(view.button("talk-more", open ? "Less" : "More", (cx) => { open ? this.folds.delete(more) : this.folds.add(more); view.copied = null; cx.notify(); }));
+    if (open && send) row.child(view.button("talk-desk", "Send to the front desk", (cx) => this.run(send, cx)));
+    if (open && view.page) row.child(view.copyButton("talk", id));
+    box.child(row);
+    if (c.make) box.child(h_flex().px(10).child(view.button("talk-make", "Make it a topic", (cx) => this.run(c.make, cx))));
+  }
+
+  /** One thing the user wrote and its reply, as bubbles. */
   said(box, x) {
-    const t = theme(), view = this.view;
-    const one = v_flex().px(10).py(3).w_full().gap(2);
-    if (x.on) one.child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child(`On “${x.on.words}”`));
-    one
-      .child(h_flex().gap(10).w_full().child(div().flex_1().min_w(0).text_size(view.big(13)).font_semibold().child(`You: ${x.text}`)).child(div().flex_none().text_size(12).text_color(t.dim).child(x.when)));
-    for (const line of x.reply ? x.reply.split("\n") : []) one.child(div().w_full().min_w(0).min_h(8).text_size(view.big(13)).child(line));
-    if (x.reply) one.child(div().text_size(12).text_color(x.fresh ? t.accent : t.dim).child(x.fresh ? `new · ${x.replied}` : x.replied));
-    if (x.words) one.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(x.words));
-    if (x.needs) one.child(div().w_full().min_w(0).text_size(12).text_color(t.working).child(x.needs));
+    const view = this.view, one = v_flex().px(10).w_full().min_w(0).gap(1);
+    if (x.on) one.child(note(view, `On “${x.on.words}”`));
+    if (x.on?.card) one.child(h_flex().child(view.button(`card-of-${x.id}`, "Open the card ›", (cx) => view.follow({ name: `card/${x.on.card}` }, cx))));
+    one.child(bubble(view, { key: `${x.id}-you`, mine: true, who: "You", when: x.when, text: x.text }));
+    if (x.reply) one.child(bubble(view, { key: `${x.id}-reply`, who: "Reply", when: x.replied, text: x.reply, fresh: x.fresh }));
+    if (x.words) one.child(note(view, x.words));
+    if (x.needs) one.child(note(view, x.needs, theme().working));
+    (x.did ?? []).forEach((d, i) => one.child(h_flex().flex_wrap().gap(8).items_center().child(d.topic ? div().text_size(view.big(12)).text_color(theme().muted).child(d.words) : note(view, d.words))
+      .child(d.topic ? view.button(`did-${x.id}-${i}`, `${lib.clip(d.title, 60)} ›`, (cx) => this.show(d.topic, cx, this.proj)) : div())));
+    if (x.nothing && !x.start) one.child(note(view, x.nothing));
     const row = h_flex().flex_wrap().gap(8);
     if (x.again) row.child(view.button(`again-${x.id}`, "Send again", (cx) => this.run(x.again, cx)));
     if (x.start) row.child(view.button(`start-${x.id}`, "Start a session on it", (cx) => this.run(x.start, cx)));
-    if (x.make) row.child(view.button(`make-${x.id}`, "Make it a topic", (cx) => this.run(x.make, cx)));
-    if (x.again || x.start || x.make) one.child(row);
+    if (x.again || x.start) one.child(row);
     box.child(one);
+  }
+
+  /** The box under a chat, and what is on its way from it. */
+  writeBox(box, name, label) {
+    const t = theme(), view = this.view, input = view.inputs.get(`say:${name}`), way = this.onItsWay(name);
+    if (way) box.child(div().px(10).w_full().min_w(0).child(bubble(view, { key: "way", mine: true, who: "You", when: "On its way…", text: way.text })));
+    if (input) {
+      box.child(h_flex().gap(8).items_center().px(10).py(4)
+        .child(div().flex_1().min_w(0).border(1).border_color(t.border).rounded(6).px(8).py(4).child(Input.new(input)))
+        .child(view.button("topic-say", label, (cx) => this.say(name, cx), true)));
+    }
   }
 
   /** Answers and reports that name no topic, folded: each can be put in one. */
@@ -713,7 +839,7 @@ export class Topics {
 
   looseOne(box, key, back = true) {
     const t = theme(), q = lib.looseView(this.data, key);
-    if (back) box.child(h_flex().px(10).pt(10).child(this.view.button("topics-back", "‹ Back", (cx) => this.show(null, cx))));
+    if (back) box.child(this.upBar("‹ Back", (cx) => this.show(null, cx, this.proj, true)));
     if (!q) return box.child(div().px(10).text_size(12.5).text_color(t.dim).child("That one is gone from the list."));
     box.child(div().px(10).text_size(16).font_semibold().child(q.title));
     box.child(div().px(10).text_size(12).text_color(t.muted).child([q.project, q.when].filter(Boolean).join(" · ")));
@@ -756,7 +882,7 @@ export class Topics {
   decisions(box, name, back) {
     const t = theme(), view = this.view, key = name.slice(lib.DEC.length), now = this.decided.get(name), got = now?.got;
     const say = (x, color = t.dim) => div().px(10).w_full().min_w(0).text_size(view.big(12)).text_color(color).child(x);
-    if (back) box.child(h_flex().px(10).pt(10).child(view.button("topics-back", `‹ ${key}`, (cx) => this.show(null, cx, key))));
+    if (back) box.child(this.upBar(`‹ ${key}`, (cx) => this.show(null, cx, key, true)));
     const head = h_flex().flex_wrap().gap(10).items_center().px(10).pt(back ? 4 : 10)
       .child(div().flex_1().min_w(160).text_size(view.big(16)).font_semibold().child(`Decisions: ${key}`));
     if (got?.file) head.child(div().flex_none().text_size(12).text_color(t.dim).child(`${got.total} that count now`)).child(view.button("dec-obsidian", "Open in Obsidian", (cx) => this.openNote(got, cx)));
@@ -775,7 +901,14 @@ export class Topics {
       const words = v_flex().flex_1().min_w(0).child(view.plans.text(id, x.words, find));
       const source = lib.wasWords(x);
       if (source) words.child(div().w_full().min_w(0).text_size(view.big(11.5)).text_color(t.dim).child(lib.shownText(source).replaceAll("`", "")));
-      return h_flex().gap(8).items_start().px(10).py(2).w_full().min_w(0).child(div().flex_none().text_size(view.big(13)).text_color(t.dim).child("•")).child(words);
+      const key2 = `dec:${id}`, open = this.more === key2, n = id.replace(/^dec-/, "");
+      const line = h_flex().gap(8).items_start().px(10).py(2).w_full().min_w(0).child(div().flex_none().text_size(view.big(13)).text_color(t.dim).child("•")).child(words);
+      if (x.words === this.linkedLine) line.bg(t.raised);
+      if (!view.page) return line; // ⋯ holds only Copy link
+      line.child(div().id(`dec-more-${n}`).flex_none().cursor_pointer().text_color(t.dim).hover((h) => h.text_color(t.accent)).child("⋯")
+        .on_click((_e, cx) => { this.more = open ? null : key2; view.copied = view.linkOpen = null; cx.notify(); }));
+      if (!open) return line;
+      return v_flex().w_full().child(line).child(h_flex().px(10).child(view.button(`dec-copy-${n}`, view.copied === ["decision", key, x.words].join("\n") ? "Copied" : "Copy link", (cx) => view.copyLink("decision", [key, x.words], cx))));
     };
     if (find) {
       const { groups, more } = lib.decisionsFound(got, find);
@@ -793,7 +926,7 @@ export class Topics {
       let open = true;
       if (s.name) {
         const fold = `${name}:${i}:${s.name}`;
-        open = view.unfolded.get(fold) ?? i === first;
+        open = view.unfolded.get(fold) ?? (i === first || !!this.linkedLine && s.items.some((x) => x.words === this.linkedLine));
         box.child(h_flex().id(`dec-fold-${i}`).gap(8).items_center().px(10).py(5).w_full().border_t(1).border_color(t.border).cursor_pointer().hover((h) => h.bg(t.raised))
           .child(div().w(12).flex_none().text_color(t.dim).child(open ? "▾" : "▸"))
           .child(div().flex_1().min_w(0).text_size(view.big(13)).font_semibold().child(lib.shownText(s.name)))
@@ -809,14 +942,14 @@ export class Topics {
    *  back to its project, which a search result doesn't have. `whole`: the lists shown whole from the start. */
   one(box, name, back = true, whole = new Set()) {
     if (name.startsWith(lib.DEC)) return this.decisions(box, name, back);
+    if (name.startsWith(lib.TALKPAGE)) return this.talkPage(box, name.slice(lib.TALKPAGE.length), back);
     const t = theme(), all = new Set([...whole, ...["answers", "came"].filter((k) => this.folds.has(`${k}:${name}`))]);
     const c = lib.topicView(this.data, name, Date.now(), { was: this.was?.name === name ? this.was.since : undefined, all });
     if (!c) {
-      if (back) box.child(h_flex().px(10).pt(10).child(this.view.button("topics-back", "‹ Back", (cx) => this.show(null, cx))));
+      if (back) box.child(this.upBar("‹ Back", (cx) => this.show(null, cx, this.proj, true)));
       return box.child(div().px(10).text_size(12.5).text_color(t.dim).child(this.data ? "That one is gone from the list." : "Loading…"));
     }
-    if (back && this.from) box.child(this.cardBack());
-    else if (back) box.child(h_flex().px(10).pt(10).child(this.view.button("topics-back", `‹ ${c.project}`, (cx) => this.show(null, cx, c.key))));
+    if (back) box.child(this.upBar(`‹ ${c.project}`, (cx) => this.show(null, cx, c.key, true)));
     const text = (x, color = t.foreground, size = 13) => div().px(10).w_full().min_w(0).text_size(this.view.big(size)).text_color(color).child(x);
     box.child(h_flex().gap(8).items_center().px(10).pt(back ? 4 : 10).child(div().flex_1().min_w(0).text_size(this.view.big(16)).font_semibold().child(c.title)).child(div().flex_none().text_size(12).text_color(t.muted).child(c.count)));
     box.child(h_flex().gap(8).items_center().px(10).child(this.view.dot(c.dot)).child(div().flex_1().min_w(0).text_size(this.view.big(13)).child([c.state, c.line].filter(Boolean).join(". "))));
@@ -908,9 +1041,9 @@ export class Topics {
     const own = row().pt(10), open = this.more === c.name;
     if (c.over) for (const b of this.doneButtons(c.name, c.show)) own.child(b);
     else for (const b of c.show) own.child(press(b));
-    if (c.more.length) own.child(this.moreButton("topic-more", c.name));
-    if (open) for (const b of c.more) own.child(press(b));
-    if (c.show.length || c.more.length) box.child(own);
+    if (c.more.length || this.view.page) own.child(this.moreButton("topic-more", c.name));
+    if (open) { for (const b of c.more) own.child(press(b)); if (this.view.page) own.child(this.view.copyButton("topic", c.name)); }
+    box.child(own);
     const wrong = c.over && this.wrongBox(c.name, c.show);
     if (wrong) box.child(wrong);
     const off = this.asking === c.name && [...c.show, ...(open ? c.more : [])].find((b) => b.ask);
@@ -920,7 +1053,7 @@ export class Topics {
 
   moreButton(id, key) {
     const open = this.more === key;
-    return this.view.button(id, open ? "Less" : "More", (cx) => { this.more = open ? null : key; this.asking = null; cx.notify(); });
+    return this.view.button(id, open ? "Less" : "More", (cx) => { this.more = open ? null : key; this.asking = null; this.view.copied = this.view.linkOpen = null; cx.notify(); });
   }
 
   /** The plan the user approved, which opens under its line, or the picture, which opens in the browser. */
@@ -953,21 +1086,11 @@ export class Topics {
     box.child(all);
   }
 
-  /** At the bottom of a topic: what was written there with its replies, and the box to write in. */
+  /** The foot of a topic: its talks and the box to ask. */
   talk(box, c, mark) {
-    const t = theme(), view = this.view, input = view.inputs.get(`say:${c.name}`);
-    this.head(box, "Write here");
-    for (const x of c.talk) {
-      if (x.fresh) mark();
-      this.said(box, x);
-    }
-    const way = this.onItsWay(c.name);
-    if (way) box.child(div().px(10).w_full().min_w(0).text_size(13).text_color(t.muted).child(`You: ${way.text} · On its way…`));
-    if (input) {
-      box.child(h_flex().gap(8).items_center().px(10).py(4)
-        .child(div().flex_1().min_w(0).border(1).border_color(t.border).rounded(6).px(8).py(4).child(Input.new(input)))
-        .child(view.button("topic-say", "Ask", (cx) => this.say(c.name, cx), true)));
-    }
+    this.head(box, "Talks");
+    this.talkLines(box, c.key, c.name, mark);
+    this.writeBox(box, c.name, "Ask");
   }
 
   /** "N more", over a list that shows its newest ten. */

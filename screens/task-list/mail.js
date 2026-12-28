@@ -118,6 +118,7 @@ export class Mail {
   takeAside(got) {
     this.hiddenError = got.status === "rejected" ? say(got.reason) : null;
     if (got.status === "fulfilled") { this.snoozed = got.value.snoozed; this.archivedToday = got.value.archived_today; }
+    if (got.value?.unsent === 0 && this.note?.text.includes("this Mac only")) this.note = null; // sent since
   }
 
   async run(args, timeout) {
@@ -345,7 +346,8 @@ export class Mail {
     cx.spawn(async (cx) => {
       const item = `e:${items.map((i) => i.id).join(",")}`;
       try {
-        await this.run(when ? ["snooze", item, when] : ["unsnooze", item], 20000);
+        const said = await this.run(when ? ["snooze", item, when] : ["unsnooze", item], 20000);
+        if (said.includes("this Mac only")) this.tell(said.trim()); // Hermes didn't take it
         this.gen += 1;
         if (when && holdsPick && items.some((i) => i.id === this.pick)) this.show(next);
         this.takeAside((await Promise.allSettled([this.aside()]))[0]);

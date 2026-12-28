@@ -6,10 +6,10 @@ import re
 import secrets
 import time
 
-from core import buttons, cards, guest, one_view, road, said, topics, unsaved
+from core import buttons, cards, guest, one_view, road, said, topics, unsaved, snapshots, talks
 from core.record import clean
 
-WEEK = 7 * 86400  # finished work and messages older than this aren't shown
+WEEK = 7 * 86400  # finished work older than this isn't shown
 DAY = 86400  # how long an answer that was taken, or wasn't used, stays on the page
 NO = re.compile(r"(?i)(change|no)\b")  # an answer to a plan that isn't a yes, as `task-session` reads it
 
@@ -18,10 +18,16 @@ def iso(at):
     return datetime.datetime.fromtimestamp(at).astimezone().isoformat(timespec="seconds")
 
 
+def pictured(copy, events):
+    """With the pictures that machine sent beside its lines, in place of those in them (`core/snapshots.py`)."""
+    kept = snapshots.kept(copy)
+    return events if kept is None else [e for e in events if e.get("ev") != "view"] + [{"ev": "view", **e} for e in kept.values()]
+
+
 def lines(copy):
     """Its lines that fit. Of a card or message that turned private since it came here (`cover`) they are as if it had been private from the start."""
     skipped, gone = {i for i, _ in copy.state().skipped}, road.covered(copy.events)
-    out = [e for i, e in enumerate(copy.events) if i not in skipped]
+    out = pictured(copy, [e for i, e in enumerate(copy.events) if i not in skipped])
     if not gone:
         return out
     def shut(e):
@@ -86,21 +92,21 @@ def on_plans(events):
     for w in {e["of"]: e.get("what") for e in of(events, "view")}.values():
         for x in (w or {}).get("page", {}).get("talk", ()):
             if "card" in x:
-                out.setdefault(x["card"], []).extend([{"kind": "discuss", "text": x["text"], "at": at(x["at"]), **({"none": x["why"]} if x["state"] == "none" else {})},
+                out.setdefault(x["card"], []).extend([{"kind": "discuss", "text": x["text"], "at": at(x["at"]), **({"none": x["why"]} if x["state"] == "none" else {}), **({"slow": True} if x["state"] == "slow" else {})},
                                                       *([{"kind": "reply", "text": x["reply"], "at": at(x["reply_at"])}] if x["reply"] else [])])
     return out
 
 
 def written(events, is_open, now):
-    """What was written on the page of a topic or a project in the last week, as rows for Messages and the search, from the same pictures. `asked`: where, so a
+    """What was written on the page of a topic or a project, the newest talks of each, as rows for Messages and the search, from the same pictures. `asked`: where, so a
     press opens that: its plan's card while that is open, and its topic, neither for a quick question on a project. An id is made up, as those lines have none."""
     out = []
     for of_, w in {e["of"]: e.get("what") for e in of(events, "view")}.items():
         topic = bool(w) and w["kind"] == "topic"
         for i, x in enumerate((w or {}).get("page", {}).get("talk", ()) if topic else (w or {}).get("quick", ())):
-            if datetime.datetime.fromisoformat(x["at"]).timestamp() >= now - WEEK:
-                out.append({"id": f"{of_}-{x['at']}-{i}", "at": x["at"], "kind": "discuss", "private": False, "project": w["project"], "text": x["text"], "came": x["reply"] or None, "card": None,
-                            "about": x.get("about") or None, "asked": {"card": x.get("card") if x.get("card") in is_open else None, "topic": of_ if topic else None}})
+            out.append({"id": f"{of_}-{x['at']}-{i}", "at": x["at"], "kind": "discuss", "private": False, "project": w["project"], "text": x["text"], "came": x["reply"] or None, "card": None,
+                            "talk": x.get("of"), **{k: x[k] for k in ("read", "reply_at") if x.get(k)},
+                            "about": x.get("about") or None, "asked": {"card": x.get("card") if x.get("card") in is_open else None, "topic": of_ if topic else None, **({} if topic or x.get("card") in is_open else {"talk": x.get("of")})}})
     return out
 
 
@@ -108,12 +114,12 @@ def linked(own, copies, name):
     """What became of the card whose link the page was opened with, or None if no machine here says what its links are (`called` in `core/road.py`: an older one).
     `state`: open, answered (`waits`: here, and its machine hasn't taken it yet), closed (nobody had to answer any more), or gone: it isn't here, which is
     all that is known of a private one. `topic`: that of one that isn't open; the page knows an open one's."""
-    known = False
+    known, name = False, road.plain(name)  # the page works it out without that
     for copy in copies:
         events = lines(copy)
         book = asked(events)
         known = known or any(c.get("called") for c in book.values())
-        found = [c for c in book.values() if c.get("called") == name]
+        found = [c for c in book.values() if name in (c.get("called"), c.get("id"))]  # its old link's name, or the card's own
         if not found:
             continue
         c = next((c for c in found if not c["end"]), found[-1])  # a plan that changed is a new card under the same name
@@ -256,7 +262,7 @@ def on_page(own, events, now):
 def boxes(events, here):
     """The projects something may be written on, each with its quick questions and what was pressed there. `here`: `on_page`'s."""
     newest = {e["of"]: e.get("what") for e in of(events, "view")}
-    return [{"id": i, "project": w["project"], "quick": w.get("quick", []), "pressed": here.get(i, []), "buttons": buttons.of("project", w)} for i, w in newest.items() if w and w["kind"] == "project" and w.get("box")]
+    return [{"id": i, "project": w["project"], "quick": w.get("quick", []), "older": w.get("older_quick", 0), "pressed": here.get(i, []), "buttons": buttons.of("project", w)} for i, w in newest.items() if w and w["kind"] == "project" and w.get("box")]
 
 
 def show(own, copy, now=None):
@@ -271,7 +277,7 @@ def show(own, copy, now=None):
     asleep = {p["card"]: 0 if p["do"] == "back" else cards.snooze_end(p["text"], p["at"]) for p in presses  # put off or brought back here, before the Mac has it: the last counts
               if p["id"] not in taken and (p["do"] == "back" or p["do"] == "snooze" and p["text"] in cards.SNOOZE)}
     for ident, found in on_plans(events).items():
-        threads[ident] = sorted([*threads.get(ident, []), *found], key=lambda m: m["at"])[-said.KEPT:]
+        threads[ident] = sorted([*threads.get(ident, []), *found], key=lambda m: m["at"])
     takes = copy.heard.get("road", 0)
     out = {"cards": [card_row({**c, "until": asleep.get(c["id"], c["until"])}, copy.machine, threads.get(c["id"], []), now, takes)
                      for c in book.values() if not c["end"] and c["id"] not in answered],
@@ -279,6 +285,8 @@ def show(own, copy, now=None):
     out["projects"] = projects(events, {c["id"]: c for c in out["cards"]}, answered, now, [p for p in presses if p["do"] == "seen" and p["id"] not in taken])
     here = on_page(own, events, now)
     out["boxes"] = boxes(events, here)
+    out["talked"] = [{**x, "card": k} for k, v in here.items() for x in v if x["do"] in road.ON_TALK]  # pressed under a talk: `card` is its `of`
+    out["pressed"] += [{**x, "project": None, "title": None} for x in out["talked"] if x["state"] == "unused"]
     for p in out["projects"]:
         p["pressed"] = [x for x in here.get(p.get("id"), []) if x["do"] == "ok"]  # what is pressed in its box shows there
         for t in p["topics"]:
@@ -286,17 +294,16 @@ def show(own, copy, now=None):
             # what wasn't used is said on the first page too: who pressed may not come back to this one
             out["pressed"] += [{**x, "card": t["id"], "project": p["project"], "title": t["title"]} for x in t["pressed"] if x["state"] == "unused"]
     out["pressed"] += [{**x, "card": b["id"], "project": b["project"], "title": None} for b in out["boxes"] for x in b["pressed"] if x["state"] == "unused"]
+    talk = talks.ids(log)
     for m in reversed(log):
-        if m["at"] < now - WEEK:
-            continue
         row = {"id": m["id"], "at": iso(m["at"]), "kind": m["kind"], "private": bool(m.get("private")), "project": m.get("project")}
         if not row["private"]:
             text, came, card = m.get("text", ""), m["came"], book.get(m.get("card"))
-            row.update(text=text, came=came.get("text") if came else None, card=m.get("card") if m.get("card") in is_open else None,
+            row.update(text=text, talk=talk[m["id"]], came=came.get("text") if came else None, card=m.get("card") if m.get("card") in is_open else None,
                        about=first_line(card.get("text", "")) if card and not card.get("private") else None)
             if m["stands"]:  # as the Mac's Messages says it. An older Mac doesn't send it
                 row.update(state=m["stands"].get("is"), says=m["stands"].get("text"))
-        if m["kind"] == "report":
+        if m["kind"] == "report" and m["at"] >= now - WEEK:  # an older one keeps its words in Messages
             fin = result_row(row, m.get("result"), m.get("left"), here.get(m["id"], []), takes, threads.get(m["id"], []))
             out["fin"].append(fin)
             out["pressed"] += [{**x, "card": m["id"], "project": row["project"], "title": fin["title"]} for x in fin.get("pressed", ()) if x["state"] == "unused"]
@@ -344,6 +351,8 @@ def looked(record, copies, topic, newest):
     with record.alone():
         copy = next((c for c in copies() for w in [next((e.get("what") for e in reversed(of(lines(c), "view")) if e["of"] == topic), None)]
                      if w and w["kind"] in ("topic", "project") and not w.get("private")), None)
+        copy = copy or next((c for c in copies() for e in {e["of"]: e for e in of(lines(c), "view")}.values()  # or a talk's own page
+                             if any(x.get("of") == topic for x in ((e.get("what") or {}).get("quick") or (e.get("what") or {}).get("page", {}).get("talk") or ()))), None)
         if not copy:
             return True, "That topic isn't there any more."
         if len(newest) > 40:
@@ -368,6 +377,8 @@ def act(record, copies, ident, do, words, name):
         if any(p["id"] == name for p in own):
             return None  # sent again after a reply that was lost
         copy, what = next(((c, w) for c in there for w in [next((e.get("what") for e in reversed(of(lines(c), "view")) if e["of"] == ident), None)] if w), (None, None))
+        if do in road.ON_TALK:
+            return on_talk(record, own, there, ident, do, words, name)
         if not what and do in road.ON_RESULT:
             return on_result(record, own, there, ident, do, words, name)
         if not what or what.get("private") or what["kind"] not in ("topic", "project"):
@@ -409,6 +420,32 @@ def on_result(record, own, there, ident, do, words, name):
         return why[0].upper() + why[1:]
     if not words:
         return "Nothing was written."
+    taken = {e["press"] for e in of(lines(copy), "taken")}
+    if not any((p["card"], p["do"], p["text"]) == (ident, do, words) and p["id"] not in taken for p in own):  # once is enough
+        record.add({"ev": "press", "id": name, "at": time.time(), "card": ident, "do": do, "text": words})
+    return None
+
+
+def on_talk(record, own, there, ident, do, words, name):
+    """The same for a talk: only on one whose lines a picture here has, and only if its machine knows the word."""
+    def has(w):
+        return any(x.get("of") == ident for x in (*(w or {}).get("quick", ()), *(w or {}).get("page", {}).get("talk", ())))
+    copy = next((c for c in there if any(has(w) for w in {e["of"]: e.get("what") for e in of(lines(c), "view")}.values())), None)
+    if not copy:
+        return "That isn't there any more."
+    if copy.heard.get("road", 0) < 6:
+        return "The Mac has an older version that can't take this yet."
+    if do == "desk" and copy.heard.get("road", 0) < 7:
+        return "The Mac has an older version that can't take this yet."
+    if do in ("make", "desk") and words:
+        return "That isn't a button."
+    if do == "more":
+        why = unsaved.told(words)
+        if why:
+            unsaved.note(record.folder, "gi", "press", words)
+            return why[0].upper() + why[1:]
+        if not words:
+            return "Nothing was written."
     taken = {e["press"] for e in of(lines(copy), "taken")}
     if not any((p["card"], p["do"], p["text"]) == (ident, do, words) and p["id"] not in taken for p in own):  # once is enough
         record.add({"ev": "press", "id": name, "at": time.time(), "card": ident, "do": do, "text": words})

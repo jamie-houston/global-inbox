@@ -1,5 +1,5 @@
 """The sessions the user sits in: list, find, open, message, label and close one, and read what was said in it. The one file that runs `hc`
-and Herdr and reads what Claude keeps of its sessions. `task-session` is the only program that uses it.
+and Herdr and reads what Claude keeps of its sessions. `task-session` uses it, and `speed-facts` for where the histories are.
 Another session app is another file with these functions: `tests/stand_in_sessions.py` is one, and `tests/test_sessions_swap.py` runs `task-session` on it.
 
 A terminal is a dict as `hc get` gives it: address, name, labels, argv (what it was started with), created_ms, parent, die_with_parent. What

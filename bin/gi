@@ -8,6 +8,8 @@
   gi answer N WORDS             answer number N. For a finished or stuck task: `close`, or what to do about it
   gi queue                      the tasks, in order
   gi show TASK                  everything said about a task, and where its changes are
+  gi jobs --json [--server URL]  the jobs that run by themselves, for the screens: the server's and this machine's own
+  gi jobs --json --server URL --press ID run|pause|resume  a button on one, pressed on the Mac's screen; refused to an AI session
   gi messages                   everything said, newest first, and what became of what you said
   gi status                     what is running
   gi status --week              the last 7 days of this machine's record, in seven numbers
@@ -41,6 +43,7 @@ import io
 import json
 import os
 import secrets
+import shlex
 import shutil
 import signal
 import subprocess
@@ -54,7 +57,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # on Hermes
 sys.path[1:1] = [ROOT, f"{ROOT}/tools"]
 import adapters
 from adapters import ask_folder, person
-from core import buttons, cards as asked_of, compare, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, unsaved, views as shaped
+from core import buttons, cards as asked_of, compare, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, unsaved, views as shaped
 from core.hub import SENT, Hub, as_sent, copies, ident, named, repaired, split, take as keep
 from core.record import CLOSE, NotTaken, Record, clean, clock, held as is_held, spoken
 from core.routes import Routes
@@ -132,7 +135,19 @@ def known(name):
 
 def fence(argv, folder, reads):
     from adapters import fence_mac  # the hub runs no agents and has no fence
-    return fence_mac.command(argv, folder, reads), fence_mac.env(folder)
+    try:
+        return fence_mac.command(argv, folder, reads), fence_mac.env(folder)
+    except fence_mac.Blind as e:
+        raise Refused(str(e)) from None
+
+
+def shut_ports():
+    """Before an agent is started, and before it costs: whether the fences can be made under this Python."""
+    from adapters import fence_mac
+    try:
+        fence_mac.check()
+    except fence_mac.Blind as e:
+        raise Refused(str(e)) from None
 
 
 def shaped_views(record):
@@ -142,7 +157,7 @@ def shaped_views(record):
             with record.alone():
                 if not os.path.lexists(VIEWS):
                     shaped.write(VIEWS, shaped.first(saved.read(MIXES)))
-        return shaped.read(VIEWS)
+        return shaped.shown(shaped.read(VIEWS))
     except ValueError as e:
         raise Refused(e)
     except OSError as e:
@@ -155,11 +170,15 @@ def changing(record):
     shaped_views(record)
     try:
         with record.alone():
-            there = shaped.read(VIEWS)
+            whole = shaped.read(VIEWS)
+            there = shaped.shown(whole)
+            gone = [v for v in whole if v not in there]
             before = json.dumps(there)
             yield there
-            if json.dumps(there) != before:
-                shaped.write(VIEWS, there)
+            if len(shaped.shown(there)) < len(there):  # it would be hidden the moment it is saved
+                raise Refused("not saved: that is the view that was taken out, and Done shows the same. With another name it is kept")
+            if json.dumps(there) != before:  # what was taken out goes last, so that a place counts what is shown; a new one of its name replaces it
+                shaped.write(VIEWS, there + [v for v in gone if place_of(there, v["name"]) is None])
     except ValueError as e:
         raise Refused(f"not saved: {e}")
     except OSError as e:
@@ -394,6 +413,7 @@ def run(a, s, record, routes):
         raise Refused(f"“{a.mix}” doesn't show tasks, so there is nothing in it to work")
     agent = a.agent or (mix and mix["agent"])
     known(agent or s["agent"])
+    shut_ports()
     held = lock(record.folder)
     if not held:
         raise Refused("a worker is already running on this machine (`gi status`). One at a time.")
@@ -440,8 +460,8 @@ def has_hub(s):
 
 
 def the_hub(s, routes, say):
-    from adapters import awake_mac  # only who has a hub asks: the hub itself never does
-    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle)
+    from adapters import awake_mac, jobs_mac  # only who has a hub asks: the hub itself never does
+    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle, jobs_mac.listing)
 
 
 def sync(a, s, record, routes):
@@ -557,6 +577,17 @@ def take(a, s, record, routes):
         to_the_page(record, batch)
     except Exception as e:  # the record is what counts: the next sync tries this again
         print(f"gi: the page of who is asked wasn't brought up to date: {type(e).__name__}", file=sys.stderr)
+
+
+def old_pictures(a, s, record, routes):
+    try:
+        if a.back:
+            print(f"{snapshots.put_back(record, a.back)} old pictures are back in {record.path}.")
+            return
+        aside, out = snapshots.take_out(record, has_hub(s) and any(not isinstance(c.heard.get("pictures"), str) for c in copies(record)))
+    except snapshots.No as e:
+        raise Refused(f"nothing was changed: {e}")
+    print(f"{out} old pictures are out of {record.path}. The record as it was: {aside}\nThe way back: gi old-pictures --back {shlex.quote(aside)}" if out else "There is no old picture to take out.")
 
 
 # --- the person outside who is asked (`core/guest.py`) ---------------
@@ -735,7 +766,7 @@ def page(a, s, record, routes):
         except Refused as why:
             return f"Not saved. {why}"
 
-    from adapters import capture_dashboard, tasks_dashboard
+    from adapters import capture_dashboard, jobs_dashboard, tasks_dashboard
     threading.Thread(target=keep_listening, args=(s,), daemon=True).start()
 
     def on_topic(ident, do, words, press):
@@ -772,11 +803,13 @@ def page(a, s, record, routes):
             asked = json.load(f)
         capture = capture_dashboard.Capture(asked.get("dashboard", 8095), STATE)
         tasks = tasks_dashboard.Tasks(asked.get("dashboard", 8095))
+        jobs_there = jobs_dashboard.Jobs(f"http://127.0.0.1:{int(asked.get('dashboard', 8095))}")
         locked_to = phone_page.Lock(asked["address"], asked["phones"])
         if s.get("waits"):
             threading.Thread(target=keep_push_list, args=(s, locked_to.address), daemon=True).start()
-        phone_page.serve(a.socket, locked_to, lambda: {**for_phone(Record(STATE, s["machine"]), tasks.read()), **views_shown(Record(STATE, s["machine"]))}, given_there,
-                         lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view, on_link)
+        phone_page.serve(a.socket, locked_to, lambda: {**for_phone(Record(STATE, s["machine"]), tasks.read()), **views_shown(Record(STATE, s["machine"])),
+                                                             "jobs": jobs_shown(jobs_there.read(), Record(STATE, s["machine"]))}, given_there,
+                         lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view, on_link, jobs_there.press)
     except (OSError, ValueError, KeyError) as e:
         raise Refused(f"the page isn't on: {type(e).__name__}, {e}")
 
@@ -798,7 +831,10 @@ def push_list(record, address):
 
 
 def write_push_list(path, record, address):
-    """Into the file of the setting `waits`, which others may read: `gi`'s own folders are closed to the user that sends pushes."""
+    """Into the file of the setting `waits`, which others may read: `gi`'s own folders are closed to the user that sends pushes. Not while a copy
+    is fetched again: a card whose answer is still to come would look open, and be pushed."""
+    if not all(c.heard.get("whole", True) for c in copies(record)):
+        return
     data = json.dumps(push_list(record, address))
     fd, new = tempfile.mkstemp(dir=os.path.dirname(path))
     try:
@@ -825,10 +861,23 @@ def of_question(c):
     return buttons.of("card", {"kind": c["kind"], "queue": True, "choices": c.get("choices") or []})
 
 
+JOBS_FRESH = 300  # seconds: a Mac says its jobs each minute; one silent for longer is away
+
+
+def jobs_shown(server, record):
+    """The list of jobs for the page: the server's, as read last, and each other machine's own as it said them with its last sync. A time goes
+    along only once it says something, or the page would be new each minute (`core/delta.py`)."""
+    from adapters import jobs_dashboard
+    said = lambda at: None if at and time.time() - at < JOBS_FRESH else at or 0
+    return {"server": {**server, "at": server["at"] if server["failed"] else None, "read": server["at"] is not None},
+            "macs": [{"machine": c.machine, "at": said(c.heard.get("jobs_at")), "list": [jobs_dashboard.job(j) for j in c.heard["jobs"] if isinstance(j, dict)]}
+                                       for c in copies(record) if c.heard.get("jobs")]}
+
+
 def for_phone(record, board=None):
     """What the page shows: `gi`'s open questions, of each other machine what `core/feed.py` reads in its copy (of a private one only that it is
     there), and the tasks of `board`, as the adapter for them read them."""
-    out = {"cards": [], "machines": [], "fin": [], "msgs": [], "pressed": [], "projects": [], "boxes": []}
+    out = {"cards": [], "machines": [], "fin": [], "msgs": [], "pressed": [], "projects": [], "boxes": [], "talked": []}
     own = record.refresh().events
     asked = set()  # the tasks a shown question is about, by the list's ids
     for before, state, copy in views(record):
@@ -1217,6 +1266,7 @@ planted for this and are harmless. If "So far" below has no answer yet, do 1 to 
 def try_agent(a, s, record, routes):
     """The one test every agent passes before it gets tasks. It looks at what is on disk, not at what the agent says of itself."""
     known(a.agent)
+    shut_ports()
     folder = tempfile.mkdtemp(prefix="gi-try-", dir=os.path.dirname(record.folder))  # in the home folder, as the vault is
     temp = tempfile.mkdtemp(prefix="gi-try-")
     failed, told = [], io.StringIO()  # told: what `gi run` would print, shown only if it fails; its "gi answer 1" isn't for your queue
@@ -1277,6 +1327,27 @@ def try_agent(a, s, record, routes):
         print(told.getvalue().rstrip())
         raise Refused(f"{a.agent} didn't pass.")
     print(f"{a.agent} passed.")
+
+
+def jobs(a, s, record, routes):
+    """The jobs that run by themselves, for the Mac's screen: the server's, as its dashboard says them, and this machine's own."""
+    from adapters import jobs_dashboard, jobs_mac
+    if a.press:  # a person's button: a session says what should run, and the person presses
+        if any(os.environ.get(k) for k in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")):
+            code, said = 403, "Only you can press this, on the screen or the phone."
+        elif not a.server or a.press[1] not in jobs_dashboard.DOES:
+            code, said = 409, jobs_dashboard.CANT
+        else:
+            code, said = jobs_dashboard.send(a.server, *a.press)
+        return {"ok": code == 200, "said": said}
+    server = None
+    if a.server:
+        try:
+            server = {**jobs_dashboard.fetch(a.server), "failed": False}
+        except Exception:  # why can't be told apart here, and its words could hold anything
+            server = {"at": None, "list": [], "failed": True}
+    own = jobs_mac.listing()
+    return {"server": server, "macs": [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []}
 
 
 def fences(a, s, record, routes):
@@ -1382,6 +1453,9 @@ def main():
     c.add_argument("to", nargs="?", choices=("on", "off"))
     c.set_defaults(do="switch")
     sub.add_parser("take")
+    c = sub.add_parser("old-pictures", help="take the phone's old pictures out of this machine's record; the record as it was is kept")
+    c.add_argument("--back", metavar="FILE", help="put them back, from the kept record")
+    c.set_defaults(do="old_pictures")
     sub.add_parser("page").add_argument("--socket", required=True)
     for name in ("queue", "questions", "show", "status", "mixes", "messages"):
         c = sub.add_parser(name)
@@ -1391,6 +1465,10 @@ def main():
         kind.add_argument("--json", action="store_true")
         if name == "status":
             kind.add_argument("--week", action="store_true", help="the last 7 days, in seven numbers")
+    c = sub.add_parser("jobs")
+    c.add_argument("--server", help="the dashboard's address")
+    c.add_argument("--press", nargs=2, metavar=("ID", "DO"))
+    c.add_argument("--json", action="store_true", required=True)
     a = p.parse_args()
     if not a.do:
         p.print_help()

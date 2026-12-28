@@ -41,7 +41,7 @@ def fence(argv, folder):
     own = [f"{folder}/{n}" for n in ("work", "job", "tmp")]
     profile = "\n".join((
         "(version 1)", "(allow default)",
-        "(deny file-write*)", f'(allow file-write* {paths("subpath", *own, state)} (literal "/dev/null"))',
+        "(deny file-write*)", f'(allow file-write* {paths("subpath", *own, state)} (literal "/dev/null"))', fence_mac.stays(folder),
         f'(deny file-write* {paths("subpath", *(f"{state}/{n}" for n in NOT_ITS))})',
         f'(deny file-write-unlink {paths("literal", state)})',  # else it moves the whole folder into its own, changes them there and puts it back
         fence_mac.hidden(home),

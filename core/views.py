@@ -25,8 +25,10 @@ TASK_FIELDS = ("area", "topic", "priority", "minutes", "deadline", "agent")  # w
 ACTIVE = "*active"  # a `project`: any whose note is active
 
 # what the list is filled with the first time. From then on they are like any other
-START = (("Waiting on me", {"status": "needs"}), ("Due today", {"due": "today"}), ("Plans to approve", {"status": "needs", "step": "plan"}),
-         ("What everything did", {"what": "topic", "show": "last", "group": "none", "order": "new"}))
+START = (("Waiting on me", {"status": "needs"}), ("Due today", {"due": "today"}), ("Plans to approve", {"status": "needs", "step": "plan"}))
+# a starting one that was taken out (Done shows the same). Still as it started, it isn't shown, and stays in the file: an older
+# version shows it again. One the person changed is theirs
+RETIRED = (("What everything did", {"what": "topic", "show": "last", "group": "none", "order": "new"}),)
 
 
 def may(what, status="", step=""):
@@ -179,6 +181,12 @@ def read(path):
 
 
 write = mixes.write
+
+
+def shown(there):
+    """The list without the starting ones that were taken out."""
+    gone = [whole({"name": name, **fields}) for name, fields in RETIRED]
+    return [v for v in there if v not in gone]
 
 
 def fields(view):

@@ -2,7 +2,7 @@
 
 Not set up yet? The [README](../README.md) at the top comes first. Everything in the pictures is made up.
 
-Open it in Herdr: press Cmd-Shift-P, type `Overview`, press Enter.
+Open it in Herdr: press Cmd-Shift-P, type `Overview`, pick **Overview: projects and tasks**.
 
 1. [All projects](#all-projects): what needs you
 2. [A question](#a-question)
@@ -30,15 +30,15 @@ Under each question stands what it asks of you and how long that takes, as a gue
 Number gone? You are done here. **Finished**, further down, says what came out this week. Lines like that one, with **▸** and a number, are folded: press one to open it.
 
 **Red** needs you, or stopped. **Green** is being worked on, or came out. **Yellow** waits for something else. **Next new** goes to the next topic with news.
-**Whose**, on top, keeps the whole page to one project.
+
 
 **Too much on the page?** Show a part of it:
 
-1. Press **Filter** and pick: what, which project, in which state.
+1. Press **Filter** and pick: what, which project, in which state. This is also how you keep the page to one project.
 2. Want it again tomorrow? Press **Save as a view** and give it a name. It becomes a button on top.
 3. Press that button to see it, press it again for everything. **Edit views** renames, moves and deletes them.
 
-Four are there from the start: **Waiting on me**, **Due today**, **Plans to approve** and **What everything did**.
+Three are there from the start: **Waiting on me**, **Due today** and **Plans to approve**.
 
 If something waits for you and your pick hides it, one line on top says so. Nothing in it, but a topic fits? Press **Show topics**.
 
@@ -81,7 +81,8 @@ Nothing is built before you approve.
 
 Press a project at the left.
 
-- **The box on top:** type a question and press **Ask**, or a name and press **New topic**. The reply comes under the box. **Make it a topic** goes on with it.
+- **The box on top:** type a question and press **Ask**, or a name and press **New topic**. What you asked stands under the box as a talk, with its reply: press it to read it all. **Make it a topic** there goes on with it.
+- **The view buttons:** those of All projects that can show one project. Press one, and press it again for everything.
 - **Needs you:** only this project's questions and plans.
 - **Below that:** its topics. A topic is one thing being worked on. What stopped or is in progress is open; **Planned**, **Waiting**, **No plan yet** and **Done** are a line each: press one to open it.
 - **Go to session** opens the Claude tab that works on it.
@@ -97,8 +98,6 @@ The button is there once the project has a `decisions.md` in its folder, which c
 
 "Syncthing kept two versions" on top means a second copy of the file lies beside it, under the name shown: compare them and delete one.
 
-The phone has no such page yet: read and change the same file in Obsidian there.
-
 ## A topic
 
 ![A topic's page: where it stands, its steps, your answers, what came out](pictures/overview-topic.png)
@@ -109,7 +108,7 @@ Press a topic. From the top:
 2. **Steps and tasks,** beside **Your answers**. Changed your mind? Press **Change**.
 3. **What you decided on:** the plan you approved, word for word as it was then. Press it to read it.
 4. **What came out:** what the sessions reported. New things are marked.
-5. **Write here:** ask about it. The reply comes there.
+5. **Talks:** what was asked about it. Type in the box under them to ask something; the reply comes there.
 6. **Start,** at the bottom, opens a session for the next step. With no plan yet it says **Make a plan**.
 
 In the picture the topic waits for an answer, so its buttons are on the question.
@@ -135,8 +134,10 @@ All of them in one list, as in the picture: press **Filter** on All projects, th
 
 What you said to a session, and what became of it. Look here when you think an answer got lost.
 
-- **no answer yet:** the session has it.
+- **no answer yet:** the session has it. Other words there say where it is, such as **not picked up yet** or **no answer came**.
 - **answered:** press the line to read what came back.
+- What was said back and forth about one thing is one line. A blue dot says there is a reply you haven't read.
+- A card you answered is here too. The page lists the last 30 days, and nothing is deleted from the record.
 - What you asked on a topic, a project or a plan is here too: press it to go there.
 - Did a session end without answering? Then a card comes up with **Send again** and **No answer needed**.
 
@@ -150,7 +151,7 @@ Type a word at the top right. It looks in topics, questions, plans, messages and
 
 <img src="pictures/overview-column.png" width="340" alt="Overview in a narrow column: one thing at a time">
 
-Make the tab narrow and it shows one thing at a time. Press a line to go in, **‹ Back** to go out.
+Make the tab narrow and it shows one thing at a time. Press a line to go in. The **‹** button on top goes back one page at a time, as it does in the wide tab.
 
 ## What is behind it
 

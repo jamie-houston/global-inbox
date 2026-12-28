@@ -1,26 +1,52 @@
-# Overview
+# Global Inbox
 
-One tab in [Herdr](https://herdr.dev) that shows your projects, what each Claude Code session is doing, and what it needs from you. You press Start,
-a session asks its questions on a card, you press an answer, and you see what came out. Overview keeps all of it in files on your Mac and has no server. What
-Claude reads goes to Anthropic, as in any Claude Code session.
+One tab in [Herdr](https://herdr.dev) that shows your projects, what each Claude Code session is doing, and what it needs from you; the screen is called
+Overview. You press Start, a session asks its questions on a card, you press an answer, and you see what came out. Global Inbox keeps all of it in files on
+your Mac and has no server. What Claude reads goes to Anthropic, as in any Claude Code session.
 
-![Overview: a session asks if the cat is black or orange](overview.png)
+For now this is a copy that gets new versions from time to time; the full code comes into this same repository later.
 
-What each screen does, with pictures: [docs/overview.md](docs/overview.md). Setting it up is below.
+![Overview: the projects, and what needs you in each, with one question open to answer](docs/pictures/overview-projects.png)
+
+## What it does
+
+- **Projects and topics:** one page says where each stands and which needs you.
+- **Questions on a card:** a session asks, you press an answer or type your own, and it goes on.
+- **Plans in parts:** read each part, change or ask about it, and approve before anything bigger is built.
+- **Sessions:** start Claude on a topic's next step, go to its tab, and read what came out.
+- **Messages:** what you said, what came back, and what is still unanswered.
+- **Decisions:** what is decided on a project, in one file, by subject.
+- **Search and saved views:** find a word, or keep a filter as a button.
+- **Quick questions:** ask about a project or a topic without opening a session.
+- **An agent that works alone:** give it a task, and it works on a branch of its own or looks something up.
+
+Each screen with a picture: [docs/overview.md](docs/overview.md). Setting it up is below.
+
+## The pieces
+
+| Piece | What it is | Where it is |
+|---|---|---|
+| Overview | The tab you look at and press in | In Herdr |
+| `task-session` | The command behind its buttons, which your sessions use too | This folder, `bin/` |
+| The record | What was asked, answered and reported | `~/.local/state/task-session` and `~/.local/state/gi` |
+| `gi` | The agent that works alone | This folder, `bin/` |
+| Skill `overview` | Tells a session how to ask and report | This folder, `share/skills/` |
+| Your notes folder | A note for each project, and its decisions | `~/overview-notes` |
+| Herdr and Claude Code | Other people's, which you need first | Steps 2 and 3 below |
 
 **Before you start:** Claude can read and change files here, with the same permissions as any Claude Code session you start yourself. Use it only on code
 your employer allows it on.
 
 You need a Mac with an Apple chip, and a Claude account that includes Claude Code. It takes four downloads.
 
-## What it does on your Mac
+## What it touches on your Mac
 
 - **Reads:** your notes folder (`areas/` and `resources/` in it), and what Claude Code itself keeps of every session on this Mac (`~/.claude/sessions` and
   `~/.claude/projects`), also of those you started elsewhere. That is how it knows how a session is doing.
 - **Sends:** Overview itself sends nothing. Claude sends what it reads to Anthropic, under your account.
 - **Costs:** what your sessions use of your Claude plan. No session starts by itself: you press a button, and it waits for your `go`. An answer you press makes
   the session that asked go on. **Ask** and **Write here** each start a short run that can only read, stopped after two minutes or $0.25 at list price, which
-  your plan covers. Which model each kind of session gets: `~/overview/skills/project/bin/launch --list`.
+  your plan covers. Which model each kind of session gets: `~/global-inbox/skills/project/bin/launch --list`.
 - **Changes in Claude's settings:** one line in `~/.claude/settings.json`, under `hooks`, `SessionStart`. It runs whenever a Claude session starts on this Mac,
   yours too, and writes down which session it is, when it began and for which project, in `~/.local/state/task-session`. It gives Claude no permission. Every
   session can also see one new skill, `overview`.
@@ -83,31 +109,35 @@ open ~/Applications/Herdr.app
 You should see: Herdr's window with a welcome. Press Next (on the page about other machines: Not now) until the button says **Open a space**. Press it.
 You now have a tab with a terminal.
 
-**4. Overview**
+**4. Global Inbox**
 
-This is the folder that this guide is in. It has to stand in your home folder and be called `overview`:
+This is the folder that this guide is in. It has to stand in your home folder and be called `global-inbox`:
 
-- **You have it as a folder:** in Finder press Cmd-Shift-H, which is your home folder. Drag this folder there and name it `overview`.
-- **You get it with git:** `git clone`, then its address, then `~/overview`.
+- **You have it as a folder:** in Finder press Cmd-Shift-H, which is your home folder. Drag this folder there and name it `global-inbox`.
+- **You get it with git:**
+
+  ```sh
+  git clone https://github.com/jamie-houston/global-inbox.git ~/global-inbox
+  ```
 
 It runs from there, so keep it. Then, in Terminal:
 
 ```sh
-sh ~/overview/install.sh
+sh ~/global-inbox/install.sh
 ```
 
 You should see:
 
 ```
-Overview is installed from ~/overview. Keep that folder: it runs from there.
+Overview is installed from ~/global-inbox. Keep that folder: it runs from there.
 Made your settings: ~/.config/gi/settings.json
 Made a notes folder with a first project: ~/overview-notes
-Next: in Herdr press Cmd-Shift-P, type Overview, press Enter.
+Next: in Herdr press Cmd-Shift-P, type Overview, pick Overview: projects and tasks.
 ```
 
 **5. Open it**
 
-In Herdr press Cmd-Shift-P, type `Overview`, press Enter.
+In Herdr press Cmd-Shift-P, type `Overview`, pick **Overview: projects and tasks**.
 
 You should see: a tab named Overview, with **first-project** on the left. Keep this tab open: once a minute it looks how your sessions are doing.
 
@@ -139,6 +169,7 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
   they work together with Overview, and changes nothing before your yes.
 - **Other folders:** change them in `~/.config/gi/settings.json`. `vault` is your notes folder (projects are under `areas/` in it), `repos_folder` where
   your repos are. Add `"me": "sam"` and sessions call you Sam.
+- **Your own launcher:** `"launcher"` in that file is the full path of a program of yours that starts sessions in place of `skills/project/bin/launch`, called the same way.
 
 ## If something goes wrong
 
@@ -148,6 +179,7 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 | An installer is blocked, or macOS won't open Herdr | Your employer manages this Mac: ask them to allow Apple's command line tools, Claude Code and Herdr |
 | `Stopped, nothing changed` | It names what is missing or in the way. It never replaces a file it didn't make: rename that file, then run it again |
 | `settings.json can't be written` | Something else manages Claude's settings. Overview needs its one line under `hooks`, `SessionStart` there: it is `HOOK =` in `share/install.py`. Once it is in, run step 4 again |
+| "macOS doesn't show this Python which ports other programs have" | `gi` runs under Homebrew's Python, and no agent or test is started so. In a new Terminal window, type `export PATH="/usr/bin:$PATH"` and start `gi` there. That holds for this window only |
 | Cmd-Shift-P finds no Overview | Run step 4 again. Then type `herdr-app status` in Terminal: it names an error in a panel |
 | "no space yet" | Press Cmd-N in Herdr first |
 | Claude's tab says `command not found: claude` | As the first line here. Then press the button again |
@@ -158,7 +190,7 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 
 ## Bring it up to date, or move it
 
-Put the new folder in the place of the old one (with git: `git -C ~/overview pull`) and run `sh ~/overview/install.sh` again. The same after you move or
+Put the new folder in the place of the old one (with git: `git -C ~/global-inbox pull`) and run `sh ~/global-inbox/install.sh` again. The same after you move or
 rename the folder. Your settings, notes, topics and answers stay. An open Overview tab takes the new version by itself; a session that is open goes on as it was.
 
 ## Take it off
@@ -166,7 +198,7 @@ rename the folder. Your settings, notes, topics and answers stay. An open Overvi
 Close Claude's tabs and the Overview tab, then:
 
 ```sh
-sh ~/overview/install.sh --remove
+sh ~/global-inbox/install.sh --remove
 ```
 
 This takes away the commands, the Overview tab, the skill and the line in Claude's settings. If you changed one of its files, that one stays and it says so.

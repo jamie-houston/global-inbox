@@ -36,6 +36,11 @@
    "fields"
   ]
  },
+ "what-now-board": {
+  "optional": [
+   "put_off"
+  ]
+ },
  "task-session-state": {
   "optional": [
    "answers",
@@ -83,11 +88,11 @@
   ]
  },
  "task-session-glance": {
-  "optional": ["asked_by", "looked", "record", "summary", "file", "request", "room", "until", "card_off", "done", "args", "mac", "words", "short", "size", "waiting", "replied", "none", "thread", "unopened", "card", "about", "quick", "since", "new", "new_at", "read", "buttons"],
+  "optional": ["asked_by", "looked", "record", "summary", "file", "request", "room", "until", "card_off", "done", "args", "mac", "words", "short", "size", "waiting", "replied", "none", "thread", "unopened", "card", "about", "quick", "since", "new", "new_at", "read", "buttons", "talk", "desk", "nothing", "send", "did", "topic", "id", "title", "older_quick", "put", "slow", "took", "theirs"],
   "free": ["chips"]
  },
  "task-session-messages": {
-  "optional": ["main", "thread", "replied", "waits", "none"]
+  "optional": ["main", "thread", "replied", "waits", "none", "talk", "read"]
  },
  "gi-questions": {
   "optional": ["main"]
@@ -99,6 +104,7 @@
   "optional": [
    "request",
    "looked",
+   "theirs",
    "key",
    "ask",
    "choices",

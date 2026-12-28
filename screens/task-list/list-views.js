@@ -21,11 +21,43 @@ export class Views extends Saved {
   }
 
   /** The same, if it is a list here and not the table of tasks. */
-  get now() { return this.shape?.what === "task" ? null : this.shape; }
+  get now() {
+    const here = this.here;
+    if (!here) return this.shape?.what === "task" ? null : this.shape;
+    const v = this.there?.key === here.project && this.list?.find((x) => x.name === this.there.name); // of a project's page: tasks too are lines there
+    return v ? rules.inProject(v, here) : null;
+  }
+
+  /** The project whose own page is shown, {project, area, active}; null on any other page. */
+  get here() {
+    const { topics } = this.view, key = topics.proj;
+    if (!key || key === "Private" || key.startsWith("area:") || topics.opened || topics.allProjects) return null;
+    const p = this.projects().find((x) => x.project === key);
+    return { project: key, area: p?.area ?? "", active: !!p?.active };
+  }
   /** The pressed view of tasks, which the worker can be started on: as it is kept, so not while its picks are changed. It knows no "active" project. */
   get worked() { const v = this.pressed; return v?.what === "task" && !this.draft && v.project !== rules.ACTIVE ? v : null; }
 
-  lit(v) { return this.view.topics.allProjects && super.lit(v); }
+  lit(v) { return this.here ? this.there?.key === this.here.project && this.there.name === v.name : this.view.topics.allProjects && super.lit(v); }
+
+  /** The same views over a project's page. What is pressed there is kept nowhere, and All projects' own stays as it was. */
+  pageRow() {
+    const t = theme(), here = this.here, row = h_flex().id("views").w_full().flex_none().flex_wrap().gap(6).items_center().px(10).py(6);
+    (this.list ?? []).forEach((v, n) => {
+      if (rules.inProject(v, here)) row.child(this.view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.pressHere(v, here.project, cx), this.lit(v), t));
+    });
+    return row;
+  }
+
+  pressHere(v, key, cx) {
+    const view = this.view;
+    this.there = this.lit(v) ? null : { key, name: v.name };
+    for (const k of [MORE, MISSED, SIGNED]) view.unfolded.delete(k);
+    view.pick = null;
+    view.topics.scroll.scroll_to_item(0);
+    this.prepare();
+    cx.notify();
+  }
 
   /** The table follows too. */
   sync() {
@@ -182,9 +214,11 @@ export class Views extends Saved {
   draw(box) {
     const t = theme(), view = this.view, got = this.ready(), { d } = got;
     const say = (words, color = t.dim) => div().w_full().min_w(0).px(10).py(4).text_size(12).text_color(color).child(words);
-    view.topics.unlisted(box, [...got.ids, ...this.outside().map((x) => x.row?.id), ...this.under().map((x) => x.row?.id)]);
+    const here = this.here;
+    view.topics.unlisted(box, [...got.ids, ...(here ? [] : [...this.outside(), ...this.under()].map((x) => x.row?.id))]);
     if (d.missing) box.child(say(d.missing, t.blocked));
-    if (d.empty) {
+    if (d.empty && here) box.child(say("Nothing here now."));
+    else if (d.empty) {
       box.child(div().w_full().p(14).text_size(13).text_color(t.dim).child("Nothing here now. The line above says what this view looks for."));
       const topics = this.topicsInstead();
       if (topics) box.child(topics);

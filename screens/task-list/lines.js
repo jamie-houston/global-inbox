@@ -1,5 +1,5 @@
-// What Overview's lists hold, turned into the things core/view.js picks from, with no UI in it: for Overview's views (list-views.js) and the panel
-// "Any view", which has a link to this file. Tested by tests/test_any_view.mjs. `data` is Overview's own: {glance, cards, board, questions, queue,
+// What Overview's lists hold, turned into the things core/view.js picks from, with no UI in it: for Overview's views (list-views.js).
+// Tested by tests/test_any_view.mjs. `data` is Overview's own: {glance, cards, board, questions, queue,
 // said, stopped}, null for one not read. A thing's `pick` is the line Overview opens for it; a topic or project has `open` instead, {name, key}.
 import "./lib-view.js"; // `viewRules`, from core/view.js
 import * as lib from "./lib.js";

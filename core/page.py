@@ -5,6 +5,7 @@ this file is mostly a lock. A request gets in only if all of this holds:
     itself, over whatever the caller sent. The name on the account is not looked at: every device shares one;
   - it was meant for exactly our address, and an answer was also sent by our own page.
 Nothing here says yes to a request because of something the request says about itself."""
+import gzip
 import html
 import ipaddress
 import json
@@ -15,9 +16,15 @@ import sys
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 
+if __package__:
+    from . import delta
+else:
+    import delta
+
 HERE = os.path.dirname(os.path.realpath(__file__))
-FILES = {"/": ("page.html", "text/html"), "/plan.js": ("plan.js", "text/javascript"), "/view.js": ("view.js", "text/javascript"), "/page.views.js": ("page.views.js", "text/javascript"), "/page.js": ("page.js", "text/javascript"), "/page.css": ("page.css", "text/css")}
+FILES = {"/": ("page.html", "text/html"), "/plan.js": ("plan.js", "text/javascript"), "/view.js": ("view.js", "text/javascript"), "/page.views.js": ("page.views.js", "text/javascript"), "/delta.js": ("delta.js", "text/javascript"), "/page.js": ("page.js", "text/javascript"), "/page.css": ("page.css", "text/css")}
 WORDS, BODY = 4000, 30000  # characters in an answer (what the record keeps), bytes in a request
+ON_THE_MAC = "On the Mac: Cmd-click the link in Herdr, and it opens in Overview.\n".encode()
 MESSAGE = 500  # characters in a message
 SAFE = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; "
@@ -61,7 +68,9 @@ class Lock:
         return None
 
 
-def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None):
+def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None, job=None):
+    before = delta.Sent()
+
     class Handler(BaseHTTPRequestHandler):
         timeout = 10  # for a caller that stops halfway
         server_version, sys_version = "gi", ""
@@ -69,19 +78,27 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
         def log_message(self, *_):
             pass  # no address and no words in a log
 
-        def reply(self, code, data, kind="application/json"):
+        def reply(self, code, data, kind="application/json", more={}):
             data = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
+            if len(data) > 1000 and "gzip" in (self.headers.get("Accept-Encoding") or ""):  # on mobile data
+                data, more = gzip.compress(data, 6), {**more, "Content-Encoding": "gzip"}
             self.send_response(code)
-            for name, value in {**SAFE, "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(data))}.items():
+            for name, value in {**SAFE, **more, "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(data))}.items():
                 self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data)
+
+        def changed(self, value):
+            """A list the page asks for again and again: of it only what changed since the one the phone says it has."""
+            code, data, more = before.reply(self.path, value, self.headers.get("X-Gi-Have"))
+            self.reply(code, data, more=more)
 
         def shut(self, answering):
             why = lock.refuses(self.headers, answering)
             if why:
                 print(f"refused: {why}", file=sys.stderr, flush=True)
-                self.reply(403, b"This page is for one phone only.\n", "text/plain")
+                card = self.path == "/" and not answering  # a card's link, pressed in a browser: the name after `#` never comes here
+                self.reply(403, b"This page is for one phone only.\n" + (ON_THE_MAC if card else b""), "text/plain; charset=utf-8" if card else "text/plain")
             return why
 
         def do_GET(self):
@@ -89,9 +106,9 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
             if self.shut(False):
                 return
             if self.path == "/waiting":
-                self.reply(200, waiting())
+                self.changed(waiting())
             elif self.path == "/sent":  # its own request: whoever is slow to reply must not hold up the cards. It takes nothing from the caller
-                self.reply(200, sent())
+                self.changed(sent())
             elif self.path.startswith("/plan/"):  # a plan's text comes when it is opened, not with the list
                 text = plan(self.path[len("/plan/"):])
                 self.reply(200 if text else 404, {"plan": text})
@@ -122,6 +139,8 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
                 return self.button(body)
             if self.path == "/topic":
                 return self.on_topic(body)
+            if self.path == "/job" and job:
+                return self.on_job(body)
             if self.path == "/view" and view:
                 return self.on_view(body)
             try:
@@ -148,6 +167,18 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
             except (ValueError, KeyError, TypeError, RecursionError):
                 return self.reply(400, {"ok": False, "text": "That isn't a button."})
             code, text = task(ident, do, value, press)
+            self.reply(code, {"ok": code == 200, "text": text})
+
+        def on_job(self, body):
+            """Run now, Pause or Turn on again on a job: its id, the word and the press's own name. Whether the job has that button is `job`'s."""
+            try:
+                given = json.loads(body)
+                ident, do, press = (given[k] for k in ("id", "do", "press"))
+                if not all(isinstance(x, str) and 0 < len(x) <= 80 for x in (ident, do, press)):
+                    raise ValueError
+            except (ValueError, KeyError, TypeError, RecursionError):
+                return self.reply(400, {"ok": False, "text": "That isn't a button."})
+            code, text = job(ident, do, press)
             self.reply(code, {"ok": code == 200, "text": text})
 
         def on_topic(self, body):
@@ -202,17 +233,18 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         print(f"a request broke off: {sys.exc_info()[0].__name__}", file=sys.stderr, flush=True)  # the type only: no words
 
 
-def serve(path, lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None):
+def serve(path, lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None, job=None):
     """`waiting()`: what to show. `answer(card's id, words, "answer" or "discuss")`: why it wasn't taken, or None. `plan(card's id)`: its text or None.
     `add(a message's words, the press)`: (code, what to say). `sent()`: the messages added here and their replies, with the agent's name.
     `task(a task's id, a word, its value, the press)`: (code, what to say), for a button on a task.
     `act(a topic's or project's id, a word, what was typed, the press)`: why it wasn't taken, or None.
     `view(name, fields, rename, place, new, remove)`: (why the list of views wasn't changed or None, {the list as it is now}).
-    `title`: what the browser calls the page. `card(what its link is known by)`: what became of that card, or None."""
+    `title`: what the browser calls the page. `card(what its link is known by)`: what became of that card, or None.
+    `job(a job's id, a word, the press)`: (code, what to say), for a button on a job."""
     folder = os.stat(os.path.dirname(path) or ".")
     if folder.st_uid != os.getuid() or stat.S_IMODE(folder.st_mode) & 0o077:
         raise ValueError("others can open the folder the socket would be in, so it isn't opened")
     if os.path.lexists(path):
         os.unlink(path)  # left by the last run
-    with Server(path, handler(lock, waiting, answer, plan, add, sent, task, act, title, view, card)) as server:
+    with Server(path, handler(lock, waiting, answer, plan, add, sent, task, act, title, view, card, job)) as server:
         server.serve_forever()

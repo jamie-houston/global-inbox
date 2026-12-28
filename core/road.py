@@ -9,14 +9,17 @@ import hmac
 import re
 import secrets
 
-VERSION = 5  # what the hub must know before the phone may be switched on. Each side tells the other its own (`core/hub.py`), so an older one gets no word it doesn't know
-SINCE = {4: ("show-plan",), 5: ("ok", "ok-off", "not-right")}  # words on a topic, by the first road that knows them
-SHAPE = 6  # raise it when more or less goes of a line the hub may already have: the hub then fetches the whole half again, with no off and on
+from core import unsaved
+
+VERSION = 7  # what the hub must know before the phone may be switched on. Each side tells the other its own (`core/hub.py`), so an older one gets no word it doesn't know
+SINCE = {4: ("show-plan",), 5: ("ok", "ok-off", "not-right"), 6: (), 7: ()}  # words on a topic, by the first road that knows them; 6 brought `ON_TALK` and 7 its "desk", none on a topic
+SHAPE = 7  # raise it when more or less goes of a line the hub may already have: the hub then fetches the whole half again, with no off and on
 # What may be pressed on the page of a topic and in the box of a project: these words and no others, on the hub and here
 ON_TOPIC = ("say", "start", "room", "room-now", "room-off", "done", "reopen", "first", "off", "unblock", "show-plan", "ok", "ok-off", "not-right")
 ON_PROJECT = ("ask", "new", "room", "ok")  # `ok` carries a time and ids: `all_ok` in core/topics.py
 ON_RESULT = ("not-right",)  # and on something that came out
-ON_PAGE = frozenset((*ON_TOPIC, *ON_PROJECT, *ON_RESULT))
+ON_TALK = ("more", "make", "desk")  # and on a talk, by the `of` of its lines: go on with it, make a topic of it (road 6), or send it to the front desk (7)
+ON_PAGE = frozenset((*ON_TOPIC, *ON_PROJECT, *ON_RESULT, *ON_TALK))
 WORDED = ("say", "ask", "new", "not-right")  # these carry words of the person's, and `room` does on a project; `off` carries one of PUT_OFF, the others nothing
 PUT_OFF = ("1", "7", "30")  # days
 CLAIM = 600  # seconds a machine has a press for itself once it said so
@@ -66,15 +69,20 @@ def on(events):
         return None
 
 
+def plain(name):
+    """A made name that can't pass for a card number, as one in 65,000 is all digits and does: the look for those (`looked_at` in core/hub.py) would take the words of its line."""
+    return f"a{name[1:]}" if name.isdigit() and unsaved.find(name) else name
+
+
 def changed(secret, ident):
     """An id as the hub has it."""
-    return hmac.new(secret.encode(), ident.encode(), hashlib.sha256).hexdigest()[:16]
+    return plain(hmac.new(secret.encode(), ident.encode(), hashlib.sha256).hexdigest()[:16])
 
 
 def called(key):
     """What the page knows a card's link by. The link has the card's name, which stays on this machine; the page works this out from it (`page.js`), so
     it has no secret in it. Never of a private card: a name can be guessed."""
-    return hashlib.sha256(key.encode()).hexdigest()[:16]
+    return plain(hashlib.sha256(key.encode()).hexdigest()[:16])
 
 
 def pressed(events, copies):
@@ -111,6 +119,23 @@ def shut(e):
         return None
     mark = {} if e["ev"] in ("card_end", "snooze") else {"private": True}  # the card says it already
     return {**{k: e[k] for k in ("ev", "bare", "at", name, *fields) if k in e}, **mark}
+
+
+def renamed(what, secret):
+    """What a picture says (`view`), with every id in it as the hub has it."""
+    out = dict(what)
+    did = lambda x: {"did": [{**d, "id": changed(secret, d["id"])} if "id" in d else d for d in x["did"]]} if "did" in x else {}  # the topic it started
+    if what.get("cards"):
+        out["cards"] = [changed(secret, c) for c in what["cards"]]
+    if what.get("decided"):  # a plan is asked for by its card's id
+        out["decided"] = [{**d, "id": changed(secret, d["id"])} for d in what["decided"]]
+    if what.get("page"):  # a line that is a message says which, and one written on a plan on which
+        out["page"] = {**what["page"], **{k: [{**x, **{f: changed(secret, x[f]) for f in ("of", "card") if f in x}, **did(x)} for x in what["page"][k]] for k in ("answers", "came", "talk")}}
+    if what.get("quick"):  # its talks, by which the page goes on with one
+        out["quick"] = [{**x, **({"of": changed(secret, x["of"])} if "of" in x else {}), **did(x)} for x in what["quick"]]
+    if what.get("topic"):  # a topic's note says which topic, by the id that topic has there
+        out["topic"] = changed(secret, what["topic"])
+    return out
 
 
 def outgoing(events, skipped, dates={}):
@@ -164,15 +189,8 @@ def outgoing(events, skipped, dates={}):
             new[name] = changed(switch["secret"], e[name])
         if ev == "card" and not private and e.get("key"):
             new["called"] = called(e["key"])
-        if ev == "view" and e.get("what", {}).get("cards"):
-            new["what"] = {**e["what"], "cards": [changed(switch["secret"], c) for c in e["what"]["cards"]]}
-        if ev == "view" and e.get("what", {}).get("decided"):  # a plan is asked for by its card's id
-            new["what"] = {**new["what"], "decided": [{**d, "id": changed(switch["secret"], d["id"])} for d in e["what"]["decided"]]}
-        if ev == "view" and e.get("what", {}).get("page"):  # a line that is a message says which, and one written on a plan on which
-            page = e["what"]["page"]
-            new["what"] = {**new["what"], "page": {**page, **{k: [{**x, **{f: changed(switch["secret"], x[f]) for f in ("of", "card") if f in x}} for x in page[k]] for k in ("answers", "came", "talk")}}}
-        if ev == "view" and e.get("what", {}).get("topic"):  # a topic's note says which topic, by the id that topic has there
-            new["what"] = {**e["what"], "topic": changed(switch["secret"], e["what"]["topic"])}
+        if ev == "view" and e.get("what"):
+            new["what"] = renamed(e["what"], switch["secret"])
         if ev == "said" and e.get("key") and keys.get(e["key"]) in cards:
             new["card"] = changed(switch["secret"], keys[e["key"]])
         if ev == "said" and e.get("on_report"):

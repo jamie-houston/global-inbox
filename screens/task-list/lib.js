@@ -36,7 +36,7 @@ export const clip = (text, n) => ((text ?? "").length > n ? `${text.slice(0, n -
 /** "5m", "3h", "2d" since an ISO time. */
 export function ago(iso, now = Date.now()) {
   const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "";
+  if (!(t > 0)) return ""; // 0: from the older files, which had no time
   const s = Math.max(0, Math.round((now - t) / 1000));
   if (s < 60) return "now";
   if (s < 3600) return `${Math.floor(s / 60)}m`;
@@ -225,6 +225,21 @@ function section(key, name, rows, open, pick) {
   return [...out, ...shown, { more: key, words: rest ? `${rest} more from ${name}` : "Show fewer", to: rest ? most + OPEN_STEP : null }];
 }
 
+/** All projects: the first five lines of what needs the user, the open one with them, and one line for the rest. A press there shows them, fifty at a time.
+ *  A heading goes with the lines under it; `big`: one that stands over other headings. */
+function firstFive(entries, open, pick) {
+  const { ALL_SHOWN } = globalThis.viewRules, key = "needs:all", most = open.get(key) ?? ALL_SHOWN;
+  const out = [];
+  let at = 0, hidden = 0, heads = [];
+  for (const x of entries) {
+    if (!x.row) heads = x.big ? [x] : [...heads.filter((h) => h.big), x];
+    else if (at++ < most || x.row.id === pick) { out.push(...heads, x); heads = []; }
+    else hidden++;
+  }
+  if (!hidden && at <= ALL_SHOWN) return out;
+  return [...out, { more: key, words: hidden ? `${hidden} more` : "Show fewer", to: hidden ? most + OPEN_STEP : null, rows: Math.min(hidden, OPEN_STEP) }];
+}
+
 export function folded(key, name, rows, open, pick, tail = "") {
   if (!rows.length) return [];
   const head = { fold: key, name, n: rows.length, tail, open: open.has(key) };
@@ -263,13 +278,14 @@ export function oneList(data, { whose = ALL, by = byProject, open = new Map(), p
   const placed = (project) => named.get(project) ?? named.set(project, place(data, project)).get(project);
   const shows = (project) => visible(placed(project), whose);
   const mine = needs(data, now).filter((l) => visible(l, whose) && !gone(l)).map((l) => ({ ...l, when: l.kind === "question" && !l.when && l.at ? ago(l.at, now) : l.when }));
-  const byGroup = (lines, key) => grouped(lines, by).flatMap((g) => section(`${key}:${g.name}`, g.name, g.rows.map((l) => listRow(l)), open, pick));
+  const byGroup = (lines) => grouped(lines, by).flatMap((g) => [{ sect: g.name, n: g.rows.length }, ...g.rows.map((l) => listRow(l))]); // whole: the cut is over all of them
   const due = mine.filter((l) => l.kind === "task"); // a task that is only due asks less than what waits for an answer
   const family = mine.filter((l) => l.kind === "request"); // the family's stand first, whatever the project
-  const groups = [...(family.length ? [{ sect: "From the family", n: family.length }, ...family.map((l) => listRow(l))] : []),
-    ...byGroup(mine.filter((l) => l.kind !== "task" && l.kind !== "request"), "group"), ...dueFold("due", due, due.length ? [...(due.length > DUE_SHOWN ? [] : [{ sect: "Due", n: due.length, big: true }]), ...byGroup(due, "due")] : [], open)];
+  const few = due.length <= DUE_SHOWN;
+  const groups = [...firstFive([...(family.length ? [{ sect: "From the family", n: family.length }, ...family.map((l) => listRow(l))] : []),
+    ...byGroup(mine.filter((l) => l.kind !== "task" && l.kind !== "request")), ...(few && due.length ? [{ sect: "Due", n: due.length, big: true }, ...byGroup(due)] : [])], open, pick),
+    ...(few ? [] : dueFold("due", due, byGroup(due), open))];
 
-  const waiting = waitingForReply(data, whose).filter((l) => !gone(l)).map((l) => listRow(l, { note: "", right: [l.project, l.when].filter(Boolean).join(" · ") || l.what }));
   const done = finished(data).filter((m) => m.time > now - WEEK && shows(m.project))
     .map((m) => ({ project: placed(m.project).project, time: m.time, m }));
   // a report is worded only if it is shown, as in `search`
@@ -278,15 +294,11 @@ export function oneList(data, { whose = ALL, by = byProject, open = new Map(), p
   const reports = flat ? folded("finished", last, done.map((d) => ({ row: { id: d.m.id }, report: d.m })), open, pick).map(report) : !done.length ? [] : !shut.open ? [shut] : [shut, ...gather(done, byProject) // newest first: the groups come in the order of their newest
     .flatMap(([name, list]) => section(`fin:${name}`, name, list.map((d) => ({ row: { id: d.m.id }, report: d.m })), open, pick).map(report))];
   const today = localToday(new Date(now));
-  const answered = everySaid(data).filter((m) => m.kind === "answer" && m.from.kind === "person" && nameOf(data, m.from) === "you" && localToday(new Date(m.time)) === today && shows(m.project))
-    .map((m) => ({ row: { id: m.id, dot: "grey", title: oneLine(m.about || m.text), right: `You: ${clip(oneLine(m.text), 40)}` } }));
   const off = (data.cards?.snoozed ?? []).filter((x) => shows(x.project ?? x.under)).sort((a, b) => a.until - b.until)
     .map((x) => { const d = new Date(x.until); return { off: { id: x.id, title: x.title, until: `until ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}` } }; });
 
   const below = [
-    ...folded("waiting", "Waiting for a reply", waiting, open, pick),
     ...reports,
-    ...folded("answered", "You answered today", answered, open, pick),
     ...folded("off", "Put off", off, open, pick),
   ];
   return { groups, below, ids: [...groups, ...below].filter((x) => x.row).map((x) => x.row.id) };
@@ -425,6 +437,7 @@ export function columnOf(node) {
 // Where a question, plan, topic or task opens: in the column, or in one tab of the main pane, Details. The layout's own option `details` says so
 // (Settings, Look; docs/screens.md).
 export const DETAILS = "view-details"; // that tab's mod
+export const JOBS = "jobs:"; // in the place of a topic's id: the page of the jobs
 export const OPEN = "needs-me.open"; // shared: what was pressed, for Details to take: {pick} or {topic, key}, and {order, from, at}
 export const THERE = "needs-me.details"; // shared: what Details has open: {pick, topic, key, order, from}. Only Details writes it
 export const TYPED = "needs-me.typed"; // shared: {n, words, plans}: what is half typed and marked, one for Overview and Details. `n` goes up at each change
@@ -461,9 +474,10 @@ export function linkName(raw) {
 
 /** What to say of a linked card that can't just be opened: null for one that is open. */
 export function linkWords(l, now = Date.now()) {
+  if (l.kind && l.kind !== "card") return l.state === "open" ? null : { words: `That ${l.kind} isn't there: it is gone, or was changed.` };
   if (l.state === "open" && l.until <= now) return null;
   const about = l.text ? `\n${clip(l.text.replace(/\s+/g, " "), 200)}` : "";
-  if (l.state === "gone") return { words: `There is no card called “${l.name}”.` };
+  if (l.state === "gone") return { words: l.name.startsWith("card/") ? "That card isn't there: it is gone, or was changed." : `There is no card called “${l.name}”.` };
   if (l.state === "open") return { words: `That card is put off until ${localToday(new Date(l.until))}.${about}`, off: `q:${l.key}` };
   if (l.state === "answered") return { words: `Already answered: “${l.answer}”${about}` };
   return { words: `That card was closed without your answer${l.answer ? `: ${l.answer}` : "."}${about}` };
@@ -564,6 +578,13 @@ function working(status, now, mix, queue) {
   const when = ago(last.at, now);
   return { running: false, start: true, text: `Last run ${last.stopped ? "stopped" : "ended"} ${when === "now" ? "just now" : `${when} ago`}: ${ends}` };
 }
+/** An opened job that hasn't started says where Start is: {words, label, go}, or null. `w`: `worker()` of the same moment; `mine`: the pressed
+ *  view `mix` has this job. It only says and goes there: starting stays with the line above the list. */
+export function startWhere(c, w, mix, mine) {
+  if (!c.unstarted || w.running) return null;
+  if (mix && mine && w.start) return { words: "Start is on the line above the list. It works every job of this view.", label: "Go to Start", go: "list" };
+  return { words: "Start is on a view of tasks. Press one that has this job.", label: "Show the views", go: "views" };
+}
 const ENDED = { cant: "couldn't", later: "to try again" };
 
 // --- a view of tasks and the worker ------------
@@ -611,6 +632,7 @@ export function card(data, pick, thread, now = Date.now()) {
     before: (thread ?? []).filter((m) => m.id !== q?.id).map((m) => ({ id: m.id, who: m.from?.name ?? "", kind: m.kind, text: m.text, when: ago(m.at, now) })),
   };
   if (t?.proof) c.proof = { branch: t.proof.branch, files: t.proof.files ?? [], tests: t.proof.tests ?? "" };
+  if (!q && t?.state === "todo") c.unstarted = true;
   return c;
 }
 
@@ -1182,7 +1204,8 @@ export function messagesOf(data, talk = TALK, whose = ALL) {
   return ofTalk(data, talk).filter((m) => (!talk.who || m.from.name === talk.who || m.to.name === talk.who) && inWhose(m.project));
 }
 export const messageLine = (data, m, now = Date.now()) => ({ id: m.id, mark: m.from.kind, who: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`,
-  title: oneLine(m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended" });
+  title: oneLine(m.began ? `${clip(m.began, 80)} — ${m.newest}` : m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended",
+  ...(m.fresh && { fresh: true }) });
 
 /** Where a message that was written on a plan, a topic or a project opens: {name, key, pick}, the topic (null: the project's page), its project and the plan's card
  *  while that is open. null: it has a page of its own, as one has whose topic is gone, or that its project doesn't show any more. */
@@ -1190,8 +1213,15 @@ export function askedOn(data, glance, id) {
   const m = id?.startsWith("m:s:") ? everySaid(data).find((x) => x.id === id) : null, at = m && globalThis.viewRules.askedAt(m);
   if (!at) return null;
   const t = at.topic && topicOf(glance, at.topic), p = at.project && (glance?.projects ?? []).find((p) => p.project === at.project);
-  if (t) return { name: t.name, key: t.project ?? "", pick: at.card ? `c:q:${at.card}` : null, title: m.text };
-  return p?.quick?.some((x) => x.id === m.message) ? { name: null, key: p.project, pick: null, title: m.text } : null;
+  if (t) return { name: t.name, ...(at.talk && { talk: at.talk }), key: t.project ?? "", pick: at.card ? `c:q:${at.card}` : null, title: m.text };
+  const row = p?.quick?.find((x) => x.id === m.message);
+  return row ? { name: null, talk: row.talk ?? row.id, key: p.project, pick: null, title: m.text } : null;
+}
+
+/** {rest, quiet}: the lines that show, and the user's answers that nothing came back to, which fold into one line. */
+export function quietApart(data, rows) {
+  const quiet = new Set(rows.filter((m) => m.from.kind === "person" && nameOf(data, m.from) === "you" && globalThis.viewRules.quietAnswer(m)));
+  return { rest: rows.filter((m) => !quiet.has(m)), quiet: [...quiet] };
 }
 
 /** Everyone who said or was told something in this view, by name. The user is in all of the first one, so isn't a choice. */
@@ -1211,11 +1241,11 @@ export function saidFailed(data) {
 }
 
 /** What was said before about the same question, task or (with neither) in the same session, oldest first, each with what came back. */
-function earlier(data, { key, task, session, tool = "task-session", pick }, now) {
+function earlier(data, { key, task, session, talk, tool = "task-session", pick }, now) {
   const all = everySaid(data);
   const at = pick ? all.findIndex((m) => m.id === pick) : -1;
   const same = all.slice(pick && at < 0 ? all.length : at + 1).filter((m) => m.tool === tool &&
-    ((key && m.key === key) || (task && m.task === task) || (!key && !task && session && !m.key && !m.task && m.session?.id === session.id)));
+    ((talk && m.talk === talk) || (key && m.key === key) || (task && m.task === task) || (!key && !task && session && !m.key && !m.task && m.session?.id === session.id)));
   const texts = new Set(all.filter((m) => m.from.kind !== "person").map((m) => m.text)); // an answer that is a message of its own shows once
   return same.reverse().flatMap((m) => [{ id: m.id, talk: m.kind === "discuss" || m.kind === "reply", who: nameOf(data, m.from), kind: saidWords(m), text: m.about ? `${m.about}\n${m.text}` : m.text, when: ago(m.at, now) },
     ...(m.came && !texts.has(m.came.text) ? [{ id: `${m.id}-came`, talk: true, who: nameOf(data, m.to), kind: "answer", text: m.came.text, when: ago(m.came.at, now) }] : [])]);
@@ -1239,6 +1269,7 @@ function messageCard(data, pick, now) {
   const rows = rowsOf(m.buttons);
   return {
     pick, tool: m.tool, number: null, task: m.task ?? null, key: m.key ?? null, ref: null, item: null, message: m.message, session: m.session ?? null,
+    chat: m.from.kind === "person" || report || m.about || m.text !== oneLine(m.text) ? { mine: m.from.kind === "person", who: m.from.kind === "person" ? "You" : nameOf(data, m.from), text: m.text, when: ago(m.at, now) } : null,
     sender: { name: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`, round: round(m.from) }, title: (report && m.result) || m.about || oneLine(m.text), text: report || m.about || m.text !== oneLine(m.text) ? m.text : "",
     kind: m.kind, project: place(data, m.project).project, when: ago(m.at, now), report: "", proof: null, due: "", plan: "",
     bullets: [report && m.left && `Left: ${m.left}`, m.says, m.session && `Session${m.session.title ? ` “${clip(m.session.title, 80)}”` : ""}: ${m.session.alive ? "still open" : "ended"}`].filter(Boolean),
@@ -1478,20 +1509,67 @@ export const topicButtons = (t, now = Date.now()) => (t.buttons?.show ?? []).map
 export const dayWords = (ms) => new Date(ms).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 /** What the user wrote and what came back, as a page draws it. `again`: the command that sends the same words once more. */
-function talkRow(x, when, again) {
-  return { id: x.id, ...(x.about && { on: { card: x.card, words: clip(x.about, 60) } }), text: x.text, when: when(x.at), reply: x.reply, replied: when(x.reply_at),
-    words: x.state === "way" ? "On its way…" : x.state === "none" ? ["No answer came.", x.why].filter(Boolean).join(" ") : "",
-    again: x.state === "none" ? again : null, needs: x.needs ? `This needs work done: ${x.needs}` : "" };
+function talkRow(x, when) {
+  const rules = globalThis.viewRules, talk = x.talk ?? x.of ?? x.id;
+  return { id: x.id, talk, ...(x.read && { read: x.read }), ...(x.about && { on: { card: x.card, words: clip(x.about, 60) } }), text: x.text, when: when(x.at), reply: x.reply, replied: when(x.reply_at),
+    words: rules.sayWords(x), again: x.state === "none" ? ["topic", "--", "more", talk, x.text] : null, needs: rules.needsWords(x),
+    ...(x.did && { did: x.did }), newestDid: rules.didWords(x), ...(x.nothing && { nothing: x.nothing }), send: x.send ? ["topic", "--", "desk", talk] : null };
 }
 
 /** The topics the user made on this project's page and hasn't opened yet. */
 export const newTopics = (data, key) => ((data?.projects ?? []).find((p) => keyOf(p) === key)?.topics ?? []).filter((t) => t.page?.unopened).map((t) => ({ name: t.name, words: globalThis.viewRules.newTopic(t.title) }));
 
-/** The quick questions of one project (`key`: its label), oldest first, each with what "Make it a topic" runs. `was`: as in `topicView`. */
-export function quickOn(data, key, now = Date.now(), was) {
-  const when = (at) => (at ? ago(at, now) : ""), p = (data?.projects ?? []).find((p) => p.project === key), since = was === undefined ? p?.since : was;
-  return (p?.quick ?? [])
-    .map((x) => ({ ...talkRow(x, when, ["topic", "--", "ask", key, x.text]), fresh: !!since && !!x.reply_at && Date.parse(x.reply_at) > Date.parse(since), make: ["topic", "--", "make", x.id] }));
+/** The rows of a page as talks, the one written in last first. `since`: when the user last looked at that page. */
+function talksFrom(rows, since, now) {
+  const rules = globalThis.viewRules, when = (at) => (at ? ago(at, now) : "");
+  const row = (x) => ({ ...talkRow(x, when), fresh: rules.unread(x, since) });
+  return rules.talks(rows).map(({ id, rows: raw, last }) => {
+    let all, head; // worded only when drawn or opened: a list of hundreds would be too slow to draw
+    const newest = () => (head ??= talkRow(raw[raw.length - 1], when));
+    return { id, last,
+      get title() { return oneLine(raw[0].text); },
+      get on() { return raw[0].about ? `On “${clip(raw[0].about, 60)}”` : ""; },
+      get newest() { const x = newest(); return oneLine(x.newestDid || x.needs || x.reply || x.words || x.text); },
+      get when() { return when(last); },
+      get fresh() { return raw.some((r) => rules.unread(r, since)); },
+      get rows() { return (all ??= raw.map(row)); } };
+  });
+}
+
+/** The talks of one project's page (`key`: its label). `was`: as in `topicView`. */
+export function talksOn(data, key, now = Date.now(), was) {
+  const p = (data?.projects ?? []).find((p) => p.project === key);
+  return talksFrom(p?.quick, was === undefined ? p?.since : was, now);
+}
+
+/** The talks in the foot of a page, the one written in last first: a topic's (`name`), or a project's with those of its topics, each under its
+ *  topic's title (`under`). */
+export function footTalks(data, key, name, now = Date.now(), was) {
+  const p = (data?.projects ?? []).find((p) => (p.project ?? "") === (key ?? ""));
+  const on = (t, under) => talksFrom(t.page?.talk, was === undefined ? t.page?.since : was, now).map((x) => Object.assign(x, { under }));
+  if (name) return (p?.topics ?? []).filter((t) => t.name === name).flatMap((t) => on(t, ""));
+  return [...talksOn(data, key, now, was).map((x) => Object.assign(x, { under: "" })), ...(p?.topics ?? []).flatMap((t) => on(t, t.title))]
+    .sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
+}
+
+export const TALKPAGE = "talk:"; // a talk where a topic's name stands (`Topics.open`): then the id of its first line
+
+/** One talk as its own page shows it, wherever it was written; null if it is gone. */
+export function talkView(data, id, now = Date.now(), was) {
+  for (const p of data?.projects ?? []) {
+    const quick = talksOn(data, p.project, now, was).find((t) => t.id === id);
+    if (quick) return { ...quick, key: p.project, topic: null, read: p.read, make: ["topic", "--", "make", id] };
+    for (const t of p.topics) {
+      const rows = (t.page?.talk ?? []).filter((x) => (x.talk ?? x.id) === id);
+      if (!rows.length) continue;
+      const when = (at) => (at ? ago(at, now) : ""), since = was === undefined ? t.page.since : was;
+      const shown = rows.map((x) => ({ ...talkRow(x, when), fresh: globalThis.viewRules.unread(x, since) }));
+      const last = shown[shown.length - 1], open = (t.cards ?? []).length > 0;
+      if (last.needs && !last.did && !rows[rows.length - 1].desk && !open && !t.private && (t.do ?? []).includes("start")) last.start = ["topic", "--", "start", t.name];
+      return { id, rows: shown, title: oneLine(shown[0].text), key: p.project, topic: { name: t.name, title: t.title }, read: t.page.read, make: null };
+    }
+  }
+  return null;
 }
 
 /** One topic as the right side shows it; null if it is gone. `was`: when the user had looked before this opening, so that what is new stays
@@ -1528,8 +1606,8 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
       left: x.left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(x.left) ? `Left: ${x.left}` : "", when: when(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put, thread: (x.thread ?? []).map((m) => ({ text: `${m.you ? "You" : "Reply"}: ${m.text}`, when: when(m.at), fresh: !m.you && fresh(m.at) })) }))];
   const asked = (page.asked ?? []).filter(fresh).length;
   const open = t.sessions.some((e) => ["works", "waits", "idle"].includes(e.state));
-  const talk = (page.talk ?? []).map((x, i, all) => ({ ...talkRow(x, when, ["topic", "--", "say", t.name, x.text]), fresh: fresh(x.reply_at),
-    start: x.needs && i === all.length - 1 && !open && !t.private ? ["topic", "--", "start", t.name] : null }));
+  const talk = (page.talk ?? []).map((x, i, all) => ({ ...talkRow(x, when), fresh: globalThis.viewRules.unread(x, since),
+    start: x.needs && !x.did && !x.desk && i === all.length - 1 && !open && !t.private ? ["topic", "--", "start", t.name] : null }));
   const over = globalThis.viewRules.doneOf(t); // of one that is done: what came out, and how to see it
   const runs = (list) => (list ?? []).map((b) => ({ ...b, ...(b.ask ? { ask: b.ask.map(([label, days]) => ({ id: `off-${days}`, label, args: topicCommand(t, b, now, Number(days)) })) } : { args: topicCommand(t, b, now) }) }));
   const news = [...answers, ...came, ...came.flatMap((x) => x.thread ?? []), ...talk].filter((x) => x.fresh).length + asked;

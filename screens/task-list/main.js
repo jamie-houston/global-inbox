@@ -8,8 +8,10 @@ import { Mail, TODOIST } from "./mail.js";
 import { TASKS, keeps } from "./list-shape.js";
 import { Views } from "./list-views.js";
 import { Topics } from "./topics.js";
+import { bubble, note } from "./talks.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
+import { Jobs } from "./jobs.js";
 
 const MOD = "task-list"; // the folder name this mod is installed under
 const WHOSE = "needs-me.whose"; // shared: the picked "whose", so the popup (a second copy of this mod) can set it
@@ -42,6 +44,7 @@ export default class NeedsMe extends View {
     this.data = null;
     this.mail = new Mail(this); // the Mail word: its own list, card and buttons
     this.topics = new Topics(this); // the Projects word, its two sides
+    this.jobs = new Jobs(this); // what runs by itself, at the foot of Projects
     this.views = new Views(this); // All projects' buttons, and the list of a pressed one
     this.inPlace = null; // the card drawn in its place in a list, for the plan's button under it
     this.lead = null; // the card a link opened, {id}: it stands on top, as its own line may be far down
@@ -84,6 +87,7 @@ export default class NeedsMe extends View {
     this.last = null; // the last good task list: {board, at}
     this.checkedAt = 0;
     this.alone = false; // no server in this Mac's settings: read before each reading of the lists
+    this.page = null; // the phone page's address, which a copied link is made of: read with `alone`; none, no Copy link
     this.linkAt = 0; // the last clicked link taken from link.js, by its time
     this.wanted = null; // the linked card waiting for a read that has it: {id, after}
     this.linked = null; // what is said of a linked card that can't just be opened: {words, off?}
@@ -165,7 +169,7 @@ export default class NeedsMe extends View {
 
   /** The setting was switched. A card that is open here goes back to its line, unless its answer is still on its way. */
   turned(cx) {
-    if (this.main) [this.topics.open, this.topics.from] = [this.topics.open?.startsWith("card:") ? this.topics.open : null, null];
+    if (this.main) [this.topics.open, this.topics.trail] = [this.topics.open?.startsWith("card:") ? this.topics.open : null, []];
     this.settle(cx);
     this.save();
     cx.notify();
@@ -226,6 +230,7 @@ export default class NeedsMe extends View {
     for (const p of own) if (!p.name) run("pane.rename", { pane: p.pane, name: this.title });
     const mine = new Set(own.map((p) => p.tab));
     for (const s of spaces()) for (const t of s.tabs) if (mine.has(t.id) && t.name === "Needs me") run("tab.rename", { id: t.id, name: "Overview" });
+    for (const p of panes()) if (p.mod === "view-any") run("pane.close", { pane: p.pane }); // "Any view" was taken out: a tab of it left open shows nothing
   }
 
   /** Which sessions are stopped at a question, and which tasks have a live one. */
@@ -258,6 +263,7 @@ export default class NeedsMe extends View {
     this.column = s.column ?? false;
     this.narrow = s.narrow ?? this.column;
     this.main = s.main ?? false;
+    if (s.jobs) Object.assign(this.jobs, s.jobs, s.jobs.unfolded && { unfolded: new Set(s.jobs.unfolded) });
     this.there = s.there ?? null;
     this.data = s.data ?? null;
     this.moreCard = s.moreCard ?? null;
@@ -492,7 +498,9 @@ export default class NeedsMe extends View {
 
   /** Does this Mac have no server? Looked up each time, so a changed setting needs no restart. */
   async lookAlone() {
-    this.alone = lib.alone(await readTextFile(`${home()}/${lib.SETTINGS}`).catch(() => null)); // one that can't be read is trouble too: the lists go on
+    const text = await readTextFile(`${home()}/${lib.SETTINGS}`).catch(() => null);
+    this.alone = lib.alone(text); // one that can't be read is trouble too: the lists go on
+    this.page = lib.setting(text, "page");
     if (this.alone && this.word === "mail") this.word = "topics"; // a view kept from before
     return this.alone;
   }
@@ -546,6 +554,7 @@ export default class NeedsMe extends View {
             const why = this.topics.error ?? r.value.cards_error;
             if (on && why) data.failed.cards = why;
             else if (on) data.cards = r.value.cards;
+            if (r.value?.cards?.unsent === 0 && this.notice?.includes("this Mac only")) this.notice = null; // sent since
             return;
           }
           if (r.status === "fulfilled") { if (names[n] === "status") this.status = r.value; else data[names[n]] = r.value; }
@@ -564,6 +573,7 @@ export default class NeedsMe extends View {
       cx.notify();
     });
     this.refreshSaid(cx);
+    this.jobs.read(cx, force);
     if (force) this.topics.readDecided(cx);
     if (force || !this.boardTried || Date.now() - this.boardTried >= 55000) this.refreshBoard(cx); // once a minute, as the Tasks panel does
   }
@@ -645,7 +655,7 @@ export default class NeedsMe extends View {
     return [spaces(), panes().find((p) => p.mod === this.mod)?.tab ?? null, ];
   }
 
-  get whose() { return this.previewWhose ?? shared(WHOSE) ?? lib.ALL; }
+  get whose() { return this.word === "topics" ? lib.ALL : this.previewWhose ?? shared(WHOSE) ?? lib.ALL; } // Projects goes by the views' Filter
 
   /** Keep what the list looks like, so it comes back as it was: what, whose (already shared), the picked line, the words half typed. */
   save() {
@@ -701,8 +711,9 @@ export default class NeedsMe extends View {
   /** A card's link is for Details where the setting says so. What has no page there comes without a name. */
   takes(link) { return !this.main || !link.name; }
 
-  /** The card of this name under Needs you, if it is open; else what became of it. From "Any view" also a topic, a project (`topic` is null) or a line. `opened`: the click made this tab, which goes first. */
+  /** The card of this name under Needs you, if it is open; else what became of it. From a link also a topic, a project (`topic` is null) or a line. `opened`: the click made this tab, which goes first. */
   async follow({ name, opened, topic, key, pick }, cx) {
+    const here = this.topics.mark(), was = [...this.topics.trail]; // where the link was pressed, for Back
     const own = opened && panes().find((p) => p.mod === this.mod);
     if (own) run("tab.move", { id: own.tab, index: 1 });
     this.topics.proj = null; // All projects, where every card that needs the user is
@@ -723,8 +734,32 @@ export default class NeedsMe extends View {
       return cx.notify();
     }
     this.linked = lib.linkWords(l);
-    if (this.linked) return cx.notify();
-    this.want(`c:q:${l.key}`, cx);
+    const go = () => (this.linked ? cx.notify() : l.kind && l.kind !== "card" ? this.leadTo(l, cx) : this.want(`c:q:${l.key}`, cx));
+    if (!(here.open || here.pick || here.proj !== null) && (!l.kind || this.linked)) return go(); // a card, or nothing to open, from nowhere in particular
+    this.topics.trail = was;
+    this.topics.visit(go, here);
+  }
+
+  /** A link to a topic, a talk, a project or a project's decisions: that page. */
+  leadTo(l, cx) {
+    if (l.key && !this.shows(l.key)) setShared(WHOSE, lib.ALL);
+    const name = l.kind === "topic" ? l.name : l.kind === "talk" ? lib.TALKPAGE + l.id : l.kind === "decision" ? lib.DEC + l.key : null;
+    this.topics.linkedLine = l.words ?? null;
+    if (l.kind === "talk") this.topics.readTalk(l.id, cx);
+    this.topics.show(name, cx, l.key, true);
+  }
+
+  copyLink(kind, ids, cx) {
+    cx.spawn(async (cx) => {
+      const r = await this.session(["url", kind, ...ids, "--copy"]);
+      if (r.code !== 0) this.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session url exited ${r.code}`);
+      else this.copied = [kind, ...ids].join("\n");
+      cx.notify();
+    });
+  }
+
+  copyButton(kind, ...ids) {
+    return this.page && this.button("copy-link", this.copied === [kind, ...ids].join("\n") ? "Copied" : "Copy link", (cx) => this.copyLink(kind, ids, cx));
   }
 
   want(id, cx) {
@@ -754,6 +789,7 @@ export default class NeedsMe extends View {
     cx.spawn(async (cx) => {
       const r = await this.session(["unsnooze", off]);
       if (r.code !== 0) { this.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session unsnooze exited ${r.code}`); return cx.notify(); }
+      if (r.stdout.includes("this Mac only")) this.notice = lib.plain(r.stdout.trim()); // Hermes didn't take it
       await this.follow({ name: off.slice(2) }, cx);
     });
   }
@@ -783,7 +819,7 @@ export default class NeedsMe extends View {
     if (next !== this.word) { this.talk = lib.TALK; this.menu2 = null; }
     this.topics.look(this.topics.open, cx); // left: what came while it was open was in sight
     if (!this.topics.open) this.topics.lookOn(this.topics.proj, cx);
-    this.word = next; this.pick = null; this.topics.open = this.topics.from = null;
+    this.word = next; this.pick = null; this.topics.open = null; this.topics.trail = [];
     this.views.sync();
     if (tasks) this.topics.proj = null;
     this.topics.inside = tasks; // narrow: a word on top shows its list
@@ -1100,12 +1136,12 @@ export default class NeedsMe extends View {
 
   top() {
     const t = theme();
-    const n = this.data ? lib.counts(this.data, this.whose) : null;
+    const n = this.data ? lib.counts(this.data) : null; // Projects' number: all of them, whatever Messages is filtered to
     const bar = h_flex().flex_wrap().gap(6).items_center().px(10).pt(8).pb(4);
     for (const [key, label] of lib.WORDS) {
       if (this.alone && key === "mail") continue;
       const on = !this.sought && this.word === key;
-      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data, this.whose)}` : key === "mail" ? this.mail.label : label; // only what waits for the user has a number
+      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "mail" ? this.mail.label : label; // only what waits for the user has a number
       bar.child(div().id(`w-${key}`).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
         .bg(on ? t.selected : t.background).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.raised)).child(text)
         .on_click((_e, cx) => this.choose(key, cx)));
@@ -1113,10 +1149,9 @@ export default class NeedsMe extends View {
     const mail = this.word === "mail"; // mail belongs to no project, and has its own line for what is snoozed
     if (n?.snoozed && this.allTasks) bar.child(div().pl(6).text_size(12).text_color(t.dim).child(`${n.snoozed} snoozed, not counted`));
     bar.child(div().flex_1());
-    if (this.data && !mail && !this.sought) { // a search looks everywhere, so there is nothing to filter
+    if (this.data && this.word === "messages" && !this.sought) { // a search looks everywhere; Projects has the views' own Filter
       const hides = lib.hiding(this.data, this.word, this.whose, this.query, this.talk);
-      const name = this.word === "topics" ? "Whose" : "Filter"; // there "Filter" is the views'
-      const b = this.button("filter", hides ? `${name}: ${lib.clip(hides, 40)} ▾` : `${name} ▾`, (cx) => this.toggleFilter(cx), !!hides);
+      const b = this.button("filter", hides ? `Filter: ${lib.clip(hides, 40)} ▾` : "Filter ▾", (cx) => this.toggleFilter(cx), !!hides);
       bar.child(hides ? b.text_color(t.accent).font_semibold() : b);
     }
     bar.child(this.button("refresh", "Refresh", (cx) => { this.refresh(cx, true); this.mail.refresh(cx); }));
@@ -1359,7 +1394,7 @@ export default class NeedsMe extends View {
     cx.spawn(async (cx) => {
       try {
         const r = await this.session(["unsnooze", id]);
-        if (r.code !== 0) this.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session unsnooze exited ${r.code}`);
+        if (r.code !== 0 || r.stdout.includes("this Mac only")) this.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session unsnooze exited ${r.code}`);
       } catch (e) {
         this.notice = lib.plain(e.message ?? e);
       }
@@ -1371,11 +1406,18 @@ export default class NeedsMe extends View {
   /** Messages: its lines in columns. */
   table() {
     const t = theme();
-    const page = lib.pageOf(this.messages(), this.talk.page);
+    const { rest, quiet } = lib.quietApart(this.data, this.messages());
+    const page = lib.pageOf(globalThis.viewRules.talkHeads(rest), this.talk.page);
     const rows = page.rows.map((m) => lib.messageLine(this.data, m));
     const list = v_flex().id("rows").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.listScroll);
+    if (quiet.length) {
+      const key = "answers:quiet", most = this.unfolded.get(key) ?? 0;
+      list.child(this.entry({ fold: key, name: "Your answers", n: quiet.length, open: !!most }));
+      for (const m of quiet.slice(0, most)) list.child(this.row(lib.messageLine(this.data, m)));
+      if (most && quiet.length > most) list.child(this.entry({ more: key, words: `${quiet.length - most} more`, to: most + lib.OPEN_STEP }));
+    }
     if (!rows.length && !this.data.said) list.child(div().p(14).text_size(13).text_color(t.dim).child("Loading…"));
-    else if (!rows.length && !lib.saidFailed(this.data)) list.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("messages", this.whoseWords)));
+    else if (!rows.length && !quiet.length && !lib.saidFailed(this.data)) list.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("messages", this.whoseWords)));
     for (const r of rows) list.child(this.row(r));
     const box = v_flex().flex_1().min_w(0).size_full().child(this.talkRow(page));
     if (!this.narrow) box.child(this.columns(false));
@@ -1391,6 +1433,7 @@ export default class NeedsMe extends View {
       if (tasks && this.pick === r.id) { this.show(null, cx); return; }
       this.open(r.id, cx);
     };
+    const unread = r.fresh ? [div().flex_none().w(8).h(8).rounded(4).bg(t.accent)] : []; // a talk with a reply not read yet
     if (this.narrow) { // mark, title and date; a message keeps who it is from under its title
       const words = v_flex().flex_1().min_w(0).child(div().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title));
       const under = !tasks && [r.who, this.closing.has(r.closes) ? "closing…" : r.what].filter(Boolean).join(" · ");
@@ -1399,7 +1442,7 @@ export default class NeedsMe extends View {
       const line = h_flex().id(`row-${r.id}`).w_full().gap(6).items_center().px(10).py(5).cursor_pointer().bg(on ? t.selected : t.background)
         .hover((s) => s.bg(on ? t.selected : t.raised))
         .child(r.mark ? this.mark(r.mark === "person", r.who) : div().w(lib.COLS.mark).flex_none().child(this.dot(r.dot)))
-        .child(words);
+        .children(unread).child(words);
       if (date) line.child(div().flex_none().text_size(12).text_color(date.endsWith("late") ? t.blocked : t.dim).child(date));
       return line.on_click(press);
     }
@@ -1407,7 +1450,7 @@ export default class NeedsMe extends View {
         .hover((s) => s.bg(on ? t.selected : t.raised))
         .child(r.mark ? this.mark(r.mark === "person", r.who) : div().w(lib.COLS.mark).flex_none().child(this.dot(r.dot)))
         .child(this.cell(lib.COLS.who, r.who, t.muted))
-        .child(div().flex_1().min_w(120).truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title))
+        .children(unread).child(div().flex_1().min_w(120).truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title))
         .child(this.cell(lib.COLS.project, r.project, t.muted))
         .child(this.cell(lib.COLS.what, this.closing.has(r.closes) ? "closing…" : r.what, r.needs ? t.blocked : t.muted))
         .child(this.cell(lib.COLS.when + (tasks && !r.deadline ? lib.COLS.deadline : 0), r.when, t.dim))
@@ -1499,13 +1542,14 @@ export default class NeedsMe extends View {
     const theirs = c.item?.ask === "heard"; // the lines under it are the answers of the person outside: nothing in them is pressed
     const open = new Set(lib.addresses(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report));
     side.child(this.words("w-title", c.title, open).text_size(this.big(15)).font_semibold());
-    if (c.text) side.child(this.words("w-text", c.text, open).text_size(this.big(13)));
+    if (c.chat) side.child(bubble(this, { ...c.chat, key: `${c.pick}-own` }));
+    else if (c.text) side.child(this.words("w-text", c.text, open).text_size(this.big(13)));
     if (c.has) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).text_color(t.muted).child(c.has));
     if (c.left) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).child(`Where you left off: ${c.left}`));
     c.bullets.forEach((b, i) => side.child(this.words(`w-b${i}`, `• ${b}`, theirs ? null : open).text_size(this.big(12)).text_color(t.muted)));
     if (c.plan) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.dim).child(`Plan: ${c.plan}`));
     if (c.record) side.child(this.plans.block(c));
-    if (c.came) side.child(v_flex().id("came").w_full().min_w(0).gap(1).child(div().text_size(this.big(11.5)).text_color(t.dim).child(`What came back · ${c.came.when}`)).child(this.words("w-came", c.came.text, open).text_size(this.big(13))));
+    if (c.came) side.child(bubble(this, { key: `${c.pick}-came`, who: "Reply", when: c.came.when, text: c.came.text }));
     const dates = [c.due && `Due ${c.due}`, c.deadline && `Deadline ${c.deadline}`].filter(Boolean).join(" · ");
     if (dates) side.child(div().text_size(this.big(11.5)).text_color(t.dim).child(dates));
     if (c.board && c.attrs?.length) {
@@ -1521,6 +1565,12 @@ export default class NeedsMe extends View {
     }
     if (c.tick) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).text_color(t.blocked).child(c.tick));
     if (c.report && c.report !== c.text) side.child(this.words("w-report", `Report: ${c.report}`, open).text_size(this.big(12.5)).text_color(t.muted));
+    const mix = this.views.worked;
+    const start = c.unstarted && lib.startWhere(c, lib.worker(this.status, Date.now(), mix, this.data.queue), mix, !!mix && this.views.table().all.some((r) => r.id === c.pick));
+    if (start) {
+      side.child(div().w_full().min_w(0).text_size(this.big(12.5)).text_color(t.muted).child(start.words));
+      side.child(h_flex().child(this.button("to-start", start.label, (cx) => (start.go === "views" ? this.choose("topics", cx) : this.show(null, cx)), true)));
+    }
     if (c.proof) {
       side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.muted).child(`Changes on ${c.proof.branch}: ${c.proof.files.join(", ") || "none"}`));
       if (c.proof.tests) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.muted).child(`Tests: ${c.proof.tests}`));
@@ -1530,12 +1580,21 @@ export default class NeedsMe extends View {
     if (this.sentThere(c)) return foot.child(div().text_size(12).text_color(t.working).child("Being sent…"));
     if (c.taskCard) this.taskButtons(foot, c);
     else this.cardButtons(foot, c);
+    if (!c.taskCard && c.pick?.startsWith("c:q:")) this.cardLink(foot, c);
     if (this.told?.pick === c.pick) foot.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(this.told.words));
     const actions = h_flex().flex_wrap().gap(6);
     if (c.closeTask) actions.child(this.closer(c, "close", "Close task", "close", "-"));
     if (c.stop) actions.child(this.button("stop-card", "Stop", (cx) => this.busyStop(cx)));
     foot.child(actions);
     return this.cardEnd(side, c);
+  }
+
+  cardLink(side, c) {
+    if (!this.page) return; // More holds only Copy link
+    const open = this.linkOpen === c.pick;
+    const row = h_flex().flex_wrap().gap(6).child(this.button("card-link", open ? "Less ▴" : "More ▾", (cx) => { this.linkOpen = open ? null : c.pick; this.topics.more = null; this.copied = null; cx.notify(); }));
+    if (open) row.child(this.copyButton("card", c.pick.slice(4)));
+    side.child(row);
   }
 
   /** A card's answers, its box and what else it offers. */
@@ -1624,10 +1683,7 @@ export default class NeedsMe extends View {
   /** Under a card: what the user said last and the reply stand open, what was said before is folded. */
   cardEnd(side, c) {
     const t = theme();
-    for (const m of c.said ?? []) {
-      side.child(v_flex().id(`m-${m.id}`).w_full().min_w(0).gap(1).children(`${m.who}: ${m.text ?? ""}`.split("\n").map((l) => div().w_full().min_w(0).min_h(8).text_size(this.big(13)).child(l)))
-        .child(div().text_size(this.big(11.5)).text_color(t.dim).child(m.when)));
-    }
+    for (const m of c.said ?? []) side.child(bubble(this, { key: m.id, mine: m.who === "You", who: m.who, when: m.when, text: m.text ?? "" }));
     if (c.waits) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.muted).child(c.waits));
     const by = c.again && !this.sends(c) && [c.words, ...c.standard].map((b) => b && (BESIDE[b.id] ?? b.action)).find((a) => a === "discuss" || a === "not-right");
     if (by) side.child(h_flex().child(this.button("say-again", "Send again", (cx) => this.press(by, cx, c.again))));
@@ -1636,9 +1692,8 @@ export default class NeedsMe extends View {
       const shown = this.past ? c.before.slice(-lib.SAID_SHOWN) : [];
       if (this.past && shown.length < c.before.length) side.child(div().text_size(11.5).text_color(t.dim).child(`The last ${shown.length} of them:`));
       for (const m of shown) {
-        side.child(v_flex().id(`m-${m.id}`).w_full().min_w(0).gap(1)
-          .child(div().text_size(11.5).text_color(t.dim).child([m.who, m.kind, m.when].filter(Boolean).join(" · ")))
-          .child(div().w_full().min_w(0).text_size(12).child(m.text ?? "")));
+        const mine = m.who === "you" || m.who === "You";
+        side.child(bubble(this, { key: m.id, mine, who: [mine ? "You" : m.who, m.kind].filter(Boolean).join(" · "), when: m.when, text: m.text ?? "" }));
       }
     }
     if (c.looked) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(c.looked));
@@ -1696,9 +1751,7 @@ export default class NeedsMe extends View {
       return root.child(div().p(14).text_color(this.error ? t.blocked : t.dim).child(this.error ? `Can't read the queue: ${lib.plain(this.error, false)}` : "Loading…"));
     }
     const projects = this.word === "topics";
-    if (this.picking) {
-      root.child(this.whoseRow());
-    }
+    if (this.picking && this.word === "messages") root.child(this.whoseRow());
     const lost = this.word === "messages" ? lib.saidFailed(this.data) : lib.failedWords(this.data);
     if (lost) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(lost));
     if (this.error) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh: ${lib.plain(this.error, false)}`));
@@ -1716,7 +1769,8 @@ export default class NeedsMe extends View {
 
   /** Narrow: the picked card takes the whole width, and "‹ Back" gives the list again, where it was left. */
   cardPage(root) {
-    return root.child(this.backBar("‹ Back", (cx) => this.show(null, cx)))
+    const from = this.lead?.id === this.pick && this.word === "topics" && this.topics.trail.at(-1); // a link opened it: back to where that was pressed
+    return root.child(from ? this.backBar(`‹ ${this.topics.placeName(from)}`, (cx) => this.topics.stepBack(cx)) : this.backBar("‹ Back", (cx) => this.show(null, cx)))
       .child(h_flex().flex_1().min_h(0).child(this.drawCard()));
   }
 

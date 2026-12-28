@@ -48,12 +48,19 @@ class Record:
         self.folder, self.machine = os.path.realpath(folder), machine
         os.makedirs(self.folder, mode=0o700, exist_ok=True)
         self.path = f"{self.folder}/record.jsonl"
-        self.events, self.read_to = [], 0
+        self.events, self.read_to, self.file = [], 0, None  # `file`: which file was read, as it may be replaced (`core/snapshots.py`)
         self.at, self.lines, self.broken = [], 0, []  # the line each event is on, how many lines were read, and those that are no event at all
 
     def refresh(self):
         """Read what was added since last time. Only whole lines count."""
-        if os.path.exists(self.path) and os.path.getsize(self.path) > self.read_to:
+        try:
+            now_there = os.stat(self.path)
+        except FileNotFoundError:
+            return self
+        if self.file not in (None, now_there.st_ino):  # replaced: read it from the start
+            self.events, self.read_to, self.at, self.lines, self.broken = [], 0, [], 0, []
+        self.file = now_there.st_ino
+        if now_there.st_size > self.read_to:
             with open(self.path, "rb") as f:
                 f.seek(self.read_to)
                 new = f.read()
@@ -278,6 +285,11 @@ class State:
 
     def fits_worker(self, e):
         return "agent" in e and "model" in e and maybe(e, "agent", "model", "mix")
+
+    def fits_dated(self, e):
+        """A look promised for a day (`core/looks.py`)."""
+        return (words(e, "id", "look", "do") and moment(e) and maybe(e, "words", "how", "from", "until", "project", "by", "topic", "wait", "sid") and
+                (e.get("due") is None or moment({"at": e["due"]})) and (e.get("times") is None or texts(e["times"])))
 
     def fits_said(self, e):
         return (words(e, "id", "kind") and moment(e) and e["id"] not in self.said and (e.get("private") is True or words(e, "text")) and

@@ -4,7 +4,7 @@ Overview shows every question, plan and result in one tab, and keeps what is dec
 if it puts them there too. **For you:** in Terminal, go to the repo your skills are in (any folder will do if they are in
 `~/.claude/skills`), type `claude`, and paste this, with the names of your own skills:
 
-> Check my /project and /story against ~/overview/your-own-skills.md and propose the lines to add. Change nothing before I say yes.
+> Check my /project and /story against ~/global-inbox/your-own-skills.md and propose the lines to add. Change nothing before I say yes.
 
 ## What a skill does, and with which command
 

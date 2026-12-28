@@ -74,7 +74,7 @@ def fence(argv, folder, config=None):
     # it writes nowhere, not even in its own folder, unless it can see that these aren't the same place as some in ~/.claude: the names there, and `dev-mods`
     profile = "\n".join((
         "(version 1)", "(allow default)",
-        "(deny file-write*)", f'(allow file-write* {paths("subpath", *own)} (literal "/dev/null"))',
+        "(deny file-write*)", f'(allow file-write* {paths("subpath", *own)} (literal "/dev/null"))', fence_mac.stays(folder),
         fence_mac.hidden(home),
         f'(allow file-read* {paths("subpath", *own, f"{config}/dev-mods")} {paths("literal", argv[0], keys)})',
         f'(allow file-read-metadata {paths("literal", *sorted(above))} {paths("subpath", config)})',

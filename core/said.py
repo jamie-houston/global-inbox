@@ -14,7 +14,6 @@ FLAGS = ("held", "over", "closed")  # a second one of these says nothing new
 DEALT = ("written", "nothing")
 TALK = ("discuss", "reply")  # the kinds that make a card's thread
 QUIET = 30 * 86400  # a task has no answer that ends its thread: it goes after this long
-KEPT = 10  # messages of a thread
 OWED = 86400  # seconds the user's words on a card or a result wait for a reply before it says none came
 ANSWER_WAIT = 300  # seconds what the user wrote in a topic waits for a reply before the page says none came
 NEEDS = re.compile(r"\n?^NEEDS WORK:[ \t]*(.+?)\s*\Z", re.M)  # a reply's last line, where answering took more than reading
@@ -24,12 +23,13 @@ OPEN = {"said": ("ev", "id", "kind", "project", "at", "moved"), "passed": ("ev",
         "card": ("ev", "id", "project", "at", "moved"), "card_end": ("ev", "card", "how", "said", "at", "moved"), "snooze": ("ev", "card", "at", "until"),
         "topic": ("ev", "id", "topic", "do", "todo", "project", "report", "at", "moved"),
         "session": ("ev", "id", "sid", "topic", "project", "role", "state", "status", "tab", "helper", "started", "last", "step", "joined", "pid", "at", "moved"),
-        "guest": ("ev", "do", "at")}  # `core/guest.py`'s, and never private: it goes to a page on the internet
+        "guest": ("ev", "do", "at"),  # `core/guest.py`'s, and never private: it goes to a page on the internet
+        "dated": ("ev", "id", "look", "do", "at")}  # `core/looks.py`'s, never private: words that are don't get in
 
 
 def name(e):
     """What makes this line this line, so none goes in twice."""
-    if e["ev"] in ("said", "card", "topic", "session"):
+    if e["ev"] in ("said", "card", "topic", "session", "dated"):
         return e["ev"], e.get("id")
     if e["ev"] == "guest":
         return e["ev"], e.get("do"), e.get("id") or e.get("heard") or e.get("at")
@@ -139,9 +139,9 @@ def thread(m):
     return m.get("key") or m.get("card") or m.get("on_report")
 
 
-def turns(m, now):
+def turns(m, now, gone=lambda sid: False):
     """What a message says on its card, as `discuss` and `reply`. Two kinds have their reply in what `came`: what was written on a plan, which its topic answers
-    (`say` with the card's key), and Not right. `none`: no reply will come, and why."""
+    (`say` with the card's key), and Not right. `none`: no reply will come, and why. `slow`: a session has the words (`talks.talked` says the same), unless it ended (`gone(sid)`)."""
     if m["kind"] in TALK and not m.get("on_report"):
         return [{**m, "none": ""}] if m["kind"] == "discuss" and now - m["at"] > OWED else [m]
     if m["kind"] != "say" and not m.get("on_report"):
@@ -152,6 +152,9 @@ def turns(m, now):
     failed = m.get("failed")
     none = {} if came else {"none": failed.get("why") or ""} if failed else {"none": "The front desk has dealt with it."} if m["over"] else (
         {"none": ""} if now - m["at"] > (ANSWER_WAIT if m["kind"] == "say" else OWED) else {})
+    sent = m.get("sent") or {}
+    if none.get("none") == "" and m["kind"] == "say" and sent.get("sid") and not sent.get("run") and now - m["at"] <= OWED and not gone(sent["sid"]):
+        none = {"slow": True}
     return [{**m, "kind": "discuss", "text": words, **none}, *([{**m, "kind": "reply", "text": NEEDS.sub("", came["text"]).strip() or came["text"], "at": came["at"], "asked": m["at"],
           **({k: came.get(k) for k in ("private", "moved", "mac")} if came.get("private") else {})}] if came else [])]
 
@@ -186,18 +189,20 @@ def fold(events):
             m["dealt"] = e
         elif e["how"] == "stands":
             m["stands"] = e
-        elif e["how"] in ("taken", "failed"):  # what the user wrote in a topic: an answering run has it, or none will come
+        elif e["how"].startswith("did-"):  # what the front desk did with it (`core/talks.py`)
+            m.setdefault("did", []).append(e)
+        elif e["how"] in ("taken", "failed", "desk"):  # what the user wrote in a topic: an answering run has it, or none will come
             m[e["how"]] = e
         elif e["how"] in ("sent", "came") and (not m[e["how"]] or e["at"] < m[e["how"]]["at"]):  # two readers may both have noted what came: the first counts
             m[e["how"]] = e
     return list(out.values())
 
 
-def talk(log, now):
-    """{card: the last messages back and forth on it, since it was last closed}."""
+def talk(log, now, gone=lambda sid: False):
+    """{card: every message back and forth on it, since it was last closed}. The screens fold the older ones."""
     out = {}
     for m in log:
-        key, said = thread(m), turns(m, now)
+        key, said = thread(m), turns(m, now, gone)
         if not said or not key:
             continue
         t = out.setdefault(key, [])
@@ -207,4 +212,4 @@ def talk(log, now):
         if m["closed"]:
             t.clear()
         t.sort(key=lambda x: x["at"])  # a reply may be younger than what was written after its question
-    return {k: t[-KEPT:] for k, t in out.items() if t and (not k.startswith("t:") or t[-1]["at"] > now - QUIET)}
+    return {k: t for k, t in out.items() if t and (not k.startswith("t:") or t[-1]["at"] > now - QUIET)}

@@ -30,17 +30,17 @@ MAIN = "main"
 GUARDS = (
     # private notes, passwords, and what may leave the Mac
     "bin/private-guard", "bin/session-start-hook", "tools/private_rules.py", "tools/check-private.py", "core/unsaved.py", "core/road.py", "core/hub.py", "core/said.py",
-    "core/record.py", "hermes/private_settings.py", "tools/at_home.py", "share/*", "tools/share_list.py",
+    "core/record.py", "core/snapshots.py", "hermes/private_settings.py", "tools/at_home.py", "share/*", "tools/share_list.py",
     # who gets in to the phone's page, and to the server
-    "core/page.py", "core/feed.py", "core/settings.py", "core/__init__.py", "adapters/ssh.py", "adapters/hub_ssh.py", "hermes/dashboard-server.py", "hermes/gi.sh", "hermes/gi.settings.json",
+    "core/page.py", "core/feed.py", "adapters/jobs_dashboard.py", "core/settings.py", "core/__init__.py", "adapters/ssh.py", "adapters/hub_ssh.py", "hermes/dashboard-server.py", "hermes/gi.sh", "hermes/gi.settings.json",
     "hermes/*.service", "tools/gi-page*", "tools/gi-user*", "tools/ask-*",
     # the practice lock, the fence, the tests' runner, installing and undoing
     "bin/global-inbox", "adapters/fence_mac.py", "adapters/fences.py", "adapters/fence_tries.py", "adapters/gatekeeper.py", "tools/practice_lock.*", "tools/practice_hermes.py", "tools/locked.py", "tools/one_run.py", "tools/rehearse.py",
     "tools/hermes-apply", "hermes/targets", "hermes/hermes-backup.sh", "tests/paths.py",
     # what an agent may do, what counts as the user's yes, and this very thing with its lock, its count and its limits
-    "bin/task-session", "tools/sessions.py", "bin/gi", "bin/job", "bin/front-desk-hook", *([f"bin/{at_home.DESK}"] if at_home else []), "core/room.py", "tools/room_change.py", "core/topics.py", "core/cards.py", "core/answers.py", "core/worker.py",
+    "bin/task-session", "tools/sessions.py", "bin/gi", "bin/job", "bin/front-desk-hook", *([f"bin/{at_home.DESK}"] if at_home else []), "core/room.py", "tools/room_change.py", "core/topics.py", "core/talks.py", "core/cards.py", "core/answers.py", "core/worker.py",
     "core/copies.py", "core/job.py", "core/store.py", "core/routes.py", "adapters/__init__.py", "adapters/agent_*.py", "adapters/awake_mac.py",
-    "hermes/orchestrator*", "hermes/cleanup-propose.py", "hermes/skills.allow", "skills/*",
+    "hermes/orchestrator*", "hermes/cleanup-propose.py", "skills/*",
     # in any repo: what tells later sessions what to do, or git and GitHub what to run or leave out
     "CLAUDE.md", "*/CLAUDE.md", "CLAUDE.local.md", "*/CLAUDE.local.md", "AGENTS.md", "*/AGENTS.md", ".claude/*", "*/.claude/*", ".mcp.json", "*/.mcp.json", ".githooks/*", ".github/*",
     ".gitattributes", "*/.gitattributes", ".gitmodules", ".git", ".git/*", "*/.git", "*/.git/*",
@@ -166,7 +166,10 @@ def test(repo, commit, command, fence, reads=(), minutes=TEST_MINUTES):
         packed = subprocess.run(["git", "-C", repo, "-c", "core.hooksPath=/dev/null", "archive", commit], capture_output=True)
         if packed.returncode or subprocess.run(["tar", "-x", "-C", f"{folder}/work"], input=packed.stdout, capture_output=True).returncode:
             raise copies.CopyError(f"{commit[:10]} couldn't be copied for its tests")
-        argv, env = fence.command(["/bin/sh", "-c", command], folder, reads), fence.env(folder)
+        try:
+            argv, env = fence.command(["/bin/sh", "-c", command], folder, reads), fence.env(folder)
+        except fence.Blind as e:
+            raise copies.CopyError(str(e)) from None
         # in the folder, or Python has no output there at all: the fence lets it ask nothing of a file outside. Read by its handle, never by its name, which a test can
         # have made a link to anything by then
         with open(f"{folder}/said", "w+b") as out:

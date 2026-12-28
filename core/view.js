@@ -101,6 +101,14 @@
 
   /** The things of a view in groups, [{name, things}]; with no groups one, without a name. The usual order: plans, questions, to try, what is due,
    *  the other tasks as they were handed in, the backlog; topics and projects by where they stand, those that are done the newest first; messages and results newest first. What has no time or date comes last. */
+  /** A view as a project's own page shows it, `here` {project, area, active}: that project's things only. null: it is of another project, another area or
+   *  of projects, so that page doesn't offer it. */
+  function inProject(view, here) {
+    const v = tidy(view);
+    if (v.what === "project" || v.project && v.project !== (v.project === ACTIVE && here.active ? ACTIVE : here.project) || v.area && v.area !== here.area) return null;
+    return { ...v, project: here.project, area: "", group: v.group === "project" ? "none" : v.group };
+  }
+
   function arrange(view, things, today) {
     const states = Object.keys(STATUS), key = new Map();
     const time = (t) => Date.parse(t.at) || 0;
@@ -160,6 +168,9 @@
   }
   const taskWords = (todo, back) => [todo && `${todo} to do`, back && `${back} in the backlog`].filter(Boolean).join(" · ");
   const DUE_SHOWN = 3; // more due tasks than this are one line
+  const ALL_SHOWN = 5; // of what needs the user, under All projects; the rest is one line with its number
+  /** An answer of the user's that nothing came back to: Messages folds these. One that never arrived isn't one. `came_too`: of a private one on the phone, a reply did. */
+  const quietAnswer = (m) => m.kind === "answer" && m.came !== undefined && !m.came && m.state !== "ended"; // no `came` at all: the phone isn't told of a private one, so it stays a line
   const isLate = (t, today) => [t.due, t.deadline].some((d) => d && d.slice(0, 10) < today);
   const lateWords = (n) => (n ? `${n} late` : "");
   const FINISHED = "Finished, last 7 days";
@@ -174,17 +185,52 @@
     return { before: thread.slice(0, Math.max(0, at)), now: thread.slice(Math.max(0, at)) };
   }
   /** What stands under the user's last words while there is no reply: that one comes here, or why none does. */
-  const awaits = (thread) => { const last = thread[thread.length - 1]; return !last || !byUser(last) ? "" : "none" in last ? ["No answer came.", last.none].filter(Boolean).join(" ") : "Being answered. The reply comes here."; };
+  const awaits = (thread) => { const last = thread[thread.length - 1]; return !last || !byUser(last) ? "" : last.slow ? "It has your words, no reply yet." : "none" in last ? ["No answer came.", last.none].filter(Boolean).join(" ") : "Being answered. The reply comes here."; };
   /** On the line of what has a reply the user hasn't answered: first that, then what it says anyway. `result`: of one they said wasn't right. */
   const lineWords = (words, { replied, result } = {}) => [replied && "replied", result && "you said: not right", words].filter(Boolean).join(" · ");
   /** Where a line of Messages or the search opens, if not on a page of its own: where it was written. {card, topic, project}, each null if it isn't that. */
-  const askedAt = (m) => (m.asked ? { card: m.asked.card, topic: m.asked.topic, project: m.asked.card || m.asked.topic ? null : m.project ?? "" } : null);
+  const askedAt = (m) => (m.asked ? { card: m.asked.card, topic: m.asked.topic, project: m.asked.card || m.asked.topic ? null : m.project ?? "", ...(!m.asked.card && (m.asked.talk ?? m.talk) && { talk: m.asked.talk ?? m.talk }) } : null);
+  /** Is there a reply here that the user hasn't read? `read`: up to when this talk was (`marked` in core/talks.py); without it `since`, the look at its page. */
+  const unread = (x, since) => {
+    const at = x.reply_at || (x.kind === "reply" ? x.at : x.came?.at), after = x.read ?? since;
+    return !!at && !!after && Date.parse(at) > Date.parse(after);
+  };
+  /** Messages' lines, newest first, as talks: of the lines of one talk (`talk`, core/talks.py) only the newest, with what the talk began with (`began`),
+   *  the newest words (`newest`) and `fresh` for the blue dot. A talk of one line stays that line. */
+  function talkHeads(rows) {
+    const out = new Map();
+    for (const m of rows) {
+      const id = m.talk ?? m.id, t = out.get(id) ?? out.set(id, { head: m, fresh: false, n: 0 }).get(id);
+      t.began = m;
+      t.n++;
+      t.fresh ||= unread(m);
+    }
+    return [...out.values()].map(({ head, began, fresh, n }) => (n === 1 && !fresh ? head
+      : { ...head, ...(n > 1 && { began: began.text, newest: head.came?.text ?? head.came ?? head.text }), ...(fresh && { fresh }) }));
+  }
   /** What became of a message, in a list's words, on every screen. The code that has the record says which it is (`stands` in core/answers.py); "" for one it says nothing of. */
-  const SAID = { saved: "not picked up yet", held: "held", sent: "handed over", arrived: "no answer yet", answered: "answered", dealt: "dealt with", way: "on its way", none: "no answer came", ended: "ended, no answer", closed: "task closed", refused: "not used" };
+  const SAID = { saved: "not picked up yet", held: "held", sent: "handed over", arrived: "no answer yet", answered: "answered", dealt: "dealt with", way: "on its way", slow: "no reply yet", none: "no answer came", ended: "ended, no answer", closed: "task closed", refused: "not used" };
   const saidWord = (m) => SAID[m.state] ?? "";
   /** At the foot of a card: what the session looked at before it asked. */
   const lookedAt = (c) => (c.looked ? `Looked at first: ${c.looked}` : "");
   const newTopic = (title) => `Your new topic: ${title} ›`;
+
+  // --- talks (core/talks.py): what the user wrote and what came back, as every screen draws it ---
+  /** What is said under the user's words while there is no reply, or "". */
+  const sayWords = (x) => (x.state === "way" ? "On its way…" : x.state === "slow" ? "It has your words, no reply yet" : x.state === "none" ? ["No answer came.", x.why].filter(Boolean).join(" ") : "");
+  const needsWords = (x) => (x.needs ? `This needs work done: ${x.needs}${x.did ? "" : x.desk === true ? ". The front desk has it." : x.desk === false ? ". The front desk gets it when it opens." : ""}` : "");
+  /** On a talk's line in a list: the last thing the front desk did with it, or "". `did`, `nothing` and `send`: `talked` in core/talks.py. */
+  const didWords = (x) => { const d = x.did?.[x.did.length - 1]; return d ? [d.words, d.title].filter(Boolean).join(" ") : ""; };
+  /** The rows of a page, talk by talk, the one written in last first. A row without `talk` (an older Mac) is a talk of its own. */
+  function talks(rows) {
+    const out = new Map(), at = (x) => x.reply_at || x.replied_at || x.at || "";
+    for (const x of rows ?? []) {
+      const id = x.talk ?? x.of ?? x.id ?? `${x.at} ${x.text}`, t = out.get(id) ?? out.set(id, { id, rows: [], last: "" }).get(id);
+      t.rows.push(x);
+      if (at(x) > t.last) t.last = at(x);
+    }
+    return [...out.values()].sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
+  }
 
   const OVER = ["done", "signed"];
   const UNSAID = "Not said yet whether it is live"; // of one that is done, until the front desk wrote what came out
@@ -297,5 +343,90 @@
     return { some, more: some.length < row.options.length };
   }
 
-  globalThis.viewRules = { numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  // --- the jobs that run by themselves: in what order and in which words, on both screens ---
+
+  const JOB_GROUPS = [["tell", "Tell you something"], ["do", "Do something for you"], ["keep", "Keep it running"], ["mac", "On the Mac"]];
+  const JOB_FOLDED = ["keep", "mac"];
+  const JOB_BAD = { failed: "Failed", undelivered: "Ran, but couldn't deliver", behind: "Behind schedule" };
+  const MAC_AWAY = 300; // and `JOBS_FRESH` in bin/gi: // seconds without a word from a Mac that says something each minute
+  const WEEK = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+  const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const clock = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const nth = (n) => `${n}${["th", "st", "nd", "rd"][n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10] ?? "th"}`;
+  const count = (n) => `${n} job${n === 1 ? "" : "s"}`;
+
+  /** A cron line in words; what isn't one of the usual shapes stays as it is. */
+  function jobWhen(when) {
+    const m = /^(\S+) (\S+) (\S+) (\S+) (\S+)$/.exec(when ?? "");
+    if (!m || m[4] !== "*") return when ?? "";
+    const [, min, hour, date, , day] = m;
+    const every = /^\*\/(\d+)$/.exec(min);
+    if (hour === "*" && date === "*" && day === "*") {
+      if (every) return every[1] === "1" ? "every minute" : `every ${every[1]} minutes`;
+      return /^\d+$/.test(min) ? "every hour" : when;
+    }
+    if (!/^\d+$/.test(min) || !/^\d+(,\d+)*$/.test(hour)) return when;
+    const at = hour.split(",").map((h) => `${+h}:${min.padStart(2, "0")}`).join(", ");
+    if (date === "*" && day === "*") return `every day ${at}`;
+    if (date === "*" && WEEK[+day]) return `${WEEK[+day]} ${at}`;
+    return /^\d+$/.test(date) && day === "*" ? `monthly on the ${nth(+date)}, ${at}` : when;
+  }
+
+  function jobLast(last, now) {
+    if (!last) return "not run yet";
+    const ago = now - last;
+    if (ago < 60) return "just now";
+    if (ago < 3600) return `${Math.floor(ago / 60)} minute${ago < 120 ? "" : "s"} ago`;
+    const then = new Date(last * 1000), today = new Date(now * 1000);
+    const before = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (then.toDateString() === today.toDateString()) return `today ${clock(then)}`;
+    return then.toDateString() === before.toDateString() ? `yesterday ${clock(then)}` : `${MONTH[then.getMonth()]} ${then.getDate()}`;
+  }
+
+  const money = (d) => (d < 0.01 ? "under 1¢" : d < 1 ? `${Math.round(d * 100)}¢` : `$${d.toFixed(2)}`);
+  /** The line under a job's name: when it runs, or what is wrong with it. */
+  const jobState = (j) => (j.status === "off" ? "Paused" : JOB_BAD[j.status] ? `${JOB_BAD[j.status]}${j.error ? `: ${j.error}` : ""}` : jobWhen(j.when));
+
+  /** When it ran, beside its name: nothing for one that ran and keeps no time. */
+  const jobRan = (j, now) => (j.last || j.status === "new" ? jobLast(j.last, now) : "");
+
+  // Run now, Pause, Turn on again: what a job's `press` allows, decided on Hermes. Pause asks once more.
+  const JOB_BUTTONS = [["run", "Run now"], ["pause", "Pause"], ["resume", "Turn on again"]];
+  const jobButtons = (j) => JOB_BUTTONS.filter(([what]) => j.press?.includes(what));
+  const JOB_SURE = { ask: "Pause it? It won't run by itself until you turn it on again.", yes: "Yes, pause", no: "Keep it on" };
+
+  /** What an opened job says: [[name, words]], without the ones with nothing to say. */
+  function jobFacts(j, now) {
+    const how = JOB_BAD[j.status] ? jobState(j).replace(/^./, (c) => c.toLowerCase()) : j.status === "ok" ? "went well" : "";
+    const ai = !j.ai ? "none" : j.cost ? `about ${money(j.cost.run)} a run, ${money(j.cost.month)} a month` : "uses AI, not measured";
+    return [["What for", j.what], ["Runs", jobWhen(j.when)], ["Last run", [jobRan(j, now), how].filter(Boolean).join(", ")], ["Result", j.result], ["AI", ai]].filter(([, said]) => said);
+  }
+
+  /** The list. `server`: {at, list, failed} as Hermes said it last, or null where the settings name none. `macs`: [{machine, at, list}].
+   *  The phone gets no `at` of what is fresh, and `read` instead. "All went well" is only said when each job that is on is known to have. */
+  function jobs({ server, macs }, now) {
+    const several = (macs ?? []).length > 1; // the same jobs on each
+    const own = (macs ?? []).flatMap((m) => (several ? m.list.map((j) => ({ ...j, id: `${m.machine}:${j.id}`, name: `${j.name} · ${m.machine}` })) : m.list));
+    const there = server?.list ?? [], all = [...(server?.failed ? there.map((j) => ({ ...j, press: [] })) : there), ...own]; // nothing to press on what is from before
+    const bad = all.filter((j) => JOB_BAD[j.status]), lost = !!server?.failed, reading = !!server && !lost && !server.at && !server.read;
+    const notes = [];
+    if (lost) notes.push(server.at && server.list.length ? `Hermes can't be reached. This is from ${jobLast(server.at, now)}.` : "Hermes can't be reached, so only the Mac's own are here.");
+    const said = Math.min(...(macs ?? []).map((m) => m.at ?? now), now), away = now - said > MAC_AWAY;
+    const age = away ? ` · as of ${jobLast(said, now)}, the Mac is away` : "";
+    const n = (rows, status) => rows.filter((j) => j.status === status).length;
+    const rest = (rows) => [[n(rows, "off"), "paused"], [n(rows, "new"), "not run yet"]].filter(([many]) => many).map(([many, what]) => `${many} ${what}`);
+    const unsure = lost ? "Hermes away" : reading ? "reading…" : away ? "the Mac is away" : "";
+    const part = (key, name, rows) => ({ key, name, rows, folded: JOB_FOLDED.includes(key), fold: `${count(rows.length)}, ${rest(rows).join(", ") || "all fine"}` });
+    const well = (group) => all.filter((j) => j.group === group && !JOB_BAD[j.status] && j.status !== "off");
+    const groups = JOB_GROUPS.map(([key, name]) => part(key, key === "mac" ? `${name}${age}` : name, well(key)));
+    groups.splice(2, 0, part("paused", "Paused", all.filter((j) => j.status === "off"))); // after what tells and what does
+    const parts = [part("failed", "Failed", bad), ...groups];
+    return {
+      parts: parts.filter((p) => p.rows.length), notes, bad: bad.length > 0 || lost,
+      line: bad.length ? `${bad.length} failed` : lost || reading ? unsure : all.length ? unsure || rest(all).length ? `${n(all, "ok")} fine, ${[...rest(all), ...(unsure ? [unsure] : [])].join(", ")}` : `${all.length}, all fine` : "none",
+      head: [count(all.length), bad.length ? `${bad.length} failed` : unsure || (n(all, "new") ? `${n(all, "ok")} went well` : "all went well"), ...rest(all)].join(" · "),
+    };
+  }
+
+  globalThis.viewRules = { jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

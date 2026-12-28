@@ -26,6 +26,8 @@ def get(name):
         value = value.get(part) if isinstance(value, dict) else None
     if name == "server.hosts":
         return value if isinstance(value, list) and value and all(isinstance(v, str) and v for v in value) else None
+    if name == "launcher" and value is not None:
+        value = str(value)  # no other launcher is taken in its place: who starts it says that this one can't be run
     if not isinstance(value, str) or not value:
         return None
     if name in FOLDERS:

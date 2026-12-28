@@ -321,8 +321,11 @@ class Worker:
                 unfinished = "" if how == "done" else "unfinished"
                 failure = None
                 if how == "done":
-                    failure, tested = self.test(run, task)
-                    unfinished = "tests fail" if failure else ""
+                    try:
+                        failure, tested = self.test(run, task)
+                    except Refused as e:  # no fence for them, so they weren't started
+                        how, text = "later", str(e)
+                    unfinished = "tests fail" if failure else "" if how == "done" else "unfinished"
             except (Stopped, KeyboardInterrupt):
                 if self.child:
                     kill(self.child.pid)
@@ -478,7 +481,11 @@ class Worker:
             return None, "No tests are set for this project."
         with tempfile.TemporaryDirectory(prefix="gi-") as folder:
             folder = os.path.realpath(folder)
-            shutil.copytree(run["work"], f"{folder}/work", symlinks=True, ignore=lambda d, names: [".git"] if d == run["work"] else [])
+            try:
+                copies.own(run["work"])
+                shutil.copytree(run["work"], f"{folder}/work", symlinks=True, ignore=lambda d, names: [".git"] if d == run["work"] else [])
+            except (copies.CopyError, OSError) as e:
+                return f"The tests weren't run: {clean(e, 500)}", ""
             command, env = self.fence(["/bin/sh", "-c", repo["test"]], folder, repo.get("reads", ()))
             with open(f"{run['folder']}/tests", "w") as out:
                 self.child = subprocess.Popen(command, cwd=f"{folder}/work", env=env, stdin=subprocess.DEVNULL, stdout=out,

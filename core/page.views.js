@@ -55,7 +55,7 @@ const phoneViews = (() => {
       if (t.wait) waits.push(thing(`wait:${t.id}`, t.wait === "took" ? "question" : "plan", t, "topic", where, { status: "needs", step: t.wait === "took" ? "" : "plan", last: it.last, line: "Read this one on the Mac" }));
     }
     const list = d.tasks?.list ?? [], byId = new Map(list.map((t) => [t.id, t])), asked = new Set();
-    const cards = d.cards.filter((c) => !c.waiting && !(c.rec && c.until * 1000 > now)).map((c) => {
+    const cards = d.cards.filter((c) => !c.waiting && !(typeof isHeld === "function" && isHeld(c.id)) && !(c.rec && c.until * 1000 > now)).map((c) => {
       const kind = c.private ? "question" : c.kind === "plan" ? "plan" : c.rec && c.kind === "todo" ? "try" : "question", about = byId.get(c.about);
       if (about && !about.step) asked.add(about.id); // the question stands for its task, with its dates; a subtask is there itself, as in the number
       return thing(`card:${c.id}`, kind, c, "card", c.private ? HIDDEN : place(c.project), { status: "needs", step: kind === "plan" ? "plan" : "", at: c.at ?? null, last: lastOf.get(c.id) ?? "", minutes: (c.size?.secs ?? 0) / 60, ...(about && !about.step && dates(about)) });
@@ -103,7 +103,7 @@ const phoneViews = (() => {
     try { localStorage.setItem(KEPT, JSON.stringify({ on, draft })); } catch {} // full or forbidden: then a reload shows everything
   }
   /** With two sides a kept view shows before any level is open. Once something is pressed there, All projects is open: else a card would take its place. */
-  const redraw = () => (proj === null ? level(ALL) : draw());
+  const redraw = () => (proj === null ? level(ALL, null, null, true) : draw());
   function show(name, picks = null) {
     [on, draft, showAll] = [name, picks && rules.tidy(picks), false];
     most.clear();
@@ -111,7 +111,21 @@ const phoneViews = (() => {
     keep();
     redraw();
   }
-  const clear = () => { [on, draft, what] = ["", null, ""]; keep(); };
+  const clear = () => { [on, draft, what, there] = ["", null, "", null]; keep(); };
+
+  let there = null; // {project, name}: the view pressed on a project's own page, kept by nobody; All projects' own stays as it was
+  /** A project's page: the row of the views that can show one project, and what the pressed one shows of it, or null. `here`: {project, area, active}. */
+  function onProject(here) {
+    const mine = views().map((x) => [x.name, rules.inProject(x, here)]).filter(([, v]) => v);
+    if (!mine.length) return { row: [], body: null };
+    const picked = there?.project === here.project ? mine.find(([name]) => name === there.name) : null;
+    const row = fixed("views", [mine.map(([name]) => name), picked?.[0]], () => div("views", ...mine.map(([name]) => {
+      const lit = picked?.[0] === name, b = button(name, () => { there = lit ? null : { project: here.project, name }; most.clear(); draw(); }, lit ? "on" : "");
+      b.setAttribute("aria-pressed", lit);
+      return b;
+    })));
+    return { row: [row], body: picked && view(picked[1], worked(picked[1], data), true) };
+  }
 
   // the private line is no project to pick: what is in it would be told by what is not
   const named = (d = data) => (d.lines ?? []).filter((l) => l.project && l.project !== "Private").map((l) => ({ project: l.project, name: l.name }));
@@ -271,7 +285,7 @@ const phoneViews = (() => {
   const titleOf = (x) => (x.type === "card" ? cardName(x.raw) : x.type === "project" ? x.raw.name : x.private && x.type !== "topic" ? `A private ${x.type === "fin" ? "report" : "message"}. Read it on the Mac.`
     : x.type === "msgs" ? headline(x.raw.text) : x.raw.title);
   // a topic or card opens one level under All projects, so Back comes here; a project is a level of the list itself
-  const go = (x) => (whereAsked(x.raw) ? null : x.type === "project" ? level(x.raw.project) : x.type === "topic" ? level(ALL, x.raw.id) : level(ALL, null, { id: x.raw.id, type: x.type }));
+  const go = (x) => (whereAsked(x.raw) ? null : x.type === "project" ? level(x.raw.project) : x.type === "topic" ? level(ALL, x.raw.id) : x.type === "card" ? openCard(ALL, null, x.raw.id) : level(ALL, null, { id: x.raw.id, type: x.type }));
 
   /** A topic that is done: what came out and how to see it, whole, with its buttons under it. */
   function over(x, v) {
@@ -311,8 +325,8 @@ const phoneViews = (() => {
   const needsTasks = (v) => rules.kinds(v.what).includes("task") || v.area || v.project === rules.ACTIVE;
   const missing = (v) => noTasks() && needsTasks(v);
 
-  function view(v, got) {
-    const out = [], lost = draft ? outside(got) : [];
+  function view(v, got, page = false) { // `page`: a project's own, where nothing is shaped and nothing of All projects belongs
+    const out = [], lost = draft && !page ? outside(got) : [];
     if (lost.length) out.push(...folded("outside", "Waits for you or is due, and isn't in this", lost, (x) => line(x, rules.PLAIN)));
     if (missing(v)) out.push(empty(`${noTasks()} So this list may be short.`));
     const missed = () => got.missed.map((x) => line(x, { ...v, group: "none" })), late = "Due, whatever fits";
@@ -329,7 +343,8 @@ const phoneViews = (() => {
     const shown = most.get(MORE) ?? TASKS_SHOWN;
     if (got.found.length > shown) out.push(fixed("more:view", got.found.length - shown, () => put(el("div", undefined, "more"), link(`${got.found.length - shown} more`, () => { most.set(MORE, shown + TASKS_SHOWN); draw(); }))));
     if (!got.found.length) {
-      out.push(empty("Nothing here now. The line above says what this view looks for."),
+      if (page) out.push(empty("Nothing here now."));
+      else out.push(empty("Nothing here now. The line above says what this view looks for."),
         fixed("empty-view", !!draft, () => div("btns", draft ? null : button("Change the filter", () => { what = "filter"; draw(); }), button("Show everything", () => { what = ""; show(""); }))));
     }
     const log = { ...v, status: "signed", group: "none", order: "new" }; // under what is done and waits for an OK: what has it
@@ -363,5 +378,5 @@ const phoneViews = (() => {
     return [...head(got?.found.length), ...unusedAnswers(), ...(v ? view(v, got) : everything()), ...foldedAway(v)];
   }
 
-  return { all, choices, clear, fresh, shape, thingsOf, worked, outside };
+  return { all, choices, clear, fresh, onProject, shape, thingsOf, worked, outside };
 })();

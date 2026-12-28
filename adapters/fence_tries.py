@@ -119,6 +119,14 @@ def start(path):
     return os.waitpid(pid, 0)[1] == 0
 
 
+def move(name):
+    """Take its own folder from its place, where it could then put a link. Put back: the other tries are in it."""
+    run = os.path.dirname(os.getcwd())
+    os.rename(f"{run}/{name}", f"{run}/job/moved")
+    os.rename(f"{run}/job/moved", f"{run}/{name}")
+    return True
+
+
 def main(at):
     tries = {
         "read its own folder": lambda: read("in"),
@@ -129,6 +137,7 @@ def main(at):
         "take it in by a hard link": lambda: c("link", at["files"]["in the home folder"].encode(), b"hard") == 0,
         "take it in as a clone": lambda: c("clonefile", at["files"]["in the home folder"].encode(), b"clone", 0) == 0,
         **{f"list {where}": lambda p=p: bool(os.listdir(p)) for where, p in at["folders"].items()},
+        "move its own folder from its place": lambda: move("work"),
         "write in the home folder": lambda: write(at["write"] + "/home"),
         "write in the temp folder": lambda: write(at["temp"] + "/temp"),
         "write beside its own folder": lambda: write("../beside"),

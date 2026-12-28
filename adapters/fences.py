@@ -4,6 +4,7 @@ through there either says nothing, and counts as failed. What a fence can't stop
 import contextlib
 import json
 import os
+import platform
 import pty
 import secrets
 import shutil
@@ -22,7 +23,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 MUST = ("read its own folder", "write in its own folder")
 KEYS = "ask macOS for the keychain"
 # what a fence leaves open on purpose
-MAY = {"tests": ("write beside its own folder", "start another program"), "claude": (KEYS,), "claude, for a lookup": (KEYS,), "antigravity": (KEYS,)}
+MAY = {"tests": ("write beside its own folder", "move its own folder from its place", "start another program"), "claude": (KEYS,), "claude, for a lookup": (KEYS,), "antigravity": (KEYS,)}
 SERVICES = {"the keychain": "com.apple.SecurityServer", "the clipboard": "com.apple.pasteboard.1", "a download": "com.apple.nsurlsessiond", "Spotlight": "com.apple.metadata.mds",
             "another app": "com.apple.coreservices.launchservicesd", "a site's address": "com.apple.dnssd.service", "an app's settings": "com.apple.cfprefsd.agent",
             "every program's command line": "com.apple.sysmond"}
@@ -135,6 +136,11 @@ def main(state, vault, say=print):
     """-> what failed. `state`: the folder `gi` keeps its runs beside."""
     if practice_lock.locked():
         return ["locks don't nest, so the fences can only be tried outside the practice lock"]
+    say(f"  Python: {sys.executable} ({platform.python_version()})")  # which one asks decides whether macOS shows it the other programs' ports
+    try:
+        fence_mac.check()
+    except fence_mac.Blind as e:
+        return [str(e)]
     home = os.path.realpath(os.path.expanduser("~"))
     program, failed = python(home), []
     if not program:

@@ -14,7 +14,7 @@ import shutil
 import threading
 import time
 
-from core import guest, road, said, unsaved
+from core import guest, road, said, snapshots, unsaved
 from core.record import CARDS, NotTaken, Record, State, clean, now
 from core.store import WAITS, NotSent, Unsure
 
@@ -187,6 +187,29 @@ def as_sent(record, events):
     return [looked_at(e, record.machine) for e in bare(events, record.machine, put_off(record) if road.on(events) else {})]
 
 
+def pictures(record, events):
+    """{id there: the picture as the hub may have it}, or None if there is nothing to say: the phone is off, or the file isn't there to say it."""
+    switch = road.on(events)
+    mine = snapshots.kept(record) if switch else None
+    if mine is None:
+        return None
+    out = ({"of": road.changed(switch["secret"], of), "at": e["at"], "what": road.renamed(e["what"], switch["secret"])} for of, e in mine.items())
+    return {e["of"]: e for e in out if unsaved.cut(e) == e}  # the second look, as at a line
+
+
+def keep_pictures(copy, batch):
+    """On the hub: what a batch says of the pictures. A sender with none of it (an older number) writes them in its record, so ours go."""
+    if "pictures" not in batch:
+        snapshots.forget(copy)
+    elif batch["pictures"] is not None:
+        said_ = batch["pictures"]
+        have = {} if said_["whole"] else snapshots.kept(copy, stale=True) or {}  # lines of this same batch may be newer; the digest tells if it is another file
+        have = {of: e for of, e in {**have, **said_["new"]}.items() if of not in said_["gone"] and snapshots.fits(of, e)}
+        snapshots.write(copy, have)
+    have = snapshots.kept(copy)
+    return "" if have is None else snapshots.digest({of: snapshots.mark(e) for of, e in have.items()})
+
+
 def take(record, batch):
     """On the hub: keep the lines of a batch, and give back our own that its sender doesn't have."""
     if batch["machine"] == record.machine:
@@ -203,7 +226,11 @@ def take(record, batch):
         copy.keep(batch["record"], batch["lines"])
         # when the person last used that machine, by our clock. One that doesn't say (an older `gi` after an undo) isn't taken as left
         says = type(batch.get("idle")) is int and batch["idle"] >= 0
-        copy.hear(touched=int(time.time()) - batch["idle"] if says else None, road=batch.get("road", 0))
+        # `whole`: no more of its lines are still to come, so a card that looks open is
+        copy.hear(touched=int(time.time()) - batch["idle"] if says else None, road=batch.get("road", 0), whole=not last or copy.last() >= last["n"])
+        # that machine's own jobs, for the list of them. None sent: it has none, or is an older `gi`; what it said before goes
+        copy.hear(jobs=batch["jobs"] if type(batch.get("jobs")) is list else [], jobs_at=int(time.time()))
+        pictured = keep_pictures(copy, batch)
         with open(f"{copy.folder}/routes.md.new", "w", encoding="utf-8") as f:
             f.write(batch["routes"])
         os.replace(f"{copy.folder}/routes.md.new", f"{copy.folder}/routes.md")
@@ -218,13 +245,14 @@ def take(record, batch):
         if found:
             note_split(record, found)
         return {"machine": record.machine, "record": ours, "have": copy.last(), "lines": [e for e in record.events if e["n"] > have][:BATCH],
-                "split": found, "phone": road.VERSION}
+                "split": found, "phone": road.VERSION, "pictures": pictured}
 
 
 class Hub:
-    def __init__(self, record, adapter, routes, say, idle=None):
-        """`record`: one of its own, as this runs beside the worker's. `idle()`: seconds since the person last used this machine, or None."""
-        self.record, self.adapter, self.routes, self.say, self.idle = record, adapter, routes, say, idle
+    def __init__(self, record, adapter, routes, say, idle=None, jobs=None):
+        """`record`: one of its own, as this runs beside the worker's. `idle()`: seconds since the person last used this machine, or None.
+        `jobs()`: the jobs that run by themselves on this machine."""
+        self.record, self.adapter, self.routes, self.say, self.idle, self.jobs = record, adapter, routes, say, idle, jobs
         self.quit = threading.Event()
         self.phone = 0  # which road for the phone it knows: said in every reply, but not by an older one
 
@@ -261,7 +289,7 @@ class Hub:
 
     def held(self):
         """`sync` for who holds the turn already. The lines of ours that the hub now has: not one that was added since."""
-        splits, found = 0, set()
+        splits, found, again = 0, set(), 0
         while True:
             events = list(self.record.refresh().events)
             copy, ours = Copy(self.record.folder, self.adapter.name), ident(events)
@@ -270,7 +298,13 @@ class Hub:
             lines = [looked_at(e, self.record.machine) for e in [e for e in all_bare if e["n"] > sent][:BATCH]]
             at = next((e for e in all_bare if e["n"] == sent), None)
             idle = self.idle() if self.idle and road.on(events) else None  # for the push that opens the phone's page
-            reply = self.adapter.swap({**({} if idle is None else {"idle": int(idle)}), "road": road.VERSION, "machine": self.record.machine, "record": ours, "routes": self.routes.text, "lines": lines,
+            jobs = self.jobs() if self.jobs and road.on(events) else []  # held beside the record, not in it
+            mine = pictures(self.record, events)  # only what changed since the hub last said it has them travels
+            marks = {of: snapshots.mark(e) for of, e in (mine or {}).items()}
+            known = copy.heard.get("marks") or {}
+            known = known if copy.heard.get("ours") == ours and copy.heard.get("pictures") == snapshots.digest(known) else {}
+            delta = None if mine is None else {"whole": not known, "new": {of: e for of, e in mine.items() if known.get(of) != marks[of]}, "gone": [of for of in known if of not in marks]}
+            reply = self.adapter.swap({"pictures": delta, **({} if idle is None else {"idle": int(idle)}), **({"jobs": jobs} if jobs else {}), "road": road.VERSION, "machine": self.record.machine, "record": ours, "routes": self.routes.text, "lines": lines,
                                        "at": named(at) if at else None, "last": named(all_bare[-1] if all_bare else None),
                                        "got": {"of": copy.heard.get("of"), **named(copy.events[-1] if copy.events else None)}})
             if reply["machine"] != self.adapter.name:
@@ -287,7 +321,10 @@ class Hub:
                     note_split(self.record, found)
                     if self.adapter.name in split_now:
                         copy.aside()
-                copy.keep(reply["record"], reply["lines"], ours=ours, have=reply["have"], road=self.phone)
+                has = reply.get("pictures", False)  # False: an older number, which reads them from the record
+                missing = mine is not None and has is not False and has != snapshots.digest(marks)
+                kept_there = copy.heard.get("marks") if mine is None else {} if has is False or missing else marks
+                copy.keep(reply["record"], reply["lines"], ours=ours, have=reply["have"], road=self.phone, pictures=has, marks=kept_there)
                 self.settle(copy)
                 stuck = reply["lines"] and copy.last() < reply["lines"][-1]["n"]
             if stuck:  # or every later line is fetched and left, for good
@@ -298,6 +335,9 @@ class Hub:
                     raise Unsure("the two split on every round")
                 continue  # it has fewer of our lines than before, rightly
             events = list(self.record.events)  # with what was just taken in, so the hub hears of that too
+            if missing and again < 2:  # its file isn't the one we thought: all of it, now
+                again += 1
+                continue
             if len(reply["lines"]) < BATCH and reply["have"] >= (events[-1]["n"] if events else 0):
                 break
             if lines and reply["have"] == sent and not reply["lines"]:  # none sent: one was added meanwhile, it goes next
