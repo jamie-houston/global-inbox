@@ -3,7 +3,7 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: step 3 is in. Two jobs, in this order: the plan for "Local pages", then step 4
+## Newest: Local pages has its yes, without a passkey. Two jobs: step 4, then Local pages
 
 **Step 3, the source `local`,** was read, reviewed and tested, and taken as it was. `git pull` brings it. Added on top:
 
@@ -14,39 +14,48 @@ comes here. Answers go back by hand, as before: a zip with a note and patches. N
 - **A copy with a date still to come** no longer counts as the newest for good: the next change removes it.
 - **The four test files that fail there pass here,** so it is something on that computer. Tell us what it is if you find it.
 
-### Job 1: Local pages, a plan and a mock-up
+### Job 1: step 4 of your plan, "Own tasks in Overview, on a machine without a server"
 
-**No code yet.** On a computer without a server, plans and cards are only in Overview. The owner misses the web pages: the look, a plan
-part by part, the buttons. Wanted: **the same pages on that computer, served by itself and reachable from nowhere else.**
-
-Look at first, and say in the plan what you found:
-
-1. **Two pages are here already.** The phone's (`core/page.py`, `page.html`, `page.js`, `page.views.js`, `page.css`; [docs/phone.md](docs/phone.md)) shows cards, plans
-   part by part, topics and projects. The page for one person (`ask/`; [docs/ask.md](docs/ask.md)) only asks questions, but `ask/made_up_page.py` shows how one runs at
-   `127.0.0.1` without a server. We think: the phone's page, started in the second one's way. Say so if you see it differently.
-2. **Where it gets its words.** The phone's page reads what was sent to the hub on a server. Here it should read this computer's own record. What of the page's side can
-   stay as it is, and what is the smallest piece in between? No second copy of the page.
-3. **Its lock.** An answer there counts as the owner's own, also a yes to a plan. The phone's lock leans on a private network's proxy, and there is none here. So: how is
-   a press known to be the owner's, and not a session's, another agent's, another program's or another web page's? A port on `127.0.0.1` is open to everything that runs
-   there. Say plainly what can't be shut out. If a yes can't be made safe enough, one choice is a page that shows everything and answers nothing.
-4. **Private things:** what the page leaves out, and what stays in the browser afterwards.
-5. **How it opens:** from a card's link in a session and in Overview. Does it run all the time, or start at a press and stop by itself?
-6. **With a server nothing changes.** The setting is refused there, or does nothing.
-
-**Send back two files:** the plan, in the form of a plan card (`## Parts`, each part short, and `## Choices` with at most three real choices, each with the one you
-recommend; then chunks, each with "Done when" and its way back), and one HTML file as the mock-up: a list of cards, one card with choices, one plan open. Made-up words only.
-The owner looks at the mock-up there first and says what to change. **Then stop:** it is read here, the owner says yes, and then you build it.
-
-### Job 2: step 4 of your plan, "Own tasks in Overview, on a machine without a server"
-
-Begin when the two files of job 1 are sent back; it doesn't wait for the answer on them.
+If you are in the middle of it, go on.
 
 - **First, small: the newest older copy always stays,** also when it is older than 7 days. The owner decided that. Else the first change after a quiet week removes every
   older copy. `forget` must reach that one too. With a test.
 - **Then step 4 as planned,** from the newest `main`, on a new branch. Its "done when" and its way back are in your plan.
 - **The board's shape is `shapes/task-session-board.json`,** with made-up tasks; `tests/test_shapes.py` checks it. Fill that shape and don't change it.
 - **With a server, or with a `store`, the setting is refused,** and nothing else changes there.
-- **The owner looks at it in Overview there** before you send it: one patch from `main` and a short note. **Then stop.**
+- **The owner looks at it in Overview there** before you send it: one patch from `main` and a short note. **Don't wait for that look:** go on with job 2 on a branch of its
+  own from `main`.
+
+### Job 2: build Local pages
+
+Your plan was read against the code and is good. The owner said yes to it, with one big change: **no passkey.** The page is for one person on one computer, so one press
+answers, with the 10 seconds of Undo. Two patches, one for each part, each from the newest `main`. **Send the first and stop:** it is read here before you begin the second.
+
+**First patch: the page that shows, with no buttons yet.**
+
+- **Don't touch `Lock`, `Server` and `serve` in `core/page.py`.** Put the second lock and listener in a file of their own. That page is in use in the other home.
+- **Don't write the record's `phone` line.** The local page has a switch and a secret of its own. Else that computer's words go to a server on the day it gets one.
+- **Use the whole filter:** `outgoing` in `core/road.py` and `looked_at` in `core/hub.py`. A private card shows that it is there and nothing more.
+- **launchd holds the port on `127.0.0.1` and on `::1`.** With only the first, another program can take the second, and a browser may go there.
+- **The link from Overview carries a code, not the key:** good once, for 60 seconds, traded for the browser's key by the page, and taken out of the address at once. Only
+  hashes on disk. "Open in the browser" and "Forget all browsers" are in Overview.
+- **The page's own files need no key; everything with words in it does.** Check `Host`, `Origin` and the header with the key. Answer no `OPTIONS`. Refuse every other POST.
+- **Ask at each request whether there is a server** (`settings.alone()`), not only at the start. A fence always shuts this port, in use or not.
+- **A card's link in a chat keeps opening Overview** for now.
+- **Tests first, passing on today's `main` and still passing after:** what goes to a hub is the same byte for byte with and without `local_page`; the phone's lock refuses a
+  local key; the phone's page sends the same requests; with a hub nothing listens.
+- **Done when** the list, a card and a plan show as on your mock-up under "Only shows", and nothing listens once `local_page` is taken out.
+
+**Second patch: the buttons.**
+
+- **An answer is saved as `task-session answer` saves it,** never as a press from the phone (`pressed=True`, `take_presses`, `as_owner`). No line in the record is trusted
+  because the page wrote it.
+- **Allowed:** an answer, a plan's answers and notes, put off. **Not there:** starting a session, changing a topic, a card that only the owner presses in Overview. Those say
+  "In Overview".
+- **A press has an id, so one sent twice counts once.** Without the key, from another `Origin`, or on a plan that changed since it was shown, it is refused. A test for each.
+- **A page in the docs** says plainly what isn't shut out: a browser add-on, or a program of the same user, can press.
+
+With each patch: a short note, and pictures with made-up words. Say in the first note that the trial's passkey, folder and launchd entry are gone.
 
 ## Before that: job D is in
 
@@ -132,7 +141,7 @@ Search. Try it in Overview itself, not only in a test. Do B1 first: this gives a
 **E. Use it for a few days and write down what annoys you.** What was missing, in the way, wrong or hard to find, and what you did instead. The owner's own words
 where possible, newest first. No need to mend any of it.
 
-A to D are done, thank you. The order now: the plan for Local pages, then step 4 (both at the top). E goes on beside it.
+A to D are done, thank you. The order now: step 4, then Local pages (both at the top). E goes on beside it.
 
 ## 4. What to send back
 
