@@ -8,6 +8,8 @@ description: How a Claude session works with Overview, the Herdr tab with this M
 The person sees every session, question and result in one tab, Overview. `task-session` is how you put them there. Where it says "the user", or their
 name, and also where it says "front desk", it means the person you work for: there is no front desk on this Mac.
 
+Does `~/.config/gi/settings.json` have `project_folders`? Then projects and plans go under the folders it lists, wherever this says `areas/` or `resources/`.
+
 ## Begin
 
 1. `task-session topic NAME` says where your topic stands. You were told its name. No name: `task-session topics`, then `task-session topic join NAME`.

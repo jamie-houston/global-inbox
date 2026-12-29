@@ -207,8 +207,8 @@ def pin(args, env, now=None, kind=None):
 
 
 def labels(vault=None):
-    """The project labels: each `type: project` note's `todoist-label` under the vault's areas/."""
-    out = set()
+    """The project labels: each `type: project` note's `todoist-label` under the vault's areas/, or where `project_folders` says."""
+    out, tops = set(), ["areas"]
     if not vault:
         sys.path.insert(1, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../.."))
         try:
@@ -219,7 +219,8 @@ def labels(vault=None):
         if not vault:
             print(f"launch: {settings.says('vault')}, so a project's name isn't checked.", file=sys.stderr)
             return out
-    for path in glob.glob(f"{vault}/areas/**/*.md", recursive=True):
+        tops = settings.project_folders() or tops
+    for path in (p for top in tops for p in glob.glob(f"{vault}/{glob.escape(top)}/**/*.md", recursive=True)):
         try:
             with open(path, encoding="utf-8") as f:
                 head = f.read(4000)

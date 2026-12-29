@@ -188,6 +188,28 @@ ME = settings.get("me") or (private_rules.at_home.ME if private_rules.at_home el
 OWNER, Owner = settings.owner(known=ME), settings.owner(start=True, known=ME)
 VAULT = settings.value("vault")
 REPOS = settings.value("repos_folder")
+
+
+def project_tops():
+    """The folders of the vault that projects are looked for in."""
+    return settings.project_folders() or ["areas"]
+
+
+def note_tops():
+    """And those that a plan or another note of a topic can be in."""
+    return settings.project_folders() or ["areas", "resources"]
+
+
+def in_tops(tops, rest):
+    """The files under these folders of the vault that fit, each folder's in order."""
+    return [p for top in tops for p in sorted(glob.glob(f"{VAULT}/{glob.escape(top)}/**/{rest}", recursive=True))]
+
+
+def tops_said():
+    *most, end = [f"{top}/" for top in note_tops()]
+    return f"{', '.join(most)} or {end}" if most else end
+
+
 # `launch KIND` holds model, effort and cache time for each kind of session; none are set here
 # TASK_SESSION_LAUNCH tries a copy that isn't installed; the setting `launcher` is one of the person's own. Without both: where others use this,
 # the copy's own, as a `project` skill there is somebody else's
@@ -1519,7 +1541,7 @@ def due(q):
 
 
 def inbox_notes():
-    return sorted(glob.glob(f"{VAULT}/areas/**/* inbox.md", recursive=True))
+    return in_tops(project_tops(), "* inbox.md")
 
 
 def inbox_name(path):
@@ -1962,7 +1984,7 @@ def ask_plan(project, text, summary, file, slug=None, topic=None, mac_only=False
     path = inbox_of(found["folder"])
     words = plan_text(file)
     if words is None:  # a yes needs the note, so this card could never get one
-        raise Stop(f"not filed: there is no note {file!r} under areas/ or resources/, so {OWNER} could never approve it")
+        raise Stop(f"not filed: there is no note {file!r} under {tops_said()}, so {OWNER} could never approve it")
     above = read(plan_path(file)).partition(words)[0].count("\n") if words else 0  # the lines before the part the card keeps
     refuse(unsaved.told("\n" * above + words, f" of the note [[{file}]]"), "ask", words)
     said = "it is on no topic, so its steps aren't kept: --topic NAME puts it on one"
@@ -1978,13 +2000,12 @@ def ask_plan(project, text, summary, file, slug=None, topic=None, mac_only=False
 
 
 def plan_path(file):
-    """The note of this name under areas/ or resources/, or None. A name has no folders in it, and what a link leads to counts as where it is:
-    never anything private, or outside those two."""
+    """The note of this name under `note_tops`, or None. A name has no folders in it, and what a link leads to counts as where it is:
+    never anything private, or outside those folders."""
     if "/" in file:
         return None
-    tops = [f"{os.path.realpath(VAULT)}/{top}/" for top in ("areas", "resources")]
-    found = (p for top in ("areas", "resources") for p in sorted(glob.glob(f"{VAULT}/{top}/**/{glob.escape(file)}.md", recursive=True)))
-    return next((p for p in found if any(os.path.realpath(p).startswith(t) for t in tops) and not private_rules.is_private(os.path.realpath(p))), None)
+    tops = [f"{os.path.realpath(VAULT)}/{top}/" for top in note_tops()]
+    return next((p for p in in_tops(note_tops(), f"{glob.escape(file)}.md") if any(os.path.realpath(p).startswith(t) for t in tops) and not private_rules.is_private(os.path.realpath(p))), None)
 
 
 def plan_text(file):
@@ -3940,7 +3961,7 @@ CACHE_VERSION = 3
 def project_notes():
     """Every `type: project` note: name, folder under the vault, label, status, area."""
     out = []
-    for path in sorted(glob.glob(f"{VAULT}/areas/**/*.md", recursive=True)):
+    for path in in_tops(project_tops(), "*.md"):
         text = read(path)
         front = re.match(r"---\n(.*?)\n---", text, re.S)
         if not front or not re.search(r"(?m)^type:[ \t]*project[ \t]*$", front[1]):
@@ -4092,11 +4113,11 @@ def load_cache():
     try:
         with open(os.path.join(STATE, "projects-cache.json")) as f:
             cache = json.load(f)
-        if cache.get("version") == CACHE_VERSION:
+        if cache.get("version") == CACHE_VERSION and cache.get("tops", ["areas"]) == project_tops():  # what a session edited is kept by these
             return cache
     except (OSError, ValueError):
         pass
-    return {"version": CACHE_VERSION, "sessions": {}, "tasks": None}
+    return {"version": CACHE_VERSION, "sessions": {}, "tasks": None, **({"tops": project_tops()} if settings.project_folders() else {})}
 
 
 def save_cache(cache):
@@ -4115,7 +4136,7 @@ def all_sessions(cache):
         old = cache["sessions"].get(path)
         try:
             stamp = os.stat(path).st_mtime_ns
-            facts = old if old and old["stamp"] == stamp else {**app.read_session(path, VAULT, OWNER, old), "stamp": stamp}
+            facts = old if old and old["stamp"] == stamp else {**app.read_session(path, VAULT, OWNER, old, project_tops()), "stamp": stamp}
         except OSError:  # deleted while we were looking
             continue
         kept[path] = facts
@@ -5170,7 +5191,7 @@ def topic_steps(words, note):
     note = note.removeprefix("[[").removesuffix("]]")
     name, text = known_topic(words), plan_text(note)
     if text is None:
-        raise Stop(f"there is no note {note!r} under areas/ or resources/")
+        raise Stop(f"there is no note {note!r} under {tops_said()}")
     refuse(unsaved.told(text, f" of the note [[{note}]]"), "topic", text)
     chunked = any("n" in s for s in record_topics.headings(text))
     if not chunked and any("n" in s and s["words"] != "Build" for s in topics_kept()[0][name]["plans"].get(note, [])):
@@ -5198,7 +5219,7 @@ def topic_blocked(words, why, on=None, until=None, needs_me=None):
     name, why = known_topic(words), " ".join(why.split())
     note = needs_me.removeprefix("[[").removesuffix("]]") if needs_me else needs_me
     if note and plan_text(note) is None:
-        raise Stop(f"there is no note {note!r} under areas/ or resources/")
+        raise Stop(f"there is no note {note!r} under {tops_said()}")
     if not (why or on or until or needs_me is not None):
         raise Stop('say why, or what it waits for: task-session topic blocked NAME "why" [--on NAME] [--until DATE]')
     kept = topics_kept()[0]
@@ -5642,7 +5663,7 @@ def topic_folders(project):
     """(the folder a run on this project reads from, the project's code or None). Never the vault's top, so private/ isn't under it."""
     p = next((p for p in project_notes() if project and p["label"] == project), None)
     if not p:
-        return f"{VAULT}/areas", None
+        return f"{VAULT}/{project_tops()[0]}", None
     folder = os.path.join(VAULT, p["folder"])
     repo = folder_for({"folder": p["folder"]}) if p["own"] else folder
     return folder, None if repo == folder else repo
@@ -5871,7 +5892,7 @@ def five_hours_used():
 
 
 def has_folder(t):
-    """Is the topic on a project with a note? Else a look would have all of areas/ to read in."""
+    """Is the topic on a project with a note? Else a look would have a whole folder of projects to read in."""
     return bool(t["project"]) and any(p["label"] == t["project"] for p in project_notes())
 
 
@@ -6228,14 +6249,14 @@ def drop_refused():
 
 
 def topic_note(words, note):
-    """A note on a topic, to read on its page: from areas/ or resources/ only, so nothing under private/ is ever opened."""
+    """A note on a topic, to read on its page: from `note_tops` only, so nothing under private/ is ever opened."""
     name = known_topic(words)
     t = topics_kept()[0][name]
     if note not in [*t["notes"], *t["plans"]]:
         raise Stop(f"no note [[{note}]] on {name}")
     path = plan_path(note)
     if not path:
-        raise Stop("That note isn't under areas/ or resources/. One in private/ opens only in Obsidian.")
+        raise Stop(f"That note isn't under {tops_said()}. One in private/ opens only in Obsidian.")
     text = re.sub(r"\A---\n.*?\n---[ \t]*\n", "", read(path), flags=re.S).strip()
     if in_session() and (t["private"] or private_rules.names_private(text)):
         raise Stop("its words are private: read it on the Mac")
@@ -6660,7 +6681,7 @@ def topic_add(words, what, result=None, left=None, made=False):
             raise Stop("it is on the topic, but it never reported, so the words have nowhere to go")
         if result or left:
             topic_log("words", name, report=last[0]["id"], result=result, left=left, hidden=bool(private_caller() or last[0].get("private")))
-    elif "/" not in what and any(glob.glob(f"{VAULT}/{top}/**/{glob.escape(what)}.md", recursive=True) for top in ("areas", "resources", "_hermes")):  # never private/
+    elif "/" not in what and in_tops([*note_tops(), "_hermes"], f"{glob.escape(what)}.md"):  # never private/
         topic_log("note", name, note=what)
     else:
         tid, t = task(task_id(what))["id"], topics_kept()[0][name]
@@ -7341,7 +7362,7 @@ def write_stands(covered):
 
 def turned_since(saved, seen_vault, told=frozenset()):
     """The ids of the cards and messages that were ordinary when they were written and would be private now: their session turned private, or their topic
-    is private, or it is a plan whose note names a private one now, or is in neither areas/ nor resources/ any more, so that nobody can tell where it went; and
+    is private, or it is a plan whose note names a private one now, or is in none of `note_tops` any more, so that nobody can tell where it went; and
     what was said on one of those, or written on a page and told to such a session.
     `saved`: the sessions' records. `seen_vault`: can the notes be read now? `told`: those that are covered already."""
     turned = {sid for sid, r in saved.items() if r.get("private")}
@@ -7696,7 +7717,7 @@ def resume(sid, message=None):
     found = app.history(sid)
     if not found:
         raise Stop("that session is no longer saved on this Mac")
-    facts = app.read_session(found, VAULT, OWNER)
+    facts = app.read_session(found, VAULT, OWNER, tops=project_tops())
     if not os.path.isdir(facts["cwd"]):
         raise Stop(f"its folder is gone: {facts['cwd']}")
     topic = (session_lines().get(sid) or {}).get("topic")

@@ -348,10 +348,10 @@ def typed_by(line):
     return ("hc" if words.startswith("<hc from=") else "own") if words else None
 
 
-def scan(path, start, vault):
-    """From byte `start` on: (touched private/, files under areas/ it edited, who typed in it)."""
+def scan(path, start, vault, tops=("areas",)):
+    """From byte `start` on: (touched private/, files under `tops` it edited, who typed in it)."""
     private, edited, typed = False, set(), set()
-    vault = re.escape(vault.encode())
+    vault, tops = re.escape(vault.encode()), b"|".join(re.escape(t.encode()) for t in tops)
     with open(path, "rb") as f:
         f.seek(start)
         for line in f:
@@ -359,14 +359,14 @@ def scan(path, start, vault):
                 private = True
             if b'"name":"Edit"' in line or b'"name":"Write"' in line:
                 edited.update(m.decode(errors="replace") for m in
-                              re.findall(rb'"file_path":"' + vault + rb'/(areas/[^"]*)"', line))
+                              re.findall(rb'"file_path":"' + vault + rb'/((?:' + tops + rb')/[^"]*)"', line))
             # once someone other than `hc` has typed, there is nothing more to learn
             if "own" not in typed and b'"type":"user"' in line and b'"tool_use_id"' not in line:
                 typed.add(typed_by(line))
     return private, edited, typed - {None}
 
 
-def read_session(path, vault, owner, old=None):
+def read_session(path, vault, owner, old=None, tops=("areas",)):
     """The facts matching needs, from the start and end of a transcript."""
     size = os.path.getsize(path)
     cwd = entry = first = title = custom = last = None
@@ -389,7 +389,7 @@ def read_session(path, vault, owner, old=None):
             last = d["timestamp"]
     # transcripts only grow, so what was scanned before is not scanned again
     seen = old["size"] if old and old["size"] <= size else 0
-    private, edited, typed = scan(path, max(0, seen - 4096), vault)
+    private, edited, typed = scan(path, max(0, seen - 4096), vault, tops)
     if seen:
         private, edited = private or old["private"], edited | set(old["edited"])
         typed |= set(old["typed"])
