@@ -5614,7 +5614,7 @@ def topic_unfile(mid):
         raise Stop(f"only {OWNER} takes a question off its project")
     m = next((m for m in book().log() if m["id"] == mid and m["kind"] == "say" and not m.get("topic") and m.get("box")), None)
     if not m or mid in record_topics.puts(topic_lines()):
-        raise Stop(f"no question from Messages {mid!r}, on no topic")
+        raise Stop("that is no question from Messages, or it has a topic")
     if not m["project"]:
         return "it has no project"
     note_passed(mid, record_said.NO_PROJECT)
