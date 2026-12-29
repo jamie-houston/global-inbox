@@ -154,6 +154,30 @@ class Guard(unittest.TestCase):
         for tool, given in (("Glob", {"pattern": "**/*.md", "path": v}), ("Read", {"file_path": f"{v}/.git/index"})):  # other sessions as before
             self.assertIsNone(self.before(tool, given), (tool, given))
 
+    def test_a_run_that_only_reads_gets_no_names_by_a_way_round(self):
+        v, only, areas, name = self.v, {"env": {"GI_READS_ONLY": "1"}}, f"{self.v}/areas", os.path.basename(self.v)
+        docs, listed = os.path.dirname(v), {"pattern": "a", "output_mode": "files_with_matches"}
+        for link, to in (("up", v), ("in", f"{v}/private")):
+            os.symlink(to, f"{areas}/{link}")
+            self.addCleanup(os.remove, f"{areas}/{link}")
+        refused = [("Glob", {"pattern": f"{name}/**", "path": docs}), ("Glob", {"pattern": f"{name.upper()}/**", "path": docs}), ("Glob", {"pattern": "Documents/**/*.md", "path": self.home}),
+                   ("Glob", {"pattern": "up/**"}), ("Glob", {"pattern": "in/**"}), ("Glob", {"pattern": f"{areas}/in/**"}), ("Glob", {"pattern": "in/Diary/*"}),
+                   ("Glob", {"pattern": "\\private/**", "path": v}), ("Glob", {"pattern": "!x/**", "path": v}), ("Glob", {"pattern": "a.md", "path": v}),
+                   ("Grep", {**listed, "path": v}), ("Grep", {**listed, "path": v, "glob": "!private/**"}), ("Grep", {**listed, "path": v, "glob": "areas/** private/**"}),
+                   ("Grep", {**listed, "path": v, "glob": "areas/**,private/**"}), ("Grep", {**listed, "path": v, "glob": "areas/** *.md"}), ("Grep", {**listed, "path": docs, "glob": f"{name}/**"}),
+                   ("Grep", {**listed, "path": f"{v}/.stversions"}), ("Read", {"file_path": f"{v}/.git/packed-refs"}), ("Read", {"file_path": f"{v}/.obsidian/workspace.json"}),
+                   *(("Glob", {"pattern": "**", "path": f"{v}/{old}"}) for old in (".stversions", ".trash", ".claude", ".claude/worktrees/w"))]
+        for tool, given in refused:
+            self.assertTrue(self.before(tool, given, cwd=areas, **only), (tool, given))
+        allowed = [("Grep", listed), ("Grep", {**listed, "path": areas, "glob": "*.md"}), ("Grep", {**listed, "path": areas, "glob": "!*.py"}), ("Grep", {**listed, "path": v, "glob": "areas/**/*.{md,txt}"}),
+                   ("Glob", {"pattern": "work/**"}), ("Glob", {"pattern": "**/.github/*", "path": f"{self.home}/src/x"}), ("Read", {"file_path": f"{v}/CLAUDE.md"})]
+        for tool, given in allowed:
+            self.assertIsNone(self.before(tool, given, cwd=areas, **only), (tool, given))
+
+    def test_an_odd_mark_counts_as_one(self):
+        for odd in ("", "0", "no"):
+            self.assertTrue(self.before("Glob", {"pattern": "**/*.md", "path": self.v}, env={"GI_READS_ONLY": odd}), odd)
+
     # --- criterion 2
 
     def test_ordinary_work_goes_through(self):

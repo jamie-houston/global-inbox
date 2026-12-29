@@ -135,6 +135,7 @@ class NoSession(Talk):
         self.assertEqual(argv[argv.index("--max-budget-usd") + 1], "0.25")
         self.assertEqual(argv[0], "answer")
         self.assertFalse({"ANTHROPIC_API_KEY", "HC_TERMINAL_ID", "GI_PRIVATE"} & set(call["env"]))
+        self.assertIn("GI_READS_ONLY", call["env"])  # by itself: a launcher of somebody's own may not set it
         self.assertEqual(call["cwd"], os.path.realpath(f"{ts.VAULT}/areas/x/proj"))
 
     def test_a_run_with_more_than_reading_or_an_api_key_is_stopped(self):

@@ -5808,6 +5808,7 @@ def answer_claude(prompt, folder, repo, resume, notes=(), kind="answer", held=()
     budget, most, rules = (ANSWER_BUDGET, ANSWER_MOST, ANSWER_RULES) if kind == "answer" else (ROOM_BUDGET, ROOM_MOST, ROOM_RULES)
     out = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB", "GI_PRIVATE", "GI_TOPIC",
                                                             "GI_STEP", "HC_TERMINAL_ID", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+    out["GI_READS_ONLY"] = "1"  # `launch` marks it for the guard too; a launcher of somebody's own may not
     argv = [launch(), kind, "-p", f"--tools={','.join(ANSWER_TOOLS)}", "--strict-mcp-config", "--disable-slash-commands", "--permission-mode", "dontAsk",
             "--max-budget-usd", budget, "--output-format", "stream-json", "--verbose", "--append-system-prompt", rules + more,
             *([f"--add-dir={repo}"] if repo else []), *(["--resume", resume] if resume else []), "--", prompt]
