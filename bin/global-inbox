@@ -34,7 +34,7 @@ Hermes numbers are copies on the server (see `tools/hermes-apply`); the vault co
                    Its `hermes/` is Hermes's code with live addresses swapped for made-up ones, and `ssh` runs there. Start the
                    made-up Todoist with `practice run python3 tools/practice_hermes.py serve` (stop it with Ctrl-C).
                    Deleting that folder resets it (first: practice run hc server stop)."""
-import contextlib, time, datetime, fcntl, filecmp, glob, plistlib, hashlib, io, json, os, re, runpy, shlex, shutil, subprocess, sys, tarfile, tempfile, traceback
+import contextlib, time, datetime, fcntl, filecmp, glob, plistlib, hashlib, io, json, os, re, runpy, shlex, shutil, signal, subprocess, sys, tarfile, tempfile, traceback
 
 sys.dont_write_bytecode = True  # no __pycache__ in an installed number
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # the repo, or the number this copy is
@@ -343,6 +343,8 @@ def worktree():
 def test(at=None):
     """Every test of the worktree this was typed in (how `gi` tests an agent's changes to this repo), on the same kind of
     copy an install makes."""
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:  # `nohup … &` leaves Ctrl-C ignored in every child, and a test sends one
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     root = worktree()
     with one_run.queue(f"the tests of {root}"), tempfile.TemporaryDirectory() as work:
         word = one_run.copy_of(root, f"{work}/copy")

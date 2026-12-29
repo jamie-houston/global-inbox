@@ -101,6 +101,12 @@ def command(kind, args, env, dispatched=False):
     env.pop("ENABLE_PROMPT_CACHING_1H", None)
     if env.get(WINDOW_VAR) == str(COMPACT_WINDOW):  # a lane's, not somebody's own choice
         del env[WINDOW_VAR]
+    env.pop("GI_DISPATCHED", None)
+    if dispatched:  # `task-session main` is refused in it
+        env["GI_DISPATCHED"] = "1"
+    env.pop("GI_READS_ONLY", None)
+    if kind in READS_ONLY:  # the guard on private notes holds these to more: no names from the vault's root, no git index
+        env["GI_READS_ONLY"] = "1"
     return ["claude", *own, *args], env
 
 

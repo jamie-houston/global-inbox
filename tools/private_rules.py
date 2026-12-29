@@ -1096,11 +1096,36 @@ OWN_TOOLS = {"Read", "Edit", "Write", "MultiEdit", "NotebookEdit"}
 PATH_WORD = re.compile(r"(?i)path|file|folder|dir|uri|url|root|source|src|note$|notes$")
 
 
+def names_refused(judge, tool, given):
+    """For a run that only reads and runs unwatched (`launch`: answer, room): no file names from a folder that holds private/, and
+    nothing of the vault's hidden folders: git's index lists every name, and others keep old copies."""
+    where = given.get("path") or given.get("file_path") or "."
+    pattern = (given.get("pattern") if tool == "Glob" else given.get("glob")) or "" if tool != "Read" else ""
+    parts = [pattern] if tool == "Glob" else [p for word in pattern.split() for p in ([word] if "{" in word else word.split(","))]  # as Grep takes them
+    for part in parts or [""]:
+        part = os.path.expanduser(part)
+        fixed = re.split(r"[*?\[{\\!]", part)[0]
+        if "/" not in part:  # it fits at any depth
+            fixed = ""
+        elif fixed != part:
+            fixed = fixed[:fixed.rfind("/") + 1]
+        base = judge.raw(os.path.join(where, fixed))  # the folder the search starts in
+        seen = {judge.full(base), really(base)}
+        if any(p.lower().startswith(f"{VAULT}/.".lower()) or under_vault(p) and re.search(r"(?i)/\.git(/|$)", p) for p in seen):
+            raise Refused("Refused: the vault's hidden folders name private files too. Do without them.")
+        if any(map(is_private, seen)):
+            raise path_refused()
+        if tool != "Read" and (judge.holds(base) or re.search(r"(^|[/{,])\.\.([/},]|$)", part[len(fixed):])):
+            raise whole_refused("name a folder like areas, as `path` or at the start of the pattern")
+
+
 @over_vaults
 def refusal(tool, given, cwd):
     """Why this call is refused, or None."""
     judge = Judge(cwd)
     try:
+        if "GI_READS_ONLY" in os.environ and tool in ("Read", "Grep", "Glob"):
+            names_refused(judge, tool, given)
         if tool in SHELL_TOOLS:
             command_refused(judge, given.get("command") or "")
         elif tool in OWN_TOOLS:

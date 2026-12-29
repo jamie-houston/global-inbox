@@ -39,6 +39,15 @@ class Command(unittest.TestCase):
 
 
 class Lanes(unittest.TestCase):
+    def test_a_dispatched_session_is_marked_and_no_other_inherits_the_mark(self):
+        self.assertEqual(launch.command("impl", ["go"], {}, dispatched=True)[1].get("GI_DISPATCHED"), "1")
+        self.assertNotIn("GI_DISPATCHED", launch.command("impl", ["go"], {"GI_DISPATCHED": "1"})[1])
+
+    def test_only_a_run_that_only_reads_is_marked_for_the_guard(self):
+        for kind in launch.READS_ONLY:
+            self.assertEqual(launch.command(kind, ["-p", "go"], {})[1].get("GI_READS_ONLY"), "1", kind)
+        self.assertNotIn("GI_READS_ONLY", launch.command("impl", ["go"], {"GI_READS_ONLY": "1"})[1])
+
     def test_a_lane_has_no_agent_tool_and_asks_nobody_only_when_dispatched(self):
         self.assertEqual(launch.command("impl", ["go"], {})[0][1], "--disallowedTools=Agent")
         self.assertEqual(launch.command("impl", ["go"], {}, dispatched=True)[0][1], "--disallowedTools=Agent,AskUserQuestion")
