@@ -78,6 +78,7 @@ The phone has its own views and the Mac has its own. Ask for one in a chat and i
 A question is answered by your Mac, as one asked there: the reply comes under your words, and **Messages** shows a number until you opened it. While the Mac
 sleeps it says that it waits. A task goes on your list, and is never taken for a question. **Not this project** takes a question off the project its words name.
 Until a Mac has written the box to the phone (an older version of either), there is one button, **Send**, to the agent, as before.
+With two Macs, a question goes to the first one on the list, also while only the other is awake.
 
 What you asked on a topic, a project or a plan is here too. Tap it to go to where you asked.
 
