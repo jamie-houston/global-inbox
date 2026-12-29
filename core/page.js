@@ -1022,7 +1022,7 @@ function row(x, type, noProject) {
   if (under?.reply) t.append(el("span", under.reply, "under"));
   if (under?.words) t.append(el("span", under.words, "sub"));
   put(b, t, el("span", when(x.at), "s"));
-  return under?.again && x.talk ? put(el("div"), b, link("Send again", () => act(x.talk, "more", x.text))) : b;
+  return under?.again && x.talk && !LOCAL ? put(el("div"), b, link("Send again", () => act(x.talk, "more", x.text))) : b;
 }
 
 /** The topic a card, a result, a message or a task is on, less the one that is open. */
@@ -1660,7 +1660,7 @@ function talkPage(id) {
   const out = [t.topic ? fixed(`talk-topic:${id}`, t.topic.title, () => put(el("div", undefined, "more"), link(`Topic: ${t.topic.title} ›`, () => level(t.key, t.topic.id)))) : null];
   t.rows.forEach((x, i) => out.push(i === first ? fixed(`new:${id}`, "", () => el("div", "new", "newline")) : null,
     fixed(`turn:${id}:${x.at}`, [x, when(x.at), first >= 0 && i >= first], () => talkNode({ ...x, fresh: first >= 0 && i >= first }, x.of && !LOCAL ? () => act(id, "more", x.text) : null,
-      t.topic && x.needs && !x.did && !x.desk && i === t.rows.length - 1 && (t.topic.do ?? []).includes("start") && !(t.topic.pressed ?? []).some((p) => p.do === "start" && going_(p)) ? () => act(t.topic.id, "start") : null))));
+      !LOCAL && t.topic && x.needs && !x.did && !x.desk && i === t.rows.length - 1 && (t.topic.do ?? []).includes("start") && !(t.topic.pressed ?? []).some((p) => p.do === "start" && going_(p)) ? () => act(t.topic.id, "start") : null))));
   const filed = !t.topic && t.rows[0].box && t.key; // a question from Messages, on the project its words name
   if (filed) out.unshift(fixed(`talk-project:${id}`, filed, () => put(el("div", undefined, "more"), link(`Project: ${filed} ›`, () => toTopic(null, { type: "list" }, filed)))));
   if (!t.rows[0].of || LOCAL) return out.filter(Boolean); // that Mac can't go on with one yet

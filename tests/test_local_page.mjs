@@ -87,9 +87,13 @@ test("whatever is pressed on it, also were the buttons sent along, it only asks"
     const p = await local((d) => {
       d.fin = [{ id: "f1", at: d.cards[0].at, kind: "report", private: false, project: "paint", text: "It is up", title: "It is up", left: null, pressed: [], replied: false, thread: [{ you: true, text: "Is it?", none: "no reply" }], buttons: { show: [{ id: "box", box: "What isn't right?" }, { id: "not-right", label: "Not right" }] } }];
       Object.assign(d.projects[0].topics[0], { page: { ...d.projects[0].topics[0].page, talk: [{ of: "w1", at: d.cards[0].at, text: "Which screws?", state: "none", reply: "" }] } });
+      const asked = { at: d.cards[0].at, text: "How many cups?", box: true, state: "none", project: null }; // from the phone's box on Messages, and nobody answered
+      d.msgs = [{ ...asked, id: "m1", talk: "m1", kind: "say", you: true, private: false, came: null }];
+      d.ask = { id: "b1", quick: [{ ...asked, of: "m1", reply: "" }], pressed: [] };
+      d.projects[0].topics[0].page.talk.push({ of: "w2", at: d.cards[0].at, text: "Can it start?", state: "done", reply: "Yes.", needs: "go" });
     }, strip);
     assert.deepEqual(p.take(), [["GET", "/waiting", {}, null]]); // no messages to an agent either
-    const places = ["card('c1')", "card('c2')", "node(data.fin[0], 'fin').make()", "topicNodes()", "projectNodes()", "allProjects().map((i) => i.make())", "firstLevel(null).map((i) => i.make())", "talkPage('w1').map((i) => i.make())"];
+    const places = ["card('c1')", "card('c2')", "node(data.fin[0], 'fin').make()", "topicNodes()", "projectNodes()", "allProjects().map((i) => i.make())", "firstLevel(null).map((i) => i.make())", "talkPage('w1').map((i) => i.make())", "talkPage('w2').map((i) => i.make())", "msgs().map((i) => i.make())", "talkPage('m1').map((i) => i.make())"];
     p.run("fetchPlan('c2')");
     await p.settle();
     let pressed = 0;
