@@ -201,7 +201,8 @@ For a Mac without a server, once its settings have `"local_page": true`: what wa
 (`core/page.js`), with `core/page.local.js` before them; where that is loaded, `LOCAL` in them leaves out all that sends. The phone's page and its lock aren't touched by it.
 
 - **Overview has two buttons for it** at the foot of Projects: **Open in the browser** and **Forget all browsers** (`in-browser.js`). They run `task-session local-page open` and
-  `forget`, which refuse a session. `task-session local-page off` takes all of it away, as does `install.sh --remove`.
+  `forget`, which refuse a session. `task-session local-page off` takes all of it away. `install.sh --remove` doesn't: run that, or take the
+  setting out, before it.
 - **launchd holds the port,** 8737 on `127.0.0.1` and `::1` (`adapters/local_page_mac.py`), and starts the page when a browser asks; it ends after ten minutes in which none did. So no other
   program can stand in its place. macOS says once that something was added that runs in the background.
 - **Who gets in** is at the top of `core/local_page.py`. A browser gets its key for a code that is good once and for a minute; on disk (`~/.local/state/gi/local-page`) are hashes. It keeps out web pages and
