@@ -649,3 +649,5 @@ sources/local | abcdefghjkmnpqrstuvwxyz23456789 | the letters and digits a task'
 tests/test_local.py | 4539578763621486 | a made-up card number that is known as an example, to see it refused
 adapters/local_page_mac.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
 tests/test_local_page.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+share/install.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+tests/test_share_install.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
