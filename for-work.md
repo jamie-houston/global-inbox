@@ -3,31 +3,34 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: the plan for one list is approved. Please build its first step
+## Newest: step 1 is in. Please build step 2
 
-Version 2 of your plan was held against the review and the full code. It holds every point, and where you see it differently you are right. **The owner approved it on
-12-28**, with both recommended choices:
+Your two commits were read, reviewed and tested here, and taken as they were. It is live at the other
+home, and it is in this repo now. The hang you found in the check for passwords was real there too: thank you for putting it first.
 
-1. A session may add a task to `local` and finish one, when it was asked to. Nothing else.
-2. The daily copies of `local` are kept for 7 days.
+**Added on top, so look at these before you go on:**
 
-**Build Chunk 1 now, "Read GitHub through the contract", and only that.** Its "done when" and its way back are in your plan. This goes before jobs C and D.
+1. **The regression test for the key pattern** also stands in `tests/test_unsaved.py`, in a process of its own with a time limit, so that the first commit has its test beside it.
+2. **`items` shows everything only if its output goes to the terminal too.** Before, `items list > file` typed by the person wrote private titles to a file, and an agent that inherits a terminal but captures the output counted as the person. Piped output now shows what any other agent may see.
+3. **Two more agents are known by the variable they set** for the commands they run: `CURSOR_AGENT` and `ANTIGRAVITY_CONVERSATION_ID`. If you use another agent, add its variable to `OTHERS` in `bin/items`.
+4. **`sources.configured()` gives no source on a server.** The check was only in the command, so a later caller in the core would have passed it by.
+5. **`save` looks at the settings again under its lock.** A slow reading could write a copy after its source was made private.
+6. **The test for ways round `may`** now also looks in the screens, the server's code and the skills, and for three more ways: a program's raw answer, the copies on disk, and `out("screen")` written in. For chunk 2: ask `out` with a place that is worked out from who asks.
+7. **`share/fine.txt`** has a line for each made-up address and key in the examples, as the word check stops at them.
 
-- Work on a branch of your clone, from the newest `main` here. New code in new files where you can: other parts of this repo are being changed at the moment, and a
-  small patch fits more easily.
-- Write the tests first, with made-up data only. Have a session of its own review it before you send it.
-- **Send back:** one patch (`git format-patch --stdout main > FILE`) and a short note: what you built, how each line of "done when" was tried and what came out, what
-  you chose yourself, and what isn't sure yet. No real repo names, titles, people or addresses in either.
-- **Then stop.** The patch is read and reviewed here, goes live here, and comes to you with the next update of this repo. Chunk 2 starts after that.
+**Build Chunk 2 of your plan now, "Issues and PRs on their topics", and only that.** Its "done when" and its way back are in your plan. If you are in the middle of job C, finish
+and send that first.
 
-**What you asked for:**
+- **Start from the newest `main` here:** `git pull`, then a new branch. Your two commits are in it in another form (this repo gets one commit for each update), so
+  don't put your old branch on top of it.
+- **This is the first step the other home sees.** Without `sources` set, a topic looks exactly as before.
+- **A topic's page also goes to a phone and to a server there.** At first they get the id only, and nothing at all from a private source, as in your table. What shows on
+  the page beside an id has to be asked for on the computer itself.
+- **In Overview's tab `gh` may not be on the PATH.** You named it yourself: say what happens then, in words the reader can act on.
+- **A picture before you build the page:** make a mock-up with made-up items of how they look on a topic, two or three ways, and let the owner pick one.
+- **Send back** as before: one patch from `main`, and a short note. No real repo names, titles, people or addresses in either. **Then stop.**
 
-- **The board's shape,** for chunk 4: it will come with one of the next updates, after a look that nothing private is in it. Chunks 1 to 3 don't need it.
-- **`adapters_folder` in job D is dropped,** as `sources` does its work. The other two settings of job D stay.
-- **The link from a topic to an issue or PR** is built once, in your chunk 2. Nothing of the kind is built here.
-- **How mail is filtered** isn't answered yet.
-
-**What came back before:** the update, the README notes, the review by your agent and the map are all read, thank you. The README notes will be mended here.
+**Still to come from here:** the board's shape, for chunk 4, and how mail is filtered. `adapters_folder` in job D is dropped, as `sources` does its work.
 
 ## 1. The address, and how to update
 
@@ -87,7 +90,7 @@ patch for each setting.
 **E. Use it for a few days and write down what annoys you.** What was missing, in the way, wrong or hard to find, and what you did instead. The owner's own words
 where possible, newest first. No need to mend any of it.
 
-A and B are done, thank you. The order now: step 1 of the approved plan (above), then C, then D. E goes on beside them.
+A and B are done, thank you. The order now: C if you have begun it, then step 2 of the plan (above), then D. E goes on beside them.
 
 ## 4. What to send back
 

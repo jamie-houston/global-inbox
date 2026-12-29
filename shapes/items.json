@@ -1,0 +1,16 @@
+[
+ {"ref": "garden:12", "kind": "task", "title": "Order the seeds", "state": "open", "says": "Next", "level": "open", "origin": "me", "turn": "me", "why": "given to you",
+  "due": "2030-03-01", "deadline": "2030-03-08", "area": "home", "project": "garden", "priority": 2, "minutes": 15, "place": "computer", "order": 1,
+  "about": ["garden:9"], "made_from": ["post:77"], "changed": "2030-02-20T10:00:00+00:00", "version": "4",
+  "can": {"done": null, "put_off": ["hour", "day", "week", "month"], "wait": "day"}, "more": {"bed": "north"}},
+ {"ref": "garden:13", "kind": "task", "title": "Water the seedlings", "state": "later", "origin": "me", "turn": "me", "due": "2030-03-02", "until": "2030-03-02T07:00:00+00:00",
+  "repeats": {"rule": "every day", "day": "2030-03-02"}, "can": {"done": null}},
+ {"ref": "garden:14", "kind": "task", "title": "Measure the bed", "state": "doing", "parent": "garden:12", "order": 2},
+ {"ref": "post:77", "kind": "mail", "title": "Your seed list", "state": "open", "level": "private", "origin": "mail", "from": "Robin Example", "turn": "me"},
+ {"ref": "github:example/garden#3", "kind": "issue", "title": "The gate sticks", "url": "https://github.com/example/garden/issues/3", "state": "open", "says": "Open", "level": "personal",
+  "origin": "other", "from": "robin-example", "turn": "me", "why": "given to you", "changed": "2030-02-21T10:00:00Z", "version": "2030-02-21T10:00:00Z", "can": {}, "text": "It sticks when it rains."},
+ {"ref": "github:example/garden#4", "kind": "pr", "title": "Oil the gate", "url": "https://github.com/example/garden/pull/4", "state": "waiting", "says": "Review required", "origin": "me",
+  "from": "sam-example", "turn": "other", "why": "waits for a review", "changed": "2030-02-22T10:00:00Z", "version": "2030-02-22T10:00:00Z", "can": {}},
+ {"ref": "board:SEED-5", "kind": "story", "title": "Plan the summer beds", "state": "done", "says": "Shipped", "origin": "other"},
+ {"ref": "github:example/shed#9", "kind": "issue", "title": null, "state": "gone"}
+]

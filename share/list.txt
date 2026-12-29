@@ -4,6 +4,11 @@
 share/list.txt
 bin/gi
 bin/job
+# `items` and the sources in this repo: what is in your lists elsewhere.
+bin/items
+sources/*
+shapes/items.json
+tests/test_items.py
 core/*.py
 core/page.*
 core/plan.js

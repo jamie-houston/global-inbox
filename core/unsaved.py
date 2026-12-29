@@ -32,7 +32,7 @@ NO_SECRET = re.compile(r"""(?ix) .*[<>${}()\[\]…].* | \*+ | .*://.* | [a-z_]\w
     | \d+[a-z]?(?:-[a-z]+)+                                                                     # a note's name
     | \d{4}-\d\d(?:-\d\d.*)? """)
 KEY = re.compile(r"\b(?:sk-(?:ant|proj)-[\w-]{20,}|sk_live_\w{16,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|glpat-[\w-]{20,}|npm_\w{30,}|A(?:KIA|SIA)[0-9A-Z]{16}\b|AIza[\w-]{30,}|xox[abeprs]-[\w-]{20,})"
-                 r"|-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----(?:(?:\s*[A-Za-z0-9+/=]{16,})*\s*[A-Za-z0-9+/=]*\s*-----END [A-Z ]{0,30}PRIVATE KEY-----|(?:\s*[A-Za-z0-9+/=]{40,})*)")
+                 r"|-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----(?:[A-Za-z0-9+/=\s]*-----END [A-Z ]{0,30}PRIVATE KEY-----|(?:\s*[A-Za-z0-9+/=]{40,})*)")
 
 
 def checks(digits):

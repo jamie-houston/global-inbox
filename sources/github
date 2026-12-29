@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""github: the source for issues and pull requests, by the contract in core/sources.py. Its list: pull requests that wait for your review (or your team's), your own
+open ones, and issues given to you, without archived repos, as github.com/pulls and /issues have them. It asks through `gh`, as whoever is signed in there,
+so it has no key of its own. All of the list is one question, which costs 1 of the 5000 points an hour. It only reads: there is nothing here that could change
+something at GitHub, and a test holds it to that.
+An id is NAME:owner/repo#number in small letters, as GitHub takes either spelling; an issue and a pull request share their numbers."""
+import json
+import os
+import re
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+SOURCE = os.environ.get("SOURCE") or "github"
+MOST = 100  # of each of the three; more isn't given in one question
+BOTH = "__typename number title url updatedAt state viewerDidAuthor author { login } repository { nameWithOwner }"
+PR = f"... on PullRequest {{ {BOTH} isDraft reviewDecision %s }}"
+ISSUE = f"... on Issue {{ {BOTH} stateReason %s }}"
+SEARCHES = {"asked": "is:pr is:open archived:false review-requested:@me", "mine": "is:pr is:open archived:false author:@me", "given": "is:issue is:open archived:false assignee:@me"}
+LIST = "query { " + " ".join(f'{name}: search(query: "{words}", type: ISSUE, first: {MOST}) {{ issueCount nodes {{ {PR % ""} {ISSUE % ""} }} }}' for name, words in SEARCHES.items()) + " }"
+ONE = f"issueOrPullRequest(number: $k%d) {{ {PR % 'body viewerLatestReviewRequest { id }'} {ISSUE % 'body assignees(first: 20) { nodes { login } }'} }}"
+OWNER, REPO, NUMBER = r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}", r"[A-Za-z0-9._-]{1,100}", r"[1-9][0-9]{0,8}"  # a number that GitHub's own kind of number holds
+DECISIONS = {"APPROVED": ("open", "me", "Approved", "can be merged"), "CHANGES_REQUESTED": ("open", "me", "Changes requested", "a reviewer asks for changes"),
+             "REVIEW_REQUIRED": ("waiting", "other", "Review required", "waits for a review")}
+
+
+def ends(code, why):
+    print(f"github: {why}", file=sys.stderr)
+    sys.exit(code)
+
+
+def ask(query, variables=None):
+    """(what GitHub gave, what it said went wrong)"""
+    try:
+        r = subprocess.run(["gh", "api", "graphql", "--include", "--input", "-"], input=json.dumps({"query": query, "variables": variables or {}}), capture_output=True, text=True,
+                           encoding="utf-8", env={**os.environ, "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1", "NO_COLOR": "1"})
+    except OSError:
+        ends(1, "there is no `gh` on PATH")
+    head, _, body = r.stdout.replace("\r\n", "\n").partition("\n\n")
+    status = re.match(r"HTTP/[\d.]+ (\d{3})", head)
+    if not status:  # it never got an answer
+        ends(4 if r.returncode == 4 else 3, r.stderr.strip() or f"gh ended with {r.returncode}")
+    if status[1] != "200":  # 403 and 429 are its limits
+        ends({"401": 4}.get(status[1], 3 if status[1] in ("403", "429") or status[1] >= "500" else 1), f"GitHub answered {status[1]}")
+    try:
+        got = json.loads(body)
+        data, errors = got.get("data") or {}, got.get("errors") or []
+        kinds = {e.get("type") for e in errors}
+    except (ValueError, AttributeError, TypeError):
+        ends(1, "GitHub's answer doesn't read")
+    if "RATE_LIMITED" in kinds:
+        ends(3, "the hour's points are used up")
+    return data, errors
+
+
+def stop(errors):
+    kinds = {e.get("type") for e in errors}
+    ends(4 if kinds & {"FORBIDDEN", "INSUFFICIENT_SCOPES"} else 1, f"GitHub said: {', '.join(sorted(map(str, kinds)))}")
+
+
+def item(node, asked=False, given=False, text=False):
+    pr = node["__typename"] == "PullRequest"
+    turn, why = None, None
+    if node["state"] == "MERGED":
+        state, says = "done", "Merged"
+    elif node["state"] == "CLOSED":
+        state, says = "done", "Closed as not planned" if node.get("stateReason") == "NOT_PLANNED" else "Closed"
+    elif asked:
+        state, turn, says, why = "open", "me", "Review requested", "your review is asked for"
+    elif pr and node["isDraft"]:
+        state, turn, says = "doing", "me" if node["viewerDidAuthor"] else "other", "Draft"
+    elif pr and node["viewerDidAuthor"]:
+        state, turn, says, why = DECISIONS.get(node["reviewDecision"], ("open", None, "Open", None))
+    else:
+        state, says = "open", "Open"
+        if given:
+            turn, why = "me", "given to you"
+    return {"ref": f"{SOURCE}:{node['repository']['nameWithOwner'].lower()}#{node['number']}", "kind": "pr" if pr else "issue", "title": node["title"], "url": node["url"],
+            "origin": "me" if node["viewerDidAuthor"] else "other", "from": (node.get("author") or {}).get("login"), "state": state, "says": says, "turn": turn, "why": why,
+            "changed": node["updatedAt"], "version": node["updatedAt"], "can": {}, **({"text": node.get("body") or ""} if text else {})}
+
+
+def about():
+    return {"kinds": ["pr", "issue"], "can": {}, "every": 5}
+
+
+def list_():
+    data, errors = ask(LIST)
+    if not any(data.get(name) for name in SEARCHES):
+        stop(errors)
+    out, complete = {}, not errors
+    for name in SEARCHES:
+        nodes = (data.get(name) or {}).get("nodes") or []
+        good = [n for n in nodes if n]
+        complete = complete and bool(data.get(name)) and len(good) >= data[name]["issueCount"]
+        for node in good:
+            one = item(node, asked=name == "asked", given=name == "given")
+            out.setdefault(one["ref"], one)
+    return {"complete": complete, "items": list(out.values())}
+
+
+def read(*refs):
+    parts = [re.fullmatch(rf"{re.escape(SOURCE)}:({OWNER})/({REPO})#({NUMBER})", ref) for ref in refs]
+    known = {n: m for n, m in enumerate(parts) if m}
+    data, errors = {}, []
+    if known:
+        what = "viewer { login } " + " ".join(f"r{n}: repository(owner: $o{n}, name: $n{n}) {{ {ONE % n} }}" for n in known)
+        needs = ", ".join(f"$o{n}: String!, $n{n}: String!, $k{n}: Int!" for n in known)
+        data, errors = ask(f"query({needs}) {{ {what} }}", {k: v for n, m in known.items() for k, v in ((f"o{n}", m[1]), (f"n{n}", m[2]), (f"k{n}", int(m[3])))})
+    if known and not data.get("viewer") or {e.get("type") for e in errors} - {"NOT_FOUND", "FORBIDDEN"}:  # it knows who asks: then one it refuses isn't visible to them
+        stop(errors)
+    me, out = ((data.get("viewer") or {}).get("login") or "").lower(), []
+    for n, ref in enumerate(refs):
+        node = (data.get(f"r{n}") or {}).get("issueOrPullRequest")
+        if not node:
+            out.append({"ref": ref.lower() if n in known else ref, "kind": "issue", "title": None, "state": "gone"})
+            continue
+        given = me in {(a or {}).get("login", "").lower() for a in (node.get("assignees") or {}).get("nodes") or []}
+        out.append(item(node, asked=bool(node.get("viewerLatestReviewRequest")), given=given, text=True))
+    return out
+
+
+def ref_of(url):
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return None
+    m = re.fullmatch(rf"/({OWNER})/({REPO})/(?:pull|issues)/({NUMBER})(?:/.*)?", parts.path)
+    return f"{SOURCE}:{m[1]}/{m[2]}#{m[3]}".lower() if m and parts.scheme in ("http", "https") and host in ("github.com", "www.github.com") else None
+
+
+CALLS = {"about": (about, 0), "list": (list_, 0), "read": (read, None), "ref-of": (ref_of, 1)}
+call, takes = CALLS.get(sys.argv[1] if len(sys.argv) > 1 else "", (None, 0))
+if not call or takes is not None and len(sys.argv) - 2 != takes:
+    ends(2, f"knows {', '.join(CALLS)}")
+try:
+    said = json.dumps(call(*sys.argv[2:]))
+except (KeyError, TypeError, AttributeError) as e:
+    ends(1, f"GitHub's answer isn't as expected: {type(e).__name__}")
+print(said)

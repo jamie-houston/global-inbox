@@ -801,9 +801,9 @@ def page(a, s, record, routes):
     try:
         with open(f"{CONFIG}/page.json", encoding="utf-8") as f:
             asked = json.load(f)
-        capture = capture_dashboard.Capture(asked.get("dashboard", 8095), STATE)
-        tasks = tasks_dashboard.Tasks(asked.get("dashboard", 8095))
-        jobs_there = jobs_dashboard.Jobs(f"http://127.0.0.1:{int(asked.get('dashboard', 8095))}")
+        capture = capture_dashboard.Capture(asked["dashboard"], STATE)
+        tasks = tasks_dashboard.Tasks(asked["dashboard"])
+        jobs_there = jobs_dashboard.Jobs(f"http://127.0.0.1:{int(asked['dashboard'])}")
         locked_to = phone_page.Lock(asked["address"], asked["phones"])
         if s.get("waits"):
             threading.Thread(target=keep_push_list, args=(s, locked_to.address), daemon=True).start()

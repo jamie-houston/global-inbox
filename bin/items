@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""items: what is in your lists elsewhere, such as pull requests, read from the sources in ~/.config/gi/settings.json. It changes nothing there.
+
+  items list [--json]           what is in each list now, whose turn it is, and what has left it since
+  items read REF... [--json]    these items as they stand now, with their text, also when they are done
+  items try NAME                run each call of a source and say what came of it, without a word of an item; and who may read what of it
+
+A source: core/sources.py says how one is named in the settings and what its program answers. Without `sources` there nothing runs.
+Who asks decides what is shown: you at a terminal all of it, a Claude session what is open or personal, any other agent or program only what is open.
+That last also counts for a file or a program that the output goes to: what you want to see whole, read at the terminal itself."""
+import argparse
+import concurrent.futures
+import datetime
+import json
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path[1:1] = [ROOT]
+from adapters import person
+from core import items, sources
+
+
+OTHERS = ("CODEX_THREAD_ID", "CURSOR_AGENT", "ANTIGRAVITY_CONVERSATION_ID", "GI_JOB")  # what other agents set for the commands they run, and a run of `gi`
+HIDDEN = "That source isn't shown to you, so you can't try it either"
+
+
+def asker():
+    """The way out this command's words take. Who can't be told apart counts as another agent, but for one with a whole terminal of its own that names itself nowhere."""
+    if any(os.environ.get(k) for k in OTHERS) or person.barred():
+        return "agent"
+    if person.inside() or os.environ.get("CLAUDE_CODE_SESSION_ID"):
+        return "session"
+    return "screen" if person.typed() and sys.stdout.isatty() else "agent"
+
+
+def ago(at, now):
+    n = int(max(0, now - at) // 60)
+    for size, word in ((1440, "day"), (60, "hour"), (1, "minute")):
+        if n >= size:
+            n //= size
+            return f"{n} {word}{'s' * (n != 1)} ago"
+    return "just now"
+
+
+def line(got):
+    """An item in one line, its title in quotes."""
+    turn = {"me": "you", "other": "them"}.get(got.get("turn") or "", "")
+    says = got.get("says") or got["state"]
+    return f"  {got['kind']:<5} {turn:<4}  “{got['title'] or '(no title)'}”  {says}{' (' + got['why'] + ')' if got.get('why') else ''}  {got['ref']}"
+
+
+def visible(level, place):
+    """May this place know the source itself: its name and how it is?"""
+    return items.may(items.take({"ref": "any:1", "kind": "task", "title": "x", "state": "open"}, "any", level), place) == "words"
+
+
+class Told:
+    """What was held back, counted and never named."""
+
+    def __init__(self, place, wrong):
+        self.place, self.hidden, self.unread, self.bad = place, 0, 0, False
+        self.wrong = wrong if place == "screen" or not wrong else [f"{len(wrong)} of the sources are set up wrong; `items list` at a terminal says how"]
+
+    def show(self, found):
+        out = [i.out(self.place) for i in found]
+        self.hidden += sum(o is None for o in out)
+        return [o for o in out if o]
+
+    def failed(self, level):
+        """Something went wrong with a source of this level: may it be said which?"""
+        self.bad = True
+        if visible(level, self.place):
+            return True
+        self.unread += 1
+        return False
+
+    def end(self):
+        if self.hidden:
+            print(f"{self.hidden} not shown")
+        if self.unread:
+            print("A source that isn't shown to you couldn't be read")
+        for w in self.wrong:
+            print(w)
+
+    def code(self):
+        return 1 if self.bad or self.wrong else 0
+
+
+def as_json(told, **more):
+    print(json.dumps({"words": items.WORDS, **more, "not_shown": told.hidden, "not_read": told.unread, "wrong": told.wrong}, indent=1, ensure_ascii=False))
+
+
+def at_once(work, over):
+    """The results as they come, so that a slow source holds up no other."""
+    with concurrent.futures.ThreadPoolExecutor(max(1, len(over))) as pool:
+        for done in concurrent.futures.as_completed([pool.submit(work, *o) for o in over]):
+            yield done.result()
+
+
+def list_(a, found, told):
+    now, out = time.time(), []
+    if not a.json and told.place != "screen":
+        print(items.WORDS)
+    for r in at_once(sources.reading, [(s, now) for s in found]):
+        known = told.failed(r.level) if r.problem else visible(r.level, told.place)
+        here, left = told.show(r.items), told.show(r.left)
+        if not known:
+            continue
+        if a.json:
+            out.append({"name": r.source.name, "level": r.level, "at": r.at, "complete": r.complete, "problem": r.problem, "left_out": r.left_out,
+                        **{k: [{**o, "seen": r.at_of(o["ref"])} for o in some] for k, some in (("items", here), ("left", left))}})
+            continue
+        head = "never read" if r.at is None else f"read {ago(r.at, now)}"
+        print(f"{r.source.name}: {head}{'; ' + r.problem if r.problem else ''}{'' if r.complete or r.at is None else '; not all of the list came'}")
+        for o in here:
+            at = r.at_of(o["ref"])
+            print(line(o) + (f"  (last seen {ago(at, now)})" if at != r.at else ""))
+        if not here and r.at is not None and not r.problem:
+            print("  nothing")
+        for o in left:
+            print(f"  no longer in the list, seen {ago(r.at_of(o['ref']), now)}:" + line(o)[1:])
+        if r.left_out:
+            print(f"  {r.left_out} stricter than the rest, so not in this copy")
+        sys.stdout.flush()
+    if a.json:
+        as_json(told, sources=out)
+    else:
+        told.end()
+    return told.code()
+
+
+def read(a, found, told):
+    names, by = {s.name: s for s in found}, {}
+    good = [ref for ref in dict.fromkeys(a.refs) if items.ref(ref)]
+    for ref in good:
+        by.setdefault(ref.split(":")[0], []).append(ref)
+    strange = [n for n in by if n not in names]
+
+    def one(name):
+        source, level = names[name], names[name].level
+        try:
+            level = sources.about(source)["level"]
+            return name, level, sources.read(source, level, by[name]), None
+        except sources.Failed as e:
+            return name, level, [], str(e)
+
+    got = {name: rest for name, *rest in at_once(one, [(n,) for n in by if n in names])}
+    shown, wrong = [], [f"no source has the name before the colon in {len(by[n])} of these" for n in strange]
+    if len(good) < len(set(a.refs)):
+        wrong.append(f"{len(set(a.refs)) - len(good)} of these aren't ids: one is NAME:ID, without spaces")
+    for name in by:
+        if name in got:
+            level, some, why = got[name]
+            if why and told.failed(level):
+                wrong.append(f"{name}: {why}")
+            shown += told.show(some)
+    told.wrong += wrong
+    if a.json:
+        as_json(told, items=shown)
+        return told.code()
+    if told.place != "screen":
+        print(items.WORDS)
+    for o in shown:
+        print(line(o) if o["state"] != "gone" else f"  {o['ref']}  gone, or no longer visible to you")
+        for k in ("from", "url", "due", "deadline", "changed"):
+            if o.get(k):
+                print(f"    {k}: {o[k]}")
+        for l in (o.get("text") or "").splitlines():
+            print(f"    │ {l}")
+    told.end()
+    return told.code()
+
+
+def try_(a, found, told):
+    source = next((s for s in found if s.name == a.name), None)
+    if not source:
+        sys.exit("No source of that name is set up right in the settings" + "".join(f"\n{w}" for w in told.wrong))
+    if not visible(source.level, told.place):
+        sys.exit(HIDDEN)
+    aloud, bad, level, first = told.place == "screen", [], source.level, None
+
+    def step(call, work):
+        began = time.monotonic()
+        try:
+            said, value = work()
+        except sources.Failed as e:
+            said, value = f"NOT RIGHT. {e}", None
+            bad.append(call)
+        print(f"  {call:<8} {said}  ({time.monotonic() - began:.1f} s)", flush=True)
+        return value
+
+    def about():
+        got = sources.about(source, aloud=aloud)
+        if not visible(got["level"], told.place):
+            sys.exit(HIDDEN)
+        return f"has {', '.join(got['kinds'])}; can change {', '.join(got['can']) or 'nothing'}; level {got['level']}", got
+
+    def listed():
+        some, complete = sources.listed(source, level, aloud=aloud)
+        return f"{len(some)} items{'' if complete else ', and not all of them came'}", some
+
+    def again():
+        got = sources.read(source, level, [first["ref"]], aloud=aloud)[0]
+        if got.ref != first["ref"] or got.state == "gone":
+            raise sources.Failed("the first item of the list isn't the one that `read` gives")
+        return "gives the first item of the list", got
+
+    def address():
+        if sources.ask(source, "ref-of", first["url"], aloud=aloud) != first["ref"]:
+            raise sources.Failed("the address of the first item doesn't give its id")
+        return "gives its id for its address", None
+
+    print(source.name)
+    got = step("about", about)
+    level = got["level"] if got else level
+    some = step("list", listed) if got else None
+    first = next((o for o in (i.out(told.place) for i in some or ()) if o), None)
+    if first:
+        step("read", again)
+        if first.get("url"):
+            step("ref-of", address)
+    elif some is not None:
+        print("  nothing you may see is in the list, so `read` and `ref-of` weren't tried")
+    print("Made-up items of each level, as they would come from this source:")
+    print(f"  {'':<36}" + "".join(f"{l:<10}" for l in items.LEVELS))
+    for place, words in items.PLACES.items():
+        row = [items.may(items.take({"ref": "x:1", "kind": "task", "title": "x", "state": "open", "level": l}, "x", level), place, **({"keep": source.keep} if place == "copy" else {})) for l in items.LEVELS]
+        print(f"  {words:<36}" + "".join(f"{w or 'nothing':<10}" for w in row))
+    for l in items.leaks():
+        bad.append(l)
+        print(f"  NOT RIGHT. More got out than may: {l}")
+    print("All as it should be." if not bad else f"Not right: {', '.join(bad)}")
+    return 1 if bad else 0
+
+
+def main():
+    for out in (sys.stdout, sys.stderr):
+        out.reconfigure(encoding="utf-8", errors="replace")
+    p = argparse.ArgumentParser(prog="items", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="do", metavar="list | read | try")
+    c = sub.add_parser("list")
+    c.add_argument("--json", action="store_true")
+    c = sub.add_parser("read")
+    c.add_argument("refs", nargs="+", metavar="REF")
+    c.add_argument("--json", action="store_true")
+    c = sub.add_parser("try")
+    c.add_argument("name", metavar="NAME")
+    a = p.parse_args()
+    if not a.do:
+        p.print_help()
+        return 0
+    if sources.on_server():
+        sys.exit("items: this machine is the server, and sources run only on your own")
+    found, wrong = sources.configured()
+    told = Told(asker(), wrong)
+    if not found and not wrong and a.do != "try":
+        if getattr(a, "json", False):
+            as_json(told, **({"sources": []} if a.do == "list" else {"items": []}))
+        else:
+            print("No `sources` in the settings, so there is nothing to read")
+        return 0 if a.do == "list" else 1
+    return {"list": list_, "read": read, "try": try_}[a.do](a, found, told)
+
+
+sys.exit(main())

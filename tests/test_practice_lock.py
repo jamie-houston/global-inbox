@@ -55,7 +55,7 @@ class Locked(unittest.TestCase):
         server.close()
 
     def test_a_second_lock_cannot_loosen_this_one(self):
-        # a signal that stops a program is refused too, shown by hand against a throwaway `sleep`, not here
+        # A signal that stops a program is refused too, shown by hand against a throwaway `sleep`, not here
         other = subprocess.run(["/bin/sh", "-c", "echo $PPID"], capture_output=True, text=True).stdout.strip()
         self.assertEqual(subprocess.run(["kill", "-0", other]).returncode, 0)
         self.assertNotEqual(subprocess.run(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"],

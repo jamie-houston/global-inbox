@@ -1,6 +1,7 @@
 """`gi fences`: tries the fences for real. A plain program (fence_tries.py), no model and no cost, is started behind each of them exactly as an
 agent or a repo's tests are, and tries to get at things planted for it. The same program also runs behind no fence: a try that doesn't get
-through there either says nothing, and counts as failed. What a fence can't stop is in docs/agents.md, "What the fences can't stop"."""
+through there either says nothing, and counts as failed. No fence stops everything: what is outside the home and temp folders can still be read, the way to the agent's maker stays open, and
+the disk can be filled."""
 import contextlib
 import json
 import os

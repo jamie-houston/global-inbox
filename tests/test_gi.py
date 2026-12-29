@@ -839,7 +839,7 @@ udp4       0      0  *.*                    *.*
         self.assertEqual(find("Reviews")["what"], "topic")
         self.gi("view", "Reviews", "order=new")  # only the field that is named
         self.assertEqual([find("Reviews")[k] for k in ("what", "status", "step", "order")], ["topic", "needs", "review", "new"])
-        self.gi("view", "Reviews", "what=task", "due=week")  # a task has no step
+        self.gi("view", "Reviews", "what=task", "due=week")  # A task has no step
         self.assertEqual([find("Reviews")[k] for k in ("step", "status", "due", "order")], ["", "needs", "week", ""])
         self.gi("view", "Reviews", "due=", "--rename", "Mine", "--place", "1")
         self.assertEqual([find("Mine")["due"], self.json("view")[0]["name"], len(self.json("view"))], ["", "Mine", len(start) + 1])
@@ -870,7 +870,7 @@ udp4       0      0  *.*                    *.*
         self.gi("view", "--place", "1", "--", "-x $(touch oops)", "what=plan")
         self.gi(*shlex.split(self.gi("view", "-", "what=plan") and self.gi("view", "--remove", "--", "-x $(touch oops)").splitlines()[-1])[1:])
         self.assertEqual(self.json("view")[0]["name"], "-x $(touch oops)")
-        self.assertIn("another view", self.gi("save", "--mix={}", "--", "-", code=1))  # a filter of the table never writes over another kind
+        self.assertIn("another view", self.gi("save", "--mix={}", "--", "-", code=1))  # A filter of the table never writes over another kind
 
     def test_a_run_of_a_mix_takes_only_its_tasks_and_only_one_of_tasks_runs(self):
         self.agent('job("end", "done", "ok")')
@@ -884,7 +884,7 @@ udp4       0      0  *.*                    *.*
         self.assertEqual((self.task()["state"], self.json("status")["mix"]), ("todo", "Short"))
         self.assertIn("doesn't show tasks", self.gi("run", "--mix", "Asks", code=1))
         self.assertIn("no view of tasks", self.gi("run", "--mix", "None", code=1))
-        self.gi("view", "Late", "what=task", "due=today")  # a task added here has no date: not in it
+        self.gi("view", "Late", "what=task", "due=today")  # A task added here has no date: not in it
         self.assertIn("aren't in “Late”", self.gi("run", "--mix", "Late"))
         self.assertIn("t1 done", self.gi("run", "--mix", "Mine"))
         s = self.json("status")

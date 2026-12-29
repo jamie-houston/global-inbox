@@ -15,7 +15,7 @@ CLAUDE = f"{HOME}/.claude/settings.json"
 SETTINGS = f"{HOME}/.config/gi/settings.json"
 NOTES = f"{HOME}/overview-notes"
 NEW = ".overview-new"  # what a file is called until all of it is there
-COMMANDS = ("task-session", "gi", "job", "session-start-hook", "private-guard")
+COMMANDS = ("task-session", "gi", "job", "items", "session-start-hook", "private-guard")
 LINKS = {**{f"{HOME}/.local/bin/{n}": f"{HERE}/bin/{n}" for n in COMMANDS},
          f"{HOME}/.claude/skills/overview": f"{HERE}/share/skills/overview"}
 HOOK = '[ -x "$HOME/.local/bin/session-start-hook" ] && "$HOME/.local/bin/session-start-hook" || true'

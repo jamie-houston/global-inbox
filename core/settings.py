@@ -2,6 +2,7 @@
 The one reader. No setting has a built-in value: what is missing says its name where it is used.
 Except on a machine that has no server (`alone`): nothing about one is asked for there, and a folder it doesn't name is the home folder.
 `python3 settings.py NAME` prints one, for a shell script."""
+import datetime
 import json
 import os
 import sys
@@ -30,6 +31,11 @@ def get(name):
         value = str(value)  # no other launcher is taken in its place: who starts it says that this one can't be run
     if not isinstance(value, str) or not value:
         return None
+    if name == "unusual_weeks" and value != "none":
+        try:
+            _, _ = map(datetime.date.fromisoformat, value.split(".."))
+        except ValueError:
+            return None
     if name in FOLDERS:
         value = os.path.normpath(os.path.expanduser(value))
         return value if os.path.isabs(value) else None  # a relative one would depend on where the command was typed

@@ -23,7 +23,7 @@ except ImportError:  # the copy others get; the owner's has bin/global-inbox bes
 # at home always guarded, whatever the settings say or don't
 HOME_VAULT = f"{HOME}/{at_home.VAULT}" if at_home else settings.get("vault") or HOME
 VAULT = HOME_VAULT  # the one a call is judged against right now (`over_vaults`)
-OLDER = "projects/personal"  # what private/ was called in git's history
+OLDER = at_home.OLDER if at_home else "private"  # an earlier name of private/ that git's history may still have
 TRANSCRIPTS = f"{HOME}/.claude/projects"
 RECORD = os.path.expanduser(os.environ.get("GI_STATE") or "~/.local/state/gi")
 STATE = os.environ.get("TASK_SESSION_STATE") or f"{HOME}/.local/state/task-session"
