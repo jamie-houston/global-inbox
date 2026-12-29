@@ -126,7 +126,7 @@ COMMANDS = {
               ["ask", "paint", "@"], ["change", "x", "@"], ["make", "@"], ["room", "@"], ["ok", "@"], ["not-right", "hall", "@"], ["result", "hall", "@"], ["result", "@", "It works"]], "captured": [["@", "paint"], ["x", "@"]], "projects-at-a-glance": [["@"]],
     **{name: [["@"]] for name in ("start", "doing", "continue", "pause", "link", "done", "not-now", "bring-back", "unattended", "again", "enough", "took", "answers", "resume", "begin", "project-of", "unsnooze")},
     "file": [["x", "@"]], "later": [["@", "week"]], "snooze": [["@", "day"]], "waiting": [["t11", "@"]], "plan": [["@"]], "set": [["t11", "topic", "@"]], "request": [["@", "done"]], "back": [["@"]], "answer-run": [["@"]], "room-run": [["@"]], "room-again": [["@"]], "room-see": [["@"]], "presses": [["@"], ["--tell", "@"]], "not-right": [["@", "Not so"], ["19abc", "@"]],
-    **{name: [["@"]] for name in ("questions", "projects", "cards", "private", "messages", "mail", "look", "looked", "review", "release", "topics", "reports", "handover", "main", "room")},  # they take no words, and refuse them all
+    **{name: [["@"]] for name in ("questions", "projects", "cards", "private", "local-page", "messages", "mail", "look", "looked", "review", "release", "topics", "reports", "handover", "main", "room")},  # they take no words, and refuse them all
     "told": [["@"], ["hall", "@"], ["hall", "Which?", "@"], ["say:x", "--not-needed", "@"], ["say:x", "--started", "@"]],
     "board": [["--area", "@"]], "may-go": [["@"], ["--", "Paint", "@"]]}
 SAVES_NOTHING = {"find": "it only looks", "linked": "it only reads", "snoozes": "the panel's own list of ids and times",

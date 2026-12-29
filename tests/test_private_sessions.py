@@ -586,7 +586,7 @@ class EveryCommand(Sessions):
             "projects-at-a-glance": [[], ["paint"], ["nope"]],
             "reports": [[], ["--ids"]], "report": [["All done", "--result", "it is red", "--left", "nothing"]], "tell": [["The run passed"]], "presses": [[], ["--tell"], ["--tell", answered]],
             "answers": [["paint"], [], ["--ids"]], "took": [[answered], [answered, "--nothing-decided"]], "told": [["say:nope", "--batch"], ["hall", "Which colour?", "It is painted."]], "decided": [["paint"], ["paint", "Which wall is it?"], ["paint", "--missing"], ["paint", "--start"]], "decide": [["paint", "So it is", "--under", "Walls", "--from", answered], ["paint", "So it is", "--under", "Walls", "--by", "desk", "--where", "here"]], "again": [[lost]], "enough": [[lost]], "project-of": [[f"{self.vault}/areas/work/paint"]],
-            "resume": [[IDS["dirty"]]], "begin": [["paint"]], "captured": [["abc", "paint"]], "file": [[IDS["dirty"], "paint"]], "looked": [[]], "review": [[]], "release": [[]],
+            "resume": [[IDS["dirty"]]], "begin": [["paint"]], "captured": [["abc", "paint"]], "file": [[IDS["dirty"], "paint"]], "looked": [[]], "local-page": [["open"], ["forget"], ["read"], ["serve"], ["off"]], "review": [[]], "release": [[]],
             "not-right": [["nope", "Not so"]], "handover": [[], ["--take"], ["--close"]], "main": [[]], "discuss": [["19abc"]], "mail": [[]], 
             "settle": [[c, "asked again"] for c in cards + [answered]], "later": [[c, "week"] for c in cards + [answered]],
             **{name: [[c, "And then?"] for c in cards + [answered]] for name in ("answer", "talk", "reply")}, "talk-task": [["t11", "Hm"]],

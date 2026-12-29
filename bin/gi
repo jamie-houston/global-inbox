@@ -882,19 +882,9 @@ def for_phone(record, board=None):
     asked = set()  # the tasks a shown question is about, by the list's ids
     for before, state, copy in views(record):
         waiting, machine = given(record, copy) if copy else {}, copy.machine if copy else record.machine
-        for c in state.open_cards():
-            if c["id"] in waiting:
-                continue
-            ref = state.tasks.get(c.get("task"), {}).get("attrs", {}).get("ref")
-            asked.add(ref)
-            if c.get("bare") or (state.tasks[c["task"]]["seen"] or {}).get("bare"):  # the second: its task turned private once the question was here
-                out["cards"].append({"id": c["id"], "private": True, "machine": machine})
-                continue
-            task, proof = state.tasks[c["task"]], c.get("proof")
-            out["cards"].append({"id": c["id"], "private": False, "machine": machine, "kind": c["kind"], "from": c["from"]["name"], "project": task["attrs"]["project"],
-                                 "title": task["title"], "text": c["text"], "choices": c.get("choices") or [], "at": c["ts"], "buttons": of_question(c),
-                                 "proof": f"{proof['tests'] or 'Not finished.'} {len(proof['files'])} file(s) changed." if proof else None,
-                                 **({"about": ref} if ref else {})})  # never of a private one: the task it is about would tell
+        cards, about = feed.own_cards(state, machine, waiting)
+        out["cards"] += cards
+        asked |= about
         if copy:
             theirs = feed.show(own, copy)
             ask = theirs.pop("ask", None)

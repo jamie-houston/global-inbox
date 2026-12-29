@@ -466,6 +466,8 @@ export function alone(text) {
     return !!v && typeof v === "object" && !Array.isArray(v) && !["server", "dashboard", "page", "hub", "store"].some((k) => k in v);
   } catch (e) { return false; }
 }
+/** Is the page for this Mac's own browsers asked for? As `local_page` in core/settings.py. */
+export const localPage = (text) => alone(text) && JSON.parse(text).local_page === true;
 export const noSetting = (name) => `no \`${name}\` in ~/${SETTINGS} (or it doesn't read)`;
 export function linkName(raw) {
   const at = String(raw ?? "").indexOf("#");

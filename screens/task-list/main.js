@@ -13,6 +13,7 @@ import * as ask from "./ask-box.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
+import { InBrowser } from "./in-browser.js";
 
 const MOD = "task-list"; // the folder name this mod is installed under
 const WHOSE = "needs-me.whose"; // shared: the picked "whose", so the popup (a second copy of this mod) can set it
@@ -47,6 +48,7 @@ export default class NeedsMe extends View {
     this.mail = new Mail(this); // the Mail word: its own list, card and buttons
     this.topics = new Topics(this); // the Projects word, its two sides
     this.jobs = new Jobs(this); // what runs by itself, at the foot of Projects
+    this.inBrowser = new InBrowser(this); // under them: the page for this Mac's own browsers
     this.views = new Views(this); // All projects' buttons, and the list of a pressed one
     this.inPlace = null; // the card drawn in its place in a list, for the plan's button under it
     this.lead = null; // the card a link opened, {id}: it stands on top, as its own line may be far down
@@ -265,6 +267,7 @@ export default class NeedsMe extends View {
     this.column = s.column ?? false;
     this.narrow = s.narrow ?? this.column;
     this.main = s.main ?? false;
+    this.inBrowser.on = s.inBrowser ?? false;
     if (s.jobs) Object.assign(this.jobs, s.jobs, s.jobs.unfolded && { unfolded: new Set(s.jobs.unfolded) });
     this.there = s.there ?? null;
     this.data = s.data ?? null;
@@ -504,6 +507,7 @@ export default class NeedsMe extends View {
     const text = await readTextFile(`${home()}/${lib.SETTINGS}`).catch(() => null);
     this.alone = lib.alone(text); // one that can't be read is trouble too: the lists go on
     this.page = lib.setting(text, "page");
+    this.inBrowser.on = lib.localPage(text);
     if (this.alone && this.word === "mail") this.word = "topics"; // a view kept from before
     return this.alone;
   }

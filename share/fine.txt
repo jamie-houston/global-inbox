@@ -647,3 +647,5 @@ tests/test_project_repo.py | ~/code/src/green-things | a made-up path
 tests/test_project_repo.py | ~/elsewhere | a made-up path
 sources/local | abcdefghjkmnpqrstuvwxyz23456789 | the letters and digits a task's id is drawn from
 tests/test_local.py | 4539578763621486 | a made-up card number that is known as an example, to see it refused
+adapters/local_page_mac.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+tests/test_local_page.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
