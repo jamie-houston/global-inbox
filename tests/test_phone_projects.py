@@ -343,7 +343,7 @@ class Private(Base):
         self.switch()
         real = ts.record_topics.views
 
-        def broken(*_):
+        def broken(*_, **__):
             raise KeyError("Zanzibar")
 
         ts.record_topics.views = broken

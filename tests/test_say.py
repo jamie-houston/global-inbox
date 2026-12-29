@@ -135,6 +135,7 @@ class NoSession(Talk):
         self.assertEqual(argv[argv.index("--max-budget-usd") + 1], "0.25")
         self.assertEqual(argv[0], "answer")
         self.assertFalse({"ANTHROPIC_API_KEY", "HC_TERMINAL_ID", "GI_PRIVATE"} & set(call["env"]))
+        self.assertIn("GI_READS_ONLY", call["env"])  # by itself: a launcher of somebody's own may not set it
         self.assertEqual(call["cwd"], os.path.realpath(f"{ts.VAULT}/areas/x/proj"))
 
     def test_a_run_with_more_than_reading_or_an_api_key_is_stopped(self):
@@ -399,6 +400,7 @@ class Guard(Talk):
         got = json.loads(ts.read(argv[argv.index("--settings") + 1]))["permissions"]
         self.assertEqual(got, {"deny": ["ListAgents", "Read(**/.env)", "Read(**/.env.*)"]})
         self.assertEqual((argv[argv.index("--setting-sources") + 1], "--add-dir" in argv), ("", False))
+        self.assertIs(json.loads(ts.read(argv[argv.index("--settings") + 1]))["includeGitInstructions"], False)  # its list of changed files names private ones, and no guard sees it
 
     def test_a_note_outside_the_runs_folders_is_allowed_by_name(self):
         ts.write(f"{ts.VAULT}/areas/x/proj/inside.md", "in")

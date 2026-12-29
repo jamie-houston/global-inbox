@@ -499,7 +499,7 @@ and a sort link. An answer given there to one of `gi`'s own questions is the per
 - **A question there needs no word in front:** `capture-fast.py` asks Jev two questions more for `via-page` (does it ask to be told something, does it also need something
   done), and hands what only asks to `answer-question.py`: an answered one is closed, so one that holds a task too must not be. The drain does the same with `capture-fast.py --answer ID`. By voice or the dashboard, only "question" or "?" makes one. On the
   page "question" or "work" without a colon is an ordinary word. `--answer` takes only a task that still has `capture` and is open. An answer may draw on Todoist and
-  the vault, so it can name other tasks; the prompt forbids `private/`.
+  the vault, so it can name other tasks; the prompt forbids `private/`. The answering run names its model itself, an Anthropic one (`MODEL` in `answer-question.py`), as it reads notes and tasks.
 - **After a change to the page** run `node --test tests/page_check.mjs`: a real headless Chrome on made-up cards. An install doesn't run it.
 - **All words go in as text.** A plan's and a report's headings, tables and lists are built from the text, element by element; a link shows its words and, in grey, its address.
 - **A web address can be tapped** (`address` in `page.js`), in a question's, plan's or report's text, and opens in a new tab. It is data from a session: only

@@ -118,7 +118,7 @@ function cardLine(data, i, today = localToday()) { // `today`: from who has many
   if (i.request) return { id: `c:${i.id}`, dot: "red", mark: "person", who: i.request, title: i.title, ...place(data, i.project ?? i.under), what: `From ${i.request}`, when: "", deadline: "", needs: true, kind: "request", at: "" };
   const asks = i.kind === "question" || i.kind === "plan" || i.kind === "unanswered" || i.kind === "waits";
   return {
-    id: `c:${i.id}`, dot: "red", mark: asks ? "agent" : "job", who: asks ? "session" : "Todoist", title: (asks ? i.short ?? i.text : i.title) || i.title, asks, size: i.size?.words ?? "", replied: !!i.replied,
+    id: `c:${i.id}`, dot: "red", mark: asks ? "agent" : "job", who: asks ? "session" : LIST, title: (asks ? i.short ?? i.text : i.title) || i.title, asks, size: i.size?.words ?? "", replied: !!i.replied,
     ...place(data, i.project ?? i.under), what: KIND_CARD[i.kind] ?? i.kind, when: i.due ? `due ${i.due.slice(5)}` : "", deadline: lessDue(i.deadline, today), overdue: isLate(i, today), needs: true, kind: i.kind, at: i.at ?? i.due ?? i.deadline ?? "",
   };
 }
@@ -180,7 +180,7 @@ export const counts = (data, whose = ALL) => {
   };
 };
 
-const LIST_NAMES = { questions: "the agents' questions", queue: "the agents' tasks", cards: "today's cards", board: "Todoist's tasks" };
+const LIST_NAMES = { questions: "the agents' questions", queue: "the agents' tasks", cards: "today's cards", get board() { return LIST === "Todoist" ? "Todoist's tasks" : "your tasks"; } };
 
 // --- Needs you as one list. Everything that needs the user by project, then what waits, finished, answered today and put off. ---
 
@@ -466,6 +466,14 @@ export function alone(text) {
     return !!v && typeof v === "object" && !Array.isArray(v) && !["server", "dashboard", "page", "hub", "store"].some((k) => k in v);
   } catch (e) { return false; }
 }
+/** Has this Mac, without a server, a task list of its own? The rule is `wanted` in adapters/own_tasks.py; whether the setting is right, `task-session board` says. */
+export const ownTasks = (text) => alone(text) && (JSON.parse(text).tasks ?? null) !== null;
+let LIST = "Todoist";
+/** What the task list is called on screen. Set with each look at the settings. */
+export const nameList = (own) => { LIST = own ? "Your tasks" : "Todoist"; };
+export const listAway = () => (LIST === "Todoist" ? "Todoist can't be reached" : "Your task list can't be read");
+/** Is the page for this Mac's own browsers asked for? As `local_page` in core/settings.py. */
+export const localPage = (text) => alone(text) && JSON.parse(text).local_page === true;
 export const noSetting = (name) => `no \`${name}\` in ~/${SETTINGS} (or it doesn't read)`;
 export function linkName(raw) {
   const at = String(raw ?? "").indexOf("#");
@@ -492,7 +500,7 @@ export function hiding(data, word, whose, query, talk) {
 /** What to say when a list didn't load. null when all did. Says which, what shows instead, and why. */
 export function failedWords(data) {
   const f = Object.entries(data.failed ?? {}).filter(([k]) => !(k === "board" && data.board));
-  const old = data.failed?.board && data.board ? `Todoist can't be reached (${clip(plain(data.failed.board, false).split("\n")[0], 90)}): the task list is the last one read, ${ageWords(data.boardAge ?? 0)} old, and nothing is written until it is read again.` : null;
+  const old = data.failed?.board && data.board ? `${listAway()} (${clip(plain(data.failed.board, false).split("\n")[0], 90)}): the task list is the last one read, ${ageWords(data.boardAge ?? 0)} old, and nothing is written until it is read again.` : null;
   if (!f.length) return old;
   const shown = Object.keys(LIST_NAMES).filter((k) => data[k] && !data.failed[k]).map((k) => LIST_NAMES[k]);
   return (old ? `${old} ` : "") + `Couldn't read ${f.map(([k]) => LIST_NAMES[k] ?? k).join(" or ")} (${f.map(([, why]) => clip(plain(why, false).split("\n")[0], 90)).join("; ")}). ${shown.length ? `Showing ${shown.join(" and ")} only, so the number is short.` : "Nothing to show."}`;
@@ -675,7 +683,7 @@ function todayCard(data, pick, now) {
   const task = !!i.task && (i.kind === "task" || i.kind === "step");
   const c = {
     pick, tool: "task-session", item: i, number: null, task: i.task ?? null, key: i.key ?? null,
-    sender: { name: ["question", "plan", "unanswered"].includes(i.kind) ? "session" : i.kind === "waits" ? "topic" : "Todoist", round: false }, message: i.message ?? null,
+    sender: { name: ["question", "plan", "unanswered"].includes(i.kind) ? "session" : i.kind === "waits" ? "topic" : LIST, round: false }, message: i.message ?? null,
     title: i.title, text: i.text ?? "", kind: KIND_CARD[i.kind] ?? i.kind, project: place(data, i.project ?? i.under).project, when: i.due ? `due ${i.due}` : "",
     report: "", proof: null, bullets: i.summary ?? [], due: i.due ?? "", deadline: i.deadline ?? "", plan: i.file ?? "", looked: globalThis.viewRules.lookedAt(i),
     ...(task ? { answers: [], words: null, standard: [], rows: taskOf(i.buttons) } : rowsOf(i.buttons)),
@@ -829,20 +837,23 @@ export const planReply = (form, state, words) => globalThis.planRules.planReply(
 
 
 // The addresses in a card's words, to be pressed where they stand. The phone page's rule (core/page.js): data from a session, so https only,
-// no name before an @, and what shows is where it goes. The Mac also opens a file of its own that only shows something: never a program,
+// no name before an @, and what shows is where it goes. The Mac also opens plain http on itself, a session's dev server, and a file of its own that only shows something: never a program,
 // nothing from Downloads, nothing private. The dot or bracket after one is the sentence's, not the address's.
-const ADDRESS = /((?:https:\/\/|file:\/\/\/)[^\s<>"`|“”«»]+)/i;
+const ADDRESS = /((?:https?:\/\/|file:\/\/\/)[^\s<>"`|“”«»]+)/i;
 const SHOWN_ONLY = /\.(html?|pdf|png|jpe?g|gif|webp|md|txt)$/i;
 
 /** A card's text as lines to draw (core/plan.js). */
 export const cardLines = (text) => globalThis.planRules.cardLines(text);
+
+const LOCAL_HOST = /^(?:(?:[^.]+\.)*localhost|127\.0\.0\.1|\[::1\])$/;
 
 /** The address as it may be opened and shown, or null. */
 export function openable(found) {
   let url = null, path = "";
   try { url = new URL(found); path = decodeURIComponent(url.pathname); } catch { return null; }
   if (url.username || url.password) return null;
-  if (url.protocol === "https:") return url.href === `${found}/` ? found : url.href;
+  // plain http only for this Mac: a dev server
+  if (url.protocol === "https:" || url.protocol === "http:" && LOCAL_HOST.test(url.hostname)) return url.href === `${found}/` ? found : url.href;
   if (url.protocol !== "file:" || url.host || url.search || !SHOWN_ONLY.test(path)) return null;
   if (/\/\/|[\x00-\x1f\x7f]/.test(path)) return null; // written to look like another path
   return /[^/]\/private\/|\/downloads\//i.test(path) ? null : url.href; // a private folder under any other; /private/tmp is macOS's own
@@ -1068,7 +1079,7 @@ export function taskGroups(data, view = PLAIN, today = localToday()) {
   const out = [...groups.values()].sort((a, b) => a.order - b.order);
   const onBoard = new Set(boardTasks(data.board).map((t) => t.id));
   const loose = view.filters.some(([k, v]) => k !== "agent" || v !== ANY) ? [] : (data.queue ?? []).filter((t) => !onBoard.has(t.attrs?.ref)).map((t) => queueLine(data, t));
-  if (loose.length) out.push({ name: "Agents' tasks not in Todoist", order: 100000, rows: loose });
+  if (loose.length) out.push({ name: LIST === "Todoist" ? "Agents' tasks not in Todoist" : "Agents' tasks", order: 100000, rows: loose });
   const named = out.map(({ name, rows }) => ({ name, rows }));
   hit.set(key, named);
   return named;
@@ -1173,7 +1184,7 @@ export function boardCard(data, pick, today = localToday(), now = Date.now()) {
   const answers = tick && open && tick !== "waiting" ? [{ id: "done", label: "Done", action: "done" }] : []; // its words say when to press it
   const until = (data.cards?.snoozed ?? []).find((x) => x.id === `t:${t.id}`)?.until, end = until && new Date(until);
   return {
-    pick, tool: "task-session", board: true, number: null, task: t.id, closes: t.id, tick: TICK_WORDS[tick] ?? "", key: null, item: null, sender: { name: "Todoist", round: false },
+    pick, tool: "task-session", board: true, number: null, task: t.id, closes: t.id, tick: TICK_WORDS[tick] ?? "", key: null, item: null, sender: { name: LIST, round: false },
     title: t.title, text: clip(text, 600), kind: stateName(t.state), project: attributes(data.board).find((a) => a.key === "project")?.values.find((o) => o.value === t.project)?.label ?? t.project ?? "",
     when: [t.due && `due ${t.due}`, t.deadline && `deadline ${t.deadline}`, end && `put off until ${localToday(end)} ${end.toTimeString().slice(0, 5)}`].filter(Boolean).join(" · "), report: "", proof: null, bullets: [], due: "", plan: "", answers,
     words: null, standard: [], rows: taskOf(open && !tick ? t.buttons : null), stop: false, closeTask: false, ...saidOnTask(data, t.id, now), attrs, taskCard: open && !tick,
@@ -1201,21 +1212,25 @@ const oneLine = (text) => clip(String(text ?? "").slice(0, 400).replace(/\*\*/g,
 export function messagesOf(data, talk = TALK, whose = ALL) {
   const shown = new Map(); // project -> is it in this "whose"
   const inWhose = (p) => { if (!shown.has(p)) shown.set(p, visible(place(data, p), whose)); return shown.get(p); };
-  return ofTalk(data, talk).filter((m) => (!talk.who || m.from.name === talk.who || m.to.name === talk.who) && inWhose(m.project));
+  const justAsked = (m) => !!globalThis.viewRules.boxUnder(m); // what you asked in the box shows until you opened it, whatever Filter has
+  return ofTalk(data, talk).filter((m) => (!talk.who || m.from.name === talk.who || m.to.name === talk.who) && (inWhose(m.project) || justAsked(m)));
 }
-export const messageLine = (data, m, now = Date.now()) => ({ id: m.id, mark: m.from.kind, who: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`,
-  title: oneLine(m.began ? `${clip(m.began, 80)} — ${m.newest}` : m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended",
-  ...(m.fresh && { fresh: true }) });
+export function messageLine(data, m, now = Date.now()) {
+  const under = globalThis.viewRules.boxUnder(m); // then the reply stands under the line, not in it
+  return { id: m.id, mark: m.from.kind, who: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`,
+    title: oneLine(m.began ? (under ? m.began : `${clip(m.began, 80)} — ${m.newest}`) : m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended",
+    ...(m.fresh && { fresh: true }), ...(under && { under, talk: m.talk, said: m.text }) };
+}
 
 /** Where a message that was written on a plan, a topic or a project opens: {name, key, pick}, the topic (null: the project's page), its project and the plan's card
  *  while that is open. null: it has a page of its own, as one has whose topic is gone, or that its project doesn't show any more. */
 export function askedOn(data, glance, id) {
   const m = id?.startsWith("m:s:") ? everySaid(data).find((x) => x.id === id) : null, at = m && globalThis.viewRules.askedAt(m);
   if (!at) return null;
-  const t = at.topic && topicOf(glance, at.topic), p = at.project && (glance?.projects ?? []).find((p) => p.project === at.project);
+  const t = at.topic && topicOf(glance, at.topic), p = at.project !== null && (glance?.projects ?? []).find((p) => (p.project ?? "") === at.project); // "": on no project
   if (t) return { name: t.name, ...(at.talk && { talk: at.talk }), key: t.project ?? "", pick: at.card ? `c:q:${at.card}` : null, title: m.text };
   const row = p?.quick?.find((x) => x.id === m.message);
-  return row ? { name: null, talk: row.talk ?? row.id, key: p.project, pick: null, title: m.text } : null;
+  return row ? { name: null, talk: row.talk ?? row.id, key: p.project ?? "", pick: null, title: m.text } : null;
 }
 
 /** {rest, quiet}: the lines that show, and the user's answers that nothing came back to, which fold into one line. */
@@ -1512,7 +1527,7 @@ export const dayWords = (ms) => new Date(ms).toLocaleDateString("en-US", { weekd
 function talkRow(x, when) {
   const rules = globalThis.viewRules, talk = x.talk ?? x.of ?? x.id;
   return { id: x.id, talk, ...(x.read && { read: x.read }), ...(x.about && { on: { card: x.card, words: clip(x.about, 60) } }), text: x.text, when: when(x.at), reply: x.reply, replied: when(x.reply_at),
-    words: rules.sayWords(x), again: x.state === "none" ? ["topic", "--", "more", talk, x.text] : null, needs: rules.needsWords(x),
+    words: rules.sayWords(x), again: x.state === "none" ? ["topic", "--", "more", talk, x.text] : null, ...(rules.toRead([x]) && { failed: true }), needs: rules.needsWords(x),
     ...(x.did && { did: x.did }), newestDid: rules.didWords(x), ...(x.nothing && { nothing: x.nothing }), send: x.send ? ["topic", "--", "desk", talk] : null };
 }
 
@@ -1558,7 +1573,8 @@ export const TALKPAGE = "talk:"; // a talk where a topic's name stands (`Topics.
 export function talkView(data, id, now = Date.now(), was) {
   for (const p of data?.projects ?? []) {
     const quick = talksOn(data, p.project, now, was).find((t) => t.id === id);
-    if (quick) return { ...quick, key: p.project, topic: null, read: p.read, make: ["topic", "--", "make", id] };
+    const unfile = p.project && (p.quick ?? []).some((x) => x.box && (x.talk ?? x.id) === id); // found by its name in the words, maybe wrongly
+    if (quick) return { ...quick, key: p.project, topic: null, read: p.read, make: ["topic", "--", "make", id], ...(unfile && { unfile: ["topic", "--", "unfile", id] }) };
     for (const t of p.topics) {
       const rows = (t.page?.talk ?? []).filter((x) => (x.talk ?? x.id) === id);
       if (!rows.length) continue;
@@ -1640,8 +1656,8 @@ export function looseView(data, key, now = Date.now()) {
 /** How old the Todoist lines are when Hermes can't be reached; null when they are fresh. `tasks_as_of` is a time, or "never". */
 export function todoistAge(data, now = Date.now()) {
   if (!data?.tasks_as_of) return null;
-  if (data.tasks_as_of === "never") return "Todoist can't be reached and was never read here, so its tasks are missing.";
-  return `Todoist can't be reached: its tasks are the last ones read, ${ageWords(now - Date.parse(data.tasks_as_of))} old.`;
+  if (data.tasks_as_of === "never") return `${listAway()} and was never read here, so its tasks are missing.`;
+  return `${listAway()}: its tasks are the last ones read, ${ageWords(now - Date.parse(data.tasks_as_of))} old.`;
 }
 
 /** The dated words for "Wait", as the Tasks panel checks them. */
@@ -1655,6 +1671,16 @@ export const MAYBE = "May have been saved: check the Todoist Inbox before sendin
 export const ADDED_SHOWN = 3;
 export const GIVE_UP = 600000;
 export const captureRequest = (text, base) => ({ url: `${base}/api/capture`, options: { method: "POST", headers: { "Content-Type": "application/json", "X-Dash": "1" }, body: JSON.stringify({ text }) } });
+/** The same line for a list on this Mac itself: what `items` is given, and what became of it. Nothing sorts it, so it is done at once. */
+export const ownAdd = (text, project) => ["add", "--in", "local", "--json", "--", text, ...(project ? [`project=${project}`] : [])];
+export function ownOutcome(r) {
+  try {
+    const j = JSON.parse(r.stdout);
+    if (j.outcome === "done") return { said: "✓ On your list", done: true };
+    if (j.outcome === "unsure") return { said: "May have been saved: look at your tasks before adding it again.", bad: true, done: true };
+    return { said: `Not saved: ${j.why ?? j.outcome}`, bad: true, done: true };
+  } catch (e) { return { said: `Not saved: ${(r.stderr || r.stdout || "").trim()}`, bad: true, done: true }; }
+}
 export const captureCheck = (id, base) => `${base}/api/capture?id=${id}`;
 /** What a post's answer means: saved (has an id), refused (400/403, with its words), or unsure (it may have landed). */
 export const captureOutcome = (status, j) => (status >= 200 && status < 300 && j?.id ? { id: j.id, said: SORTING } : status === 400 || status === 403 ? { said: `Not saved: ${j?.error}`, bad: true, done: true } : { said: MAYBE, bad: true, done: true });

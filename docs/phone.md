@@ -73,9 +73,12 @@ The phone has its own views and the Mac has its own. Ask for one in a chat and i
 <img src="pictures/phone-messages.png" width="300" alt="Messages: ask, or say what has to be done">
 
 1. Type a question, or something to do.
-2. Tap **Send**. The reply comes under it in a few minutes.
+2. Tap **Ask** for a question, **Add as a task** for something to do.
 
-A task goes on your list by itself. A question gets its answer there.
+A question is answered by your Mac, as one asked there: the reply comes under your words, and **Messages** shows a number until you opened it. While the Mac
+sleeps it says that it waits. A task goes on your list, and is never taken for a question. **Not this project** takes a question off the project its words name.
+Until a Mac has written the box to the phone (an older version of either), there is one button, **Send**, to the agent, as before.
+With two Macs, a question goes to the first one on the list, also while only the other is awake.
 
 What you asked on a topic, a project or a plan is here too. Tap it to go to where you asked.
 

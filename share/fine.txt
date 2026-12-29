@@ -48,6 +48,7 @@ docs/pictures/overview-topic.png | 6874715e58db | looked at: Overview with made-
 tools/check-private.py | 1::2 | every second one of a list, in Python
 hermes/answer-question.py | Home Assistant | a home automation program
 hermes/answer-question.py | Telegram | a chat service
+hermes/answer-question.py | openrouter | a model service Hermes calls
 hermes/capture-fast.py | OpenRouter | a model service Hermes calls
 hermes/capture-fast.py | openrouter | a model service Hermes calls
 hermes/capture-fast.py | https://openrouter.ai/api/alpha/decisions | OpenRouter's public address
@@ -646,3 +647,17 @@ tests/test_project_repo.py | ~/code/src/green-things | a made-up path
 tests/test_project_repo.py | ~/elsewhere | a made-up path
 sources/local | abcdefghjkmnpqrstuvwxyz23456789 | the letters and digits a task's id is drawn from
 tests/test_local.py | 4539578763621486 | a made-up card number that is known as an example, to see it refused
+tests/test_card_words.mjs | http://LOCALHOST:3000/a?b=1 | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://shop.localhost:3000/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://127.1/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://127.1/a | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | 2130706433 | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://0.0.0.0/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | 0.0.0.0 | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://127.0.0.2/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | 127.0.0.2 | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://notlocalhost.invalid/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+adapters/local_page_mac.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+tests/test_local_page.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+share/install.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+tests/test_share_install.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network

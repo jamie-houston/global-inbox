@@ -14,6 +14,26 @@ DAY = 86400  # how long an answer that was taken, or wasn't used, stays on the p
 NO = re.compile(r"(?i)(change|no)\b")  # an answer to a plan that isn't a yes, as `task-session` reads it
 
 
+def own_cards(state, machine, waiting=()):
+    """(the rows of `gi`'s open questions on that machine, the tasks they are about by the list's ids). `waiting`: those with an answer on its way."""
+    out, asked = [], set()
+    for c in state.open_cards():
+        if c["id"] in waiting:
+            continue
+        ref = state.tasks.get(c.get("task"), {}).get("attrs", {}).get("ref")
+        asked.add(ref)
+        if c.get("bare") or (state.tasks[c["task"]]["seen"] or {}).get("bare"):  # the second: its task turned private once the question was here
+            out.append({"id": c["id"], "private": True, "machine": machine})
+            continue
+        task, proof = state.tasks[c["task"]], c.get("proof")
+        out.append({"id": c["id"], "private": False, "machine": machine, "kind": c["kind"], "from": c["from"]["name"], "project": task["attrs"]["project"],
+                    "title": task["title"], "text": c["text"], "choices": c.get("choices") or [], "at": c["ts"],
+                    "buttons": buttons.of("card", {"kind": c["kind"], "queue": True, "choices": c.get("choices") or []}),
+                    "proof": f"{proof['tests'] or 'Not finished.'} {len(proof['files'])} file(s) changed." if proof else None,
+                    **({"about": ref} if ref else {})})  # never of a private one: the task it is about would tell
+    return out, asked
+
+
 def iso(at):
     return datetime.datetime.fromtimestamp(at).astimezone().isoformat(timespec="seconds")
 
@@ -103,9 +123,10 @@ def written(events, is_open, now):
     out = []
     for of_, w in {e["of"]: e.get("what") for e in of(events, "view")}.items():
         topic = bool(w) and w["kind"] == "topic"
+        box = lambda x: {k: x[k] for k in ("box", "state", "reply", "needs", "why", "desk", "did") if k in x} if x.get("box") else {}  # as the Mac's own line has them (`written` there)
         for i, x in enumerate((w or {}).get("page", {}).get("talk", ()) if topic else (w or {}).get("quick", ())):
-            out.append({"id": f"{of_}-{x['at']}-{i}", "at": x["at"], "kind": "discuss", "private": False, "project": w["project"], "text": x["text"], "came": x["reply"] or None, "card": None,
-                            "talk": x.get("of"), **{k: x[k] for k in ("read", "reply_at") if x.get(k)},
+            out.append({"id": f"{of_}-{x['at']}-{i}", "at": x["at"], "kind": "discuss", "private": False, "project": x.get("project", w["project"]), "text": x["text"], "came": x["reply"] or None, "card": None,
+                            "talk": x.get("of"), **{k: x[k] for k in ("read", "reply_at") if x.get(k)}, **box(x),
                             "about": x.get("about") or None, "asked": {"card": x.get("card") if x.get("card") in is_open else None, "topic": of_ if topic else None, **({} if topic or x.get("card") in is_open else {"talk": x.get("of")})}})
     return out
 
@@ -157,7 +178,7 @@ def projects(events, shown, answered, now, looked=()):
         if w and w["kind"] == "note":
             notes.setdefault(w["topic"], []).append({"id": ident, "name": w["name"]})
     for ident, w in newest.items():
-        if not w or w["kind"] == "note":  # it is gone, or it hangs on its topic
+        if not w or w["kind"] in ("note", "box"):  # it is gone, it hangs on its topic, or it is the box on Messages
             continue
         if w["kind"] == "project":
             p = project(w["project"])
@@ -266,7 +287,7 @@ def boxes(events, here):
 
 
 def show(own, copy, now=None):
-    """{cards, fin, msgs, pressed, projects, boxes} of one copy. `own`: the hub's own lines, which have the presses."""
+    """{cards, fin, msgs, pressed, projects, boxes, ask} of one copy. `own`: the hub's own lines, which have the presses."""
     now = now or time.time()
     events = lines(copy)
     book, log = with_visits(own, copy, events), said.fold(sorted(of(events, *said.SAID), key=lambda e: e["at"]))
@@ -285,6 +306,9 @@ def show(own, copy, now=None):
     out["projects"] = projects(events, {c["id"]: c for c in out["cards"]}, answered, now, [p for p in presses if p["do"] == "seen" and p["id"] not in taken])
     here = on_page(own, events, now)
     out["boxes"] = boxes(events, here)
+    # the box on top of Messages: there only if its Mac wrote its line, and so takes a question from it
+    out["ask"] = next(({"id": i, "quick": w.get("quick", []), "pressed": here.get(i, [])} for i, w in {e["of"]: e.get("what") for e in of(events, "view")}.items() if w and w["kind"] == "box"), None)
+    out["pressed"] += [{**x, "card": out["ask"]["id"], "project": None, "title": None} for x in (out["ask"] or {}).get("pressed", ()) if x["state"] == "unused"]
     out["talked"] = [{**x, "card": k} for k, v in here.items() for x in v if x["do"] in road.ON_TALK]  # pressed under a talk: `card` is its `of`
     out["pressed"] += [{**x, "project": None, "title": None} for x in out["talked"] if x["state"] == "unused"]
     for p in out["projects"]:
@@ -381,6 +405,18 @@ def act(record, copies, ident, do, words, name):
             return on_talk(record, own, there, ident, do, words, name)
         if not what and do in road.ON_RESULT:
             return on_result(record, own, there, ident, do, words, name)
+        if do in road.ON_BOX:  # only on the box's own line, which takes nothing else
+            if not what or what["kind"] != "box":
+                return "That isn't there any more."
+            why = unsaved.told(words)
+            if why:
+                unsaved.note(record.folder, "gi", "press", words)
+                return why[0].upper() + why[1:]
+            if not words:
+                return "Nothing was written."
+            if not any((p["card"], p["do"], p["text"]) == (ident, do, words) and p["id"] not in {e["press"] for e in of(lines(copy), "taken")} for p in own):
+                record.add({"ev": "press", "id": name, "at": time.time(), "card": ident, "do": do, "text": words})
+            return None
         if not what or what.get("private") or what["kind"] not in ("topic", "project"):
             return "That isn't there any more."
         project = what["kind"] == "project"
@@ -437,7 +473,9 @@ def on_talk(record, own, there, ident, do, words, name):
         return "The Mac has an older version that can't take this yet."
     if do == "desk" and copy.heard.get("road", 0) < 7:
         return "The Mac has an older version that can't take this yet."
-    if do in ("make", "desk") and words:
+    if do == "unfile" and (copy.heard.get("road", 0) < 8 or not any(x.get("of") == ident and x.get("box") for e in of(lines(copy), "view") for x in (e.get("what") or {}).get("quick", ()))):
+        return "That can't be done there now. Look again."
+    if do in ("make", "desk", "unfile") and words:
         return "That isn't a button."
     if do == "more":
         why = unsaved.told(words)

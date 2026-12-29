@@ -314,7 +314,10 @@ def card_text(today, last, week, gave, read_calendar, count):
 def propose(today, dry_run=False):
     """-> what was done, or with `dry_run` the card."""
     if not dry_run and today.weekday() != 6:  # any other day it would replace the week that is running
-        raise SystemExit("the card is made on a Sunday; --dry-run shows it any day")
+        sunday = today - dt.timedelta(days=(today.weekday() + 1) % 7)
+        if not asks().has_dinners(str(sunday)):
+            raise SystemExit("the card is made on a Sunday; --dry-run shows it any day")
+        return f"the card of {sunday} is there already"  # Run now, midweek: nothing to do, and no failed job
     ha = asks()
     if not dry_run and ha.has_dinners(str(today)):
         return f"the card of {today} is there already"

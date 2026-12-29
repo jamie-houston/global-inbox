@@ -101,6 +101,12 @@ def command(kind, args, env, dispatched=False):
     env.pop("ENABLE_PROMPT_CACHING_1H", None)
     if env.get(WINDOW_VAR) == str(COMPACT_WINDOW):  # a lane's, not somebody's own choice
         del env[WINDOW_VAR]
+    env.pop("GI_DISPATCHED", None)
+    if dispatched:  # `task-session main` is refused in it
+        env["GI_DISPATCHED"] = "1"
+    env.pop("GI_READS_ONLY", None)
+    if kind in READS_ONLY:  # the guard on private notes holds these to more: no names from the vault's root, no git index
+        env["GI_READS_ONLY"] = "1"
     return ["claude", *own, *args], env
 
 
@@ -128,7 +134,8 @@ def shut_to_folders(settings):
     the files named to it, whatever the user allows their own sessions. What is denied and the hooks stay."""
     rules = settings.get("permissions") or {}
     deny = [*(rules.get("deny") or []), "Read(**/.env)", "Read(**/.env.*)"]
-    return dict(settings, permissions={"deny": deny})
+    # without git's list of changed files, which each session is given at its start: it names private ones, and no guard sees it
+    return dict(settings, permissions={"deny": deny}, includeGitInstructions=False)
 
 
 def skills_dir(env):

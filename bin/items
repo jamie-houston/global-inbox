@@ -28,7 +28,7 @@ import time
 sys.dont_write_bytecode = True
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path[1:1] = [ROOT]
-from adapters import person
+from adapters import own_tasks, person
 from core import items, sources
 from core.on_topics import ago
 
@@ -233,11 +233,15 @@ NUMBERS, LISTS = ("priority", "minutes"), ("about", "made_from")
 SAID = {"add": "Added", "done": "Finished", "change": "Changed", "forget": "Forgotten", "restore": "Restored"}
 
 
-def private_session():
-    """Does the session that asks count as private, also since a moment after its start? The rule is the one `task-session` goes by."""
+def rules():
     sys.path.insert(2, f"{ROOT}/tools")
     import private_rules  # only here: whoever only looks needs none of it
-    return bool(os.environ.get("GI_PRIVATE") or private_rules.why_private(os.environ.get("CLAUDE_CODE_SESSION_ID"), time.time()))
+    return private_rules
+
+
+def private_session():
+    """Does the session that asks count as private, also since a moment after its start? The rule is the one `task-session` goes by."""
+    return bool(os.environ.get("GI_PRIVATE") or rules().why_private(os.environ.get("CLAUDE_CODE_SESSION_ID"), time.time()))
 
 
 def values(words):
@@ -295,6 +299,8 @@ def change(a, found, told):
     outcome, why, item, undo = sources.change(source, says, ref, what, value, getattr(a, "version", None), aloud=place == "screen")
     if outcome in ("done", "unsure"):
         sources.after(source, ref, forgotten=what in ("forget", "restore"))
+        if what == "forget" and source.name == own_tasks.NAME:
+            own_tasks.forgotten(f"{rules().STATE}/projects-cache.json")
     if outcome == "unsure" and "ref" in a:  # look, and never send it again by ourselves
         try:
             item = sources.read(source, says["level"], [ref], text=False)[0]

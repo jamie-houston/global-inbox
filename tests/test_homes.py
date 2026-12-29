@@ -41,6 +41,8 @@ FILES = {
     "heard.json": "home: what the other machine last said (`core/hub.py`)",
     "phone-pictures.json": "copy: the phone's picture of each topic and project, made again from the record and the notes at the next look (`core/snapshots.py`); on the hub, what that machine sent",
     "phone-projects.json": "copy: the projects the phone may show, worked out by `task-session` from the notes",
+    "keys.json": "home: which browsers of this Mac may see its page, as hashes, and that page's own secret (`core/local_page.py`)",
+    "covered.json": "copy: what turned private, for that page, found again at its next look at the topics",
     # `task-session`'s own, on the Mac
     "state.json": "home: the front desk's id, its tasks, put-offs (the Mac); the alert runner's own (Hermes)",
     "sessions.json": "home: who a session is, written by its start hook",

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """local: the source for your own tasks on this computer, by the contract in core/sources.py, for whoever has no task app. Turn it on in the settings:
   "sources": {"local": {"run": "sources/local", "level": "personal", "sessions": ["add", "done"]}}
-All of it is in ~/.local/state/gi/local/, for you alone: tasks.json, and tasks.DAY.json, how it stood after the last change of each of the last 7 days.
+All of it is in ~/.local/state/gi/local/, for you alone: tasks.json, and tasks.DAY.json, how it stood after the last change of each of the last 7 days, and the newest older one
+whatever its age.
 A file is written whole beside the old one and then takes its place, one writer at a time. If tasks.json doesn't read, or is gone while there are copies, everything stops
 and the newest good copy is named: it never starts empty by itself. A finished task stays in the file until it is forgotten. Old words are kept nowhere else: what
 undoes a change is in the answer to it. No repeating tasks, steps or ranking."""
@@ -79,6 +80,10 @@ def copies():
     return []
 
 
+def day_of(path):
+    return COPY.fullmatch(os.path.basename(path))[1]
+
+
 def good(path):
     with contextlib.suppress(ValueError):
         return bool(load(path))
@@ -132,8 +137,10 @@ def save(data):
     today = datetime.date.today()
     try:  # the change itself is made by now, so nothing here may make it look as if it weren't
         put(f"{FOLDER}/tasks.{today}.json", data)
+        older = [p for p in copies() if day_of(p) < str(today)]
+        newest = next(filter(good, older), None)  # stays whatever its age: else the first change after a quiet week leaves only how it is now
         for path in copies():
-            if not str(today - datetime.timedelta(DAYS)) < COPY.fullmatch(os.path.basename(path))[1] <= str(today):  # one of a day to come is from a clock that was ahead
+            if path != newest and not str(today - datetime.timedelta(DAYS)) < day_of(path) <= str(today):  # one of a day to come is from a clock that was ahead
                 os.remove(path)
     except OSError as e:
         print(f"{SOURCE}: the change is made, but today's copy couldn't be written ({type(e).__name__})", file=sys.stderr)
@@ -283,7 +290,7 @@ CAN = {"add": list(FIELDS), "done": None, "change": list(FIELDS), "forget": None
 
 
 def about():
-    return {"kinds": ["task"], "can": CAN, "every": 0}
+    return {"kinds": ["task"], "can": CAN, "every": 0, "finished": True}
 
 
 def list_():
@@ -295,11 +302,19 @@ def read(*refs):
     return [there.get(r) or {"ref": r, "kind": "task", "title": None, "state": "gone"} for r in refs]
 
 
+def finished(since):
+    """By `changed`: when it was finished, or when one that is finished was last changed."""
+    if not items.moment(since):
+        ends(2, "`finished` takes a moment, like 2030-01-01T00:00:00Z")
+    at = lambda moment: moment[:19]  # both in UTC
+    return [shown(k, t) for k, t in tasks()["tasks"].items() if t["state"] == "done" and at(t["changed"]) >= at(since)]
+
+
 def ref_of(url):
     return next((f"{SOURCE}:{k}" for k, t in tasks()["tasks"].items() if t.get("url") == url), None)
 
 
-CALLS = {"about": (about, 0), "list": (list_, 0), "read": (read, None), "ref-of": (ref_of, 1), "change": (change, 2)}
+CALLS = {"about": (about, 0), "list": (list_, 0), "read": (read, None), "ref-of": (ref_of, 1), "finished": (finished, 1), "change": (change, 2)}
 call, takes = CALLS.get(sys.argv[1] if len(sys.argv) > 1 else "", (None, 0))
 if not call or takes is not None and len(sys.argv) - 2 != takes:
     ends(2, f"knows {', '.join(CALLS)}")

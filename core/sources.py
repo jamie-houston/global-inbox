@@ -10,6 +10,7 @@ The calls, each a start of the program that prints JSON:
   list           {"complete": true, "items": […]}: all that is in the list now, as shapes/items.json has them. `complete` false: there is more, or part didn't come
   read REF…      a list with one item for each, in that order, also when it is done, or `gone`: no longer there, or not visible to you. Only here with `text`
   ref-of URL     the id for this address, or null
+  finished SINCE a list with the items that were finished after this moment. Only if `about` says "finished": true, for a source that keeps them
   change REF WHAT  only if `can` in `about` has WHAT. On stdin {"value": …, "version": the item's as it was seen or null, "press": an id: the same one twice is done once}.
                  It prints {"outcome": "done", "not possible" or "changed meanwhile", "why": …, "item": as it is now, "undo": {"what", "value", "version"}}, the last three if there are any.
                  REF is NAME:new for `add` and NAME:all for `restore`
@@ -267,6 +268,11 @@ def read(source, level, refs, text=True, **k):
             raise Failed("broken: `read` gave another number of items than were asked for")
         out += got
     return out
+
+
+def finished(source, level, since, **k):
+    """The items that were finished after this moment (`2030-01-01T00:00:00Z`), of a source that keeps them."""
+    return taken(ask(source, "finished", since, **k), source, level, "finished")
 
 
 def ref_of(source, url):

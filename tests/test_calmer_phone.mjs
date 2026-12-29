@@ -15,7 +15,7 @@ const copy = (x) => JSON.parse(JSON.stringify(x)), core = (name) => readFileSync
 
 // --- the phone's page, with as much of a document as it asks for ---
 class Node {
-  constructor(tag) { Object.assign(this, { tagName: tag.toUpperCase(), children: [], dataset: {}, style: {}, attrs: {}, className: "", hidden: false, value: "", own: "" }); this.classList = { toggle() {}, contains: (c) => this.className.split(" ").includes(c) }; }
+  constructor(tag) { Object.assign(this, { tagName: tag.toUpperCase(), children: [], dataset: {}, style: {}, attrs: {}, className: "", hidden: false, value: "", own: "" }); this.classList = { toggle() {}, add: (c) => { this.className += ` ${c}`; }, contains: (c) => this.className.split(" ").includes(c) }; }
   append(...more) { for (const x of more) { const n = typeof x === "object" ? x : Object.assign(new Node("#text"), { own: String(x) }); n.up = this; this.children.push(n); } }
   get textContent() { return this.own + this.children.map((c) => c.textContent).join(""); }
   set textContent(t) { [this.own, this.children] = [String(t), []]; }
@@ -23,6 +23,7 @@ class Node {
   replaceChildren(...more) { this.children = []; this.append(...more); }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   find(cls) { return this.all().filter((n) => n.classList.contains(cls)); }
+  contains(n) { return n === this || this.all().includes(n); }
   querySelector(sel) { return this.find(sel.slice(1))[0] ?? null; }
   after(n) { this.up.children.splice(this.up.children.indexOf(this) + 1, 0, n); n.up = this.up; }
 }
@@ -176,4 +177,28 @@ test("what was unfolded outlasts a reload, what was open in a card doesn't, and 
   again.press(again.page("proj"), "Waiting · 5");
   assert.deepEqual(JSON.parse(again.stored["gi-folds"]), []);
   assert.ok(heads(phone(undefined, { "gi-folds": "{oops" }).page("proj")).some((h) => h.startsWith("▸ Waiting · 5")));
+});
+
+const boxRow = (more) => ({ id: `m-${more.talk}`, at: new Date().toISOString(), kind: "discuss", private: false, project: null, came: more.reply ?? null, card: null, box: true, state: "done", reply: "", needs: "", why: "", asked: { card: null, topic: null, talk: more.talk }, ...more });
+
+test("a question from the box has its reply under it in Messages until opened, and a waiting one is on top", () => {
+  const it = phone(), now = new Date().toISOString();
+  it.of("draw = () => {}");
+  it.of(`data.msgs = ${JSON.stringify([boxRow({ talk: "t1", text: "How many cups?", reply: "About four.", reply_at: now, read: "1970-01-01T00:00:00Z" })])};
+    data.ask = ${JSON.stringify({ id: "box1", quick: [], pressed: [{ id: "p1", card: "box1", do: "box", text: "Where is the hose?", state: "waiting", why: "", at: now }] })}`);
+  const drawn = () => flat(it.of("msgs().map((i) => i.make())"));
+  assert.ok(drawn().some((n) => n.className === "under" && n.textContent === "About four."));
+  assert.ok(drawn().some((n) => n.textContent.includes("Where is the hose?")));
+  it.of(`data.msgs[0].read = ${JSON.stringify(new Date(Date.now() + 60000).toISOString())}`);
+  assert.ok(!drawn().some((n) => n.className === "under"));
+});
+
+test("the box on top asks and adds a task once a Mac has written it, and sends to the agent without", () => {
+  const it = phone(), at = (id) => it.of(`at(${JSON.stringify(id)})`);
+  it.of("draw = () => {}");
+  it.of("task.words = 'x'; taskBox()");
+  it.of("data.ask = { id: 'box1', quick: [], pressed: [] }; taskBox()");
+  assert.deepEqual([at("ask").hidden, at("add").textContent, at("task").placeholder], [false, "Add as a task", "Ask anything"]);
+  it.of("delete data.ask; taskBox()");
+  assert.deepEqual([at("ask").hidden, at("add").textContent, at("task").placeholder], [true, "Send", "Message agent"]);
 });

@@ -427,6 +427,7 @@ export class Topics {
       side.areas.forEach(line);
     }
     view.jobs.line(list, jobs);
+    view.inBrowser.foot(list);
     if (view.alone && !side.states.length) list.child(div().px(10).py(6).w_full().min_w(0).text_size(12).text_color(t.dim).child("No project yet. A project is a note under areas/ in your notes folder (or where `project_folders` in your settings says) that begins with `type: project`. Ask Claude to make one: its skill `overview` says how."));
     return column();
   }
@@ -692,7 +693,7 @@ export class Topics {
   readTalk(id, cx) {
     this.readNew = null;
     const c = lib.talkView(this.data, id);
-    if (c && (c.fresh || !c.rows.some((x) => x.read))) this.sawIt(`talk:${id}`, c.read, cx);
+    if (c && (c.fresh || c.rows.some((x) => x.failed) || !c.rows.some((x) => x.read))) this.sawIt(`talk:${id}`, c.read, cx);
   }
 
   /** A talk's page: the chat, oldest on top, and the box. */
@@ -702,7 +703,8 @@ export class Topics {
     if (back) box.child(this.upBar("‹ Back", (cx) => this.show(null, cx, this.proj, true)));
     if (!c) return box.child(div().px(10).text_size(12.5).text_color(t.dim).child(this.data ? "That talk is gone from the list." : "Loading…"));
     if (c.topic) box.child(h_flex().px(10).child(view.button("talk-topic", `Topic: ${lib.clip(c.topic.title, 60)} ›`, (cx) => this.show(c.topic.name, cx, c.key))));
-    else if (c.key) box.child(h_flex().px(10).child(view.button("talk-project", `Project: ${c.key} ›`, (cx) => this.show(null, cx, c.key))));
+    else if (c.key) box.child(h_flex().flex_wrap().gap(8).px(10).child(view.button("talk-project", `Project: ${c.key} ›`, (cx) => this.show(null, cx, c.key)))
+      .children(c.unfile ? [view.button("talk-unfile", "Not this project", (cx) => this.run(c.unfile, cx))] : []));
     let divided = false, after = false;
     const older = this.folds.has(`older:${id}`) ? 0 : Math.max(0, c.rows.length - 10); // a long talk: a draw has its time
     if (older) box.child(h_flex().px(10).child(view.button("talk-older", `${older} older`, (cx) => { this.folds.add(`older:${id}`); cx.notify(); })));

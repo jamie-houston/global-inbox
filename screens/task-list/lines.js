@@ -97,7 +97,7 @@ export function left(data) {
 /** Which lists this view needs that weren't read, in words; "" when all were. */
 export function missing(data, view) {
   const has = rules.kinds(view.what), none = [];
-  if (!data.board && !data.alone && has.includes("task")) none.push("the tasks");
+  if (!data.board && !(data.alone && !data.own) && has.includes("task")) none.push("the tasks");
   if (!data.cards && has.some((k) => k !== "topic" && k !== "message" && k !== "result")) none.push("what needs you");
   if (!data.questions && has.includes("question")) none.push("the agents' questions");
   if (!data.glance && (has.includes("topic") || has.includes("project"))) none.push("the topics");

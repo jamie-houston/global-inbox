@@ -873,6 +873,19 @@ class Main(unittest.TestCase):
         for args in ((None, "t1"), (A, None)):
             self.assertRaises(ts.Stop, ts.make_main, *args)
 
+    def test_a_dispatched_session_cannot_take_the_front_desk_and_asking_who_it_is_changes_nothing(self):
+        ts.save({"main": A, "in_main": []})
+        ts.app.running = lambda sid: (True, self.terms["t1"])
+        said = io.StringIO()
+        env = {"GI_DISPATCHED": "1", "CLAUDE_CODE_SESSION_ID": B}
+        with unittest.mock.patch.dict(os.environ, env), unittest.mock.patch.object(ts.app, "own_terminal", lambda: "t2"):
+            with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+                self.assertEqual(ts.main(["main"]), 1)
+                self.assertEqual(ts.main(["main", "--who"]), 0)
+        self.assertIn("handover", said.getvalue())
+        self.assertIn("the front desk is t1", said.getvalue())
+        self.assertEqual((ts.state()["main"], self.labels), (A, []))
+
     def test_release_runs_only_in_the_main_session_and_the_next_start_is_fresh(self):
         ts.save({"main": A, "in_main": ["t5"]})
         ts.note_passed(ts.note_said("answer", "a", task="t5", about="q"), "held")

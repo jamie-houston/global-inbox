@@ -84,7 +84,7 @@ function say(text, bad = false) {
 
 /** What was said of the last press goes with the page it was on, and once the Mac has what it was about. */
 const quieted = () => { if (at("said").textContent !== "Sending…") say(""); };
-const waiting = () => signs.size > 0 || [...data.pressed, ...projects().flatMap((p) => [...(p.pressed ?? []), ...p.topics.flatMap((t) => t.pressed ?? [])]), ...(data.boxes ?? []).flatMap((b) => b.pressed ?? []), ...data.fin.flatMap((f) => f.pressed ?? [])].some((p) => p.state === "waiting");
+const waiting = () => signs.size > 0 || [...data.pressed, ...projects().flatMap((p) => [...(p.pressed ?? []), ...p.topics.flatMap((t) => t.pressed ?? [])]), ...(data.boxes ?? []).flatMap((b) => b.pressed ?? []), ...(data.ask?.pressed ?? []), ...data.fin.flatMap((f) => f.pressed ?? [])].some((p) => p.state === "waiting");
 
 // --- a plan's or a report's text --------------------------------------------
 
@@ -519,7 +519,20 @@ function tell(text, bad) {
   at("note").className = bad ? "no" : "";
 }
 
+const boxThere = () => Boolean(data?.ask); // a Mac wrote the box's line: the box on top asks there (core/feed.py). Without it, it sends to the agent as before
+let boxAs = null;
+
 function taskBox() {
+  const ask = boxThere();
+  if (ask !== boxAs) {
+    boxAs = ask;
+    at("ask").hidden = !ask;
+    at("add").textContent = ask ? "Add as a task" : "Send";
+    at("add").className = ask ? "" : "main";
+    at("task").placeholder = ask ? "Ask anything" : "Message agent";
+    at("task").setAttribute("aria-label", at("task").placeholder);
+  }
+  at("ask").disabled = busy || going || !task.words.trim();
   at("add").disabled = going || !task.words.trim();
   at("task").readOnly = going; // words typed while it is on its way would be emptied with it
 }
@@ -540,7 +553,7 @@ async function addTask() {
   tell("Sending…");
   taskBox();
   try {
-    const r = await fetch("/add", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify(task), signal: AbortSignal.timeout(LIMIT) });
+    const r = await fetch("/add", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify(boxThere() ? { ...task, as: "task" } : task), signal: AbortSignal.timeout(LIMIT) });
     const reply = await r.json();
     if (reply.ok) {
       Object.assign(task, { words: "", id: null });
@@ -556,17 +569,35 @@ async function addTask() {
   taskBox();
 }
 
+/** Ask: the words go to the Mac as a press, and wait there if it sleeps. */
+async function askThere() {
+  const words = task.words.trim();
+  if (going || !words) return;
+  going = true;
+  taskBox();
+  tell("");
+  if (await act(data.ask.id, "box", words) && task.words.trim() === words) {
+    Object.assign(task, { words: "", id: null });
+    localStorage.removeItem("gi-task");
+    at("task").value = "";
+  }
+  going = false;
+  taskBox();
+}
+
 at("add").onclick = addTask;
+at("ask").onclick = askThere;
 at("task").onkeydown = (e) => {
   if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
   e.preventDefault();
-  addTask();
+  (boxThere() ? askThere : addTask)();
 };
 taskBox();
 
 const readList = deltaRules.reader((url, how) => fetch(url, how)); // of a list it asked for before, only what changed is sent
 /** The chat is drawn from /sent alone: it shows with no list from /waiting. */
 async function loadTalk() {
+  if (LOCAL) return;
   const n = ++asked;
   try {
     const now = await readList("/sent", AbortSignal.timeout(LIMIT));
@@ -619,7 +650,7 @@ function bubble(who, words, at = "") {
 }
 
 /** Under the person's last words: that the reply comes here, or that none does and the way to ask again. */
-const awaited = (list, again) => { const words = viewRules.awaits(list); return !words ? [] : "none" in list.at(-1) ? [el("p", words, "st"), link("Send again", again)] : [el("p", words, "st")]; };
+const awaited = (list, again) => { const words = LOCAL ? "" : viewRules.awaits(list); return !words ? [] : "none" in list.at(-1) ? [el("p", words, "st"), link("Send again", again)] : [el("p", words, "st")]; };
 
 function thread(card) {
   const sent = [...data.pressed.filter((p) => p.card === card.id && p.do === "discuss" && p.state !== "taken"),
@@ -644,6 +675,7 @@ const NO_BUTTONS = { show: [], more: [], say: "" };
 /** A card's buttons as the server gives them (`core/buttons.py`), in their order: its own answers, the box with the button beside it, and the rest.
  *  `key`: the box's. `before(press)`: what holds a press of the one beside the box back. */
 function cardButtons(c, key, before = (press) => press()) {
+  if (LOCAL) return { answers: (c.choices?.length ?? 0) > 1 ? put(el("ul"), ...c.choices.map((x) => el("li", x))) : null, words: null, foot: [el("p", LOCAL.only, "st wait")] };
   const all = c.buttons?.show ?? [], at = all.findIndex((b) => b.box), beside = at < 0 ? null : all[at + 1];
   const best = (b, i) => { const out = button(b.label, unless([key], () => send(c, b.value)), b.main ? "main" : ""); if (c.recommended === i) out.append(el("span", "recommended", "rec")); return out; };
   const answers = all.filter((b) => b.id === "answer").map(best), rest = all.slice(at + 2), off = rest.find((b) => b.ask), fold = `snooze:${c.id}`;
@@ -658,7 +690,7 @@ function cardButtons(c, key, before = (press) => press()) {
 
 function cardNode(c) {
   const out = cardShown(c);
-  if (!c.private) out.append(linkMore(c.id));
+  if (!c.private && !LOCAL) out.append(linkMore(c.id));
   return out;
 }
 
@@ -666,12 +698,12 @@ function cardShown(c) {
   const out = el("section", undefined, "card"), key = `w:${c.id}`;
   if (c.private) {
     return put(out, byLine(c, projectOf(c)), el("h3", "A private card"),
-      el("p", c.rec ? "Its words stay on the Mac. Answer it there." : `A private task has a question. Answer it on ${the(c.machine)}.`));
+      el("p", LOCAL ? LOCAL.hidden : c.rec ? "Its words stay on the Mac. Answer it there." : `A private task has a question. Answer it on ${the(c.machine)}.`));
   }
   out.append(byLine(c, projectOf(c)));
   if (later(c)) {
     const back = (c.buttons?.show ?? []).some((b) => b.id === "back"); // an older Mac can't bring one back: there it keeps its answers
-    out.append(el("p", `Put off until ${dayWords(c.until)}.${back ? "" : " Answering it brings it back."}`, "st wait"));
+    out.append(el("p", `Put off until ${dayWords(c.until)}.${back || LOCAL ? "" : " Answering it brings it back."}`, "st wait"));
     if (back) return put(out, laid(planRules.cardLines(c.title && c.kind === "plan" ? `Plan: ${c.title}` : c.text)), cardButtons(c, key).answers);
   }
   if (c.rec && c.kind === "plan") return put(out, ...planNodes(c));
@@ -709,7 +741,7 @@ function planNodes(c) {
   if (talk) out.push(talk);
   const beside = () => Object.entries(marks[c.id] ?? {}).filter(([, m]) => m === "Change" || m === "Ask").map(([i]) => `v:${c.id}:${i}`); // the parts' boxes in sight
   const { words: change, foot } = cardButtons(c, key, (press) => unless(beside(), press)());
-  if (!c.plan) return [...out, el("p", "Read this one on the Mac.", "st wait"), change, ...foot];
+  if (!c.plan) return [...out, el("p", `Read this one ${ON_MAC}.`, "st wait"), change, ...foot];
   if (text === undefined) return [...out, el("p", "Loading the plan…", "st"), change, ...foot];
   if (text === null) return [...out, el("p", "Can't fetch the plan's text now.", "st wait"), link("Try again", () => { delete plans[c.id]; draw(); }), change, ...foot];
   const form = inParts(text);
@@ -724,7 +756,7 @@ function planNodes(c) {
     for (const word of ["OK", "Change", "Ask"]) {
       three.append(button(word, () => { mine[i] = mine[i] === word ? undefined : word; draw(); }, mine[i] === word ? "on" : ""));
     }
-    part.append(three);
+    if (!LOCAL) part.append(three);
     if (mine[i] === "Change" || mine[i] === "Ask") part.append(box(note(i), mine[i] === "Ask" ? "What do you want to know?" : "What should be different?"));
     if (shown) part.append(put(el("div", undefined, "d"), markdown(body)));
     out.push(part);
@@ -735,6 +767,7 @@ function planNodes(c) {
     options.forEach((option, j) => {
       const b = button(option, () => { chosen[i] = j; draw(); }, (chosen[i] ?? 0) === j ? "on" : "");
       if (!j) b.append(el("span", "recommended", "rec"));
+      b.disabled = !!LOCAL;
       row.append(b);
     });
     out.push(linked(el("p"), question), row);
@@ -744,6 +777,7 @@ function planNodes(c) {
     out.push(link(open.has(fold) ? "Hide the rest of the plan" : "Read the rest of the plan", toggle(fold)));
     if (open.has(fold)) out.push(markdown(form.rest));
   }
+  if (LOCAL) return [...out, ...foot];
   const notes = form.parts.map((_, i) => note(i));
   const reply = () => planReply(form, (i) => mine[i], (i) => drafts[note(i)], (i) => chosen[i]); // at the press: typing draws nothing
   const goes = (which) => unless([key], () => (reply().missing ? say(reply().missing, true) : send(c, reply()[which], "answer", notes)));
@@ -753,19 +787,19 @@ function planNodes(c) {
 }
 
 /** `lead`: the second button is the main one. */
-const approveBar = (words, label, press, yes, lead, notes = [], plan = null) => put(el("div", undefined, "bar"), put(el("span", words), ...[plan && `Plan: ${plan}`, ...notes].filter(Boolean).map((n) => el("small", n))),
+const approveBar = (words, label, press, yes, lead, notes = [], plan = null) => LOCAL ? null : put(el("div", undefined, "bar"), put(el("span", words), ...[plan && `Plan: ${plan}`, ...notes].filter(Boolean).map((n) => el("small", n))),
   button(label, press, lead ? "" : "main"), yes ? button(...yes, lead ? "main" : "") : null);
 
 function finNode(f) {
   const out = el("section", undefined, "card");
   out.append(byLine(f, projectOf(f)));
-  if (f.private) return put(out, el("h3", "A private report"), el("p", "Its words stay on the Mac. Read it there."));
+  if (f.private) return put(out, el("h3", "A private report"), el("p", LOCAL ? "Its words aren't on this page. Read it in Overview." : "Its words stay on the Mac. Read it there."));
   out.append(el("h3", f.title));
   if (f.left) out.append(linked(put(el("p"), el("b", "Left for you: ")), f.left));
   const fold = `rep:${f.id}`;
   out.append(link(open.has(fold) ? "Hide the report" : "Read the whole report", toggle(fold)));
   if (open.has(fold)) out.append(markdown(f.text));
-  const [ask, no] = f.buttons?.show ?? [], key = `fin:${f.id}`, on = f.thread ?? [];
+  const [ask, no] = !LOCAL && f.buttons?.show || [], key = `fin:${f.id}`, on = f.thread ?? [];
   for (const m of on) out.append(bubble(m.you ? "You" : "Reply", m.text));
   if (!(f.pressed ?? []).some(going_)) out.append(...awaited(on, () => act(f.id, "not-right", on.at(-1).text)));
   if (no) out.append(wordsRow(key, ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main));
@@ -777,7 +811,7 @@ const who = (m) => (m.kind === "answer" || m.kind === "discuss" ? "you" : "to yo
 
 function msgNode(m) {
   const out = put(el("section", undefined, "card"), byLine(m, projectOf(m)));
-  if (m.private) return put(out, el("h3", "A private message"), el("p", "Its words stay on the Mac. Read it there."));
+  if (m.private) return put(out, el("h3", "A private message"), el("p", LOCAL ? "Its words aren't on this page. Read it in Overview." : "Its words stay on the Mac. Read it there."));
   if (m.about) out.append(el("p", `About: ${m.about}`, "st"));
   const talk = data.msgs.filter((x) => m.talk && x.talk === m.talk && !x.private).reverse(), lines = talk.length > 1 ? talk : [m];
   const said = new Set(lines.map((x) => x.text)); // a reply that is a line of its own shows once
@@ -945,7 +979,7 @@ function lineOf(t) {
   return t.since && heard ? t.line.replace("sat idle,", `sat idle for ${howLong(Date.parse(heard) / 1000 - t.since)},`) : t.line;
 }
 
-const cardName = (c) => (c.private ? "A private card. Answer it on the Mac." : c.short || (c.kind === "plan" && c.title ? c.title : topLine(planRules.cardLines(c.text)[0]).replaceAll("**", "")));
+const cardName = (c) => (c.private ? `A private card. Answer it ${ON_MAC}.` : c.short || (c.kind === "plan" && c.title ? c.title : topLine(planRules.cardLines(c.text)[0]).replaceAll("**", "")));
 /** Under its line: how long it takes and since when it waits. A server of before has no size. */
 const cardNote = (c) => viewRules.lineWords([c.size?.words ?? (c.kind === "plan" ? "Plan" : ""), when(c.at)].filter(Boolean).join(" · "), c);
 
@@ -980,11 +1014,15 @@ function row(x, type, noProject) {
     return put(b, t);
   }
   b.append(el("span", type === "fin" ? "✓" : "›", type === "fin" ? "tick" : "st"));
-  t.append(x.private ? `A private ${type === "fin" ? "report" : "message"}. Read it on the Mac.` : type === "fin" ? x.title : headline(x.began ?? x.text));
+  t.append(x.private ? `A private ${type === "fin" ? "report" : "message"}. Read it ${ON_MAC}.` : type === "fin" ? x.title : headline(x.began ?? x.text));
   if (x.fresh && type === "msgs") b.classList.add("fresh"); // a talk with a reply not read yet
   if (x.began && !x.private) sub(headline(x.newest));
   sub(viewRules.lineWords([noProject ? "" : x.project, type === "msgs" && !x.private ? who(x) : "", type === "msgs" ? viewRules.saidWord(x) : ""].filter(Boolean).join(" · "), { replied: x.replied, result: type === "fin" && x.thread?.length }));
-  return put(b, t, el("span", when(x.at), "s"));
+  const under = type === "msgs" && !x.private ? viewRules.boxUnder(x) : null; // of a question from the box: until the talk is opened once
+  if (under?.reply) t.append(el("span", under.reply, "under"));
+  if (under?.words) t.append(el("span", under.words, "sub"));
+  put(b, t, el("span", when(x.at), "s"));
+  return under?.again && x.talk && !LOCAL ? put(el("div"), b, link("Send again", () => act(x.talk, "more", x.text))) : b;
 }
 
 /** The topic a card, a result, a message or a task is on, less the one that is open. */
@@ -1464,7 +1502,7 @@ function projectView(l) {
 
 // Which buttons a topic has, and their words, are the server's (`t.buttons`), and both it and the Mac refuse any other. Here: what was pressed, in words.
 const PUT_OFF = [["1", "Put off till tomorrow"], ["7", "Put off a week"], ["30", "Put off a month"]];
-const PRESSED = { say: "You: ", ask: "You: ", more: "You: ", make: "Make it a topic", new: "New topic", start: "Start", room: "When there is room", "room-now": "Start it now", "room-off": "Not any more", done: "Done",
+const PRESSED = { box: "You: ", unfile: "Not this project", say: "You: ", ask: "You: ", more: "You: ", make: "Make it a topic", new: "New topic", start: "Start", room: "When there is room", "room-now": "Start it now", "room-off": "Not any more", done: "Done",
   reopen: "Put it back on the list", first: "First", off: "Put off", unblock: "Bring it back", "show-plan": "Show me the plan", "not-right": "Not right", ok: "OK", "ok-off": "Take the OK back" };
 const sentFrom = {}; // a box's key -> how often its words were saved: it is drawn anew then, and so empty
 const names = new Map(); // a press with no reply keeps its name, so pressed again it is the same press: {name, at}
@@ -1482,7 +1520,7 @@ function pressedWords(p) {
   if (p.do === "desk") return ["You pressed: ", "Send to the front desk"];
   if (p.do === "ok" && p.text) return ["You pressed: ", "OK to all"]; // its words are a time and ids
   if (p.do === "off") return ["You pressed: ", PUT_OFF.find(([days]) => days === p.text)?.[1] ?? PRESSED.off];
-  return ["say", "ask", "more"].includes(p.do) ? ["You: ", p.text] : p.text ? [`${PRESSED[p.do]}: `, p.text] : ["You pressed: ", PRESSED[p.do]];
+  return ["box", "say", "ask", "more"].includes(p.do) ? ["You: ", p.text] : p.text ? [`${PRESSED[p.do]}: `, p.text] : ["You pressed: ", PRESSED[p.do]];
 }
 
 function emptied(key, words) {
@@ -1498,10 +1536,12 @@ async function act(id, what, words = "", key = null) {
   sends++;
   say("Sending…");
   const same = JSON.stringify([id, what, words]), name = nameOf(same, pressName);
+  let saved = false;
   try {
     const r = await fetch("/topic", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify({ id, do: what, words, press: name }), signal: AbortSignal.timeout(LIMIT) });
     const reply = await r.json();
     names.delete(same);
+    saved = reply.ok;
     if (reply.ok) {
       if (key) emptied(key, words);
       open.delete(`more:${id}`);
@@ -1515,6 +1555,7 @@ async function act(id, what, words = "", key = null) {
   busy = false;
   draw();
   await load();
+  return saved;
 }
 
 const kept = () => (data.machines.some(away) ? "Kept. The Mac is asleep; this goes out when it wakes." : "Saved. The Mac takes it within a minute.");
@@ -1592,6 +1633,8 @@ function didNode(d) {
 
 /** The talk the lines with this `of` make: on a project's page or on a topic's. null: the page doesn't have it. */
 function talkAt(id) {
+  const asked = viewRules.talks(data.ask?.quick).find((t) => t.id === id)?.rows; // on no project the page has a line for
+  if (asked) return { rows: asked, key: asked[0].project ?? null, topic: null, since: null };
   for (const b of data.boxes ?? []) {
     const rows = viewRules.talks(b.quick).find((t) => t.id === id)?.rows; // from an older Mac a line has no `of`
     if (rows) return { rows, key: b.project, topic: null, since: projects().find((p) => p.project === b.project)?.since };
@@ -1612,19 +1655,22 @@ function talkPage(id) {
   const t = talkAt(id), pressed = (data.talked ?? []).filter((p) => p.card === id && going_(p)), key = `say:${id}`;
   if (!t) return [empty("That one is gone from the list.")];
   if (readNew?.id !== id) readNew = { id, from: t.rows.find((x) => viewRules.unread(x, t.since))?.at };
-  const first = t.rows.findIndex((x) => x.at === readNew.from), read = t.rows.find((x) => x.read)?.read, newest = newestReply(t.rows);
+  const first = t.rows.findIndex((x) => x.at === readNew.from), read = t.rows.find((x) => x.read)?.read, newest = [newestReply(t.rows), viewRules.toRead(t.rows)].sort().at(-1);
   if (!read || Date.parse(newest) > Date.parse(read)) markSeen({ id }, { since: read, new: 1, new_at: newest }); // opening a talk is reading it
   const out = [t.topic ? fixed(`talk-topic:${id}`, t.topic.title, () => put(el("div", undefined, "more"), link(`Topic: ${t.topic.title} ›`, () => level(t.key, t.topic.id)))) : null];
   t.rows.forEach((x, i) => out.push(i === first ? fixed(`new:${id}`, "", () => el("div", "new", "newline")) : null,
-    fixed(`turn:${id}:${x.at}`, [x, when(x.at), first >= 0 && i >= first], () => talkNode({ ...x, fresh: first >= 0 && i >= first }, x.of ? () => act(id, "more", x.text) : null,
-      t.topic && x.needs && !x.did && !x.desk && i === t.rows.length - 1 && (t.topic.do ?? []).includes("start") && !(t.topic.pressed ?? []).some((p) => p.do === "start" && going_(p)) ? () => act(t.topic.id, "start") : null))));
-  if (!t.rows[0].of) return out.filter(Boolean); // that Mac can't go on with one yet
+    fixed(`turn:${id}:${x.at}`, [x, when(x.at), first >= 0 && i >= first], () => talkNode({ ...x, fresh: first >= 0 && i >= first }, x.of && !LOCAL ? () => act(id, "more", x.text) : null,
+      !LOCAL && t.topic && x.needs && !x.did && !x.desk && i === t.rows.length - 1 && (t.topic.do ?? []).includes("start") && !(t.topic.pressed ?? []).some((p) => p.do === "start" && going_(p)) ? () => act(t.topic.id, "start") : null))));
+  const filed = !t.topic && t.rows[0].box && t.key; // a question from Messages, on the project its words name
+  if (filed) out.unshift(fixed(`talk-project:${id}`, filed, () => put(el("div", undefined, "more"), link(`Project: ${filed} ›`, () => toTopic(null, { type: "list" }, filed)))));
+  if (!t.rows[0].of || LOCAL) return out.filter(Boolean); // that Mac can't go on with one yet
   out.push(...pressed.map(pressRow), fixed(key, [id, sentFrom[key]], () => wordsBox(key, "Write here. The reply comes here.", [["Ask", (words) => act(id, "more", words, key)]])));
   const more = `more:${id}`;
   const desk = t.rows[t.rows.length - 1].send && !pressed.some((p) => p.do === "desk");
   out.push(fixed(more, [open.has(more), desk], () => put(el("div", undefined, "btns"), moreButton(more),
     open.has(more) && desk ? button("Send to the front desk", () => act(id, "desk")) : null, open.has(more) ? copyButton("talk", id) : null)));
   if (!t.topic && !pressed.some((p) => p.do === "make")) out.push(fixed(`make:${id}`, "", () => put(el("div", undefined, "btns"), button("Make it a topic", () => act(id, "make")))));
+  if (filed && boxThere() && !pressed.some((p) => p.do === "unfile")) out.push(fixed(`unfile:${id}`, "", () => put(el("div", undefined, "btns"), button("Not this project", () => act(id, "unfile")))));
   return out.filter(Boolean);
 }
 
@@ -1647,13 +1693,13 @@ function talkLines(project, b, t) {
       if (unread) out.dataset.fresh = "1";
       return out;
     });
-  }), older > 0 ? fixed(`${fold}:older`, [older, open.has(fold)], () => (open.has(fold) || all.length <= 10 ? el("p", `${older} older: on the Mac`, "st more") : put(el("div", undefined, "more"), link(`${older} older`, toggle(fold))))) : null].filter(Boolean);
+  }), older > 0 ? fixed(`${fold}:older`, [older, open.has(fold)], () => (open.has(fold) || all.length <= 10 ? el("p", `${older} older: ${ON_MAC}`, "st more") : put(el("div", undefined, "more"), link(`${older} older`, toggle(fold))))) : null].filter(Boolean);
 }
 
 const newestReply = (rows) => rows.map((x) => x.reply_at ?? "").sort().at(-1) ?? "";
 
 /** With Overview shut the Mac is heard but takes nothing in: after some minutes the page says what it waits for. */
-const waitsFor = (p) => (!data.machines.some(away) && Date.now() - Date.parse(p.at) > 180000 ? "Kept. The Mac takes it once Overview is open there." : kept());
+const waitsFor = (p) => (data.machines.some(away) && p.do === "box" ? "Waits for the Mac. It is asked when the Mac wakes." : !data.machines.some(away) && Date.now() - Date.parse(p.at) > 180000 ? "Kept. The Mac takes it once Overview is open there." : kept());
 
 /** What was pressed and what became of it. That it is on its way is said by the machine that took it, not by whether the Mac is awake. */
 function pressRow(p) {
@@ -1672,13 +1718,13 @@ const going_ = (p) => p.state !== "unused";
 function underWay() {
   if (!data || data.machines.some(away)) return false;
   const fresh = (x) => Date.now() - Date.parse(x.at) < 600000;
-  return [...projects().flatMap((p) => p.topics.map((t) => [t.pressed, t.page?.talk])), ...(data.boxes ?? []).map((b) => [b.pressed, b.quick]), [data.talked, []], ...projects().map((p) => [p.pressed, []]), ...data.fin.map((f) => [f.pressed, []])]
+  return [...projects().flatMap((p) => p.topics.map((t) => [t.pressed, t.page?.talk])), ...(data.boxes ?? []).map((b) => [b.pressed, b.quick]), [data.ask?.pressed, data.ask?.quick], [data.talked, []], ...projects().map((p) => [p.pressed, []]), ...data.fin.map((f) => [f.pressed, []])]
     .some(([pressed, talk]) => (pressed ?? []).some((p) => going_(p) && fresh(p)) || (talk ?? []).some((x) => x.state === "way" && fresh(x)));
 }
 
 /** Under a project's name: the box, what was pressed there, and the quick questions with their replies. */
 function projectBox(b) {
-  const key = `box:${b.id}`, sent = b.pressed ?? [], rest = `more:${b.id}`, { show, more } = b.buttons ?? NO_BUTTONS;
+  const key = `box:${b.id}`, sent = b.pressed ?? [], rest = `more:${b.id}`, { show, more } = !LOCAL && b.buttons || NO_BUTTONS;
   const made = (x) => [x.label, (words) => (x.id === "task" ? addThere(words, key) : act(b.id, x.id, words, key))];
   const p = projects().find((p) => p.project === b.project), made_ = (p?.topics ?? []).filter((t) => t.page?.unopened);
   return [...(show.length ? [fixed(key, [b.id, sentFrom[key], adds(), open.has(rest)], () => put(el("div"), wordsBox(key, show[0].box, show.slice(1).map(made), more.map(made), rest, copyButton("project", b.project)), open.has(rest) && more.length ? el("p", adds(), "st note") : null))] : []),
@@ -1731,7 +1777,7 @@ const doneSig = (t) => { const p = signs.get(t.id); return [t.buttons, t.pressed
 
 /** Its buttons once it is done, and under them the box of Not right. */
 function doneButtons(t) {
-  const list = t.buttons?.show ?? [], fold = `wrong:${t.id}`, ask = list.find((b) => b.words), held = (id) => (t.pressed ?? []).some((p) => p.do === id && going_(p));
+  const list = !LOCAL && t.buttons?.show || [], fold = `wrong:${t.id}`, ask = list.find((b) => b.words), held = (id) => (t.pressed ?? []).some((p) => p.do === id && going_(p));
   const one = (b) => {
     if (b.id === "ok") return signButton(t.id, b.label, [[t.id, ""]], b.main, t.pressed);
     const out = button(b.label, b.words ? toggle(fold) : () => act(t.id, b.id), open.has(fold) && b.words ? "on" : b.main ? "main" : "");
@@ -1744,6 +1790,7 @@ function doneButtons(t) {
 
 /** The box at the bottom of a topic, and its buttons as the server gives them. */
 function topicBox(t) {
+  if (LOCAL) return [];
   const rest = `more:${t.id}`;
   const own = () => fixed(`link:${t.id}`, open.has(rest), () => put(el("div", undefined, "btns"), moreButton(rest), open.has(rest) ? copyButton("topic", t.id) : null));
   if (!t.do?.length) return [own()];
@@ -1773,6 +1820,7 @@ const NOTHING_LEFT = /^\W*(nothing|none)( is)?( left)?\W*$/i;
 
 /** Opening a topic is a press: what was on it is seen, on the Mac too. A look alone changes nothing there. */
 async function markSeen(t, page = t.page) {
+  if (LOCAL) return;
   const newest = page?.new_at ?? "";
   if (!page || document.hidden || (page.since && !page.new && !page.unopened) || lookedAt[t.id] === newest) return;
   lookedAt[t.id] = newest;
@@ -1810,7 +1858,7 @@ function fold(key, name, make, sig) {
 function newest(key, list, older) {
   const first = list.findIndex((x) => x.fresh), keep = Math.max(SHOWN, first < 0 ? 0 : list.length - first);
   const all = open.has(key) || list.length <= keep;
-  return [older && all ? el("p", `${older} older: on the Mac`, "st more") : null,
+  return [older && all ? el("p", `${older} older: ${ON_MAC}`, "st more") : null,
     all ? null : put(el("div", undefined, "more"), link(`${list.length - keep} more`, toggle(key))), ...(all ? list : list.slice(-keep)).map((x) => x.node)];
 }
 
@@ -1879,7 +1927,7 @@ function topicView(t) {
     put(el("p"), el("b", STANDS[t.state], `mark ${t.state}`), lineOf(t) && lineOf(t) !== STANDS[t.state] ? `. ${lineOf(t)}` : ""),
     doneOf(t).see ? linked(el("p", undefined, "fact"), `See it: ${doneOf(t).see}`) : null, doneOf(t).status === "signed" ? el("p", `Signed off ${when(doneOf(t).at)}`, "st") : null,
     t.description || t.about ? el("p", t.description || t.about, t.description ? "" : "st") : null,
-    ...strip.map((x) => el("p", x, "fact")), t.wait && !t.do?.includes("show-plan") ? el("p", "Read this one on the Mac.", "fact") : null));
+    ...strip.map((x) => el("p", x, "fact")), t.wait && !t.do?.includes("show-plan") ? el("p", `Read this one ${ON_MAC}.`, "fact") : null));
   const jump = count ? fixed(`new:${t.id}`, [count, when(since)], () => put(el("div", undefined, "more"),
     link(`${count} new since you looked, ${when(since)} ↓`, () => at("list").querySelector("[data-fresh]")?.scrollIntoView({ block: "center" })))) : null;
 
@@ -1916,11 +1964,11 @@ function topicView(t) {
   const pressedHere = t.pressed ?? [], may = new Set(t.do ?? []), started = pressedHere.some((p) => p.do === "start" && going_(p));
   if (talk.length || pressedHere.length || may.size) out.push(sect(`talk:${t.id}`, "Talks", 0));
   out.push(...talkLines(t.project ?? proj, null, t));
-  if (page?.older_talk) out.push(fixed(`talk-older:${t.id}`, page.older_talk, () => el("p", `${page.older_talk} older: on the Mac`, "st more")));
+  if (page?.older_talk) out.push(fixed(`talk-older:${t.id}`, page.older_talk, () => el("p", `${page.older_talk} older: ${ON_MAC}`, "st more")));
   out.push(...pressedHere.map(pressRow), ...topicBox(t));
   if (t.sessions.length) {
     out.push(sect(`ses:${t.id}`, "Who worked on it", 0), fixed(`ses:${t.id}`, [t.sessions, t.steps, open.has(`ses:${t.id}`)], () => put(sessions(`ses:${t.id}`, t.sessions, t.steps),
-      el("p", "A session's window opens only on the Mac.", "st note"))));
+      el("p", `A session's window opens only ${ON_MAC}.`, "st note"))));
   }
   return out.filter(Boolean);
 }
@@ -1978,11 +2026,12 @@ function sides() {
 
 /** Messages: the person's answers that nothing came back to are one line with their number. */
 function msgs() {
-  if (!data.msgs.length) return [empty("Nothing was said yet.")];
+  const sent = (data.ask?.pressed ?? []).filter(going_).map(pressRow); // asked in the box and not at the Mac yet, or not answered into the picture yet
+  if (!data.msgs.length) return sent.length ? sent : [empty("Nothing was said yet.")];
   const said = data.msgs.map((m) => (lookedAt[m.talk] ? { ...m, read: lookedAt[m.talk] } : m)); // a talk opened here loses its dot before the Mac has taken that in
   const list = sorted("msgs", viewRules.talkHeads(said)), quiet = list.filter(viewRules.quietAnswer), line = (m) => item(m, "msgs");
   const rest = list.filter((m) => !viewRules.quietAnswer(m)), old = (m) => Date.now() - Date.parse(m.at) > 7 * 86400000;
-  return [sect("msgs", "What was said", 0, sorter("msgs")), ...foldLine("answers", "Your answers", quiet.length, "", () => capped("answers", quiet, line)),
+  return [...sent, sect("msgs", "What was said", 0, sorter("msgs")), ...foldLine("answers", "Your answers", quiet.length, "", () => capped("answers", quiet, line)),
     ...rest.filter((m) => !old(m)).map(line), ...foldLine("older", "Older than a week", rest.filter(old).length, "", () => capped("older", rest.filter(old), line))];
 }
 
@@ -2057,6 +2106,11 @@ function show(side, items) {
 
 function age() {
   const shut = data.machines.filter(away);
+  if (LOCAL) {
+    at("age").className = shut.length ? "shut" : "";
+    at("age").textContent = shut.length ? LOCAL.since(when(shut[0].at)) : LOCAL.now;
+    return;
+  }
   at("age").className = shut.length ? "shut" : "";
   const says = data.machines.map((m) => {
     const from = !m.at ? `Never heard from ${the(m.name)}.` : away(m) ? `No word from ${the(m.name)} since ${when(m.at)}: shut or offline. This list is from then.` : `From ${the(m.name)}, ${ago(m.at)}`;
@@ -2073,9 +2127,11 @@ function age() {
 function frame() {
   const q = at("search").value.trim(), messages = place === "msgs" && !q && !leaf && !over;
   at("find").hidden = Boolean(leaf || over); // a card's own page has the way back and nothing above to type in
-  at("chat").hidden = at("adding").hidden = !messages;
+  at("chat").hidden = at("adding").hidden = !messages || !!LOCAL;
   drawChat();
-  const words = at("words"), n = data ? number() : 0, asks = (talk?.sent ?? []).filter((m) => m.state === "asks").length;
+  taskBox();
+  const unopened = viewRules.boxNew((data?.msgs ?? []).map((m) => (lookedAt[m.talk] ? { ...m, read: lookedAt[m.talk] } : m))); // replies to the box not opened yet
+  const words = at("words"), n = data ? number() : 0, asks = (talk?.sent ?? []).filter((m) => m.state === "asks").length + unopened;
   const sig = JSON.stringify([place, n, asks, Boolean(q)]);
   if (words.dataset.sig === sig) return;
   words.dataset.sig = sig;
@@ -2212,15 +2268,15 @@ function toItsProject(project) {
 /** The card of a link that isn't open any more, or isn't here. */
 function linkNode(x) {
   const out = el("section", undefined, "card");
-  if (x.kind === "decision") return put(out, el("h3", "A decision"), el("p", "Decisions are read on the Mac. Open this link there.", "st"));
-  if (x.kind && x.kind !== "card") return put(out, el("h3", `That ${x.kind} isn't here`), el("p", "It may be private, gone, or not sent to the phone. The same link on the Mac says which.", "st"));
+  if (x.kind === "decision") return put(out, el("h3", "A decision"), el("p", LOCAL ? "Decisions are read in Overview." : "Decisions are read on the Mac. Open this link there.", "st"));
+  if (x.kind && x.kind !== "card") return put(out, el("h3", `That ${x.kind} isn't here`), el("p", LOCAL?.gone ?? "It may be private, gone, or not sent to the phone. The same link on the Mac says which.", "st"));
   if (x.state === "gone") {
-    return put(out, el("h3", "That card isn't here"), el("p", "It may be private, or so new that the Mac hasn't sent it yet, or from before this phone was switched on. The same link on the Mac says which."));
+    return put(out, el("h3", "That card isn't here"), el("p", LOCAL?.gone ?? "It may be private, or so new that the Mac hasn't sent it yet, or from before this phone was switched on. The same link on the Mac says which."));
   }
   const [first, ...rest] = planRules.cardLines(x.text);
   put(out, byLine(x, projectOf(x)), x.topic ? topicLink(x.topic, { id: leaf.id, type: "link" }) : null, inline(el("h3"), topLine(first)), rest.length ? laid(rest) : null);
   if (x.state === "closed") return put(out, el("p", "It was closed without your answer: nobody needs one any more.", "st"));
-  return put(out, x.answer ? saidBy("You answered: ", x.answer) : el("p", "You answered it. Your words are on the Mac.", "words"), x.waits ? el("p", waits(), "st wait") : null);
+  return put(out, x.answer ? saidBy("You answered: ", x.answer) : el("p", `You answered it. Your words are ${ON_MAC}.`, "words"), x.waits ? el("p", waits(), "st wait") : null);
 }
 
 // a link pressed while the page is open here changes only what is after the `#`
@@ -2255,7 +2311,7 @@ async function load() {
     if (!busy) {
       draw(); // a night may have passed: what is due by now is told from the old list too
       at("age").className = "shut";
-      at("age").textContent = "Can't reach it now. Is Tailscale on? What is shown may be old.";
+      at("age").textContent = LOCAL?.lost ?? "Can't reach it now. Is Tailscale on? What is shown may be old.";
     }
   }
 }

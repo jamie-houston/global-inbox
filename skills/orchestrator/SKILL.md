@@ -85,7 +85,7 @@ creates land in another window. Don't use it here. If
    carries none. A review started before the chunk's worker is closed needs `--step review`. A story with no topic yet: first `topic new`, `topic steps` and, if its plan was approved, `topic step NAME plan done`, as in the
    `project` skill's "Claim it".
    `hc run --bg --name <name> --cwd <vault project dir> ~/.claude/skills/project/bin/launch <lane> --project <project's todoist-label> --topic "<name>" --step <N> --dispatched --permission-mode auto "<brief>"`
-   `--dispatched` takes `AskUserQuestion` away from the worker (nobody is there to answer; it asks with `task-session ask` instead).
+   `--dispatched` takes `AskUserQuestion` away from the worker (nobody is there to answer; it asks with `task-session ask` instead). It can't take the front desk by `task-session main`; to name the desk in a brief, write its terminal id (`task-session main --who`).
    The front desk adds `--outlive-parent --label desk=front` before the program, so a
    worker survives it being closed and `front-desk.md` is checked against it.
 2. No tab for a worker, unless the owner asks to see it or it hit a dialog only the owner can answer. A session **for** the owner (a talk about a

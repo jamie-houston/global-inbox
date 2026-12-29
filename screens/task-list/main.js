@@ -9,9 +9,11 @@ import { TASKS, keeps } from "./list-shape.js";
 import { Views } from "./list-views.js";
 import { kidsOf, Topics } from "./topics.js";
 import { bubble, note } from "./talks.js";
+import * as ask from "./ask-box.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
+import { InBrowser } from "./in-browser.js";
 
 const MOD = "task-list"; // the folder name this mod is installed under
 const WHOSE = "needs-me.whose"; // shared: the picked "whose", so the popup (a second copy of this mod) can set it
@@ -46,6 +48,7 @@ export default class NeedsMe extends View {
     this.mail = new Mail(this); // the Mail word: its own list, card and buttons
     this.topics = new Topics(this); // the Projects word, its two sides
     this.jobs = new Jobs(this); // what runs by itself, at the foot of Projects
+    this.inBrowser = new InBrowser(this); // under them: the page for this Mac's own browsers
     this.views = new Views(this); // All projects' buttons, and the list of a pressed one
     this.inPlace = null; // the card drawn in its place in a list, for the plan's button under it
     this.lead = null; // the card a link opened, {id}: it stands on top, as its own line may be far down
@@ -88,6 +91,7 @@ export default class NeedsMe extends View {
     this.last = null; // the last good task list: {board, at}
     this.checkedAt = 0;
     this.alone = false; // no server in this Mac's settings: read before each reading of the lists
+    this.own = false; // or does it have a task list of its own (`"tasks": "local"`)
     this.page = null; // the phone page's address, which a copied link is made of: read with `alone`; none, no Copy link
     this.linkAt = 0; // the last clicked link taken from link.js, by its time
     this.wanted = null; // the linked card waiting for a read that has it: {id, after}
@@ -260,10 +264,12 @@ export default class NeedsMe extends View {
   apply(s) {
     this.word = lib.wordOf(s.word);
     this.alone = s.alone ?? false;
+    lib.nameList(this.own = s.own ?? false);
     if (this.alone && this.word === "mail") this.word = "topics";
     this.column = s.column ?? false;
     this.narrow = s.narrow ?? this.column;
     this.main = s.main ?? false;
+    this.inBrowser.on = s.inBrowser ?? false;
     if (s.jobs) Object.assign(this.jobs, s.jobs, s.jobs.unfolded && { unfolded: new Set(s.jobs.unfolded) });
     this.there = s.there ?? null;
     this.data = s.data ?? null;
@@ -321,6 +327,7 @@ export default class NeedsMe extends View {
       this.waitBox.on("submit", (_e, cx) => this.press("wait", cx));
       this.dueBox = InputState.new({ placeholder: "Due YYYY-MM-DD" });
       this.dueBox.on("submit", (_e, cx) => this.setDue(cx));
+      this.box(ask.ID, "Ask anything", (cx) => ask.askPress(this, "ask", cx));
     }
     if (!this.searchBox) {
       this.searchBox = InputState.new({ placeholder: "Search" });
@@ -368,7 +375,7 @@ export default class NeedsMe extends View {
 
   /** The box on a project's page. An area's line and the topics without a project have none. */
   projectBox(key) {
-    if (key && !key.startsWith("area:")) this.box(`box:${key}`, this.alone ? "A question or a new topic" : "A question, a task or a new topic", (cx) => this.topics.boxPress(key, "ask", cx));
+    if (key && !key.startsWith("area:")) this.box(`box:${key}`, this.alone && !this.own ? "A question or a new topic" : "A question, a task or a new topic", (cx) => this.topics.boxPress(key, "ask", cx));
   }
 
   /** A timer that also knows what it will do: closing the Details tab does it at once. */
@@ -501,7 +508,9 @@ export default class NeedsMe extends View {
   async lookAlone() {
     const text = await readTextFile(`${home()}/${lib.SETTINGS}`).catch(() => null);
     this.alone = lib.alone(text); // one that can't be read is trouble too: the lists go on
+    lib.nameList(this.own = lib.ownTasks(text));
     this.page = lib.setting(text, "page");
+    this.inBrowser.on = lib.localPage(text);
     if (this.alone && this.word === "mail") this.word = "topics"; // a view kept from before
     return this.alone;
   }
@@ -621,7 +630,7 @@ export default class NeedsMe extends View {
   refreshBoard(cx) {
     this.boardTried = Date.now();
     cx.spawn(async (cx) => {
-      if (await this.lookAlone()) { this.last = this.boardError = null; return; } // no list to read: All tasks is the agents'
+      if (await this.lookAlone() && !this.own) { this.last = this.boardError = null; return; } // no list to read: All tasks is the agents'
       try {
         const board = await this.board();
         this.last = { board, at: Date.now() };
@@ -661,7 +670,8 @@ export default class NeedsMe extends View {
   /** Keep what the list looks like, so it comes back as it was: what, whose (already shared), the picked line, the words half typed. */
   save() {
     this.saveTyped();
-    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(this.added.length && { added: this.added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
+    const added = this.added.filter((a) => !this.own || a.bad || !a.done); // on its own list by now: no second copy of the words, as `forget` doesn't reach it
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
     if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
   }
 
@@ -842,7 +852,7 @@ export default class NeedsMe extends View {
   /** Done on a Todoist task; Close on an agent's, which `gi` also ticks in Todoist (that tick can wait, so an old list doesn't stop it). */
   finish(c, cx, action = "done", value = "-") {
     if (Date.now() - this.movedAt < 500) return; // the second half of a click on the card before
-    if (c.board && !this.fresh) { this.notice = "Todoist can't be reached, so nothing is written to it. Refresh first."; return cx.notify(); }
+    if (c.board && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
     if (this.closing.has(c.closes) || this.sentThere(c)) return;
     const go = (cx) => {
       if (this.busy.has(this.keyOf(c))) return void this.closing.set(c.closes, this.later(cx, 500, go)); // another button of this card is still running
@@ -894,6 +904,7 @@ export default class NeedsMe extends View {
     this.added = [item, ...this.added].slice(0, lib.ADDED_SHOWN);
     box.set_value("");
     cx.notify();
+    if (this.own) return void this.addOwn(cx, item, project, box);
     cx.spawn(async (cx) => {
       let out = { said: lib.MAYBE, bad: true, done: true }; // unreachable or too slow: the post may still have landed
       let base = null;
@@ -912,6 +923,17 @@ export default class NeedsMe extends View {
         if (r.code !== 0) Object.assign(item, { said: `Saved. Hermes picks the project: ${lib.plain((r.stderr || r.stdout).trim(), false)}`, bad: true });
       }
       this.save();
+      cx.notify();
+    });
+  }
+
+  /** The same on this Mac's own list, which `items` writes. */
+  addOwn(cx, item, project, box) {
+    cx.spawn(async (cx) => {
+      Object.assign(item, lib.ownOutcome(await exec(`${home()}/.local/bin/items`, lib.ownAdd(item.text, project), { timeout: 60000 }).catch((e) => ({ stderr: String(e?.message ?? e) }))));
+      if (item.bad && !box.value()) box.set_value(item.text);
+      this.save();
+      this.refresh(cx, true);
       cx.notify();
     });
   }
@@ -1074,7 +1096,7 @@ export default class NeedsMe extends View {
     const key = this.keyOf(c), here = () => this.pick === c.pick; // the user may be on another card when this one's command ends
     if (this.busy.has(key) || this.holds.has(key) || this.sentThere(c)) return;
     this.looked(cx); // Enter in a box too
-    if (c.board && action !== "done" && !this.fresh) { this.notice = "Todoist can't be reached, so nothing is written to it. Refresh first."; return cx.notify(); }
+    if (c.board && action !== "done" && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
     const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(c.pick);
     const words = value ?? input?.value();
     const args = lib.command(action, c, words);
@@ -1142,7 +1164,7 @@ export default class NeedsMe extends View {
     for (const [key, label] of lib.WORDS) {
       if (this.alone && key === "mail") continue;
       const on = !this.sought && this.word === key;
-      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "mail" ? this.mail.label : label; // only what waits for the user has a number
+      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "messages" ? label + ask.newWords(this.data) : key === "mail" ? this.mail.label : label; // only what waits for the user has a number
       bar.child(div().id(`w-${key}`).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
         .bg(on ? t.selected : t.background).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.raised)).child(text)
         .on_click((_e, cx) => this.choose(key, cx)));
@@ -1326,7 +1348,7 @@ export default class NeedsMe extends View {
   }
 
   addRow() {
-    if (this.alone) return div();
+    if (this.alone && !this.own) return div();
     const t = theme();
     const box = v_flex().w_full().gap(4).px(10).py(6).border_t(1).border_color(t.border);
     for (const a of this.added) box.child(this.addedLine(a, " — "));
@@ -1419,10 +1441,14 @@ export default class NeedsMe extends View {
     }
     if (!rows.length && !this.data.said) list.child(div().p(14).text_size(13).text_color(t.dim).child("Loading…"));
     else if (!rows.length && !quiet.length && !lib.saidFailed(this.data)) list.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("messages", this.whoseWords)));
-    for (const r of rows) list.child(this.row(r));
-    const box = v_flex().flex_1().min_w(0).size_full().child(this.talkRow(page));
+    let under = ask.UNDER_MOST;
+    for (const r of rows) {
+      list.child(this.row(r));
+      if (r.under && (!r.under.reply || under-- > 0)) list.child(ask.underRow(this, r));
+    }
+    const box = v_flex().flex_1().min_w(0).size_full().child(ask.askRow(this)).child(this.talkRow(page));
     if (!this.narrow) box.child(this.columns(false));
-    return box.child(list).child(this.addRow());
+    return box.child(list);
   }
 
   /** A line in columns: a message's, or a task's, which has its deadline beside the date. A second press on an open task shuts it. */
@@ -1514,12 +1540,13 @@ export default class NeedsMe extends View {
     const box = v_flex().w_full().min_w(0).gap(2), lines = lib.cardLines(text);
     lines.slice(0, lib.LINES).forEach((l, i) => {
       if (l.gap) return box.child(div().h(6));
-      const rich = open && /\*\*|`|(https|file):\/\//.test(l.text);
+      const rich = open && /\*\*|`|(https?|file):\/\//.test(l.text);
       let words = l.text;
       if (rich) {
         const markdown = lib.marked(l.text);
         words = TextView.markdown(`${id}-${i}`, markdown).raw_html(false)
-          .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.mail.openUrl(to, cx); });
+          .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.mail.openUrl(to, cx); })
+          .selectable(true); // so an address can be copied
         for (const [from, to] of lib.boldRanges(markdown)) words = words.highlight_range(from, to, theme().border); // Herdr's font shows no bold
       }
       // flex_1 only beside a mark: in a column it would take the line's height away

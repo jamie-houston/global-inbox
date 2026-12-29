@@ -105,7 +105,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   answers and reports on no topic, folded, each with "Put it in a topic"; tasks worked on with no topic; sessions on no topic, each with "Put in a
   project" (`task-session file SESSION LABEL`, or `none`). Under the name of a project (not of an area) a box: "Ask" or Enter (`topic ask`, a quick
   question) and "New topic" (`NAME: what it is`, or one line that is both); under More "Add as a task" (the capture line, then `task-session captured ID LABEL`; Hermes picks the project and
-  the label can be lost, which it says) and "When there is room" (`topic room`: the same, and handed over; the name of a topic that is there hands that one over). Under it the talks of the project, a line each: what it began with, the newest words, a dot if new; the newest ten, then "N older". A line opens the talk's own page (`talk:ID`): the chat, the box, "Make it a topic" (`topic make`), and Back to where it was opened from. A topic's page shows its talks as one chat, each with "Reply to this". A card and a message are drawn the same way (`talks.js`): yours right, replies left.
+  the label can be lost, which it says) and "When there is room" (`topic room`: the same, and handed over; the name of a topic that is there hands that one over). Under it the talks of the project, a line each: what it began with, the newest words, a dot if new; the newest ten, then "N older". A line opens the talk's own page (`talk:ID`): the chat, the box, "Make it a topic" (`topic make`), and Back to where it was opened from. A topic's page shows its talks as one chat, each with "Reply to this". A card and a message are drawn the same way (`talks.js`): yours right, replies left. On top of Messages on the Mac is a box, Ask (Enter) and Add as a task (`ask-box.js`; a Mac without a server has only Ask). Under a question from it stands what became of it, and the reply in up to six lines, until the talk is opened once; the number beside Messages counts the replies not opened (`boxUnder`, `boxNew` in `core/view.js`). The talk's page has "Not this project" where the words named one. The phone has the same box and lines ([phone.md](phone.md#messages)).
 - A topic's page (`topicView` in `lib.js`), from the top: where it stands, "Next" and "Waits for", how much is new since you looked (a press
   goes to it); its cards with the usual buttons; "Steps and tasks" beside "Your answers" (under each other when narrow); "What came out", with the talk on
   its cards, oldest first and a line "New since you looked"; of both lists the newest ten and "N more"; "Who worked on it"; its buttons by where it stands (`core/buttons.py`). Start is the next step, or
@@ -140,7 +140,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - A finished report of the last week has a box "What is wrong?" with "Not right": `task-session not-right` sends the words and which report to the front desk.
 - A card's words are laid out line by line (`planRules.cardLines`, core/plan.js): steps and bullets as a list, **bold** tinted on the Mac (Herdr's
   font has one weight) and bold on the phone, an old one-paragraph card cut before its bold labels and numbered steps. An address is pressed where
-  it stands: https only, and on the Mac a `file://` that only shows something (html, pdf, picture, md, txt; never a program, Downloads or
+  it stands: https only, and on the Mac plain http to the Mac itself (`localhost`, `*.localhost`, 127.0.0.1, `[::1]`: a dev server) and a `file://` that only shows something (html, pdf, picture, md, txt; never a program, Downloads or
   private/, also not by a link on this Mac: `realpath` is asked first). A link in a plan is shown as its words and where it goes (`lib.planText`), and
   only what shows can be pressed. After 60 lines a card's words are plain (`lib.LINES`): Herdr breaks off a draw that takes too long. The phone says such a file opens on the Mac only. The words of the person outside are never pressable. `ask` keeps a card's lines.
 - A card's link in a chat (`task-session ask` and `answers` print it, `route` with them) is the phone page's address with the card's name after
@@ -179,6 +179,8 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   name and words. A Todoist label is `topic` in commands and views but "label" on screen, so the two can't be mixed up.
 - A task's deadline is beside its date and can be filtered, grouped and sorted by, but not changed: `task-session set` has no word for it.
 - On a Mac with no server Overview leaves out what needs one: Mail, the add boxes, and the task list, so All tasks is the agents' own.
+  With `"tasks": "local"` in the settings the task list and the box for a task are there, from `sources/local` through `adapters/own_tasks.py`. No session is started from
+  such a task yet, so it has no buttons for that.
   That is a settings file that reads and names no `server`, `dashboard`, `page`, `hub` or `store` (`alone` in `lib.js` and `core/settings.py`: one
   rule, held together by `test_alone.mjs`). A file that is gone, doesn't read or names part of it is a broken setup, and says so. Except a lost `hub` or `store`
   beside the rest: `gi status` says "No hub.", Overview doesn't yet.
@@ -194,6 +196,25 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   `preview.js` there is empty when live; `tests/screens_check.mjs` writes made-up states into a throwaway copy.
 - `questions` and `task-asks` are adapted from [herdr-agent-ask](https://github.com/sachin-philip/herdr-agent-ask) 0.3.5
   (MIT; the notice is in each folder's `LICENSE`). Its updates are not followed.
+
+## The page in this Mac's own browsers
+
+For a Mac without a server, once its settings have `"local_page": true`: what waits, in a browser on the same Mac. It only shows. The phone's own files draw it
+(`core/page.js`), with `core/page.local.js` before them; where that is loaded, `LOCAL` in them leaves out all that sends. The phone's page and its lock aren't touched by it.
+
+- **Overview has two buttons for it** at the foot of Projects: **Open in the browser** and **Forget all browsers** (`in-browser.js`). They run `task-session local-page open` and
+  `forget`, which refuse a session. `task-session local-page off` takes all of it away, as does `install.sh --remove`.
+- **launchd holds the port,** 8737 on `127.0.0.1` and `::1` (`adapters/local_page_mac.py`), and starts the page when a browser asks; it ends after ten minutes in which none did. So no other
+  program can stand in its place. macOS says once that something was added that runs in the background.
+- **Who gets in** is at the top of `core/local_page.py`. A browser gets its key for a code that is good once and for a minute; on disk (`~/.local/state/gi/local-page`) are hashes. It keeps out web pages and
+  other people's computers. It doesn't keep out a program that runs as you: that can read your files anyway.
+- **What it shows** went through the filter of what may leave this Mac, as for a phone, and nothing is written in the record for it. A private card is there without a word. The topics are read anew at most every
+  20 seconds while a browser asks (`task-session local-page read`); if that fails the page says from when they are.
+- **It goes by itself.** At every request it looks whether the settings still ask for it. Once they don't, launchd starts it for that change and it takes away its keys, its agent and the port.
+- **An agent's tests can't reach it** (`others` in `adapters/fence_mac.py`), nor take its port, whether it is on or not.
+- A card's link in a chat still opens Overview.
+- `tests/test_local_page.py` and `.mjs` try all but launchd and a real browser. Those by hand: with the setting on, press Open in the browser, reload, press Forget all browsers and reload again; then take the setting out, and
+  `nc -z localhost 8737` finds nobody.
 
 ## How Herdr loads a panel
 

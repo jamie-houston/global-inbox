@@ -137,7 +137,7 @@ export class Views extends Saved {
     if (!this.shape || !data) return null;
     if (this.others?.key !== key || this.others.data !== data || this.others.glance !== glance) {
       const keep = (x) => lib.visible({ ...lib.place(data, x.project), ...(x.area && { area: x.area }) }, whose);
-      this.others = { key, data, glance, found: lines.instead(this.shape, { ...data, glance, alone }, { keep }) };
+      this.others = { key, data, glance, found: lines.instead(this.shape, { ...data, glance, alone, own: this.view.own }, { keep }) };
     }
     return this.others.found && this.topicsLine(this.others.found);
   }
@@ -178,7 +178,7 @@ export class Views extends Saved {
   }
 
   /** What the things of a list here are made of. */
-  whole() { const { view } = this; return { ...view.data, glance: view.topics.data, alone: view.alone }; }
+  whole() { const { view } = this; return { ...view.data, glance: view.topics.data, alone: view.alone, own: view.own }; }
 
   /** May this thing be seen: "Whose" lets it by, and it wasn't just closed. */
   seen() {

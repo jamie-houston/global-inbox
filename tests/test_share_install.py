@@ -184,6 +184,21 @@ class Install(unittest.TestCase):
         self.assertEqual(self.read(f"{self.panel}/preview.js"), "// mine\n")
         self.assertEqual(os.listdir(f"{self.home}/{self.panel}"), ["preview.js"])
 
+    def test_remove_takes_the_page_in_the_browser_away_or_says_how(self):
+        """What launchd starts it by (adapters/local_page_mac.py). The lock has no launchd, so a stand-in for the command takes it away, or can't."""
+        entry = "Library/LaunchAgents/com.overview.local-page.plist"
+        for works in (True, False):
+            with self.subTest(works):
+                self.run_it()
+                self.put(entry, "")
+                self.put("overview/bin/task-session", f"import os, sys\nwith open({self.home + '/asked'!r}, 'w') as f:\n    f.write(' '.join(sys.argv[1:]))\n"
+                         + (f"os.remove({f'{self.home}/{entry}'!r})\n" if works else "sys.exit('it went wrong')\n"))
+                said = self.run_it("--remove")
+                self.assertTrue(os.path.exists(f"{self.home}/asked"), "the page was left there")
+                self.assertEqual(self.read("asked"), "local-page off")
+                self.assertEqual("launchctl bootout" in said, not works)
+                self.assertIn("Overview is removed", said)
+
     def test_a_newer_folder_and_a_moved_one(self):
         self.run_it()
         with open(f"{self.home}/overview/screens/task-list/preview.js", "a") as f:

@@ -99,9 +99,14 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
   `items try NAME` tries it. Without it nothing is asked anywhere. Not on the server.
 - `sources/local` is one of them: your own tasks in a file on this computer, for whoever has no task app. The top of that file has the lines for the settings, and
   `items --help` the commands. It needs no `keep`, as its file is on this disk already.
+- `"tasks": "local"`: Overview's task list is that file, on a Mac without a server. For this the source needs `"keep": true`, as Overview keeps a copy of the list for when
+  it can't be read (readable by you alone; `items forget` takes the task out of it too), and level `personal` or `open`. With a server or a `store` the setting isn't followed, and `task-session board` says so. Way back: take the line out;
+  the tasks stay in their file.
 - `project_folders`: a list of folders in `vault` where projects and plans are looked for, in place of `areas/` and `resources/`. Only for a Mac without a server:
   the server's scripts, `route` and the check of the inbox notes look in `areas/` whatever it says. One that can't be used stops every command that needs it.
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.
+- `local_page`: `true` for the page in this Mac's own browsers. Only on a Mac without a server ([screens.md](screens.md#the-page-in-this-macs-own-browsers) has how it is kept shut,
+  and how to try it). Without it, or with a server, nothing listens.
 - `unusual_weeks`, for `cost-facts`: `"FROM..TO"` (two days, YYYY-MM-DD) for weeks that are never a yardstick, or `"none"`.
 - `page_title`, on the server only: what the browser calls the phone's page.
 - `ask`: the one person outside who may be asked, `{"name", "from", "note", "page"}` ([what it does](ask.md#asking-and-answers)). Without it, or without `hub`, nobody can be.

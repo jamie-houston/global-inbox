@@ -1,10 +1,11 @@
 // The views of the phone's page: the buttons on All projects, Filter, Edit views, and what a pressed one shows. The list of them is the server's own
 // (`gi view` there; POST /view changes it); what fits one, its order and its words are view.js's, loaded before this. Here: what the page has, turned
 // into view.js's things, and the drawing. A view only shows. Loaded before page.js, whose helpers it uses once that is there.
+const LOCAL = globalThis.giLocal ?? null, ON_MAC = LOCAL ? "in Overview" : "on the Mac"; // LOCAL: the page for this Mac's own browsers, which only shows (page.local.js)
 const phoneViews = (() => {
   "use strict";
   const rules = globalThis.viewRules;
-  const KEPT = "gi-view", MORE = "view", NOTHING = "Nothing came out yet", ON_MAC = "Only the Mac can say.";
+  const KEPT = "gi-view", MORE = "view", NOTHING = "Nothing came out yet", UNSURE = "Only the Mac can say.";
   const MARK = { plan: "≡", question: "?", try: "▷", topic: "◆", project: "▣", message: "✉", result: "✓" }, KIND = { plan: "Plan", question: "Question", try: "To try" };
   const STATE = { doing: "works", waiting: "blocked", backlog: "idea", todo: "planned" };
   let on = "", draft = null; // the pressed view's name, and what is picked and kept by nobody: both outlast a reload
@@ -52,7 +53,7 @@ const phoneViews = (() => {
       for (const c of t.cards) lastOf.set(c, it.last);
       if (it.came && !(Date.parse(newest.get(p.project)?.came) >= Date.parse(it.came))) newest.set(p.project, it);
       // a plan, or a change to one, that waits without a card: its words are on the Mac
-      if (t.wait) waits.push(thing(`wait:${t.id}`, t.wait === "took" ? "question" : "plan", t, "topic", where, { status: "needs", step: t.wait === "took" ? "" : "plan", last: it.last, line: "Read this one on the Mac" }));
+      if (t.wait) waits.push(thing(`wait:${t.id}`, t.wait === "took" ? "question" : "plan", t, "topic", where, { status: "needs", step: t.wait === "took" ? "" : "plan", last: it.last, line: `Read this one ${ON_MAC}` }));
     }
     const list = d.tasks?.list ?? [], byId = new Map(list.map((t) => [t.id, t])), asked = new Set();
     const cards = d.cards.filter((c) => !c.waiting && !(typeof isHeld === "function" && isHeld(c.id)) && !(c.rec && c.until * 1000 > now)).map((c) => {
@@ -244,7 +245,7 @@ const phoneViews = (() => {
       }))));
     }
     if (data.views_failed) out.push(fixed("views-failed", data.views_failed, () => el("p", `Can't read your views, so everything shows. ${data.views_failed}`, "st no note")));
-    out.push(fixed("says", [words, what], () => div("says", el("span", words), link(what === "filter" ? "Close filter" : "Filter", filter), link("Edit views", () => (what === "edit" ? rename() : edit(true))))));
+    out.push(fixed("says", [words, what], () => div("says", el("span", words), link(what === "filter" ? "Close filter" : "Filter", filter), LOCAL ? null : link("Edit views", () => (what === "edit" ? rename() : edit(true))))));
     if (what === "filter") out.push(drops(v));
     if (what === "edit") out.push(editor());
     if (draft) out.push(saver(v));
@@ -282,7 +283,7 @@ const phoneViews = (() => {
     return div("ed", field(typedKey(v.name), v.name, "Name", rename), small("↑", () => move(v, at, -1), "Move up", !at), small("↓", () => move(v, at, 1), "Move down", at === all.length - 1), small("✕", () => remove(v, at), "Delete"));
   }), button("Done", rename, "main")));
 
-  const titleOf = (x) => (x.type === "card" ? cardName(x.raw) : x.type === "project" ? x.raw.name : x.private && x.type !== "topic" ? `A private ${x.type === "fin" ? "report" : "message"}. Read it on the Mac.`
+  const titleOf = (x) => (x.type === "card" ? cardName(x.raw) : x.type === "project" ? x.raw.name : x.private && x.type !== "topic" ? `A private ${x.type === "fin" ? "report" : "message"}. Read it ${ON_MAC}.`
     : x.type === "msgs" ? headline(x.raw.text) : x.raw.title);
   // a topic or card opens one level under All projects, so Back comes here; a project is a level of the list itself
   const go = (x) => (whereAsked(x.raw) ? null : x.type === "project" ? level(x.raw.project) : x.type === "topic" ? level(ALL, x.raw.id) : x.type === "card" ? openCard(ALL, null, x.raw.id) : level(ALL, null, { id: x.raw.id, type: x.type }));
@@ -300,7 +301,7 @@ const phoneViews = (() => {
   /** "OK to all", beside the name of a group: it signs those of it that are on the screen. A project needs an id for it, which an older server doesn't send. */
   function allOf(some, got) {
     const ok = rules.allOk(some, got.all);
-    if (!ok) return null;
+    if (!ok || LOCAL) return null;
     const of = ok.of.map(({ project, until, ids }) => [some.find((x) => x.project === project).owner, [until, ...ids].join(" ")]), key = `all:${ok.of.map((p) => p.project).join()}`;
     return of.every(([p]) => p.id) ? put(el("span", undefined, "all"), signButton(key, ok.label, of.map(([p, until]) => [p.id, until]), false, of.flatMap(([p]) => p.pressed ?? [])), signs.get(key)?.why ? el("span", signs.get(key).why, "st no") : null) : null;
   }
@@ -356,7 +357,7 @@ const phoneViews = (() => {
       const one = got.unplaced === 1, none = [v.place && "place", v.minutes && "time"].filter(Boolean).join(" or ");
       out.push(empty(`${got.unplaced} task${one ? " has" : "s have"} no ${none}, so ${one ? "it isn't" : "they aren't"} listed.`));
     }
-    if (got.untold) out.push(empty(`${got.untold} private one${got.untold === 1 ? "" : "s"} may belong here too. ${ON_MAC}`));
+    if (got.untold) out.push(empty(`${got.untold} private one${got.untold === 1 ? "" : "s"} may belong here too. ${UNSURE}`));
     return out;
   }
 
@@ -368,7 +369,7 @@ const phoneViews = (() => {
     // by where they stand, as on the Mac: fifty at first, over all of them
     const states = Object.keys(rules.TASK_STATES), inOrder = [...mine].sort((a, b) => states.indexOf(a.state) - states.indexOf(b.state)), by = (s) => inOrder.filter((t) => t.state === s);
     const todo = () => capped("rest", inOrder, (t) => [...(by(t.state)[0] === t ? [sect(`rest:${t.state}`, `${rules.TASK_STATES[t.state]} · ${by(t.state).length}`, 0)] : []), row(t)]).flat();
-    return [...asks, ...(waits.length ? [sect("waits", "Waits for you on the Mac", waits.length), ...waits.map((x) => line(x, { ...rules.PLAIN, group: "none" }))] : []),
+    return [...asks, ...(waits.length ? [sect("waits", `Waits for you ${ON_MAC}`, waits.length), ...waits.map((x) => line(x, { ...rules.PLAIN, group: "none" }))] : []),
       ...due, ...(noTasks() ? [empty(noTasks())] : []), ...taskFold("rest", "All other tasks", inOrder, back, row, todo)];
   }
 

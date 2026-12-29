@@ -43,6 +43,15 @@ def trouble(job, now):
     return out
 
 
+def other_maker(job, config):
+    """The model a job would send to when that isn't one of Anthropic's, by its own `model` or else the default in Hermes's config text."""
+    if job.get("no_agent"):
+        return None
+    default = re.search(r"^model:\n(?:[ #].*\n)*?  default: *['\"]?([^\s'\"]+)", config, re.M)
+    model = job.get("model") or (default[1] if default else "no model named")
+    return None if model.startswith("anthropic/") else model
+
+
 def moment(words):
     return int(datetime.fromisoformat(words).timestamp()) if words else None
 

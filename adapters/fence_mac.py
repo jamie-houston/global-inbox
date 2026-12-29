@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 import practice_lock
+from core import settings
 
 SERVICES = ("com.apple.system.opendirectoryd.libinfo", "com.apple.system.notification_center", "com.apple.system.logger", "com.apple.FSEvents")  # who a user is, and what the system's own libraries say
 
@@ -31,8 +32,9 @@ class Blind(Exception):
 
 def others():
     """Rules that refuse the ports other programs have. macOS shows some Pythons (Homebrew's) none of them, not even their own, and says nothing is wrong: so the
-    list counts only if it names a port opened here to try it. That one is refused too: another program can have the same number under this Mac's other kind of address."""
-    out = []
+    list counts only if it names a port opened here to try it. That one is refused too: another program can have the same number under this Mac's other kind of address.
+    The page on this Mac is always among them, in use or not: what is behind a fence may not be there first, nor ask it for anything."""
+    out = [f'(deny network-outbound (remote tcp "localhost:{settings.LOCAL_PORT}"))', f'(deny network-bind (local tcp "localhost:{settings.LOCAL_PORT}"))']
     for kind, sort in (("tcp", socket.SOCK_STREAM), ("udp", socket.SOCK_DGRAM)):
         with socket.socket(socket.AF_INET, sort) as own:
             own.bind(("127.0.0.1", 0))

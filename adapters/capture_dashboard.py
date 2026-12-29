@@ -34,18 +34,18 @@ class Capture:
         self.replies, self.asking, self.down = {}, threading.Lock(), False  # id -> {"got", "asked"}
         threading.Thread(target=self.tidy, daemon=True).start()  # at the start and hourly, so no GET has to write
 
-    def add(self, words, press):
-        """(code, what to say). `press`: the page's own name for this press, the same when it is sent again."""
+    def add(self, words, press, task=False):
+        """(code, what to say). `press`: the page's own name for this press, the same when it is sent again. `task`: pressed "Add as a task"."""
         with self.one_at_a_time:
             if (press, words) not in self.saved:
-                code, got = self.send(words)
+                code, got = self.send(words, task)
                 if code != 200:
                     return code, got
                 self.saved = [*self.saved[-199:], (press, words)]
                 self.keep(got, words)
         return 200, "Sent. The reply comes here in a few minutes."
 
-    def send(self, words):
+    def send(self, words, task=False):
         """(200, its id or None), or (code, what to say)."""
         there = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)  # not urllib: no proxy setting can send it elsewhere
         try:
@@ -53,7 +53,7 @@ class Capture:
                 there.connect()
             except OSError:
                 return 502, "Not sent. Hermes's dashboard is down."
-            body = json.dumps({"text": words, "from": "page"}).encode()
+            body = json.dumps({"text": words, "from": "dashboard" if task else "page"}).encode()
             there.request("POST", "/api/capture", body, {"Content-Type": "application/json", "X-Dash": "1"})
             reply = there.getresponse()
             code = reply.status
