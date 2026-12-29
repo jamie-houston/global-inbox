@@ -140,7 +140,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - A finished report of the last week has a box "What is wrong?" with "Not right": `task-session not-right` sends the words and which report to the front desk.
 - A card's words are laid out line by line (`planRules.cardLines`, core/plan.js): steps and bullets as a list, **bold** tinted on the Mac (Herdr's
   font has one weight) and bold on the phone, an old one-paragraph card cut before its bold labels and numbered steps. An address is pressed where
-  it stands: https only, and on the Mac a `file://` that only shows something (html, pdf, picture, md, txt; never a program, Downloads or
+  it stands: https only, and on the Mac plain http to the Mac itself (`localhost`, `*.localhost`, 127.0.0.1, `[::1]`: a dev server) and a `file://` that only shows something (html, pdf, picture, md, txt; never a program, Downloads or
   private/, also not by a link on this Mac: `realpath` is asked first). A link in a plan is shown as its words and where it goes (`lib.planText`), and
   only what shows can be pressed. After 60 lines a card's words are plain (`lib.LINES`): Herdr breaks off a draw that takes too long. The phone says such a file opens on the Mac only. The words of the person outside are never pressable. `ask` keeps a card's lines.
 - A card's link in a chat (`task-session ask` and `answers` print it, `route` with them) is the phone page's address with the card's name after

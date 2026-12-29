@@ -835,7 +835,7 @@ export const planReply = (form, state, words) => globalThis.planRules.planReply(
 
 
 // The addresses in a card's words, to be pressed where they stand. The phone page's rule (core/page.js): data from a session, so https only,
-// no name before an @, and what shows is where it goes. The Mac also opens a file of its own that only shows something: never a program,
+// no name before an @, and what shows is where it goes. The Mac also opens plain http on itself, a session's dev server, and a file of its own that only shows something: never a program,
 // nothing from Downloads, nothing private. The dot or bracket after one is the sentence's, not the address's.
 const ADDRESS = /((?:https?:\/\/|file:\/\/\/)[^\s<>"`|“”«»]+)/i;
 const SHOWN_ONLY = /\.(html?|pdf|png|jpe?g|gif|webp|md|txt)$/i;
