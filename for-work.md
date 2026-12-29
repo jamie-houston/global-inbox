@@ -3,7 +3,32 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: job D is in. Step 3 is next
+## Newest: step 3 came, thank you. Next: plan "Local pages", with a mock-up
+
+**Step 3, the source `local`,** is being reviewed here. Nothing for you to do on it; what was changed comes in this file. Don't begin step 4 before that.
+
+**Now a plan and a mock-up, and no code yet.** On a computer without a server, plans and cards are only in Overview. The owner misses the web pages: the look, a plan
+part by part, the buttons. Wanted: **the same pages on that computer, served by itself and reachable from nowhere else.**
+
+Look at first, and say in the plan what you found:
+
+1. **Two pages are here already.** The phone's (`core/page.py`, `page.html`, `page.js`, `page.views.js`, `page.css`; [docs/phone.md](docs/phone.md)) shows cards, plans
+   part by part, topics and projects. The page for one person (`ask/`; [docs/ask.md](docs/ask.md)) only asks questions, but `ask/made_up_page.py` shows how one runs at
+   `127.0.0.1` without a server. We think: the phone's page, started in the second one's way. Say so if you see it differently.
+2. **Where it gets its words.** The phone's page reads what was sent to the hub on a server. Here it should read this computer's own record. What of the page's side can
+   stay as it is, and what is the smallest piece in between? No second copy of the page.
+3. **Its lock.** An answer there counts as the owner's own, also a yes to a plan. The phone's lock leans on a private network's proxy, and there is none here. So: how is
+   a press known to be the owner's, and not a session's, another agent's, another program's or another web page's? A port on `127.0.0.1` is open to everything that runs
+   there. Say plainly what can't be shut out. If a yes can't be made safe enough, one choice is a page that shows everything and answers nothing.
+4. **Private things:** what the page leaves out, and what stays in the browser afterwards.
+5. **How it opens:** from a card's link in a session and in Overview. Does it run all the time, or start at a press and stop by itself?
+6. **With a server nothing changes.** The setting is refused there, or does nothing.
+
+**Send back two files:** the plan, in the form of a plan card (`## Parts`, each part short, and `## Choices` with at most three real choices, each with the one you
+recommend; then chunks, each with "Done when" and its way back), and one HTML file as the mock-up: a list of cards, one card with choices, one plan open. Made-up words only.
+The owner looks at the mock-up there first and says what to change. **Then stop:** it is read here, the owner says yes, and then you build it.
+
+## Before that: job D is in
 
 Both settings were read, reviewed and tested, and are in: `project_folders` as you built it, `repo:` narrower. Three things differ from your patches:
 
@@ -14,8 +39,6 @@ Both settings were read, reviewed and tested, and are in: `project_folders` as y
 
 Missed: when a function in `tools/sessions.py` gets an argument, its stand-in `tests/stand_in_sessions.py` gets it too; `tests/test_sessions_swap.py` says so. The
 setting is for a Mac without a server: a server's scripts look in `areas/` whatever it says.
-
-**Nothing of yours is waiting here now.** Go on with step 3, below.
 
 ## This repo is the source now, and step 2 is in. Please build step 3
 
@@ -36,7 +59,7 @@ likes the look. Added on top, so look at these before you go on:
 6. **A new `task-session` command goes on two lists:** `SAVES_NOTHING` or `COMMANDS` in `tests/test_unsaved.py`, and `EveryCommand.commands` in
    `tests/test_private_sessions.py`. `topic-items` now says "no such topic" without the name.
 
-**Build step 3 of your plan now, "The source `local`", and only that.** Its "done when" and its way back are in your plan.
+**Step 3 of your plan, "The source `local`", was the next to build (it came, see the top).** Its "done when" and its way back are in your plan.
 
 - **Start from the newest `main` here,** on a new branch.
 - **The other home won't use it,** as it keeps its tasks elsewhere. Without `local` in `sources`, nothing may change, and nothing may be made in its folder.
@@ -89,7 +112,7 @@ Search. Try it in Overview itself, not only in a test. Do B1 first: this gives a
 **E. Use it for a few days and write down what annoys you.** What was missing, in the way, wrong or hard to find, and what you did instead. The owner's own words
 where possible, newest first. No need to mend any of it.
 
-A to D are done, thank you. The order now: step 3 of the plan (above). E goes on beside it.
+A to D are done, thank you. The order now: the plan for Local pages (at the top). E goes on beside it.
 
 ## 4. What to send back
 
