@@ -1,5 +1,6 @@
 """The page for the browsers on this Mac (`core/local_page.py`): who gets in, what shows, and that it goes when it isn't asked for. The real `task-session` on a
 made-up vault, the real server on a port of its own. launchd and the browser are stand-ins here: how it is tried with them is in docs/install.md. Made-up words only."""
+import contextlib
 import http.client
 import json
 import os
@@ -288,6 +289,18 @@ class ItsPlaceOnThisMac(Base):
         with mock.patch.object(launched, "away", lambda: gone.append(os.path.exists(self.folder))):
             ts.local_page("off")
         self.assertEqual(gone, [False])  # the folder first: started by launchd, taking the agent away ends the program
+
+    def test_a_look_that_is_still_going_on_then_brings_nothing_back(self):
+        self.card("Which colour?")
+        look = ts.shown_there
+        def meanwhile(*a):
+            found = look(*a)
+            with mock.patch.object(launched, "away", lambda: None):
+                ts.local_page("off")
+            return found
+        with mock.patch.object(ts, "shown_there", meanwhile), contextlib.suppress(OSError):
+            ts.local_page("read")
+        self.assertFalse(os.path.exists(self.folder))
 
     def test_launchd_holds_the_port_on_both_addresses_of_this_mac_and_no_other(self):
         agent = plistlib.loads(plistlib.dumps(launched.agent(["/x/task-session", "local-page", "serve"], 8737, "/h/settings.json")))

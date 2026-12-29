@@ -7467,9 +7467,10 @@ def local_page(what):
         return "Forgotten. A browser shows the page again once you open it from here."
     if what == "read":
         if settings.local_page():
-            told = road.covered(book().record.events) | local.covered(keys().folder)[0]
+            folder = keys().folder  # once: `keys` makes it, and it may be taken away while this looks
+            told = road.covered(book().record.events) | local.covered(folder)[0]
             now, _, gone, _ = shown_there(told, road.VERSION)
-            local.keep(keys().folder, now, gone)
+            local.keep(folder, now, gone)
         return ""
     if what == "serve":
         try:
