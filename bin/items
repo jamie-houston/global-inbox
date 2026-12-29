@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
-"""items: what is in your lists elsewhere, such as pull requests, read from the sources in ~/.config/gi/settings.json. It changes nothing there.
+"""items: what is in your lists elsewhere, such as pull requests, read from the sources in ~/.config/gi/settings.json, and changed where a source can do that.
 
   items list [--json]           what is in each list now, whose turn it is, and what has left it since
   items read REF... [--json]    these items as they stand now, with their text, also when they are done
   items try NAME                run each call of a source and say what came of it, without a word of an item; and who may read what of it
+
+Only for a source that keeps your own tasks, such as `sources/local`:
+  items add TITLE [FIELD=VALUE...]     a new one. FIELD: text, due, project and so on; a wrong one says which there are
+  items done REF                       it is finished
+  items change REF FIELD=VALUE...      FIELD= with nothing behind it takes that away
+  items forget REF                     out of the list and out of its daily copies, for good
+  items restore FILE                   a daily copy back, only into an empty list
+You do these at a terminal. A Claude session can only add and finish, when you asked it to and `sessions` in the settings allows it; any other agent nothing.
 
 A source: core/sources.py says how one is named in the settings and what its program answers. Without `sources` there nothing runs.
 Who asks decides what is shown: you at a terminal all of it, a Claude session what is open or personal, any other agent or program only what is open.
@@ -13,6 +21,7 @@ import concurrent.futures
 import datetime
 import json
 import os
+import shlex
 import sys
 import time
 
@@ -218,11 +227,90 @@ def try_(a, found, told):
     return 1 if bad else 0
 
 
+MAY_NOT = ("Nothing was changed. The user does this, in a terminal of their own whose output goes nowhere else. A Claude session may only add and finish, "
+           "where `sessions` in the settings allows it; another agent nothing")
+NUMBERS, LISTS = ("priority", "minutes"), ("about", "made_from")
+SAID = {"add": "Added", "done": "Finished", "change": "Changed", "forget": "Forgotten", "restore": "Restored"}
+
+
+def values(words):
+    out = {}
+    for word in words:
+        k, eq, v = word.partition("=")
+        if not eq:
+            sys.exit("Nothing was changed. Each thing after the first is FIELD=VALUE, such as due=2030-03-01")
+        if v and k in NUMBERS:
+            try:
+                v = float(v) if "." in v else int(v)
+            except ValueError:
+                sys.exit(f"Nothing was changed. `{k}` is a number")
+        out[k] = [p for p in v.split(",") if p] if k in LISTS else v if v != "" else None
+    return out
+
+
+def undoing(ref, undo):
+    """The command that undoes it, to copy."""
+    fields = [f"{k}={','.join(v) if isinstance(v, list) else '' if v is None else items.tidy(v, lines=k == 'text')}" for k, v in (undo["value"] or {}).items()]
+    version = undo.get("version")
+    return shlex.join(["items", undo["what"], ref, *fields, *([f"--version={items.tidy(version)}"] if isinstance(version, str) else [])])
+
+
+def change(a, found, told):
+    what, place = a.do, told.place
+    may = [s for s in found if place == "screen" or place == "session" and what in s.sessions and visible(s.level, place) and not os.environ.get("GI_PRIVATE")]
+    if place != "screen" and not may:
+        sys.exit(MAY_NOT)  # the same whether there is such a source or not
+    name = a.ref.split(":")[0] if "ref" in a else a.in_
+    able, wrong = [], []
+    for s in may:
+        if name in (None, s.name):
+            try:
+                says = sources.about(s)
+                if visible(says["level"], place) and (name or what in says["can"]):
+                    able.append((s, says))
+            except sources.Failed as e:
+                wrong.append(f"{s.name}: {e}")
+    if len(able) != 1:
+        why = "say which with --in NAME: more than one source can" if able else "; ".join(wrong) or ("there is no such source" if name else "no source in the settings can do that")
+        sys.exit(f"Nothing was changed: {why}" if place == "screen" or able or wrong else MAY_NOT)
+    source, says = able[0]
+    ref = a.ref if "ref" in a else f"{source.name}:{'new' if what == 'add' else 'all'}"
+    if place != "screen" and what != "add":  # it may be stricter than its source
+        try:
+            seen = sources.read(source, says["level"], [ref], text=False)[0]
+        except sources.Failed as e:
+            sys.exit(f"Nothing was changed: {e}")
+        if seen.state == "gone" or seen.out(place) is None or "state" not in seen.out(place):
+            sys.exit("Nothing was changed: there is no such item, or it isn't shown to you")
+    value = {"add": lambda: {**values(a.fields), "title": a.title}, "change": lambda: values(a.fields), "restore": lambda: os.path.abspath(a.file)}.get(what, lambda: None)()
+    outcome, why, item, undo = sources.change(source, says, ref, what, value, getattr(a, "version", None), aloud=place == "screen")
+    if outcome in ("done", "unsure"):
+        sources.after(source, ref, forgotten=what in ("forget", "restore"))
+    if outcome == "unsure" and "ref" in a:  # look, and never send it again by ourselves
+        try:
+            item = sources.read(source, says["level"], [ref], text=False)[0]
+        except sources.Failed:
+            item = None
+    out = item and item.out(place)
+    if not out or "state" not in out:
+        out = undo = None
+    if a.json:
+        print(json.dumps({"words": items.WORDS, "outcome": outcome, "why": why, "item": out, "undo": undo}, indent=1, ensure_ascii=False))
+        return 0 if outcome == "done" else 1
+    print({"done": SAID[what], "not possible": "Nothing was changed", "changed meanwhile": "Nothing was changed: it is another one by now", "surely not sent": "Nothing was changed",
+           "unsure": "It isn't known whether this was done. Look before you try again"}[outcome] + (f": {why}" if why else ""))
+    if out:
+        print(line(out) if out["state"] != "gone" else f"  {out['ref']}  gone, or no longer visible to you")
+    if undo:
+        print(f"  to undo it: {undoing(out['ref'], undo)}")
+    return 0 if outcome == "done" else 1
+
+
 def main():
     for out in (sys.stdout, sys.stderr):
         out.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="items", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = p.add_subparsers(dest="do", metavar="list | read | try")
+    sub = p.add_subparsers(dest="do", metavar="list | read | try | add | done | change | forget | restore")
     c = sub.add_parser("list")
     c.add_argument("--json", action="store_true")
     c = sub.add_parser("read")
@@ -230,6 +318,16 @@ def main():
     c.add_argument("--json", action="store_true")
     c = sub.add_parser("try")
     c.add_argument("name", metavar="NAME")
+    for name, first in (("add", "title"), ("done", "ref"), ("change", "ref"), ("forget", "ref"), ("restore", "file")):
+        c = sub.add_parser(name)
+        c.add_argument(first, metavar=first.upper())
+        if name in ("add", "change"):
+            c.add_argument("fields", nargs="*" if name == "add" else "+", metavar="FIELD=VALUE")
+        if first != "ref":
+            c.add_argument("--in", dest="in_", metavar="NAME")
+        else:
+            c.add_argument("--version", metavar="VERSION", help="only if it is still this one, as `--json` gives it")
+        c.add_argument("--json", action="store_true")
     a = p.parse_args()
     if not a.do:
         p.print_help()
@@ -238,13 +336,13 @@ def main():
         sys.exit("items: this machine is the server, and sources run only on your own")
     found, wrong = sources.configured()
     told = Told(person.place(), wrong)
-    if not found and not wrong and a.do != "try":
+    if not found and not wrong and a.do in ("list", "read"):
         if getattr(a, "json", False):
             as_json(told, **({"sources": []} if a.do == "list" else {"items": []}))
         else:
             print("No `sources` in the settings, so there is nothing to read")
         return 0 if a.do == "list" else 1
-    return {"list": list_, "read": read, "try": try_}[a.do](a, found, told)
+    return {"list": list_, "read": read, "try": try_}.get(a.do, change)(a, found, told)
 
 
 sys.exit(main())

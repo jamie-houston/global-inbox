@@ -1,15 +1,19 @@
 """Sources: programs that say what is in a list of yours somewhere else, such as pull requests. They are named in settings.json and nothing looks for one:
-  "sources": {"NAME": {"run": "sources/github", "level": "personal", "every": 5, "keep": true, "env": ["SOME_KEY"]}}
+  "sources": {"NAME": {"run": "sources/github", "level": "personal", "every": 5, "keep": true, "env": ["SOME_KEY"], "sessions": ["add", "done"]}}
 `run`: without `~` or `/` in front it is in this repo. `level`: who may read it (core/items.py), private without one. `every`: minutes between readings.
 `keep`: a personal one may have a copy in a file; an open one always has, a private one never. `env`: variables it gets besides HOME, PATH, LANG and SOURCE,
 its own name here. The name is the front of every id, so it stays as it is once used.
+`sessions`: what a session may change there when its user asked for it: `add`, `done` or both. Nothing without it, and never anything else.
 
 The calls, each a start of the program that prints JSON:
   about          {"kinds": […], "can": {…}, "every": minutes, "level": a stricter one, "needs": [programs it runs]}: the last three only if it wants them
   list           {"complete": true, "items": […]}: all that is in the list now, as shapes/items.json has them. `complete` false: there is more, or part didn't come
   read REF…      a list with one item for each, in that order, also when it is done, or `gone`: no longer there, or not visible to you. Only here with `text`
   ref-of URL     the id for this address, or null
-It ends with 0 done, 3 not reachable, 4 not signed in, anything else broken. What it writes to stderr is shown to nobody but its user, by `items try`."""
+  change REF WHAT  only if `can` in `about` has WHAT. On stdin {"value": …, "version": the item's as it was seen or null, "press": an id: the same one twice is done once}.
+                 It prints {"outcome": "done", "not possible" or "changed meanwhile", "why": …, "item": as it is now, "undo": {"what", "value", "version"}}, the last three if there are any.
+                 REF is NAME:new for `add` and NAME:all for `restore`
+It ends with 0 done, 2 no such call, 3 not reachable, 4 not signed in, 5 what it keeps doesn't read, anything else broken. With 2 to 5 nothing was changed. What it writes to stderr is shown to nobody but its user, by `items try`."""
 import contextlib
 import fcntl
 import json
@@ -33,12 +37,18 @@ SHOWN = 24 * 3600  # seconds that one which left the list is still said
 AT_ONCE = 50  # items asked for in one `read`
 USUAL = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")  # looked in after PATH: a panel has a shorter PATH than a terminal
 HUNG = 30 * 86400  # seconds that an item on a topic stays in its copy without being asked for
-ENDS = {3: "not reachable", 4: "not signed in"}
+ENDS = {3: "not reachable", 4: "not signed in", 5: "what it keeps doesn't read; `items try` at a terminal says more"}
+OUTCOMES = ("done", "not possible", "changed meanwhile", "surely not sent", "unsure")  # of a change; the last two are ours to say
+SESSIONS = ("add", "done")  # all that a session can be allowed
 SERVER = "here"  # the `hub` setting of the machine that is the hub
 
 
 class Failed(Exception):
-    """Why a source gave nothing, in our words and none of its own."""
+    """Why a source gave nothing, in our words and none of its own. `sent`: may it have done what was asked all the same?"""
+
+    def __init__(self, why, sent=True):
+        super().__init__(why)
+        self.sent = sent
 
 
 class Source:
@@ -47,6 +57,7 @@ class Source:
         run = os.path.expanduser(given["run"])
         self.run = run if os.path.isabs(run) else os.path.normpath(f"{ROOT}/{run}")
         self.every, self.keep, self.env = given.get("every"), given.get("keep") is True, given.get("env") or []
+        self.sessions = given.get("sessions") or []
 
 
 class Reading:
@@ -84,6 +95,8 @@ def wrong(name, given):
         return "`keep` is true or false"
     if not isinstance(given.get("env") or [], list) or not all(isinstance(v, str) for v in given.get("env") or []):
         return "`env` isn't a list of names"
+    if not isinstance(given.get("sessions") or [], list) or not all(v in SESSIONS for v in given.get("sessions") or []):
+        return f"`sessions` is a list, and can only have {' and '.join(f'`{v}`' for v in SESSIONS)} in it"
     return None
 
 
@@ -153,25 +166,32 @@ def paths():
     return ":".join([*filter(None, os.environ.get("PATH", "").split(":")), *map(os.path.expanduser, USUAL)])
 
 
-def ask(source, call, *args, aloud=False):
-    """What the program says to this call, read as JSON, or Failed. `aloud`: its stderr goes to ours."""
+def ask(source, call, *args, aloud=False, given=None):
+    """What the program says to this call, read as JSON, or Failed. `aloud`: its stderr goes to ours. `given`: what it gets on stdin, as JSON."""
     why = refused(source.run)
     if why:
-        raise Failed(why)
+        raise Failed(why, sent=False)
     env = {**{k: os.environ[k] for k in ("HOME", "LANG", *source.env) if k in os.environ}, "PATH": paths()}
     try:
-        p = subprocess.Popen([source.run, call, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=None if aloud else subprocess.DEVNULL, cwd="/",
+        p = subprocess.Popen([source.run, call, *args], stdin=subprocess.DEVNULL if given is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=None if aloud else subprocess.DEVNULL, cwd="/",
                              env={**env, "SOURCE": source.name}, start_new_session=True)
     except (OSError, ValueError):
-        raise Failed("its program can't be run") from None
+        raise Failed("its program can't be run", sent=False) from None
     said = []
 
     def listen():
         with contextlib.suppress(OSError, ValueError):
             said.append(p.stdout.read(MOST + 1))
 
+    def tell():
+        with contextlib.suppress(OSError, ValueError):
+            with p.stdin:
+                p.stdin.write(json.dumps(given).encode())
+
     ear = threading.Thread(target=listen, daemon=True)
     ear.start()
+    if given is not None:
+        threading.Thread(target=tell, daemon=True).start()
     ends = time.monotonic() + PATIENCE
     ear.join(PATIENCE)
     try:
@@ -189,7 +209,7 @@ def ask(source, call, *args, aloud=False):
         if not ear.is_alive():
             p.stdout.close()
     if code:
-        raise Failed(ENDS.get(code, f"broken: `{call}` ended with {code}"))
+        raise Failed(ENDS.get(code, f"broken: `{call}` ended with {code}"), sent=code not in (2, *ENDS))
     try:
         return json.loads(said[0])
     except (IndexError, ValueError, RecursionError):
@@ -257,6 +277,36 @@ def ref_of(source, url):
     return ref
 
 
+def change(source, says, ref, what, value=None, version=None, press=None, **k):
+    """(one of OUTCOMES, why or None, the item after it or None, the change that undoes it or None). Who may do this is asked before. `says`: from `about`.
+    `version`: as whoever wants it saw the item, else it is done whatever the item is by now. `press`: the same one twice is done once."""
+    if what not in says["can"]:
+        return "not possible", f"{source.name} can't do that", None, None
+    try:
+        got = ask(source, "change", ref, what, given={"value": value, "version": version, "press": press or secrets.token_hex(8)}, **k)
+        if not isinstance(got, dict) or got.get("outcome") not in OUTCOMES[:3] or not isinstance(got.get("why") or "", str):
+            raise Failed("broken: what `change` gave isn't as the contract has it")
+        item = taken([got["item"]], source, says["level"], "change")[0] if got.get("item") else None
+        undo = got.get("undo") or None
+        if undo and not (isinstance(undo, dict) and isinstance(undo.get("what"), str) and undo["what"] in says["can"]):
+            raise Failed("broken: `undo` in what `change` gave is no change of its own")
+    except Failed as e:
+        return "unsure" if e.sent else "surely not sent", str(e), None, None
+    return got["outcome"], items.tidy(got.get("why") or "") or None, item, undo
+
+
+def after(source, ref, forgotten=False):
+    """Our own copies after a change: read again at once, or gone, as one that is forgotten may stay nowhere."""
+    if forgotten:
+        drop(source)
+        return drop(source, f"{source.name}.topics")
+    if copy_of(source):
+        reading(source, fresh=True)
+    if ref in hung_copy(source)[2]:
+        hung(source, [ref], fresh=True)
+    return None
+
+
 def folder():
     return os.path.expanduser("~/.cache/gi")
 
@@ -322,13 +372,14 @@ def put(source, what, name=None):
             os.remove(new)
 
 
-def reading(source, now=None):
-    """The list of this source: from its copy if that is younger than `every`, else asked anew. What can't be had now is shown as it was, with its age."""
+def reading(source, now=None, fresh=False):
+    """The list of this source: from its copy if that is younger than `every`, else asked anew. What can't be had now is shown as it was, with its age.
+    `fresh`: it is asked anew whatever its age."""
     now = now or time.time()
     old = copy_of(source)
     if not old:
         drop(source)
-    elif 0 <= now - old.at < 60 * next(e for e in (source.every, old.every, EVERY) if e is not None):
+    elif not fresh and 0 <= now - old.at < 60 * next(e for e in (source.every, old.every, EVERY) if e is not None):
         return old
     level = source.level
     with contextlib.suppress(OSError):

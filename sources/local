@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""local: the source for your own tasks on this computer, by the contract in core/sources.py, for whoever has no task app. Turn it on in the settings:
+  "sources": {"local": {"run": "sources/local", "level": "personal", "sessions": ["add", "done"]}}
+All of it is in ~/.local/state/gi/local/, for you alone: tasks.json, and tasks.DAY.json, how it stood after the last change of each of the last 7 days.
+A file is written whole beside the old one and then takes its place, one writer at a time. If tasks.json doesn't read, or is gone while there are copies, everything stops
+and the newest good copy is named: it never starts empty by itself. A finished task stays in the file until it is forgotten. Old words are kept nowhere else: what
+undoes a change is in the answer to it. No repeating tasks, steps or ranking."""
+import contextlib
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from adapters import person
+from core import items, unsaved
+
+SOURCE = os.environ.get("SOURCE") or "local"
+FOLDER = os.path.expanduser("~/.local/state/gi/local")
+FILE = f"{FOLDER}/tasks.json"
+COPY = re.compile(r"tasks\.(\d{4}-\d\d-\d\d)\.json")
+DAYS = 7
+FIELDS = ("title", "text", "url", "state", "turn", "why", "due", "deadline", "until", "area", "project", "priority", "minutes", "place", "about", "made_from")
+TITLE, TASK = 500, 90_000  # letters of a title and bytes of a task: 50 of them fit in one answer
+PRESSED = 86400  # seconds that a press is known again
+ID = re.compile(r"[a-z0-9]{8}")
+TURNS = {"open": "me", "doing": "me", "waiting": "other"}
+
+
+class No(Exception):
+    """Why a change isn't made, for its user, without the words."""
+
+
+def ends(code, why):
+    print(f"{SOURCE}: {why}", file=sys.stderr)
+    sys.exit(code)
+
+
+def shown(key, task, text=False):
+    can = {"change": list(FIELDS), "forget": None, **({} if task["state"] == "done" else {"done": None})}
+    return {"ref": f"{SOURCE}:{key}", "kind": "task", "origin": "me", "turn": TURNS.get(task["state"]), **{k: v for k, v in task.items() if text or k != "text"}, "version": version_of(task), "can": can}
+
+
+def version_of(task):
+    """Made from all that is in it, so a copy put back gives no version that once meant something else."""
+    return hashlib.sha256(json.dumps(task, sort_keys=True).encode()).hexdigest()[:16]
+
+
+# --- the file
+
+def load(path):
+    """What this file holds, or ValueError: all of it is right, or none of it counts."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if set(data) != {"tasks", "pressed"} or not all(ID.fullmatch(k) for k in data["tasks"]):
+            raise ValueError
+        for key, task in data["tasks"].items():
+            if not {"title", "state", "changed"} <= set(task) <= {*FIELDS, "changed"} or task["state"] == "gone":
+                raise ValueError
+            items.take(shown(key, task, text=True), SOURCE, "open", text=True)
+        if not all(type(at) in (int, float) and (key is None or ID.fullmatch(key)) for at, key in data["pressed"].values()):
+            raise ValueError
+        return data
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError, items.NotAnItem):
+        raise ValueError from None
+
+
+def copies():
+    """The daily copies, the newest first."""
+    with contextlib.suppress(FileNotFoundError):
+        return [f"{FOLDER}/{n}" for n in sorted(os.listdir(FOLDER), reverse=True) if COPY.fullmatch(n)]
+    return []
+
+
+def good(path):
+    with contextlib.suppress(ValueError):
+        return bool(load(path))
+    return False
+
+
+def tasks():
+    if os.path.lexists(FILE):
+        with contextlib.suppress(ValueError):
+            return load(FILE)
+        what, first = "doesn't read", f"move {FILE} out of that folder, then "
+    elif copies():
+        what, first = "is gone", ""
+    else:
+        return {"tasks": {}, "pressed": {}}
+    newest = next(filter(good, copies()), None)
+    ends(5, f"{FILE} {what}, so nothing was read or changed. " + (f"The newest good copy is {newest}. To go on from it: {first}`items restore {newest}`" if newest else "There is no good copy of it"))
+
+
+@contextlib.contextmanager
+def one_writer():
+    os.makedirs(FOLDER, mode=0o700, exist_ok=True)
+    os.chmod(FOLDER, 0o700)
+    lock = os.open(FOLDER, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for n in os.listdir(FOLDER):  # of a write that was cut off
+            if n.endswith(".new"):
+                os.remove(f"{FOLDER}/{n}")
+        yield
+    finally:
+        os.close(lock)
+
+
+def put(path, data):
+    new = f"{path}.{secrets.token_hex(4)}.new"
+    try:
+        with open(new, "x", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+            json.dump(data, f, indent=1, sort_keys=True, ensure_ascii=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(new, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(new)
+
+
+def save(data):
+    put(FILE, data)
+    today = datetime.date.today()
+    try:  # the change itself is made by now, so nothing here may make it look as if it weren't
+        put(f"{FOLDER}/tasks.{today}.json", data)
+        for path in copies():
+            if COPY.fullmatch(os.path.basename(path))[1] <= str(today - datetime.timedelta(DAYS)):
+                os.remove(path)
+    except OSError as e:
+        print(f"{SOURCE}: the change is made, but today's copy couldn't be written ({type(e).__name__})", file=sys.stderr)
+
+
+# --- changes
+
+def told(words, lines):
+    """Why these can't be saved, or None. Looked at as they came and as they will stand once tidied, so that nothing is cut out of them without a word."""
+    if type(words) in (int, float):
+        return unsaved.told(str(words) if type(words) is int else f"{words:.0f}")
+    if not isinstance(words, str):
+        return None
+    spaced = items.STEERS.sub(" ", words) if not lines else "\n".join(items.STEERS.sub(" ", l) for l in words.split("\n"))
+    closed = items.STEERS.sub(lambda m: m[0] if m[0].isspace() else "", words)
+    close = ("\n".join(" ".join(l.split()) for l in (w.split("\n") if lines else [w])) for w in (spaced, closed))
+    return next(filter(None, map(unsaved.told, (words, spaced, *close))), None)
+
+
+def checked(key, task):
+    """The task as it may be saved, or No."""
+    for k, v in task.items():
+        for words in v if isinstance(v, list) else [v]:
+            why = told(words, k == "text")
+            if why:
+                raise No(f"`{k}`: {why}")
+    task = {k: items.tidy(v, lines=k == "text") for k, v in task.items()}
+    if task.get("state") == "gone":
+        raise No("to have it gone, forget it")
+    try:
+        items.take(shown(key, task, text=True), SOURCE, "open", text=True)
+    except items.NotAnItem as e:
+        raise No(str(e)) from None
+    if len(task["title"]) > TITLE or len(json.dumps(task).encode()) > TASK:
+        raise No(f"that is too long: a title has at most {TITLE} letters, a task {TASK // 1000} kB with its text")
+    return task
+
+
+def with_values(task, value):
+    if not isinstance(value, dict) or not value or not set(value) <= set(FIELDS):
+        raise No(f"say which of these it is about: {', '.join(FIELDS)}")
+    return {k: v for k, v in {**task, **value}.items() if v not in (None, "", [])}
+
+
+def in_a_copy(key):
+    """After an older copy was put back, a task can be in a newer one only."""
+    return any(key in load(path)["tasks"] for path in copies() if good(path))
+
+
+def forget(key, data):
+    """Take it out of every copy, then out of the file: cut off halfway it is still there to be forgotten. Gives what is to be said of the rest."""
+    def without(d):
+        return {"tasks": {k: t for k, t in d["tasks"].items() if k != key}, "pressed": {p: [at, None if k == key else k] for p, (at, k) in d["pressed"].items()}}
+    left = [n for n in sorted(os.listdir(FOLDER)) if n != "tasks.json" and not COPY.fullmatch(n)]
+    for path in copies():
+        try:
+            put(path, without(load(path)))
+        except ValueError:
+            left.append(os.path.basename(path))
+    data.update(without(data))
+    return ("Snapshots of the disk and backups of the whole machine may still have it"
+            + (f". These files in {FOLDER} weren't looked in, so look yourself: {', '.join(left)}" if left else ""))
+
+
+def change(ref, what):
+    if person.inside() or any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", *person.OTHERS)):  # `items` passes none of these on, and asks who it is
+        ends(2, "a session changes something only through `items`")
+    given = json.load(sys.stdin)
+    value, version, press = (given.get(k) for k in ("value", "version", "press"))
+    name, _, key = ref.partition(":")
+    if name != SOURCE or what not in CAN:
+        ends(2, "no such change")
+    try:
+        with one_writer():
+            return restore(value) if what == "restore" else changed(key, what, value, version, press)
+    except OSError as e:  # `save` lets none out once the file is in its place
+        return {"outcome": "not possible", "why": f"its file couldn't be written ({type(e).__name__})"}
+
+
+def changed(key, what, value, version, press):
+    data = tasks()
+    now = time.time()
+    if press in data["pressed"]:  # it came twice
+        key = data["pressed"][press][1]
+        return {"outcome": "done", "why": "it was done already, by the same press", "item": shown(key, data["tasks"][key]) if key in data["tasks"] else None}
+    try:
+        why, undo = None, None
+        if what == "add":
+            key = next(k for k in iter(lambda: "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8)), None) if k not in data["tasks"])
+            task = checked(key, {**with_values({"state": "open"}, value), "changed": stamp(now)})
+            undo = {"what": "forget", "value": None}
+        else:
+            old = data["tasks"].get(key)
+            if not old and not (what == "forget" and in_a_copy(key)):
+                raise No("it isn't there")
+            if old and version is not None and version != version_of(old):
+                return {"outcome": "changed meanwhile", "item": shown(key, old)}
+            if what == "forget":
+                why, task = forget(key, data), None
+            else:
+                if what == "done" and old["state"] == "done":
+                    raise No("it is done already")
+                task = checked(key, {**with_values(old, {"state": "done"} if what == "done" else value), "changed": stamp(now)})
+                undo = {"what": "change", "value": {k: old.get(k) for k in FIELDS if old.get(k) != task.get(k)}}
+                if not undo["value"]:
+                    return {"outcome": "done", "why": "it was so already", "item": shown(key, old)}
+    except No as e:
+        return {"outcome": "not possible", "why": str(e)}
+    if task:
+        data["tasks"][key] = task
+    data["pressed"] = {p: v for p, v in data["pressed"].items() if 0 <= now - v[0] < PRESSED}
+    if press:
+        data["pressed"][press] = [now, key if task else None]
+    save(data)
+    return {"outcome": "done", "why": why, "item": task and shown(key, task), "undo": undo and {**undo, "version": version_of(task)}}
+
+
+def stamp(now):
+    return datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def restore(path):
+    """Only where nothing would be lost. The copies stay as they are."""
+    if os.path.lexists(FILE):
+        try:
+            if load(FILE)["tasks"]:
+                return {"outcome": "not possible", "why": "there are tasks in it, and a copy goes only into an empty one"}
+        except ValueError:
+            return {"outcome": "not possible", "why": f"move {FILE} out of that folder first: it doesn't read, but something in it may be of use"}
+    try:
+        data = load(path)
+        for key, task in data["tasks"].items():
+            checked(key, task)
+    except ValueError:
+        return {"outcome": "not possible", "why": "that file isn't there, or isn't a good copy"}
+    except No as e:
+        return {"outcome": "not possible", "why": f"a task in it can't be saved. {e}"}
+    put(FILE, data)
+    return {"outcome": "done", "why": f"{len(data['tasks'])} tasks are back, finished ones too"}
+
+
+# --- the calls
+
+CAN = {"add": list(FIELDS), "done": None, "change": list(FIELDS), "forget": None, "restore": None}
+
+
+def about():
+    return {"kinds": ["task"], "can": CAN, "every": 0}
+
+
+def list_():
+    return {"complete": True, "items": [shown(k, t) for k, t in tasks()["tasks"].items() if t["state"] != "done"]}
+
+
+def read(*refs):
+    there = {f"{SOURCE}:{k}": shown(k, t, text=True) for k, t in tasks()["tasks"].items()}
+    return [there.get(r) or {"ref": r, "kind": "task", "title": None, "state": "gone"} for r in refs]
+
+
+def ref_of(url):
+    return next((f"{SOURCE}:{k}" for k, t in tasks()["tasks"].items() if t.get("url") == url), None)
+
+
+CALLS = {"about": (about, 0), "list": (list_, 0), "read": (read, None), "ref-of": (ref_of, 1), "change": (change, 2)}
+call, takes = CALLS.get(sys.argv[1] if len(sys.argv) > 1 else "", (None, 0))
+if not call or takes is not None and len(sys.argv) - 2 != takes:
+    ends(2, f"knows {', '.join(CALLS)}")
+print(json.dumps(call(*sys.argv[2:])))
