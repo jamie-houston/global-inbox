@@ -864,7 +864,10 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         for label, found in quick.items():
             last = seen_at.get(f"?{label}", first_look)
             new = [m["came"]["at"] for m in found if label and m["came"] and last is not None and m["came"]["at"] > last]  # with no project: the number beside Messages
-            project(label).update(quick=marked(talked(found, cover, now, dead, topics=by_id), read_talks), since=iso(last), new=len(new), new_at=iso(max(new, default=None)), read=now)
+            # a talk from the box on Messages with a private line anywhere in it stays off the phone, its covered words too (`views`)
+            secret = {first(m) for m in found if m.get("private") or (m["came"] or {}).get("private") or cover(m, "x") != "x" or m["came"] and cover({**m, **m["came"]}, "x") != "x"}
+            rows = [{**x, "secret": True} if x.get("box") and x["talk"] in secret else x for x in marked(talked(found, cover, now, dead, topics=by_id), read_talks)]
+            project(label).update(quick=rows, since=iso(last), new=len(new), new_at=iso(max(new, default=None)), read=now)
     for label, found in loose.items():
         project(label)["cards"] = [{"id": c["id"], "text": cover(c, gist(c["text"])), "private": bool(c.get("private") or cover(c, "x") != "x")} for c in found if c["needs"]]
     for label, found in off_topic(sessions(session_lines), topics, now).items():
@@ -918,12 +921,13 @@ PHONE_LAST = 20  # answers and things that came out: the newest of each, the old
 PRIVATE_SESSION = "a private session"
 
 
-def views(seen, boxes=(), less=()):
+def views(seen, boxes=(), less=(), ask=False):
     """{what it is of: what the phone's page may have of it}, from a `glance(paged=True)` with everything private covered. Of a private topic
     only that it is there and where it stands: no name, no project, no steps, no sessions, no page. Of a private card nothing here: the page
     has it already. Of a plan that waits without a card only that there is one (`wait`; "took": the change to it waits to be read): its text stays on the Mac.
     `buttons`: what `core/buttons.py` gives it, less what only the Mac can do; `do`: what may be pressed there, which an older page draws by.
-    `less`: the words an older hub doesn't know. `boxes`: the projects something may be written on; each has a line, with its quick questions."""
+    `less`: the words an older hub doesn't know. `boxes`: the projects something may be written on; each has a line, with its quick questions.
+    `ask`: the hub has the box on top of Messages (road 8). It has a line of its own, with what was asked there on no project the page has a line for."""
     def session(e):
         out = {"name": e["name"], "state": e["state"], "step": e["step"]}
         return out if e["name"] == PRIVATE_SESSION else {**out, "role": e["role"]}
@@ -937,9 +941,10 @@ def views(seen, boxes=(), less=()):
         out["talk"] = [{**{f: v for f, v in x.items() if f not in ("id", "talk")}, "of": x["talk"]} for x in nameless(brief_old(p["talk"], PHONE_LAST))]
         return out
 
+    briefed = lambda rows: [{**{f: v for f, v in x.items() if f not in ("id", "talk")}, "of": x["talk"]} for x in nameless(brief_old(rows, PHONE_LAST))]
     nameless = lambda rows: [{**x, "did": [{k: v for k, v in d.items() if k != "topic"} for d in x["did"]]} if "did" in x else x for x in rows]
     ids = lambda cards: [c["id"] for c in cards if not c["private"]]
-    out, unnamed = {}, []
+    out, unnamed, asked = {}, [], []
     for p in seen["projects"]:
         told = False
         for t in p["topics"]:
@@ -958,14 +963,20 @@ def views(seen, boxes=(), less=()):
                             **({"page": paged(t["page"]), "buttons": buttons.for_phone(buttons.of("topic", {**t, "project": p["project"]}), less)} if "page" in t else {}), **({"wait": "took" if t["wait"].get("took") else True} if t.get("wait") else {})}
         named = [session(e) for e in p["sessions"] if e["name"] != PRIVATE_SESSION]
         unnamed += [session(e) for e in p["sessions"] if e["name"] == PRIVATE_SESSION]  # on no topic, so its project would be all it tells
-        some = nameless(brief_old(p.get("quick") or [], PHONE_LAST))
-        quick = [{**{f: v for f, v in x.items() if f not in ("id", "talk")}, "of": x["talk"]} for x in some] if p["project"] in boxes else []
+        some = [x for x in p.get("quick") or [] if not x.get("secret")]
+        if p["project"] in boxes:
+            quick = briefed(some)
+        else:
+            quick = []
+            asked += [{**x, **({"project": p["project"]} if p["project"] else {})} for x in some if x.get("box")]
         if told or ids(p["cards"]) or named or quick:
             out[f"project:{p['project'] or ''}"] = {"kind": "project", "project": p["project"], "queue": p["queue"], "cards": ids(p["cards"]), "sessions": named, "open": list(OPEN),
                                                     **({"quick": quick, **{k: p[k] for k in ("since", "new", "new_at")}} if quick else {})}
     for label in boxes:
         line = out.setdefault(f"project:{label}", {"kind": "project", "project": label, "queue": False, "cards": [], "sessions": [], "open": list(OPEN)})
         line["box"] = True
+    if ask:
+        out["box"] = {"kind": "box", "project": None, "quick": briefed(sorted(asked, key=lambda x: x["at"]))}
     if unnamed:
         out["project:Private"] = {"kind": "project", "project": "Private", "queue": False, "cards": [], "sessions": unnamed, "open": list(OPEN)}
     return out

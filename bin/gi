@@ -791,12 +791,12 @@ def page(a, s, record, routes):
             return f"Not saved: {e}", views_shown(record)
         return None, views_shown(record)
 
-    def add_message(words, press):
+    def add_message(words, press, task=False):
         why = unsaved.told(words)
         if why:
             unsaved.note(STATE, "gi", "task", words)
             return 409, f"Not sent. {why[0].upper()}{why[1:]}"
-        return capture.add(words, press)
+        return capture.add(words, press, task)
 
     try:
         with open(f"{CONFIG}/page.json", encoding="utf-8") as f:
@@ -897,8 +897,13 @@ def for_phone(record, board=None):
                                  **({"about": ref} if ref else {})})  # never of a private one: the task it is about would tell
         if copy:
             theirs = feed.show(own, copy)
+            ask = theirs.pop("ask", None)
             for name, rows in theirs.items():
                 out[name] += rows
+            if ask:  # one box: what is typed there goes to the first machine that has it, what was asked on each is listed
+                box = out.setdefault("ask", {**ask, "quick": [], "pressed": []})
+                box["quick"] = sorted(box["quick"] + ask["quick"], key=lambda x: x["at"])
+                box["pressed"] += ask["pressed"]
             out["machines"].append({"name": machine, "at": copy.heard.get("at"),
                                     "saved": sum(re in state.cards for re in waiting) + sum(p["state"] == "waiting" for p in theirs["pressed"])})
     return {**out, **feed.first_level(out["projects"], out["cards"], board=board, asked=asked)}

@@ -4710,6 +4710,15 @@ def page_press(press, broke, later):
     sent = record_snapshots.newest(book().record)
     of = switch and next((i for i in sent if road.changed(switch["secret"], i) == press["card"]), None)
     what = sent.get(of) or {}
+    if do in road.ON_BOX:  # a question in the box on top of Messages: it does nothing but ask
+        if what.get("kind") != "box":
+            return "old"
+        if not words:
+            return "empty"
+        if private_rules.names_private(words):
+            return "private"  # said on the phone, where the question would otherwise just vanish: a private one's words don't come back there
+        topic_ask(None, words, mid, later)
+        return None
     if do in road.ON_TALK:
         return press_on_talk(press["card"], do, words, switch, mid, later)
     if do in road.ON_RESULT and not what:
@@ -4789,7 +4798,13 @@ def press_on_talk(card, do, words, switch, mid, later):
     if private_rules.names_private(words) or (do == "make" and m.get("private")):
         return "private"
     start = record_talks.first(m)
-    if do == "desk":
+    if do == "unfile":
+        head = next((x for x in log if x["id"] == start), m)
+        if not head.get("box") or not head.get("project") or topic_of_say(head):
+            return "moved"
+        with as_owner():
+            topic_unfile(start)
+    elif do == "desk":
         if m.get("private"):
             return "private"
         with as_owner():
@@ -7369,7 +7384,7 @@ def write_views():
     seen = glance(cover, paged=True, labels=labels)
     there = hub.copies(book().record)
     knows = max((c.heard.get("road", 0) for c in there), default=0)  # a hub that is older gets no word it doesn't know
-    now = record_topics.views(seen, boxes, road.unknown(knows))
+    now = record_topics.views(seen, boxes, road.unknown(knows), ask=knows >= 8)
     for what in now.values():
         for d in what.get("decided", ()):
             d["url"] = f"{DASHBOARD.rstrip('/')}/{d['file']}" if DASHBOARD and d["there"] else ""
