@@ -66,6 +66,15 @@ class Box(test_talks.Base):
         ts.look()
         ts.glance(paged=True)
 
+    def test_two_at_once_are_both_answered_each_under_its_own_words_and_one_with_a_project_becomes_a_topic(self):
+        first, second = self.box("Which colour for proj?")["id"], self.box("How many cups in a liter?")["id"]
+        self.answered()
+        rows = {m["text"]: m for m in ts.messages()["messages"] if m["kind"] == "say"}
+        self.assertEqual({(x["state"], bool(x["came"])) for x in rows.values()}, {("answered", True)})
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(ts.topic_make(first).startswith("a topic now: "))
+        self.assertEqual([t["project"] for t in ts.topics_kept()[0].values()].count("proj"), 2)
+
     def test_the_command_takes_a_dash_and_a_projects_page_asks_as_before(self):
         self.asks()
         self.assertNotIn("box", ts.book().log()[-1])
