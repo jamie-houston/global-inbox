@@ -97,7 +97,8 @@
     task-session discuss EMAIL_ID…     take an email from the email Review to the main session [--comment=TEXT]
     task-session mail                  the emails snoozed here and how many Hermes archived today, as JSON
     task-session settle KEY WHY        close a question without an answer; no session is told
-    task-session main                  make the session you are in the main one (a SessionStart hook does it too); refused in a `--dispatched` one
+    task-session main                  make the session you are in the main one (a SessionStart hook does it too), whoever has it now;
+                                       refused in a `--dispatched` one, and in no other
     task-session main --who            which terminal the front desk is in; changes nothing
     task-session release               the main session lets go of its tasks; closed now, the next Start is fresh
     task-session report TEXT [--result "…"] [--left "…"] [--unfinished]   a worker's report to the front desk, saved for later if none
