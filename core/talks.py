@@ -26,6 +26,17 @@ def first(m):
     return m.get("after") or m["id"]
 
 
+def named(words, projects):
+    """The label of the one project `words` name, by its label or its note's name as whole words, or None: none, or two. `projects`: as
+    `project_notes`. A name that another found one holds doesn't count. An area's name never does: "home" and "work" are ordinary words."""
+    plain = lambda s: " ".join(s.lower().replace("-", " ").split())
+    text, areas = plain(words), {plain(p.get("area") or "") for p in projects}
+    found = [(m.start(), m.end(), p["label"]) for p in projects for name in {plain(p["label"] or ""), plain(p["name"])} - areas - {""}
+             for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text)]
+    labels = {label for a, b, label in found if not any(x <= a and b <= y and y - x > b - a for x, y, _ in found)}
+    return labels.pop() if len(labels) == 1 else None
+
+
 def did(m, cover, topics):
     """(what the front desk did with a line, as rows {words, topic?, id?, title?}, whether the user may have to do something). `topics`: {id: a topic of
     `core/topics.py` `work`, with where it `stood`}: what became of it, and what came out, is read there and never written on the talk."""

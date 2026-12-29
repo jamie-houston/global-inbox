@@ -253,7 +253,8 @@ The words are a `say` line with the topic; an older version skips it, and it isn
 
 **From the page**. `topic start NAME` starts the next step with `launch` by its kind (`plan`, `impl`, `review`, `deploy`, else `task`), in
 the usual permission mode, and tells it to say what it will do and wait. `topic ask LABEL "words"` is a quick question: a `say` line with a project
-and no topic, always answered by a run (`answer-run "?LABEL"`), and given to nobody if the words are private. `topic make ID` makes it a topic: a new
+and no topic, always answered by a run (`answer-run "?LABEL"`), and given to nobody if the words are private. `topic ask - "words"` asks with no project (no screen has it yet): the project is the one its words name, if it is
+one, its line has `box`, and its run reads the notes of all areas. `topic make ID` makes it a topic: a new
 topic and a `put` line, so the message keeps its words and time. `topic change ID "words"` changes an answer: a new card with the old one's question,
 answered at once, so it goes the way of any answer (to the session that has the topic, else to the one that asked if it is open, else it waits
 under `answers`). An old one nobody had yet is marked over. Neither is a plan's (Discuss it), nor anything where the old answer,
