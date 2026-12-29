@@ -666,7 +666,8 @@ export default class NeedsMe extends View {
   /** Keep what the list looks like, so it comes back as it was: what, whose (already shared), the picked line, the words half typed. */
   save() {
     this.saveTyped();
-    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(this.added.length && { added: this.added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
+    const added = this.added.filter((a) => !this.own || a.bad || !a.done); // on its own list by now: no second copy of the words, as `forget` doesn't reach it
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
     if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
   }
 

@@ -41,6 +41,16 @@ test("a line added goes to `items`, and is on the list at once", async () => {
   assert.ok(p.calls.filter(([, a]) => a === "board").length > 1, "the list is read again");
 });
 
+test("the words of one that was added aren't kept by Herdr, where `forget` doesn't come", async () => {
+  const p = await overview(OWN);
+  p.view.addBox.set_value("Paint the gate");
+  p.click("add");
+  await p.settle();
+  p.view.save();
+  assert.match(p.text(), /Paint the gate/);
+  assert.doesNotMatch(JSON.stringify(globalThis.fake.shared), /Paint the gate/);
+});
+
 test("one that isn't saved says why, and its words are back in the box", async () => {
   for (const [items, says] of [[{ code: 1, stdout: '{"outcome": "not possible", "why": "that is too long"}', stderr: "" }, /Not saved: that is too long/], [{ code: 1, stdout: "", stderr: "Nothing was changed: local: broken" }, /Not saved: Nothing was changed/],
     [{ code: 1, stdout: '{"outcome": "unsure"}', stderr: "" }, /May have been saved/]]) {

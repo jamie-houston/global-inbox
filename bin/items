@@ -28,7 +28,7 @@ import time
 sys.dont_write_bytecode = True
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path[1:1] = [ROOT]
-from adapters import person
+from adapters import own_tasks, person
 from core import items, sources
 from core.on_topics import ago
 
@@ -295,6 +295,8 @@ def change(a, found, told):
     outcome, why, item, undo = sources.change(source, says, ref, what, value, getattr(a, "version", None), aloud=place == "screen")
     if outcome in ("done", "unsure"):
         sources.after(source, ref, forgotten=what in ("forget", "restore"))
+        if what == "forget" and source.name == own_tasks.NAME:
+            own_tasks.forgotten(f"{os.environ.get('TASK_SESSION_STATE') or os.path.expanduser('~/.local/state/task-session')}/projects-cache.json")
     if outcome == "unsure" and "ref" in a:  # look, and never send it again by ourselves
         try:
             item = sources.read(source, says["level"], [ref], text=False)[0]

@@ -45,6 +45,30 @@ def refused():
     return None
 
 
+def other_agent():
+    return person.place() == "agent" and any(os.environ.get(k) for k in person.OTHERS)
+
+
+def may_keep(tasks):
+    """May whoever runs this have the last board from `task-session`'s file? One of this list only as the list itself would be given, one of a server never as if it were this list."""
+    return bool(tasks.get("own")) == wanted() and not (wanted() and (other_agent() or refused()))
+
+
+def forgotten(path):
+    """A task was forgotten, so the last board goes from that file: it has the words. The next look makes it again."""
+    try:
+        with open(path) as f:
+            kept = json.load(f)
+        if not (kept.get("tasks") or {}).get("own"):
+            return
+    except (OSError, ValueError, AttributeError):
+        return
+    new = f"{path}.{os.getpid()}.tmp"
+    with open(new, "w", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+        json.dump({**kept, "tasks": None}, f)
+    os.replace(new, path)
+
+
 def source_now():
     why = refused()
     if why:
@@ -137,7 +161,7 @@ def fits(t, asked):
 
 def board(args, notes):
     """`notes`: the project notes as `task-session` reads them."""
-    if person.place() == "agent" and any(os.environ.get(k) for k in person.OTHERS):
+    if other_agent():
         raise No(NOT_SHOWN)
     asked = {k: args[args.index(f"--{k}") + 1] for k in FILTERS if f"--{k}" in args}
     source, says = source_now()
@@ -147,7 +171,7 @@ def board(args, notes):
             raise No(f"{NAME}: not all of the list came")
         found = sources.read(source, says["level"], [i.ref for i in found]) if found else []
         since = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(DONE_DAYS)
-        ended = sources.finished(source, says["level"], since.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        ended = sources.finished(source, says["level"], since.strftime("%Y-%m-%dT%H:%M:%SZ")) if says.get("finished") is True else []
     except sources.Failed as e:
         raise No(f"{NAME}: {e}") from None
     projects = {p["label"] or p["name"]: p for p in notes}

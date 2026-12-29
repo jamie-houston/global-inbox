@@ -9,6 +9,7 @@ import practice_lock
 import shapes
 from adapters import own_tasks
 from core import buttons, settings
+from test_items import item
 from test_local import Local
 
 practice_lock.require()
@@ -153,6 +154,77 @@ class Changes(Own):
         self.assertIn("doesn't read", self.run_("done", tid, code=1, both=True))
         self.assertIn("doesn't read", self.run_("snooze", "t:" + tid, "day", code=1, both=True))
         self.assertEqual(self.bytes(), b"{")
+
+    def test_a_put_off_it_will_never_take_does_not_stop_the_list(self):
+        """Of a task that was forgotten, of mail, or left from a server this computer once had."""
+        gone, stays = self.new(), self.new("Stays")
+        self.person("forget", own_tasks.ref_of(gone))
+        self.assertIn("isn't there", self.run_("snooze", "t:" + gone, "day", code=1, both=True))
+        self.assertEqual([t["title"] for t in self.board()["columns"]["todo"]], ["Stays"])
+        with open(f"{self.home}/sessions/state.json", "w") as f:
+            json.dump({"in_main": [], "snoozed": {"e:abc": 4102444800000, "t6X7": 4102444800000}}, f)
+        self.assertEqual([t["title"] for t in self.board()["columns"]["todo"]], ["Stays"])
+        self.run_("snooze", "t:" + stays, "day")
+        self.assertIsNotNone(self.where(stays)[1]["asleep"])
+
+    def test_a_source_that_keeps_no_finished_ones_gives_a_list_without_them(self):
+        self.source("plain", listed=[item(ref="local:abcdefgh", title="Order the seeds")], read={"local:abcdefgh": item(ref="local:abcdefgh", title="Order the seeds")}, level="personal")
+        self.set = {"local": {**self.set["plain"], "keep": True}}
+        self.settings()
+        got = self.board()["columns"]
+        self.assertEqual(([t["title"] for t in got["todo"]], got["done"]), (["Order the seeds"], []))
+
+
+class Kept(Own):
+    """The last list that Overview read, in a file."""
+
+    def setUp(self):
+        super().setUp()
+        self.kept = f"{self.home}/sessions/projects-cache.json"
+        self.ref = own_tasks.ref_of(self.new("Zebra", due=day(0), project="garden", text="Left off: Zebra"))
+        self.run_("projects")
+        self.assertIn("Zebra", self.words())
+
+    def words(self):
+        with open(self.kept) as f:
+            return f.read()
+
+    def test_only_its_user_can_read_the_file(self):
+        self.assertEqual(os.stat(self.kept).st_mode & 0o777, 0o600)
+
+    def test_another_agent_gets_nothing_from_it(self):
+        for who in ("other", "worker", "cursor", "antigravity"):
+            for args in (("projects",), ("projects-at-a-glance", "--json"), ("topics",)) if who == "other" else (("projects",),):
+                with self.subTest(who=who, args=args):
+                    self.run_("projects")
+                    self.assertNotIn("Zebra", self.any(*args, who=who))
+
+    def any(self, *args, who):
+        """What it says, whether it does it or not."""
+        try:
+            return self.run_(*args, who=who, both=True)
+        except AssertionError as e:
+            self.assertNotIn("Traceback", str(e))
+            return str(e)
+
+    def test_it_goes_with_the_setting(self):
+        self.assertIn("Zebra", self.any("projects", who="person"))
+        for more in ({"tasks": None}, {"tasks": "elsewhere"}, {"server": {"hosts": ["box.invalid"], "scripts": "/x"}}):
+            with self.subTest(more=more):
+                self.settings()
+                self.run_("projects")
+                self.settings(**more)
+                self.assertNotIn("Zebra", self.any("projects", who="person"))
+        self.settings()
+        self.run_("projects")
+        self.on(keep=True, level="private")
+        self.assertNotIn("Zebra", self.any("projects", who="person"))
+
+    def test_a_forgotten_task_is_not_in_it(self):
+        self.person("forget", self.ref)
+        self.assertNotIn("Zebra", self.words())
+        self.assertEqual(os.stat(self.kept).st_mode & 0o777, 0o600)
+        self.assertNotIn("Zebra", self.files())
 
 
 class Who(Own):

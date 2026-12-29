@@ -1214,7 +1214,11 @@ def send_put_offs():
         got = json.loads(hermes("todoist-ops.py", "snoozes", json.dumps([[k, *v] for k, v in says.items()]), "--via", "claude"))
         theirs = dict(got["list"])
     except (Stop, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as e:
-        if OWN:  # its file is on this computer: there is no later at which it would do better
+        if OWN:  # its file is on this computer: there is no later at which it would do better. Kept, it would be sent before every look, and stop each
+            with put_kept() as (s, put):
+                for key in says:
+                    for kept_in in (s.get("snoozed", {}), put["unsent"], put["told"]):
+                        kept_in.pop(key, None)
             raise
         if "invalid choice: 'snoozes'" in str(e):
             tell_older_hermes(says)
@@ -1275,7 +1279,12 @@ def woken_here(columns):
 
 def read_board(*args):
     """The board from Hermes. What was put off here and it hasn't got goes first, and then its list is what this Mac hides."""
-    away = send_put_offs()
+    try:
+        away = send_put_offs()
+    except Stop:
+        if not OWN:
+            raise
+        away = None  # what it won't take is let go of by now, and the list says itself if it can't be read
     if away:  # asked again, it would only wait as long once more
         raise away
     before = state(), put_notes()
@@ -4168,6 +4177,8 @@ def load_cache():
         with open(os.path.join(STATE, "projects-cache.json")) as f:
             cache = json.load(f)
         if cache.get("version") == CACHE_VERSION and cache.get("tops", ["areas"]) == project_tops():  # what a session edited is kept by these
+            if cache.get("tasks") and not own_tasks.may_keep(cache["tasks"]):
+                cache["tasks"] = None
             return cache
     except (OSError, ValueError):
         pass
@@ -4178,7 +4189,7 @@ def save_cache(cache):
     os.makedirs(STATE, exist_ok=True)
     path = os.path.join(STATE, "projects-cache.json")
     tmp = f"{path}.{os.getpid()}.tmp"  # no lock is held: two runs at once must not share it
-    with open(tmp, "w") as f:
+    with open(tmp, "w", opener=(lambda p, flags: os.open(p, flags, 0o600)) if OWN else None) as f:
         json.dump(cache, f)
     os.replace(tmp, path)
 
@@ -4205,7 +4216,7 @@ def all_tasks(cache, old_ok=False, fresh=False):
     try:
         data = read_board()
         columns = data["columns"]
-        cache["tasks"] = {"at": datetime.datetime.now().isoformat()[:16], "columns": columns, "asks": data.get("asks")}
+        cache["tasks"] = {"at": datetime.datetime.now().isoformat()[:16], "columns": columns, "asks": data.get("asks"), **({"own": True} if OWN else {})}
         stale = None
     except (Stop, subprocess.TimeoutExpired):
         if not cache["tasks"] and old_ok:

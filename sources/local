@@ -303,7 +303,7 @@ def read(*refs):
 
 
 def finished(since):
-    """`changed` of a finished one is when that was, as nothing about it changes afterwards."""
+    """By `changed`: when it was finished, or when one that is finished was last changed."""
     if not items.moment(since):
         ends(2, "`finished` takes a moment, like 2030-01-01T00:00:00Z")
     at = lambda moment: moment[:19]  # both in UTC
