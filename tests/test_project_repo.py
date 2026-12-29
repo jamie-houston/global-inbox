@@ -71,9 +71,10 @@ class Repo(unittest.TestCase):
 
     def test_with_it_the_named_folder_is_and_the_one_of_its_name_is_not(self):
         self.code("garden", "green-things", "group/deep")
-        os.makedirs(f"{self.home}/elsewhere/plot")
-        for named, path in (("green-things", f"{self.src}/green-things"), ('"group/deep"', f"{self.src}/group/deep"), ("~/elsewhere/plot", f"{self.home}/elsewhere/plot"),
-                            (f"{self.home}/elsewhere/plot", f"{self.home}/elsewhere/plot")):
+        os.makedirs(f"{self.home}/elsewhere/plot/bed")
+        os.symlink(f"{self.home}/elsewhere/plot", f"{self.src}/plot")  # the way to a repo that is somewhere else
+        for named, path in (("green-things", f"{self.src}/green-things"), ('"group/deep"', f"{self.src}/group/deep"), ("~/code/src/green-things", f"{self.src}/green-things"),
+                            (f"{self.src}/green-things", f"{self.src}/green-things"), ("plot", f"{self.home}/elsewhere/plot"), ("plot/bed", f"{self.home}/elsewhere/plot/bed")):
             with self.subTest(named=named):
                 self.project("garden", named)
                 self.assertEqual(self.reads("garden"), [[f"{self.notes}/areas/garden", path], path])
@@ -94,8 +95,22 @@ class Repo(unittest.TestCase):
                 self.assertIn("`repo:` in the note garden names", self.python(OPEN, "begin", "garden", fails=True))
                 self.assertEqual(self.of(f"{self.home}/code"), "none")  # nor does it take in every session
         self.settings(private=True)
-        self.project("garden", "~/notes/private")
+        self.code("green-things")
+        os.symlink(self.notes, f"{self.src}/all-notes")
+        self.project("garden", "all-notes/private")
         self.assertIn("is private", self.python(OPEN, "begin", "garden", fails=True))
+
+    def test_a_note_cannot_name_a_folder_outside_the_repos(self):
+        """Others can write in a note, and a run that only reads may read all of that folder."""
+        self.code("green-things")
+        os.makedirs(f"{self.home}/elsewhere")
+        os.symlink(f"{self.home}/elsewhere", f"{self.src}/green-things/keys")  # a link that came with a repo
+        os.symlink(self.notes, f"{self.src}/all-notes")
+        for named in ("~/elsewhere", f"{self.home}/elsewhere", "../../elsewhere", "green-things/../../../elsewhere", "green-things/keys", "/etc", "/System/Volumes/Data", "all-notes", "ALL-NOTES"):
+            with self.subTest(named=named):
+                self.project("garden", named)
+                self.assertIn("`repo:` in the note garden names", self.python(OPEN, "begin", "garden", fails=True))
+                self.assertEqual(self.of(f"{self.home}/elsewhere"), "none")
 
     def test_projects_in_one_folder_each_have_their_own_and_the_nearest_name_counts(self):
         self.code("green-things", "one-repo")

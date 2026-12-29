@@ -72,5 +72,5 @@ closed.
 
   `todoist-label` is the project's label: small letters, digits and dashes. Code in a repo with the same name as the project's folder, inside
   `repos_folder` of `~/.config/gi/settings.json`, belongs to it: its sessions start there.
-  Has it another name or place, add the line `repo: its-name`, or a full path. One for each project.
+  Has it another name or place, add the line `repo: its-name`: a folder in `repos_folder`, or a link there to one somewhere else. One for each project.
 - No password, key or card number in a question or a report: such words aren't saved.

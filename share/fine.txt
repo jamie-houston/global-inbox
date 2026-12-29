@@ -637,3 +637,10 @@ tests/test_topic_items.mjs | https://github.com/example/garden/issues/4 | the sa
 tests/topic_items.test.mjs | https://github.com/example/garden/pull/4 | the same, under the test's first name in an older commit
 tests/topic_items.test.mjs | https://github.com/example/garden/issues/3 | the same
 tests/topic_items.test.mjs | https://github.com/example/garden/issues/4 | the same
+tests/test_project_folders.py | /home/garden | part of a made-up path, projects/home/garden
+tests/test_project_repo.py | ~/elsewhere/plot | a made-up path
+tests/test_project_repo.py | ~/NOTES | a made-up path
+tests/test_project_repo.py | ~/code | a made-up path
+tests/test_project_repo.py | ~/notes/private | a folder of the test's made-up notes
+tests/test_project_repo.py | ~/code/src/green-things | a made-up path
+tests/test_project_repo.py | ~/elsewhere | a made-up path

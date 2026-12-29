@@ -335,13 +335,16 @@ def hermes_session(t):
 
 
 def named_code(p):
-    """(the folder that `repo:` in a project's note names, why it can't be used or None), or None without that line. A name is one in REPOS."""
+    """(the folder that `repo:` in a project's note names, why it can't be used or None), or None without that line. Only one in REPOS, or in what a
+    link right in REPOS leads to: others can write in a note, and a run that only reads may read all of this folder."""
     if not p["repo"]:
         return None
-    path = os.path.realpath(os.path.join(REPOS, os.path.expanduser(p["repo"])))
+    named = os.path.relpath(os.path.join(REPOS, os.path.expanduser(p["repo"])), REPOS)
+    path, top = (private_rules.really(os.path.join(REPOS, f)) for f in (named, named.split(os.sep)[0]))
+    if named.split(os.sep)[0] in (".", "..") or not inside(path, top):
+        return path, f"which isn't in {REPOS} (for one somewhere else, put a link to it there)"
     if not os.path.isdir(path):
         return path, "which isn't a folder here"
-    # a run that only reads may read all of it
     if private_rules.is_private(path) or any(inside(os.path.realpath(d).lower(), path.lower().rstrip("/")) for d in (VAULT, REPOS, os.path.expanduser("~"))):
         return path, "which is private, or holds all your notes or repos"
     return path, None
