@@ -406,6 +406,14 @@ class NobodyWaits(Scene):
         self.assertIn("main", text)
         self.assertEqual(len(os.listdir(f"{self.home}/.local/state/global-inbox/passed")), 1)
 
+    def test_started_with_ctrl_c_ignored_the_run_has_it_back(self):
+        """As under `nohup … &`: every child would ignore it too, and a test that sends it to a worker waits for nothing."""
+        self.suite("import signal\nassert signal.getsignal(signal.SIGINT) is signal.default_int_handler, 'Ctrl-C is ignored'\n" + ONE)
+        subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell"], cwd=self.repo, env=self.env(), capture_output=True,
+                       timeout=30, check=True, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))
+        self.until(lambda: self.told() and not self.waits())
+        self.assertIn("PASSED", self.told()[-1][1])
+
     def test_after_a_failure_the_session_has_the_failed_files_and_the_desk_one_line(self):
         self.suite("raise SystemExit('the kettle is cold')\n")
         self.start()
