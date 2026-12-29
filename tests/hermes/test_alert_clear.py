@@ -411,10 +411,17 @@ class CouldNotLook(unittest.TestCase):
         self.assertNotIn("#unsure", self.check("vault-sync", urlopen=sync(False, 0)))
 
     def test_a_switched_off_job_keeps_its_task(self):
-        jobs = json.dumps({"jobs": [{"id": "abc", "name": "x", "enabled": False}]})
+        self.assertEqual(self.jobs(enabled=False), ["#unsure err-abc", "#unsure deliv-abc", "#unsure behind-abc", "#unsure maker-abc"])
+
+    def test_a_job_on_another_makers_model_is_told(self):
+        self.assertEqual(self.jobs(), ["maker-abc\tx would send to other/one, which isn't Anthropic's\tnudge"])
+        self.assertEqual(self.jobs(model="anthropic/one"), [])
+
+    def jobs(self, **more):
+        files = {"jobs.json": json.dumps({"jobs": [{"id": "abc", "name": "x", **more}]}), "config.yaml": "model:\n  default: other/one\n"}
         real = open
-        with mock.patch("builtins.open", lambda p, *a, **k: io.StringIO(jobs) if str(p).endswith("jobs.json") else real(p, *a, **k)):
-            self.assertEqual(self.check("hermes-jobs"), ["#unsure err-abc", "#unsure deliv-abc", "#unsure behind-abc"])
+        with mock.patch("builtins.open", lambda p, *a, **k: io.StringIO(files[Path(p).name]) if str(p).startswith("/home/hermes/") else real(p, *a, **k)):
+            return self.check("hermes-jobs")
 
 
 if __name__ == "__main__":
