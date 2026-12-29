@@ -267,12 +267,15 @@ class TheWayBack(Meals):
         self.assertEqual((self.read("week.md"), self.cards()), ("", []))
 
     def test_run_now_after_this_weeks_card_changes_nothing_and_does_not_fail(self):
+        files = lambda: (self.read("week.md"), self.read("log.md"), self.read("asks.json"))
         self.propose()
-        self.answer("Tue tacos")
-        was = (self.read("week.md"), self.read("log.md"), self.read("asks.json"))
-        for today in (BEFORE, BEFORE + dt.timedelta(days=2), BEFORE + dt.timedelta(days=6)):
-            self.assertIn("is there already", self.propose(today))
-        self.assertEqual((self.read("week.md"), self.read("log.md"), self.read("asks.json")), was)
+        for answered in (False, True):
+            if answered:
+                self.answer("Tue tacos")
+            was = files()
+            for today in (BEFORE, BEFORE + dt.timedelta(days=2), BEFORE + dt.timedelta(days=6)):
+                self.assertIn("is there already", self.propose(today))
+            self.assertEqual(files(), was)
 
     def test_stop_takes_the_card_away_and_logs_nothing_more(self):
         self.propose()
