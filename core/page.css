@@ -25,6 +25,7 @@ button.quiet { color:var(--dim); }
 .row .sub, .row .s { color:var(--dim); font-size:14px; }
 .row .sub { display:block; }
 .row .sub.late { color:var(--red); }
+.row .under { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:6; overflow:hidden; margin:3px 0; padding-left:8px; border-left:3px solid var(--mid); white-space:pre-line; }
 .row .s { white-space:nowrap; }
 .dot { flex:none; color:var(--dim); font-size:14px; }
 .dot::before { content:"›" / ""; }

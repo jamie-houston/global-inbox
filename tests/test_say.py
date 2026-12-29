@@ -399,6 +399,7 @@ class Guard(Talk):
         got = json.loads(ts.read(argv[argv.index("--settings") + 1]))["permissions"]
         self.assertEqual(got, {"deny": ["ListAgents", "Read(**/.env)", "Read(**/.env.*)"]})
         self.assertEqual((argv[argv.index("--setting-sources") + 1], "--add-dir" in argv), ("", False))
+        self.assertIs(json.loads(ts.read(argv[argv.index("--settings") + 1]))["includeGitInstructions"], False)  # its list of changed files names private ones, and no guard sees it
 
     def test_a_note_outside_the_runs_folders_is_allowed_by_name(self):
         ts.write(f"{ts.VAULT}/areas/x/proj/inside.md", "in")

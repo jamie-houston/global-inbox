@@ -219,7 +219,7 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
                 return self.reply(400, {"ok": False, "text": "That isn't a message."})
             if len(words) > MESSAGE:
                 return self.reply(413, {"ok": False, "text": f"Too long: {MESSAGE} characters at most."})
-            code, text = add(words, press)
+            code, text = add(words, press, task=True) if given.get("as") == "task" else add(words, press)  # "Add as a task": never read as a question
             self.reply(code, {"ok": code == 200, "text": text})
 
     return Handler

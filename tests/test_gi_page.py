@@ -516,6 +516,14 @@ class Page(unittest.TestCase):
         self.assertEqual(got, [("/api/capture", "1", "application/json", {"text": "Buy a hose for the shed", "from": "page"})])
         self.assertNotIn("hose", self.said_so_far())
 
+    def test_add_as_a_task_is_never_read_as_a_question_and_takes_no_other_field(self):
+        got = self.dashboard()
+        self.start()
+        body = {"words": "Is the hose dry?", "id": "p1", "as": "task", "from": "desk", "path": "/api/jobs", "do": "start", "project": "work"}
+        self.assertEqual(self.send("POST", "/add", self.by_page(), json.dumps(body).encode())[0], 200)
+        self.assertEqual(self.send("POST", "/add", self.by_page(), json.dumps({"words": "And the tap?", "id": "p2", "as": "ask"}).encode())[0], 200)
+        self.assertEqual([(path, sent) for path, _, _, sent in got], [("/api/capture", {"text": "Is the hose dry?", "from": "dashboard"}), ("/api/capture", {"text": "And the tap?", "from": "page"})])
+
     def test_one_press_sent_twice_makes_one_task(self):
         got = self.dashboard()
         self.start()

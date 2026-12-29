@@ -128,7 +128,8 @@ def shut_to_folders(settings):
     the files named to it, whatever the user allows their own sessions. What is denied and the hooks stay."""
     rules = settings.get("permissions") or {}
     deny = [*(rules.get("deny") or []), "Read(**/.env)", "Read(**/.env.*)"]
-    return dict(settings, permissions={"deny": deny})
+    # without git's list of changed files, which each session is given at its start: it names private ones, and no guard sees it
+    return dict(settings, permissions={"deny": deny}, includeGitInstructions=False)
 
 
 def skills_dir(env):
