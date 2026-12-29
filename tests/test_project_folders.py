@@ -68,6 +68,7 @@ class Folders(unittest.TestCase):
         self.settings(project_folders=["Work [now]/projects", "plans"])
         self.project("Work [now]/projects/garden", "garden")
         self.project("areas/kitchen", "kitchen")
+        os.makedirs(f"{self.notes}/plans")
         self.write("notes/areas/Old plan.md", PLAN)
         self.assertEqual([self.of(f) for f in ("Work [now]/projects/garden", "Work [now]/projects/garden/deeper", "areas/kitchen")], ["garden", "garden", "none"])
         self.run_("topic", "new", "Beds: dig them", "--project", "garden")
@@ -94,6 +95,18 @@ class Folders(unittest.TestCase):
                 self.settings(project_folders=named)
                 self.assertIn("`project_folders` in", self.run_("project-of", f"{self.notes}/areas/garden", code=1))
 
+    def test_a_link_or_a_folder_that_is_not_there_is_named_too(self):
+        self.project("projects/garden", "garden")
+        os.makedirs(f"{self.home}/elsewhere/deep")
+        os.symlink(f"{self.home}/elsewhere", f"{self.notes}/plans")
+        os.symlink(f"{self.notes}/projects/garden", f"{self.notes}/beds")
+        for named, why in (("plans", "a link"), ("plans/deep", "a link"), ("beds", "a link"), ("projcts", "isn't a folder"), ("projects/garden/garden.md", "isn't a folder")):
+            with self.subTest(named=named):
+                self.settings(project_folders=["projects", named])
+                self.assertIn(why, self.run_("project-of", f"{self.notes}/projects/garden", code=1))
+        self.settings(project_folders=["projects"], vault=f"{self.home}/not-there-now")
+        self.assertEqual(self.of("projects/garden"), "none")  # notes that can't be read now: no word on the setting
+
     def test_launch_checks_a_projects_name_against_those_folders(self):
         labels = runpy.run_path(f"{ROOT}/skills/project/bin/launch", run_name="launch")["labels"]
         self.project("areas/kitchen", "kitchen")
@@ -105,6 +118,7 @@ class Folders(unittest.TestCase):
     def test_what_a_session_edited_there_is_seen_and_read_again_when_the_setting_changes(self):
         line = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Edit", "input": {"file_path": f"{self.notes}/projects/garden/garden.md"}}]}}
         path = f".claude/projects/x/{SESSION}.jsonl"
+        os.makedirs(f"{self.notes}/projects")
         self.write(path, json.dumps(line, separators=(",", ":")) + "\n")
         self.assertEqual(sessions.scan(f"{self.home}/{path}", 0, self.notes)[1], set())
         self.assertEqual(sessions.scan(f"{self.home}/{path}", 0, self.notes, ["plans", "projects"])[1], {"projects/garden/garden.md"})

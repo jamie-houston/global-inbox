@@ -89,6 +89,14 @@ def project_folders():
         if not parts[0] or parts[0] == "~" or parts[0].lower() == "private" or any(p.startswith(".") for p in parts):  # the notes' top holds private/ too
             raise Missing(f"`project_folders` in {file()} names {name!r}: give folders inside your notes folder, not the whole of it, a hidden one or private/")
         out.append("/".join(parts))
+    notes = get("vault")
+    if notes and os.access(notes, os.R_OK):  # notes that can't be read now say nothing about the setting
+        for name in out:
+            path = os.path.join(os.path.realpath(notes), name)
+            if os.path.realpath(path) != path:  # it could lead to private/, or out of the notes
+                raise Missing(f"`project_folders` in {file()} names {name!r}, which is a link or in one: give the folder itself")
+            if not os.path.isdir(path):
+                raise Missing(f"`project_folders` in {file()} names {name!r}, which isn't a folder in {notes}: put the right name there, or make it")
     inside = lambda a, b: f"{a}/".lower().startswith(f"{b}/".lower())
     return [a for i, a in enumerate(out) if not any(inside(a, b) and (not inside(b, a) or j < i) for j, b in enumerate(out) if j != i)]  # no note is found twice
 
