@@ -657,3 +657,5 @@ tests/test_card_words.mjs | 0.0.0.0 | an address of the computer itself, or made
 tests/test_card_words.mjs | http://127.0.0.2/ | an address of the computer itself, or made up to look like one: only the first may be pressed
 tests/test_card_words.mjs | 127.0.0.2 | an address of the computer itself, or made up to look like one: only the first may be pressed
 tests/test_card_words.mjs | http://notlocalhost.invalid/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+adapters/local_page_mac.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+tests/test_local_page.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network

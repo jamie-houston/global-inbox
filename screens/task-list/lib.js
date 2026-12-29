@@ -472,6 +472,8 @@ let LIST = "Todoist";
 /** What the task list is called on screen. Set with each look at the settings. */
 export const nameList = (own) => { LIST = own ? "Your tasks" : "Todoist"; };
 export const listAway = () => (LIST === "Todoist" ? "Todoist can't be reached" : "Your task list can't be read");
+/** Is the page for this Mac's own browsers asked for? As `local_page` in core/settings.py. */
+export const localPage = (text) => alone(text) && JSON.parse(text).local_page === true;
 export const noSetting = (name) => `no \`${name}\` in ~/${SETTINGS} (or it doesn't read)`;
 export function linkName(raw) {
   const at = String(raw ?? "").indexOf("#");

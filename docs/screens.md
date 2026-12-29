@@ -197,6 +197,26 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - `questions` and `task-asks` are adapted from [herdr-agent-ask](https://github.com/sachin-philip/herdr-agent-ask) 0.3.5
   (MIT; the notice is in each folder's `LICENSE`). Its updates are not followed.
 
+## The page in this Mac's own browsers
+
+For a Mac without a server, once its settings have `"local_page": true`: what waits, in a browser on the same Mac. It only shows. The phone's own files draw it
+(`core/page.js`), with `core/page.local.js` before them; where that is loaded, `LOCAL` in them leaves out all that sends. The phone's page and its lock aren't touched by it.
+
+- **Overview has two buttons for it** at the foot of Projects: **Open in the browser** and **Forget all browsers** (`in-browser.js`). They run `task-session local-page open` and
+  `forget`, which refuse a session. `task-session local-page off` takes all of it away. `install.sh --remove` doesn't: run that, or take the
+  setting out, before it.
+- **launchd holds the port,** 8737 on `127.0.0.1` and `::1` (`adapters/local_page_mac.py`), and starts the page when a browser asks; it ends after ten minutes in which none did. So no other
+  program can stand in its place. macOS says once that something was added that runs in the background.
+- **Who gets in** is at the top of `core/local_page.py`. A browser gets its key for a code that is good once and for a minute; on disk (`~/.local/state/gi/local-page`) are hashes. It keeps out web pages and
+  other people's computers. It doesn't keep out a program that runs as you: that can read your files anyway.
+- **What it shows** went through the filter of what may leave this Mac, as for a phone, and nothing is written in the record for it. A private card is there without a word. The topics are read anew at most every
+  20 seconds while a browser asks (`task-session local-page read`); if that fails the page says from when they are.
+- **It goes by itself.** At every request it looks whether the settings still ask for it. Once they don't, launchd starts it for that change and it takes away its keys, its agent and the port.
+- **An agent's tests can't reach it** (`others` in `adapters/fence_mac.py`), nor take its port, whether it is on or not.
+- A card's link in a chat still opens Overview.
+- `tests/test_local_page.py` and `.mjs` try all but launchd and a real browser. Those by hand: with the setting on, press Open in the browser, reload, press Forget all browsers and reload again; then take the setting out, and
+  `nc -z localhost 8737` finds nobody.
+
 ## How Herdr loads a panel
 
 An installed panel is a real folder of real copies. Herdr refuses an import through a link that leaves the panel's folder, so

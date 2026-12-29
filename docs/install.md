@@ -105,6 +105,8 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
 - `project_folders`: a list of folders in `vault` where projects and plans are looked for, in place of `areas/` and `resources/`. Only for a Mac without a server:
   the server's scripts, `route` and the check of the inbox notes look in `areas/` whatever it says. One that can't be used stops every command that needs it.
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.
+- `local_page`: `true` for the page in this Mac's own browsers. Only on a Mac without a server ([screens.md](screens.md#the-page-in-this-macs-own-browsers) has how it is kept shut,
+  and how to try it). Without it, or with a server, nothing listens.
 - `unusual_weeks`, for `cost-facts`: `"FROM..TO"` (two days, YYYY-MM-DD) for weeks that are never a yardstick, or `"none"`.
 - `page_title`, on the server only: what the browser calls the phone's page.
 - `ask`: the one person outside who may be asked, `{"name", "from", "note", "page"}` ([what it does](ask.md#asking-and-answers)). Without it, or without `hub`, nobody can be.

@@ -10,6 +10,7 @@ import sys
 FOLDERS, ADDRESSES = ("vault", "repos_folder"), ("dashboard", "page")
 NEEDED = (*FOLDERS, "server.hosts", "server.scripts", *ADDRESSES)
 AWAY = ("server", *ADDRESSES, "hub", "store")  # any of these in the file, also one that can't be used, names a server
+LOCAL_PORT = 8737  # where the page for this Mac's own browsers is, once `local_page` asks for it; every fence shuts it (adapters/fence_mac.py)
 
 
 def file():
@@ -61,6 +62,17 @@ def tasks():
     except (OSError, ValueError):
         return None
     return given.get("tasks") if isinstance(given, dict) else None
+
+
+def local_page():
+    """Is there to be a page for the browsers on this Mac (core/local_page.py)? Only with `"local_page": true`, and only on a Mac without a server."""
+    if not alone():
+        return False
+    try:
+        with open(file(), encoding="utf-8") as f:
+            return json.load(f).get("local_page") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def no_private():

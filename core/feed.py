@@ -14,6 +14,26 @@ DAY = 86400  # how long an answer that was taken, or wasn't used, stays on the p
 NO = re.compile(r"(?i)(change|no)\b")  # an answer to a plan that isn't a yes, as `task-session` reads it
 
 
+def own_cards(state, machine, waiting=()):
+    """(the rows of `gi`'s open questions on that machine, the tasks they are about by the list's ids). `waiting`: those with an answer on its way."""
+    out, asked = [], set()
+    for c in state.open_cards():
+        if c["id"] in waiting:
+            continue
+        ref = state.tasks.get(c.get("task"), {}).get("attrs", {}).get("ref")
+        asked.add(ref)
+        if c.get("bare") or (state.tasks[c["task"]]["seen"] or {}).get("bare"):  # the second: its task turned private once the question was here
+            out.append({"id": c["id"], "private": True, "machine": machine})
+            continue
+        task, proof = state.tasks[c["task"]], c.get("proof")
+        out.append({"id": c["id"], "private": False, "machine": machine, "kind": c["kind"], "from": c["from"]["name"], "project": task["attrs"]["project"],
+                    "title": task["title"], "text": c["text"], "choices": c.get("choices") or [], "at": c["ts"],
+                    "buttons": buttons.of("card", {"kind": c["kind"], "queue": True, "choices": c.get("choices") or []}),
+                    "proof": f"{proof['tests'] or 'Not finished.'} {len(proof['files'])} file(s) changed." if proof else None,
+                    **({"about": ref} if ref else {})})  # never of a private one: the task it is about would tell
+    return out, asked
+
+
 def iso(at):
     return datetime.datetime.fromtimestamp(at).astimezone().isoformat(timespec="seconds")
 

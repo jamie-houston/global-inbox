@@ -119,6 +119,8 @@
     task-session room                  start the next look if there is room for one; the Overview tab runs it once a minute. In a session it only
                                        says what it would do. While the file `room.off` is in the state folder no look starts;
                                        while `room-change.off` is there, a look only reports and changes nothing
+    task-session local-page open|forget   the page for the browsers on this Mac, once the settings ask for it: open it, or let no browser in any more
+                                       until it is opened again. The user's own: a session is refused. `off` takes it away
     task-session private               how many cards asked since the guard on private notes are private, and why: counts only
     task-session projects              every active project, last worked on first, as JSON
 
@@ -162,6 +164,7 @@ from core import buttons
 from core import cards as record_cards
 from core import decided as record_decided
 from core import guest, hub, on_topics, one_view, road
+from core import local_page as local
 from core import looks as record_looks
 from core import record as record_file
 from core import room as record_room
@@ -176,6 +179,7 @@ from core.record import clean
 from core.topics import how_long, one_line
 from core.worker import lock
 from adapters import awake_mac, fence_mac
+from adapters import local_page_mac as launched
 from adapters import person as typist
 from core.copies import CopyError
 
@@ -7410,16 +7414,13 @@ def phone_views():
             book().add(said, passed_line(mid, "held"))
 
 
-def write_views():
-    """While the phone is on, keep what its page gets of each topic and project (`core/snapshots.py`; in the record for a hub that is an older
-    number). It is what `glance` says, with everything private covered, whoever runs this: a private topic's or session's name, words and
-    reasons never get into these."""
-    if os.path.exists(f"{STATE}/{TOPICS_BACK}") or not road.on(book().record.events):
-        return
+def shown_there(told, knows):
+    """What a page away from Overview may show of each topic, project and note. It is what `glance` says, with everything private covered, whoever runs
+    this: a private topic's or session's name, words and reasons never get into these. `told`: what is covered already; `knows`: the road the other side
+    knows. -> ({what it is of: what shows}, the topics in it, all that is covered now, whether the notes could be read)"""
     saved = labelled()
 
     labels, boxes, seen_vault = phone_projects()
-    told = road.covered(book().record.events)
     since_then = told | turned_since(saved, seen_vault, told)  # for good: a look that can't read the notes doesn't bring the words back
 
     def cover(e, text):
@@ -7429,15 +7430,23 @@ def write_views():
 
     steps = steps_of(since_then)
     seen = glance(cover, paged=True, labels=labels)
-    there = hub.copies(book().record)
-    knows = max((c.heard.get("road", 0) for c in there), default=0)  # a hub that is older gets no word it doesn't know
     now = record_topics.views(seen, boxes, road.unknown(knows), ask=knows >= 8)
     for what in now.values():
         for d in what.get("decided", ()):
             d["url"] = f"{DASHBOARD.rstrip('/')}/{d['file']}" if DASHBOARD and d["there"] else ""
     idents = [t["id"] for p in seen["projects"] for t in p["topics"] if not t["private"]]
     now.update(note_views(idents) if seen_vault else {})
-    now = unsaved.cut(now)  # as the record keeps it, or a line with a cut value is written at every look
+    return unsaved.cut(now), idents, since_then, seen_vault  # as the record keeps it, or a line with a cut value is written at every look
+
+
+def write_views():
+    """While the phone is on, keep what its page gets of each topic and project (`core/snapshots.py`; in the record for a hub that is an older
+    number)."""
+    if os.path.exists(f"{STATE}/{TOPICS_BACK}") or not road.on(book().record.events):
+        return
+    there = hub.copies(book().record)
+    knows = max((c.heard.get("road", 0) for c in there), default=0)  # a hub that is older gets no word it doesn't know
+    now, idents, since_then, seen_vault = shown_there(road.covered(book().record.events), knows)
     with book().record.alone():
         old_hub = any(c.heard.get("pictures") is False for c in there)  # it reads them from the record's lines
         was = None if old_hub else record_snapshots.kept(book().record)
@@ -7468,6 +7477,48 @@ def write_views():
         if new or moved:
             book().wrote()
     write_stands(since_then)
+
+
+def local_page(what):
+    """The page for this Mac's own browsers (`core/local_page.py`). `open`: in the browser, with a key for it. `forget`: no browser has one any more.
+    Both are the person's own, on the screen. `off`: take it away. `serve` and `read` are what launchd and that page run."""
+    keys = lambda: local.Keys(f"{book().record.folder}/local-page")
+    if what in ("open", "forget"):
+        if typist.place() != "screen":
+            raise Stop("only you can do this, with the button in Overview or in a terminal of your own")
+        if not settings.local_page():
+            raise Stop(f"the page isn't on: it needs `\"local_page\": true` in {settings.file()}, and no server there")
+    if what == "open":
+        try:
+            launched.there([os.path.realpath(__file__), "local-page", "serve"], settings.LOCAL_PORT, settings.file())
+            launched.show(f"http://localhost:{settings.LOCAL_PORT}/#open/{keys().code()}")
+        except launched.Cant as e:
+            raise Stop(str(e))
+        return "Opened in your browser."
+    if what == "forget":
+        keys().forget()
+        return "Forgotten. A browser shows the page again once you open it from here."
+    if what == "read":
+        if settings.local_page():
+            folder = keys().folder  # once: `keys` makes it, and it may be taken away while this looks
+            told = road.covered(book().record.events) | local.covered(folder)[0]
+            now, _, gone, _ = shown_there(told, road.VERSION)
+            local.keep(folder, now, gone)
+        return ""
+    if what == "serve":
+        try:
+            sockets = launched.handed()
+        except launched.Cant as e:
+            raise Stop(str(e))
+        look = lambda: subprocess.run([sys.executable, os.path.realpath(__file__), "local-page", "read"], stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+        folder, machine, mine = book().record.folder, book().record.machine, keys()
+        shown = local.Shown(lambda: record_file.Record(folder, machine), mine.folder, mine.secret(), f"{os.path.dirname(settings.file())}/views.json", look)
+        if local.serve(sockets, settings.LOCAL_PORT, shown, mine, settings.local_page) == "idle":
+            return ""
+    keys().forget()
+    shutil.rmtree(keys().folder)
+    launched.away()  # last: started by launchd, this ends here
+    return "The page is off."
 
 
 def write_stands(covered):
@@ -8038,6 +8089,7 @@ def main(argv):
     sub.add_parser("room-again").add_argument("card")
     sub.add_parser("room-see").add_argument("key")
     sub.add_parser("back").add_argument("what", choices=("said", "held", "cards", "topics"))
+    sub.add_parser("local-page").add_argument("what", choices=("open", "forget", "off", "serve", "read"))
     sub.add_parser("look").add_argument("--quick", action="store_true")  # the once-a-minute timer: write down what became of the sessions
     ap = sub.add_parser("answers")
     ap.add_argument("project", nargs="?")
@@ -8137,6 +8189,13 @@ def main(argv):
         try:
             print(json.dumps(decisions_page(a.project)))
         except (Stop, OSError, UnicodeDecodeError) as e:
+            print(f"task-session: {e}", file=sys.stderr)
+            return 1
+        return 0
+    if a.cmd == "local-page":  # nor here: it has a program of its own that runs for long
+        try:
+            print(local_page(a.what))
+        except (Stop, OSError) as e:
             print(f"task-session: {e}", file=sys.stderr)
             return 1
         return 0

@@ -86,7 +86,8 @@ class TheList(unittest.TestCase):
     def test_a_list_with_its_own_ports_gives_a_rule_for_each(self):
         with netstat(8080, self.OWN):
             # its own too: another program can have that number under the Mac's other kind of address
-            self.assertEqual(fence_mac.others(), [f'(deny network-outbound (remote {k} "localhost:{p}"))' for k in ("tcp", "udp") for p in (8080, self.OWN)])
+            page = ['(deny network-outbound (remote tcp "localhost:8737"))', '(deny network-bind (local tcp "localhost:8737"))']  # the page on this Mac, in use or not
+            self.assertEqual(fence_mac.others(), page + [f'(deny network-outbound (remote {k} "localhost:{p}"))' for k in ("tcp", "udp") for p in (8080, self.OWN)])
 
     def test_an_empty_short_or_failed_list_and_one_without_its_own_port_start_nothing(self):
         for name, fake in (("empty", netstat()), ("short", netstat(8080)), ("failed", netstat(self.OWN, fails=True))):
