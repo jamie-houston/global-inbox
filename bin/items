@@ -233,6 +233,13 @@ NUMBERS, LISTS = ("priority", "minutes"), ("about", "made_from")
 SAID = {"add": "Added", "done": "Finished", "change": "Changed", "forget": "Forgotten", "restore": "Restored"}
 
 
+def private_session():
+    """Does the session that asks count as private, also since a moment after its start? The rule is the one `task-session` goes by."""
+    sys.path.insert(2, f"{ROOT}/tools")
+    import private_rules  # only here: whoever only looks needs none of it
+    return bool(os.environ.get("GI_PRIVATE") or private_rules.why_private(os.environ.get("CLAUDE_CODE_SESSION_ID"), time.time()))
+
+
 def values(words):
     out = {}
     for word in words:
@@ -257,7 +264,9 @@ def undoing(ref, undo):
 
 def change(a, found, told):
     what, place = a.do, told.place
-    may = [s for s in found if place == "screen" or place == "session" and what in s.sessions and visible(s.level, place) and not os.environ.get("GI_PRIVATE")]
+    may = [s for s in found if place == "screen" or place == "session" and what in s.sessions and visible(s.level, place)]
+    if place != "screen" and may and private_session():
+        may = []
     if place != "screen" and not may:
         sys.exit(MAY_NOT)  # the same whether there is such a source or not
     name = a.ref.split(":")[0] if "ref" in a else a.in_

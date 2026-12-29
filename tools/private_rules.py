@@ -3,6 +3,7 @@ one after it. It is a guard, not a lock: a saved script gets round it, and file 
 
 It judges what a call opens, not whether the word "private" is in it: a shell command is read word by word, with its folder changes,
 variables, pipes and here-documents."""
+import datetime
 import functools
 import json
 import os
@@ -94,6 +95,37 @@ def over_vaults(judge):
         finally:
             VAULT = HOME_VAULT
     return over
+
+
+# --- which session counts as private
+
+NOT_GUARDED, TURNED, UNTOLD = "its session wasn't guarded from its start", "its session was private by then", "it can't be told"
+
+
+def why_private(sid, at, state=STATE):
+    """Why this session counts as private at that time (in seconds), or None if it was ordinary: guarded from its start, with nothing from
+    private/ come back by then. Whatever can't be told is a reason. What a session heard from another one is not."""
+    if none():
+        return None
+    seconds = lambda stamp: datetime.datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S%z").timestamp()
+    try:
+        with open(os.path.join(state, "sessions.json"), encoding="utf-8") as f:
+            records = json.load(f)
+        if not sid or not at:
+            return UNTOLD
+        if sid not in records:
+            return NOT_GUARDED
+        record = records[sid]
+        if record.get("private") and at >= seconds(record["private_since"]):
+            return TURNED
+        if record.get("guard") is not True:
+            return NOT_GUARDED
+        started, off = seconds(record["started"]), os.path.join(state, "guard-off")  # its date: the last call that no guard looked at
+        if os.path.lexists(off) and started <= os.stat(off).st_mtime:
+            return NOT_GUARDED
+        return None if at >= started else UNTOLD
+    except Exception:
+        return UNTOLD
 
 
 # --- the one list of what is private
