@@ -233,11 +233,15 @@ NUMBERS, LISTS = ("priority", "minutes"), ("about", "made_from")
 SAID = {"add": "Added", "done": "Finished", "change": "Changed", "forget": "Forgotten", "restore": "Restored"}
 
 
-def private_session():
-    """Does the session that asks count as private, also since a moment after its start? The rule is the one `task-session` goes by."""
+def rules():
     sys.path.insert(2, f"{ROOT}/tools")
     import private_rules  # only here: whoever only looks needs none of it
-    return bool(os.environ.get("GI_PRIVATE") or private_rules.why_private(os.environ.get("CLAUDE_CODE_SESSION_ID"), time.time()))
+    return private_rules
+
+
+def private_session():
+    """Does the session that asks count as private, also since a moment after its start? The rule is the one `task-session` goes by."""
+    return bool(os.environ.get("GI_PRIVATE") or rules().why_private(os.environ.get("CLAUDE_CODE_SESSION_ID"), time.time()))
 
 
 def values(words):
@@ -296,7 +300,7 @@ def change(a, found, told):
     if outcome in ("done", "unsure"):
         sources.after(source, ref, forgotten=what in ("forget", "restore"))
         if what == "forget" and source.name == own_tasks.NAME:
-            own_tasks.forgotten(f"{os.environ.get('TASK_SESSION_STATE') or os.path.expanduser('~/.local/state/task-session')}/projects-cache.json")
+            own_tasks.forgotten(f"{rules().STATE}/projects-cache.json")
     if outcome == "unsure" and "ref" in a:  # look, and never send it again by ourselves
         try:
             item = sources.read(source, says["level"], [ref], text=False)[0]
