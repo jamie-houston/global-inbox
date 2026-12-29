@@ -38,7 +38,14 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 2. Want it again tomorrow? Press **Save as a view** and give it a name. It becomes a button on top.
 3. Press that button to see it, press it again for everything. **Edit views** renames, moves and deletes them.
 
-Three are there from the start: **Waiting on me**, **Due today** and **Plans to approve**.
+Six are there from the start:
+
+- **Waiting on me:** what needs an answer from you.
+- **Due today:** tasks for today, and late ones.
+- **Plans to approve:** plans that wait for your yes.
+- **Ready to start:** topics with a next step that you can start.
+- **Needs a plan:** topics that are only an idea so far.
+- **In Progress:** topics that are being worked on or checked, with their last result.
 
 If something waits for you and your pick hides it, one line on top says so. Nothing in it, but a topic fits? Press **Show topics**.
 

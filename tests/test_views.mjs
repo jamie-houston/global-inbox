@@ -176,19 +176,19 @@ test("a view of tasks is the table with its filters, the same tasks as before, a
   const mix = { name: "15 minutes at home", what: "tasks", whose: { kind: "area", value: "home" }, filters: [["minutes", 15]], by: "state", sort: "rank", agent: null };
   const [view, back] = python("v = views.from_mix(d); print(json.dumps([v, views.as_mix(v)]))", JSON.stringify(mix));
   assert.deepEqual(back, mix);
-  const p = await tab({ views: [...START, view] });
+  const p = await tab({ views: [...START, view] }), here = `view-${START.length}`;
   const keep = (l) => lib.visible(l, mix.whose), before = lib.taskList(p.view.data, mix, { keep, open: new Map([["all", 9999]]) }).groups.flatMap((g) => g.rows.map((r) => r.id));
   p.press(mix.name);
   p.view.unfolded.set("all", 9999);
   assert.deepEqual([p.view.allTasks, p.rows().filter((i) => !i.startsWith("m:"))], [true, before]);
   assert.equal(p.view.whose.kind, "all", "the rest of the page isn't narrowed by it");
-  assert.ok(p.lit("view-4") && p.find("add") && p.find("col-when") && !p.find("shape-change"));
+  assert.ok(p.lit(here) && p.find("add") && p.find("col-when") && !p.find("shape-change"));
   p.click("col-title");
-  assert.ok(p.lit("view-4") && p.find("shape-change"), "changed, and not kept");
+  assert.ok(p.lit(here) && p.find("shape-change"), "changed, and not kept");
   p.click("shape-back");
-  assert.ok(p.lit("view-4") && !p.find("shape-change"));
+  assert.ok(p.lit(here) && !p.find("shape-change"));
   p.press(mix.name); // A second press: everything
-  assert.deepEqual([p.view.allTasks, p.lit("view-4")], [false, false]);
+  assert.deepEqual([p.view.allTasks, p.lit(here)], [false, false]);
   assert.deepEqual(p.ran(), []);
 });
 

@@ -135,12 +135,13 @@ test("make, change, rename, move and delete are the same by button and by comman
   await p.press("down-0"); other.typed("--place=2", "--", before[0].name);
   both("moved down");
   await undone(before, "moved"); other.typed("--place=1", "--", before[0].name);
-  await p.press("up-3"); other.typed("--place=3", "--", "Home");
+  const last = before.length - 1; // Home
+  await p.press(`up-${last}`); other.typed(`--place=${last}`, "--", "Home");
   both("moved up");
-  assert.ok(!p.find("up-0") && !p.find("down-3"));
+  assert.ok(!p.find("up-0") && !p.find(`down-${last}`));
 
   before = mac.list();
-  for (const n of [2, 1]) { // the pressed one, and a starting one
+  for (const n of [last - 1, 1]) { // the pressed one, and a starting one
     const gone = before[n].name;
     await p.press(`delete-${n}`);
     other.typed("--remove", "--", gone);

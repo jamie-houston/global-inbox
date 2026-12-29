@@ -25,7 +25,8 @@ TASK_FIELDS = ("area", "topic", "priority", "minutes", "deadline", "agent")  # w
 ACTIVE = "*active"  # a `project`: any whose note is active
 
 # what the list is filled with the first time. From then on they are like any other
-START = (("Waiting on me", {"status": "needs"}), ("Due today", {"due": "today"}), ("Plans to approve", {"status": "needs", "step": "plan"}))
+START = (("Waiting on me", {"status": "needs"}), ("Due today", {"due": "today"}), ("Plans to approve", {"status": "needs", "step": "plan"}),
+         ("Ready to start", {"what": "topic", "status": "planned"}), ("Needs a plan", {"what": "topic", "status": "idea"}), ("In Progress", {"what": "topic", "status": "works", "show": "last"}))
 # a starting one that was taken out (Done shows the same). Still as it started, it isn't shown, and stays in the file: an older
 # version shows it again. One the person changed is theirs
 RETIRED = (("What everything did", {"what": "topic", "show": "last", "group": "none", "order": "new"}),)
