@@ -384,6 +384,18 @@ class Practice(unittest.TestCase):
             page = r.read()
         self.assertIn(b"/app/task/${encodeURIComponent(t)}", page)
         self.assertNotIn(b"@TASK@", page)  # the server put the tasks' address in
+        os.makedirs(f"{self.root}/dashboard", exist_ok=True)
+        for name in ("mockup-one", "kept-one"):  # a picture of a page goes out as it was saved
+            with open(f"{self.root}/dashboard/{name}.html", "w") as f:
+                f.write("<p>@TASK@</p>")
+            with urllib.request.urlopen(f"{base}/{name}.html", timeout=30) as r:
+                self.assertEqual(r.read(), b"<p>@TASK@</p>", name)
+                self.assertIn("sandbox", r.headers["Content-Security-Policy"])
+        for name in ("dashboard-server.py", "../.hermes/scripts/alerts.html", "%2e%2e/gmail.json", "/etc/hosts", "sub/mockup-one.html", "mockup-one.html%00"):
+            with self.assertRaises(urllib.error.HTTPError, msg=name) as gone:  # no other file, by any spelling
+                urllib.request.urlopen(f"{base}/{name}", timeout=30)
+            self.assertEqual(gone.exception.code, 404, name)
+            gone.exception.close()
         for path, body in (("/api/now", None), ("/api/answers/done", b"{}"), ("/api/projects/archive", b"{}")):
             request = urllib.request.Request(base + path, data=body, headers={"X-Dash": "1", "Content-Type": "application/json"})
             with self.assertRaises(urllib.error.HTTPError) as gone:

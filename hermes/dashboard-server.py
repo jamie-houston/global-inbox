@@ -316,7 +316,10 @@ class H(BaseHTTPRequestHandler):
             return self.end_headers()
         f = (Path(__file__).parent if name in PLAIN else PAGES) / name
         if re.fullmatch(r"[a-z0-9-]+\.html", name) and f.exists():
-            return self._send(200, f.read_bytes().replace(b"@TASK@", taskstore.LINK.encode()), "text/html; charset=utf-8", apart=name.startswith(("mockup-", "kept-")))
+            page = f.read_bytes()
+            if name in PLAIN:  # the rest goes out as it was saved
+                page = page.replace(b"@TASK@", taskstore.LINK.encode())
+            return self._send(200, page, "text/html; charset=utf-8", apart=name.startswith(("mockup-", "kept-")))
         self._send(404, {"error": "not found"})
 
     def do_POST(self):

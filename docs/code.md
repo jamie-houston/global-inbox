@@ -4,7 +4,7 @@
 with a server, and for changing the code.
 
 The owner's task system in code. Todoist holds the tasks. This repo is everything around it: the scripts on the
-Hermes server that sort mail and captures and build the dashboard, the commands on the Mac that hand a task to a
+Hermes server that sort mail and captures, the commands on the Mac that hand a task to a
 Claude session or an agent, the panels in the Herdr app that show what needs the owner, and the tool that installs all
 of it and can undo it.
 
