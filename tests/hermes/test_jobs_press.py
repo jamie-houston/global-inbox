@@ -167,9 +167,9 @@ class Buttons(unittest.TestCase):
 
     def test_the_words_file_gives_what_was_decided(self):
         words = json.loads((HERE / "jobs.about.json").read_text())
-        self.assertLessEqual({"calendar-enrich", "gmail-triage", "weekly-checkin"},  # An install adds the private jobs
+        self.assertLessEqual({"calendar-enrich", "gmail-triage", "sunday-dinners", "weekly-checkin"},  # An install adds the private jobs
                              {n for n, w in words.items() if "run" in w.get("press", [])})
-        self.assertEqual(sorted(n for n, w in words.items() if "pause" in w.get("press", [])), ["dinner-checkin", "gmail-audit", "weekly-checkin"])
+        self.assertEqual(sorted(n for n, w in words.items() if "pause" in w.get("press", [])), ["dinner-checkin", "gmail-audit", "sunday-dinners", "weekly-checkin"])
 
 
 if __name__ == "__main__":

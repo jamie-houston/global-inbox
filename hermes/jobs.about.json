@@ -2,7 +2,7 @@
  "morning-briefing": {"name": "Morning briefing", "group": "tell", "what": "Your calendar, what is due, and the weather.", "result": "Discord, the briefing channel"},
  "now-push": {"name": "Morning push", "group": "tell", "what": "One push with what starts today and what was held back overnight.", "result": "Your phone"},
  "dinner-checkin": {"name": "Dinner question", "group": "tell", "what": "Asks what was for dinner and keeps the list. The Sunday dinner card is tried in its place.", "result": "Discord, meals, and the note Meals log", "press": ["pause"]},
- "sunday-dinners": {"name": "Dinners for the week", "group": "tell", "what": "Picks five dinners and files a card for you to answer.", "result": "A card under Needs you"},
+ "sunday-dinners": {"name": "Dinners for the week", "group": "tell", "what": "Picks five dinners and files a card for you to answer.", "result": "A card under Needs you", "press": ["run", "pause"]},
  "weekly-checkin": {"name": "Weekly check-in", "group": "tell", "what": "Is the whole system working, what isn't, and what should change.", "result": "The note of that day, Discord and your phone", "press": ["run", "pause"]},
  "gmail-audit": {"name": "Second look at mail sorting", "group": "tell", "what": "Checks a week of mail sorting for mistakes and suggests rules.", "result": "The note of that day, and Discord", "press": ["pause"]},
  "capture-fast": {"name": "File what you say", "group": "do", "what": "Puts a spoken or typed line where it belongs.", "result": "Todoist"},
