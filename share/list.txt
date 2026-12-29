@@ -29,7 +29,6 @@ tests/paths.py
 tests/still_running.py
 tests/test_practice_lock.py
 tests/test_record.py
-tests/test_project_folders.py
 tests/test_gi.py
 # Overview. Its commands besides `gi` are task-session's. lib-plan.js is a link to core/plan.js and lib-view.js to core/view.js; whoever installs it puts
 # the files themselves there, as Herdr follows no link out of a panel's folder. Its tests aren't here. tests/test_line.py sees to it that Overview uses nothing that isn't here.

@@ -334,12 +334,44 @@ def hermes_session(t):
     return next((v for v in reversed(lines(t, "Continue")) if re.fullmatch(r"[A-Za-z0-9._-]+", v)), None)
 
 
+def named_code(p):
+    """(the folder that `repo:` in a project's note names, why it can't be used or None), or None without that line. A name is one in REPOS."""
+    if not p["repo"]:
+        return None
+    path = os.path.realpath(os.path.join(REPOS, os.path.expanduser(p["repo"])))
+    if not os.path.isdir(path):
+        return path, "which isn't a folder here"
+    # a run that only reads may read all of it
+    if private_rules.is_private(path) or any(inside(os.path.realpath(d).lower(), path.lower().rstrip("/")) for d in (VAULT, REPOS, os.path.expanduser("~"))):
+        return path, "which is private, or holds all your notes or repos"
+    return path, None
+
+
+def code_of(p):
+    """The folder with this project's code by its `repo:` line, or None without one. One that can't be used stops it: never a session in another place."""
+    path, wrong = named_code(p) or (None, None)
+    if wrong:
+        raise Stop(f"`repo:` in the note {p['name']} names {p['repo']}, {wrong}: put the right folder there, or take the line out")
+    return path
+
+
 def folder_for(t):
     """The project's folder, its code repo if it has one, otherwise the vault."""
     if not t.get("folder"):
         return VAULT
-    repo = os.path.join(REPOS, os.path.basename(t["folder"]))
-    return repo if os.path.isdir(os.path.join(repo, ".git")) else os.path.join(VAULT, t["folder"])
+    here = [p for p in project_notes() if p["folder"] == t["folder"]]
+    p = task_project(t, here) or (here[0] if len(here) == 1 else None)
+    return p and code_of(p) or code_by_name(t["folder"]) or os.path.join(VAULT, t["folder"])
+
+
+def code_by_name(folder):
+    repo = os.path.join(REPOS, os.path.basename(folder))
+    return repo if os.path.isdir(os.path.join(repo, ".git")) else None
+
+
+def starts_in(p):
+    """Where a project's sessions start: its code, else its note's folder. The repo of the folder's name is its code if the folder is its own."""
+    return code_of(p) or p["own"] and code_by_name(p["folder"]) or os.path.join(VAULT, p["folder"])
 
 
 def offer(t):
@@ -3969,7 +4001,7 @@ def project_notes():
         meta = {k: v.strip().strip("\"'") for k, v in re.findall(r"(?m)^([\w-]+):[ \t]*(.*)$", front[1])}
         folder = os.path.relpath(os.path.dirname(path), VAULT)
         name = os.path.basename(path).removesuffix(".md")
-        out.append({"name": name, "folder": folder, "label": meta.get("todoist-label") or None, "after_build": meta.get("after-build", ""),
+        out.append({"name": name, "folder": folder, "label": meta.get("todoist-label") or None, "after_build": meta.get("after-build", ""), "repo": meta.get("repo", ""),
                     "status": meta.get("status", ""), "area": meta.get("area", ""), "path": path})
     alone = collections.Counter(p["folder"] for p in out)
     for p in out:
@@ -3982,6 +4014,12 @@ def project_notes():
 
 
 def by_folder(cwd, projects):
+    """The project this folder is of: the one whose `repo:` names it or the nearest folder above it, else the one whose own it is."""
+    named = [(p, *named_code(p)) for p in projects if p["repo"]]
+    named = [(len(path), p) for p, path, wrong in named if cwd and not wrong and inside(cwd, path)]
+    if named:
+        nearest = [p for n, p in named if n == max(named, key=lambda x: x[0])[0]]
+        return nearest[0] if len(nearest) == 1 else None
     under = os.path.relpath(cwd, VAULT) if cwd else ".."
     code = os.path.relpath(cwd, os.path.dirname(REPOS)).split(os.sep) if cwd else []
     hits = []
@@ -3991,7 +4029,7 @@ def by_folder(cwd, projects):
         if under == p["folder"] or p["own"] and under.startswith(p["folder"] + os.sep):
             hits.append(p)
         # REPOS' parent/<group>/<folder name>, the project's code repo
-        elif p["own"] and len(code) >= 2 and code[0] != ".." and code[1] == os.path.basename(p["folder"]):
+        elif p["own"] and not p["repo"] and len(code) >= 2 and code[0] != ".." and code[1] == os.path.basename(p["folder"]):
             hits.append(p)
     return hits[0] if len(hits) == 1 else None
 
@@ -5665,7 +5703,7 @@ def topic_folders(project):
     if not p:
         return f"{VAULT}/{project_tops()[0]}", None
     folder = os.path.join(VAULT, p["folder"])
-    repo = folder_for({"folder": p["folder"]}) if p["own"] else folder
+    repo = starts_in(p)
     return folder, None if repo == folder else repo
 
 
@@ -7760,7 +7798,7 @@ def begin(name):
     last = s.get("begun", {}).get(name)
     if last and app.running(last)[0]:  # a second press, before its transcript shows up in the list
         return resume(last)
-    folder = folder_for({"folder": p["folder"]}) if p["own"] else os.path.join(VAULT, p["folder"])
+    folder = starts_in(p)
     if p["own"] and not ALONE and os.path.isfile(os.path.join(VAULT, p["folder"], "stories", "README.md")):
         message = f"/project {os.path.basename(p['folder'])}"
     else:
