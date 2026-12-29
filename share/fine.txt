@@ -661,3 +661,5 @@ adapters/local_page_mac.py | com.overview.local | the start of a launchd name (c
 tests/test_local_page.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
 share/install.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
 tests/test_share_install.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+tests/test_own_tasks.py | /home/garden | made up: a project's folder in the area home, inside the test's own notes
+tests/test_own_tasks.py | /home/garden/garden.md | made up: a project's folder in the area home, inside the test's own notes
