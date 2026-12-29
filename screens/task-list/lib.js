@@ -1201,21 +1201,25 @@ const oneLine = (text) => clip(String(text ?? "").slice(0, 400).replace(/\*\*/g,
 export function messagesOf(data, talk = TALK, whose = ALL) {
   const shown = new Map(); // project -> is it in this "whose"
   const inWhose = (p) => { if (!shown.has(p)) shown.set(p, visible(place(data, p), whose)); return shown.get(p); };
-  return ofTalk(data, talk).filter((m) => (!talk.who || m.from.name === talk.who || m.to.name === talk.who) && inWhose(m.project));
+  const justAsked = (m) => !!globalThis.viewRules.boxUnder(m); // what you asked in the box shows until you opened it, whatever Filter has
+  return ofTalk(data, talk).filter((m) => (!talk.who || m.from.name === talk.who || m.to.name === talk.who) && (inWhose(m.project) || justAsked(m)));
 }
-export const messageLine = (data, m, now = Date.now()) => ({ id: m.id, mark: m.from.kind, who: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`,
-  title: oneLine(m.began ? `${clip(m.began, 80)} — ${m.newest}` : m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended",
-  ...(m.fresh && { fresh: true }) });
+export function messageLine(data, m, now = Date.now()) {
+  const under = globalThis.viewRules.boxUnder(m); // then the reply stands under the line, not in it
+  return { id: m.id, mark: m.from.kind, who: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`,
+    title: oneLine(m.began ? (under ? m.began : `${clip(m.began, 80)} — ${m.newest}`) : m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended",
+    ...(m.fresh && { fresh: true }), ...(under && { under, talk: m.talk, said: m.text }) };
+}
 
 /** Where a message that was written on a plan, a topic or a project opens: {name, key, pick}, the topic (null: the project's page), its project and the plan's card
  *  while that is open. null: it has a page of its own, as one has whose topic is gone, or that its project doesn't show any more. */
 export function askedOn(data, glance, id) {
   const m = id?.startsWith("m:s:") ? everySaid(data).find((x) => x.id === id) : null, at = m && globalThis.viewRules.askedAt(m);
   if (!at) return null;
-  const t = at.topic && topicOf(glance, at.topic), p = at.project && (glance?.projects ?? []).find((p) => p.project === at.project);
+  const t = at.topic && topicOf(glance, at.topic), p = at.project !== null && (glance?.projects ?? []).find((p) => (p.project ?? "") === at.project); // "": on no project
   if (t) return { name: t.name, ...(at.talk && { talk: at.talk }), key: t.project ?? "", pick: at.card ? `c:q:${at.card}` : null, title: m.text };
   const row = p?.quick?.find((x) => x.id === m.message);
-  return row ? { name: null, talk: row.talk ?? row.id, key: p.project, pick: null, title: m.text } : null;
+  return row ? { name: null, talk: row.talk ?? row.id, key: p.project ?? "", pick: null, title: m.text } : null;
 }
 
 /** {rest, quiet}: the lines that show, and the user's answers that nothing came back to, which fold into one line. */
@@ -1558,7 +1562,8 @@ export const TALKPAGE = "talk:"; // a talk where a topic's name stands (`Topics.
 export function talkView(data, id, now = Date.now(), was) {
   for (const p of data?.projects ?? []) {
     const quick = talksOn(data, p.project, now, was).find((t) => t.id === id);
-    if (quick) return { ...quick, key: p.project, topic: null, read: p.read, make: ["topic", "--", "make", id] };
+    const unfile = p.project && (p.quick ?? []).some((x) => x.box && (x.talk ?? x.id) === id); // found by its name in the words, maybe wrongly
+    if (quick) return { ...quick, key: p.project, topic: null, read: p.read, make: ["topic", "--", "make", id], ...(unfile && { unfile: ["topic", "--", "unfile", id] }) };
     for (const t of p.topics) {
       const rows = (t.page?.talk ?? []).filter((x) => (x.talk ?? x.id) === id);
       if (!rows.length) continue;

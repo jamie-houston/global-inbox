@@ -426,6 +426,15 @@ const pressable = { ...jobsGot, server: { ...jobsGot.server, list: jobsGot.serve
 const pressAt = (more, extra = {}) => ({ ...jobsAt(extra), jobs: { got: pressable, unfolded: ["job:Weekly check-in", "job:Morning note"], ...more } });
 Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly check-in", said: { "Morning note": ["Paused.", false] } }), "job-buttons-narrow": pressAt({ said: { "Weekly check-in": ["Not done. Hermes didn't take it.", true] } }, { narrow: true }) });
 
+// Questions from the box on top of Messages: on their way, answered with a long reply not opened yet, failed; and one's own page
+const boxed = (id, state, more = {}) => ({ id, talk: id, kind: "say", at: new Date(now).toISOString(), box: true, state, project: null, text: long, key: null, task: null, session: null,
+  from: { name: "jordy", kind: "person" }, to: { name: "answering run", kind: "agent" }, asked: { card: null, topic: null, talk: id }, read: "2000-01-01T00:00:00Z", came: null, ...more });
+const boxSaid = { ...said, mine: { ...said.mine, messages: [boxed("bw", "way"), boxed("bn", "none", { why: long }), ...Array.from({ length: 12 }, (_, i) => boxed(`ba${i}`, "answered",
+  { came: { text: `${long}\n\n${long}\n`.repeat(8), at: new Date(now).toISOString() }, needs: long })), ...said.mine.messages] } };
+const quickOn = (key) => ({ ...topics, projects: [{ ...topics.projects[0], project: key, topics: [], quick: [writtenThere("ba0", { box: true, reply: long, reply_at: "2026-12-21T11:20:00-06:00" })] }] });
+Object.assign(scenarios, { "messages-box": talk({}, { said: boxSaid }), "messages-box-narrow": talk({ narrow: true, column: true }, { said: boxSaid }),
+  "box-talk": topicked({ data: quickOn(null), open: "talk:ba0", proj: "" }), "box-talk-project": topicked({ data: quickOn("bandroom"), open: "talk:ba0", proj: "bandroom" }) });
+
 let failed = 0;
 const check = async ([name, state]) => {
   if (name.startsWith("view-details-")) {

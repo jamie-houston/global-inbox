@@ -863,7 +863,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
                 quick.setdefault(m.get("project"), []).append(m)
         for label, found in quick.items():
             last = seen_at.get(f"?{label}", first_look)
-            new = [m["came"]["at"] for m in found if m["came"] and last is not None and m["came"]["at"] > last]
+            new = [m["came"]["at"] for m in found if label and m["came"] and last is not None and m["came"]["at"] > last]  # with no project: the number beside Messages
             project(label).update(quick=marked(talked(found, cover, now, dead, topics=by_id), read_talks), since=iso(last), new=len(new), new_at=iso(max(new, default=None)), read=now)
     for label, found in loose.items():
         project(label)["cards"] = [{"id": c["id"], "text": cover(c, gist(c["text"])), "private": bool(c.get("private") or cover(c, "x") != "x")} for c in found if c["needs"]]

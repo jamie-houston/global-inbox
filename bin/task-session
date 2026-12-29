@@ -3131,6 +3131,7 @@ def written(me, who):
                     "text": x["text"], "about": x.get("about", ""), "key": key, "task": None, "project": m.get("project"), "state": "answered" if x["state"] == "done" else x["state"],
                     "says": " ".join(filter(None, [{"way": "On its way.", "slow": "It has your words, no reply yet.", "none": "No answer came."}.get(x["state"]), x["why"], x["needs"] and f"This needs work done: {x['needs']}", *(f"{d['words']} {d.get('title', '')}".strip() for d in x.get("did", ()))])),
                     "over": False, "session": None, "came": {"text": x["reply"], "at": x["reply_at"]} if x["reply"] else None,
+                    **({k: x[k] for k in ("box", "needs", "why", "desk", "did") if k in x} if x.get("box") else {}),
                     "asked": {"card": key, "topic": t["name"] if t and not (HIDE and t["private"]) else None, **({} if key or t else {"talk": x["talk"]})}})
     return out
 
@@ -4894,7 +4895,7 @@ def tell_talk(m):
 
 TOPICS = "topics.jsonl"  # where topics were kept before they were in the record, and where `back topics` puts them for an older version
 TOPICS_BACK = "topics.back"  # while this is there, an older version uses that file and sessions.json: they are left alone, and nothing is looked at
-TOPIC_VERBS = ("describe", "say", "note", "start", "new", "join", "add", "done", "reopen", "step", "steps", "order", "blocked", "unblock", "queue", "take-in", "seen", "put", "ask", "make", "change", "room", "ok", "not-right", "result", "picture", "more")
+TOPIC_VERBS = ("describe", "say", "note", "start", "new", "join", "add", "done", "reopen", "step", "steps", "order", "blocked", "unblock", "queue", "take-in", "seen", "put", "ask", "make", "unfile", "change", "room", "ok", "not-right", "result", "picture", "more")
 BUILDS = ("impl", "task", "unattended")  # the kinds of session that take up a topic's next step without being told which
 ON_TASK = "on_task.json"  # not in state.json, which an older version's check knows key by key
 LOOKED = "looked.json"  # {session: [state, since when]}: a change between works and idle that hasn't lasted long enough to be written
@@ -5580,7 +5581,8 @@ def topic_ask(label, words, mid=None, later=None, after=None):
         secret = bool(private_rules.names_private(text))
         mid = note_said("say", text, mid=mid, project=label, private=secret, after=after, **({"box": True} if box else {}))
         if secret:
-            note_passed(mid, "failed", why="These words are private, so no answering run gets them.")
+            note_passed(mid, "failed", why="These words are private, so they were given to nobody and stay on this Mac. To ask them, start a private "
+                        "session: launch task --private" if box else "These words are private, so no answering run gets them.")
         else:
             note_passed(mid, "sent", bare=True, run=True)
     if secret:
@@ -5604,6 +5606,19 @@ def topic_make(mid):
     topic_log("new", name, title=title, about=one_line(m["text"]), project=m["project"], hidden=bool(m.get("private")))
     topic_log("put", name, report=mid)
     return f"a topic now: {name}"
+
+
+def topic_unfile(mid):
+    """Not this project: a question from Messages was put on the project its words name, and that was the wrong one. Only the link goes."""
+    if in_session():
+        raise Stop(f"only {OWNER} takes a question off its project")
+    m = next((m for m in book().log() if m["id"] == mid and m["kind"] == "say" and not m.get("topic") and m.get("box")), None)
+    if not m or mid in record_topics.puts(topic_lines()):
+        raise Stop(f"no question from Messages {mid!r}, on no topic")
+    if not m["project"]:
+        return "it has no project"
+    note_passed(mid, record_said.NO_PROJECT)
+    return "off the project"
 
 
 def topic_change(mid, words):
@@ -7712,6 +7727,10 @@ def topic_command(a):
         return topic_ask(None if a.words[1] == "-" else a.words[1], " ".join(a.words[2:]))
     if verb == "change":
         return topic_change(a.words[1], " ".join(a.words[2:]))
+    if verb == "unfile":
+        if len(a.words) != 2:
+            raise Stop("say which: task-session topic unfile ID")
+        return topic_unfile(a.words[1])
     if verb == "make":
         return topic_make(rest)
     if verb == "ok":

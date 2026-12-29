@@ -10,6 +10,7 @@ import re
 from core import unsaved
 from core.record import Record, State
 
+NO_PROJECT = "noproject"  # "Not this project": the name in a question's words was not the project it is on
 FLAGS = ("held", "over", "closed")  # a second one of these says nothing new
 DEALT = ("written", "nothing")
 TALK = ("discuss", "reply")  # the kinds that make a card's thread
@@ -189,12 +190,18 @@ def fold(events):
             m["dealt"] = e
         elif e["how"] == "stands":
             m["stands"] = e
+        elif e["how"] == NO_PROJECT:
+            m["project"] = None
         elif e["how"].startswith("did-"):  # what the front desk did with it (`core/talks.py`)
             m.setdefault("did", []).append(e)
         elif e["how"] in ("taken", "failed", "desk"):  # what the user wrote in a topic: an answering run has it, or none will come
             m[e["how"]] = e
         elif e["how"] in ("sent", "came") and (not m[e["how"]] or e["at"] < m[e["how"]]["at"]):  # two readers may both have noted what came: the first counts
             m[e["how"]] = e
+    for m in out.values():  # a talk taken off its project: what went on it goes too
+        head = out.get(m.get("after"))
+        if head and head["project"] is None and m.get("box"):
+            m["project"] = None
     return list(out.values())
 
 

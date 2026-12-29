@@ -74,6 +74,40 @@ class Box(test_talks.Base):
     def test_a_question_that_names_a_private_note_reaches_no_run(self):
         self.box("What does private/diary.md say?")
         self.assertEqual(self.spawned, [])
+        self.assertIn("launch task --private", self.row()["why"])
+
+    def row(self):
+        return next(m for m in ts.messages()["messages"] if m["kind"] == "say")
+
+    def test_its_reply_is_new_until_the_talk_is_opened_and_counts_only_beside_messages(self):
+        mid = self.box("How many cups in a liter?")["id"]
+        self.assertEqual((self.row()["box"], self.row()["state"]), (True, "way"))
+        self.answered()
+        row = self.row()
+        self.assertLess(row["read"], row["came"]["at"])
+        none = next(p for p in ts.glance(paged=True)["projects"] if p["project"] is None)
+        self.assertEqual((none["new"], none["quick"][0]["box"]), (0, True))
+        self.later(MIN)
+        ts.talk_seen(mid)
+        row = self.row()
+        self.assertGreaterEqual(row["read"], row["came"]["at"])
+
+    def test_not_this_project_takes_the_talk_and_what_went_on_it_off_its_project(self):
+        first = self.box("Which colour for proj?")["id"]
+        self.answered()
+        self.more(first, "And the lid?")
+        self.answered()
+        self.assertEqual(ts.topic_unfile(first), "off the project")
+        self.assertEqual({m["project"] for m in ts.book().log() if m["kind"] == "say"}, {None})
+        self.assertEqual([x["project"] for x in ts.messages()["messages"] if x["kind"] == "say"], [None, None])
+        self.more(first, "Still there?")
+        self.assertIsNone(ts.book().log()[-1]["project"])
+        self.assertEqual(ts.topic_unfile(first), "it has no project")
+
+    def test_only_a_question_from_messages_is_taken_off_its_project(self):
+        self.asks()
+        with self.assertRaises(ts.Stop):
+            ts.topic_unfile(ts.book().log()[-1]["id"])
 
 
 if __name__ == "__main__":

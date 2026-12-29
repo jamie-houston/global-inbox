@@ -195,6 +195,19 @@
     const at = x.reply_at || (x.kind === "reply" ? x.at : x.came?.at), after = x.read ?? since;
     return !!at && !!after && Date.parse(at) > Date.parse(after);
   };
+  // --- a question from the box on top of Messages (`box`, `task-session topic ask - "words"`), for every screen ---
+  const ASK_WAY = "On its way… usually about half a minute, 2 minutes at most.";
+  /** What stands under the user's words in the list until the talk is opened once, or null: {words} and, of a reply, {reply}; `again`: it
+   *  failed, so Send again goes under it. `m`: a line of Messages, or a row of a page. */
+  const boxUnder = (m) => {
+    if (!m.box) return null;
+    if (m.state === "way") return { words: ASK_WAY };
+    if (m.state === "slow") return { words: sayWords(m) };
+    if (m.state === "none") return m.read && Date.parse(m.read) > Date.parse(m.at) ? null : { words: sayWords(m), again: true };
+    return unread(m) ? { reply: m.reply ?? m.came?.text ?? m.came ?? "", words: needsWords(m) } : null;
+  };
+  /** The number beside Messages: the talks from that box with a reply that wasn't opened. */
+  const boxNew = (rows) => new Set((rows ?? []).filter((m) => m.box && unread(m)).map((m) => m.talk ?? m.of ?? m.id)).size;
   /** Messages' lines, newest first, as talks: of the lines of one talk (`talk`, core/talks.py) only the newest, with what the talk began with (`began`),
    *  the newest words (`newest`) and `fresh` for the blue dot. A talk of one line stays that line. */
   function talkHeads(rows) {
@@ -428,5 +441,5 @@
     };
   }
 
-  globalThis.viewRules = { jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

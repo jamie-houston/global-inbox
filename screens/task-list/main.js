@@ -9,6 +9,7 @@ import { TASKS, keeps } from "./list-shape.js";
 import { Views } from "./list-views.js";
 import { kidsOf, Topics } from "./topics.js";
 import { bubble, note } from "./talks.js";
+import * as ask from "./ask-box.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
@@ -321,6 +322,7 @@ export default class NeedsMe extends View {
       this.waitBox.on("submit", (_e, cx) => this.press("wait", cx));
       this.dueBox = InputState.new({ placeholder: "Due YYYY-MM-DD" });
       this.dueBox.on("submit", (_e, cx) => this.setDue(cx));
+      this.box(ask.ID, "Ask anything", (cx) => ask.askPress(this, "ask", cx));
     }
     if (!this.searchBox) {
       this.searchBox = InputState.new({ placeholder: "Search" });
@@ -1142,7 +1144,7 @@ export default class NeedsMe extends View {
     for (const [key, label] of lib.WORDS) {
       if (this.alone && key === "mail") continue;
       const on = !this.sought && this.word === key;
-      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "mail" ? this.mail.label : label; // only what waits for the user has a number
+      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "messages" ? label + ask.newWords(this.data) : key === "mail" ? this.mail.label : label; // only what waits for the user has a number
       bar.child(div().id(`w-${key}`).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
         .bg(on ? t.selected : t.background).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.raised)).child(text)
         .on_click((_e, cx) => this.choose(key, cx)));
@@ -1419,10 +1421,14 @@ export default class NeedsMe extends View {
     }
     if (!rows.length && !this.data.said) list.child(div().p(14).text_size(13).text_color(t.dim).child("Loading…"));
     else if (!rows.length && !quiet.length && !lib.saidFailed(this.data)) list.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("messages", this.whoseWords)));
-    for (const r of rows) list.child(this.row(r));
-    const box = v_flex().flex_1().min_w(0).size_full().child(this.talkRow(page));
+    let under = ask.UNDER_MOST;
+    for (const r of rows) {
+      list.child(this.row(r));
+      if (r.under && (!r.under.reply || under-- > 0)) list.child(ask.underRow(this, r));
+    }
+    const box = v_flex().flex_1().min_w(0).size_full().child(ask.askRow(this)).child(this.talkRow(page));
     if (!this.narrow) box.child(this.columns(false));
-    return box.child(list).child(this.addRow());
+    return box.child(list);
   }
 
   /** A line in columns: a message's, or a task's, which has its deadline beside the date. A second press on an open task shuts it. */

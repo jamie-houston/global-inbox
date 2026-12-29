@@ -83,7 +83,7 @@ def talked(said, cover, now, dead, gone=lambda sid: False, topics=None):
             needs = NEEDS.search(reply)
             reply = NEEDS.sub("", reply).strip() if needs else reply
             covered = {**m, **(came or {})}
-            out.append({"id": m["id"], **({"card": m["card"], "about": cover(m, gist(m.get("about") or ""))} if m.get("card") else {}), "text": cover(m, m["text"]), "at": iso(m["at"]), "state": state,
+            out.append({"id": m["id"], **({"card": m["card"], "about": cover(m, gist(m.get("about") or ""))} if m.get("card") else {}), **({"box": True} if m.get("box") else {}), "text": cover(m, m["text"]), "at": iso(m["at"]), "state": state,
                         "why": cover(failed, failed.get("why") or "") if state == "none" and failed else "",
                         "reply": cover(covered, reply) if reply else "", "reply_at": iso(came["at"]) if came else None,
                         "needs": cover(covered, needs[1]) if needs else "", "talk": first(m),
@@ -130,9 +130,10 @@ def reads(lines):
 
 def marked(rows, read):
     """Rows of `talked` with `read`: a reply after it is new. One never opened counts from the first talk that was; before that the rows have
-    none, and the look at their page counts."""
+    none, and the look at their page counts. A talk from the box on Messages has no page to look at: until it is opened, all of it is new."""
     at, begun = read
-    return [{**x, "read": iso(at.get(x["talk"], begun))} if x["talk"] in at or begun else x for x in rows]
+    unopened = lambda x: 1 if x.get("box") else begun
+    return [{**x, "read": iso(at.get(x["talk"], unopened(x)))} if x["talk"] in at or unopened(x) else x for x in rows]
 
 
 def brief_old(rows, whole):

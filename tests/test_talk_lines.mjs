@@ -51,3 +51,29 @@ test("a line from the older files, which had no time, says none", () => {
   assert.equal(lib.ago("1970-01-01T00:00:00+00:00"), "");
   assert.equal(lib.ago(new Date(Date.now() - 7200000).toISOString()), "2h");
 });
+
+test("a question from the box: what stands under it until it is opened, and the number beside Messages", () => {
+  const way = { ...say("a", 9), box: true, state: "way" }, done = { ...say("b", 9, { came: "Blue.", reply_at: at(10), read: at(1) }), box: true, state: "answered" };
+  assert.match(rules.boxUnder(way).words, /^On its way/);
+  assert.deepEqual(rules.boxUnder(done), { reply: "Blue.", words: "" });
+  assert.equal(rules.boxUnder({ ...done, read: at(11) }), null); // opened
+  assert.equal(rules.boxUnder({ ...done, box: undefined }), null); // asked somewhere else
+  assert.deepEqual(rules.boxUnder({ ...way, state: "none", why: "It took too long.", read: at(1) }), { words: "No answer came. It took too long.", again: true });
+  assert.equal(rules.boxUnder({ ...way, state: "none", read: at(11) }), null);
+  assert.match(rules.boxUnder({ ...done, needs: "paint it" }).words, /^This needs work done: paint it/);
+  assert.equal(rules.boxNew([way, done, { ...done, id: "c" }, { ...done, id: "d", talk: "d" }, { ...done, talk: "e", box: false }]), 2);
+});
+
+test("a talk on no project: its line holds the reply, a press finds it, and Filter doesn't hide it while it is new", () => {
+  const asked = { id: "q", talk: "q", kind: "say", at: at(9), box: true, state: "answered", project: null, text: "Cups?", came: { text: "A little over 4.", at: at(10) }, read: at(1),
+    from: { name: "jordy", kind: "person" }, to: { name: "answering run", kind: "agent" }, asked: { card: null, topic: null, talk: "q" } };
+  const data = { said: { mine: { me: "jordy", messages: [asked] }, agents: [], failed: {} } };
+  const glance = { projects: [{ project: null, topics: [], quick: [{ id: "q", talk: "q", box: true, text: "Cups?", at: at(9), reply: "A little over 4.", reply_at: at(10), state: "done" }] }] };
+  const [row] = lib.messagesOf(data, lib.TALK, { kind: "project", value: "project:garden" });
+  assert.equal(lib.messageLine(data, row).under.reply, "A little over 4.");
+  assert.deepEqual(lib.askedOn(data, glance, "m:s:q"), { name: null, talk: "q", key: "", pick: null, title: "Cups?" });
+  const c = lib.talkView(glance, "q");
+  assert.deepEqual([c.key, c.make, c.unfile], [null, ["topic", "--", "make", "q"], undefined]);
+  glance.projects[0].project = "garden";
+  assert.deepEqual(lib.talkView(glance, "q").unfile, ["topic", "--", "unfile", "q"]);
+});
