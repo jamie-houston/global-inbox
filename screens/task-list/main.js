@@ -1535,12 +1535,13 @@ export default class NeedsMe extends View {
     const box = v_flex().w_full().min_w(0).gap(2), lines = lib.cardLines(text);
     lines.slice(0, lib.LINES).forEach((l, i) => {
       if (l.gap) return box.child(div().h(6));
-      const rich = open && /\*\*|`|(https|file):\/\//.test(l.text);
+      const rich = open && /\*\*|`|(https?|file):\/\//.test(l.text);
       let words = l.text;
       if (rich) {
         const markdown = lib.marked(l.text);
         words = TextView.markdown(`${id}-${i}`, markdown).raw_html(false)
-          .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.mail.openUrl(to, cx); });
+          .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.mail.openUrl(to, cx); })
+          .selectable(true); // so an address can be copied
         for (const [from, to] of lib.boldRanges(markdown)) words = words.highlight_range(from, to, theme().border); // Herdr's font shows no bold
       }
       // flex_1 only beside a mark: in a column it would take the line's height away

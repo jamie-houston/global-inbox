@@ -837,18 +837,21 @@ export const planReply = (form, state, words) => globalThis.planRules.planReply(
 // The addresses in a card's words, to be pressed where they stand. The phone page's rule (core/page.js): data from a session, so https only,
 // no name before an @, and what shows is where it goes. The Mac also opens a file of its own that only shows something: never a program,
 // nothing from Downloads, nothing private. The dot or bracket after one is the sentence's, not the address's.
-const ADDRESS = /((?:https:\/\/|file:\/\/\/)[^\s<>"`|“”«»]+)/i;
+const ADDRESS = /((?:https?:\/\/|file:\/\/\/)[^\s<>"`|“”«»]+)/i;
 const SHOWN_ONLY = /\.(html?|pdf|png|jpe?g|gif|webp|md|txt)$/i;
 
 /** A card's text as lines to draw (core/plan.js). */
 export const cardLines = (text) => globalThis.planRules.cardLines(text);
+
+const LOCAL_HOST = /^(?:(?:[^.]+\.)*localhost|127\.0\.0\.1|\[::1\])$/;
 
 /** The address as it may be opened and shown, or null. */
 export function openable(found) {
   let url = null, path = "";
   try { url = new URL(found); path = decodeURIComponent(url.pathname); } catch { return null; }
   if (url.username || url.password) return null;
-  if (url.protocol === "https:") return url.href === `${found}/` ? found : url.href;
+  // plain http only for this Mac: a dev server
+  if (url.protocol === "https:" || url.protocol === "http:" && LOCAL_HOST.test(url.hostname)) return url.href === `${found}/` ? found : url.href;
   if (url.protocol !== "file:" || url.host || url.search || !SHOWN_ONLY.test(path)) return null;
   if (/\/\/|[\x00-\x1f\x7f]/.test(path)) return null; // written to look like another path
   return /[^/]\/private\/|\/downloads\//i.test(path) ? null : url.href; // a private folder under any other; /private/tmp is macOS's own
