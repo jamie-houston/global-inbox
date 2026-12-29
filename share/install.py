@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 HERE, REMOVE = sys.argv[1], sys.argv[2] == "--remove"
@@ -14,6 +15,7 @@ HERDRS = ("gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json")  # Herdr writes these 
 CLAUDE = f"{HOME}/.claude/settings.json"
 SETTINGS = f"{HOME}/.config/gi/settings.json"
 NOTES = f"{HOME}/overview-notes"
+PAGE = f"{HOME}/Library/LaunchAgents/com.overview.local-page.plist"  # there once the page for this Mac's browsers was opened (adapters/local_page_mac.py)
 NEW = ".overview-new"  # what a file is called until all of it is there
 COMMANDS = ("task-session", "gi", "job", "items", "session-start-hook", "private-guard")
 LINKS = {**{f"{HOME}/.local/bin/{n}": f"{HERE}/bin/{n}" for n in COMMANDS},
@@ -189,6 +191,8 @@ def remove():
     for path in (*made["files"], CLAUDE, BEFORE, RECORD):  # of a run that was cut off
         if os.path.isfile(os.path.realpath(path) + NEW):
             os.remove(os.path.realpath(path) + NEW)
+    if os.path.lexists(PAGE):
+        subprocess.run([sys.executable, f"{HERE}/bin/task-session", "local-page", "off"], stdin=subprocess.DEVNULL, capture_output=True)
     left = []
     for path in [*made["links"], *made["files"]]:
         if ours(path):
@@ -219,6 +223,8 @@ def remove():
         if os.path.exists(path):
             os.remove(path)
     remove_empty(reversed(made["folders"]))
+    if os.path.lexists(PAGE):
+        print(f"The page in your browser couldn't be taken away. In Terminal: launchctl bootout gui/{os.getuid()}/com.overview.local-page; rm {short(PAGE)}")
     for path in left:
         print(f"Left alone, it isn't as we made it: {short(path)}")
     print("Overview is removed. Still there, and yours: ~/.config/gi (settings), ~/.local/state/gi and ~/.local/state/task-session (the record), "
