@@ -1096,26 +1096,54 @@ OWN_TOOLS = {"Read", "Edit", "Write", "MultiEdit", "NotebookEdit"}
 PATH_WORD = re.compile(r"(?i)path|file|folder|dir|uri|url|root|source|src|note$|notes$")
 
 
+def as_grep_takes(glob):
+    """Grep's `glob` as the patterns it hands on: split at spaces, and at commas in a word without braces."""
+    return [p for word in glob.split() for p in ([word] if "{" in word else word.split(","))]
+
+
+def reached(judge, where, part):
+    """Where the search for one pattern starts: that folder, what it may really be, and the rest of the pattern."""
+    part = os.path.expanduser(part)
+    fixed = re.split(r"[*?\[{\\!]", part)[0]
+    if "/" not in part:  # it fits at any depth
+        fixed = ""
+    elif fixed != part:
+        fixed = fixed[:fixed.rfind("/") + 1]
+    base = judge.raw(os.path.join(where, fixed))
+    return base, {judge.full(base), really(base)}, part[len(fixed):]
+
+
+def goes_up(rest):
+    return re.search(r"(^|[/{,])\.\.([/},]|$)", rest)
+
+
+def stays_out(judge, where, glob):
+    """Does this `glob` keep an ordinary Grep out of private/, in a folder that holds it? Either every pattern that takes files in starts
+    with a folder that has no private/ under it, or there is none and private/ is left out."""
+    parts = as_grep_takes(glob)
+    wanted = [p for p in parts if not p.startswith("!")]
+    if not wanted:
+        return any(map(leaves_out, parts))
+    for part in wanted:
+        base, seen, rest = reached(judge, where, part)
+        if not re.match(r"(?!private\b)\w[\w.-]*/", part) or any(map(is_private, seen)) or judge.holds(base) or goes_up(rest):
+            return False
+    return True
+
+
 def names_refused(judge, tool, given):
     """For a run that only reads and runs unwatched (`launch`: answer, room): no file names from a folder that holds private/, and
     nothing of the vault's hidden folders: git's index lists every name, and others keep old copies."""
     where = given.get("path") or given.get("file_path") or "."
     pattern = (given.get("pattern") if tool == "Glob" else given.get("glob")) or "" if tool != "Read" else ""
-    parts = [pattern] if tool == "Glob" else [p for word in pattern.split() for p in ([word] if "{" in word else word.split(","))]  # as Grep takes them
+    parts = [pattern] if tool == "Glob" else as_grep_takes(pattern)
     for part in parts or [""]:
-        part = os.path.expanduser(part)
-        fixed = re.split(r"[*?\[{\\!]", part)[0]
-        if "/" not in part:  # it fits at any depth
-            fixed = ""
-        elif fixed != part:
-            fixed = fixed[:fixed.rfind("/") + 1]
-        base = judge.raw(os.path.join(where, fixed))  # the folder the search starts in
-        seen = {judge.full(base), really(base)}
+        base, seen, rest = reached(judge, where, part)
         if any(p.lower().startswith(f"{VAULT}/.".lower()) or under_vault(p) and re.search(r"(?i)/\.git(/|$)", p) for p in seen):
             raise Refused("Refused: the vault's hidden folders name private files too. Do without them.")
         if any(map(is_private, seen)):
             raise path_refused()
-        if tool != "Read" and (judge.holds(base) or re.search(r"(^|[/{,])\.\.([/},]|$)", part[len(fixed):])):
+        if tool != "Read" and (judge.holds(base) or goes_up(rest)):
             raise whole_refused("name a folder like areas, as `path` or at the start of the pattern")
 
 
@@ -1138,7 +1166,7 @@ def refusal(tool, given, cwd):
             judge.go(judge.full(where))
             if not pattern.startswith("!"):
                 judge.check(pattern.translate(LIVE), names=True)
-            if tool == "Grep" and (holds(judge.cwd) or judge.holds(raw)) and not (pattern.startswith("!") and leaves_out(pattern)) and not re.match(r"(?!private\b)\w[\w.-]*/", pattern):
+            if tool == "Grep" and (holds(judge.cwd) or judge.holds(raw)) and not stays_out(judge, raw, pattern):
                 raise whole_refused("set `path` to a folder like areas, or `glob` to `!private/**`")
         elif tool == "WebFetch":
             judge.address(given.get("url") or "")

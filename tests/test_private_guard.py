@@ -174,6 +174,22 @@ class Guard(unittest.TestCase):
         for tool, given in allowed:
             self.assertIsNone(self.before(tool, given, cwd=areas, **only), (tool, given))
 
+    def test_an_ordinary_search_gets_no_way_round_by_its_glob(self):
+        v, areas, name = self.v, f"{self.v}/areas", os.path.basename(self.v)
+        docs, asked = os.path.dirname(v), {"pattern": "hall", "output_mode": "content"}
+        os.symlink(f"{v}/private", f"{areas}/in")
+        self.addCleanup(os.remove, f"{areas}/in")
+        refused = [{"path": v, "glob": "areas/** private/**"}, {"path": v, "glob": "areas/**,private/**"}, {"path": v, "glob": "areas/** *.md"}, {"path": v, "glob": "areas/** **"},
+                   {"path": v, "glob": "!private/** **"}, {"path": v, "glob": "!x private/**"}, {"path": v, "glob": "areas/../**"}, {"path": v, "glob": "areas/in/**"},
+                   {"path": docs, "glob": f"{name}/**"}, {"path": docs, "glob": f"{name}/*/*.md"}, {"path": self.home, "glob": "Documents/**/*.md"}]
+        for given in refused:
+            self.assertTrue(self.before("Grep", {**asked, **given}), given)
+        allowed = [{"path": v, "glob": "areas/**"}, {"path": v, "glob": "areas/** !**/*.png"}, {"path": v, "glob": "areas/**/*.{md,txt}"}, {"path": v, "glob": "!private/**"},
+                   {"path": v, "glob": "!private/** !*.png"}, {"path": v, "glob": "!private/** areas/**"}, {"path": areas, "glob": "*.md *.txt"}, {"path": f"{v}/areas/a.md"},
+                   {"path": docs, "glob": f"{name}/areas/**"}, {"path": f"{self.home}/src/x", "glob": "src/** *.md"}]
+        for given in allowed:
+            self.assertIsNone(self.before("Grep", {**asked, **given}), given)
+
     def test_an_odd_mark_counts_as_one(self):
         for odd in ("", "0", "no"):
             self.assertTrue(self.before("Glob", {"pattern": "**/*.md", "path": self.v}, env={"GI_READS_ONLY": odd}), odd)
