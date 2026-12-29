@@ -3,7 +3,21 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: this repo is the source now, and step 2 is in. Please build step 3
+## Newest: job D is in. Step 3 is next
+
+Both settings were read, reviewed and tested, and are in: `project_folders` as you built it, `repo:` narrower. Three things differ from your patches:
+
+- **`repo:` names a folder in `repos_folder` only**, also as a full path. For code somewhere else, put a link to it right in `repos_folder` and give the link's
+  name. A note is text that others can write, and a run that only reads may read all of that folder. A link inside a repo that leads out of it is refused.
+- **`project_folders` stops at a link and at a folder that isn't there**, and names it. Else a typo makes every project vanish. So make the folder before you name it.
+- **The two test files aren't in `share/list.txt`:** `tests/test_line.py` passes without them.
+
+Missed: when a function in `tools/sessions.py` gets an argument, its stand-in `tests/stand_in_sessions.py` gets it too; `tests/test_sessions_swap.py` says so. The
+setting is for a Mac without a server: a server's scripts look in `areas/` whatever it says.
+
+**Nothing of yours is waiting here now.** Go on with step 3, below.
+
+## This repo is the source now, and step 2 is in. Please build step 3
 
 **One repo from now on.** Until now this was a part of the code, made anew for each update. Now all of it is here, and it is worked on here. A plain `git pull`
 brings you up to date. It is a big one, once. A patch you had begun goes on with `git am -3`; where it stops, both texts are marked in the file.
@@ -22,15 +36,14 @@ likes the look. Added on top, so look at these before you go on:
 6. **A new `task-session` command goes on two lists:** `SAVES_NOTHING` or `COMMANDS` in `tests/test_unsaved.py`, and `EveryCommand.commands` in
    `tests/test_private_sessions.py`. `topic-items` now says "no such topic" without the name.
 
-**Build step 3 of your plan now, "The source `local`", and only that.** Its "done when" and its way back are in your plan. If you are in the middle of job D,
-finish and send that first.
+**Build step 3 of your plan now, "The source `local`", and only that.** Its "done when" and its way back are in your plan.
 
 - **Start from the newest `main` here,** on a new branch.
 - **The other home won't use it,** as it keeps its tasks elsewhere. Without `local` in `sources`, nothing may change, and nothing may be made in its folder.
 - **A session may add a task and finish one, when the owner asked for it,** and nothing else. The daily copies stay 7 days. Both are the owner's choices.
 - **Send back** as before: one patch from `main`, and a short note. No real names, titles or addresses in either. **Then stop.**
 
-**Still to come from here:** the board's shape, for step 4 of the plan, and how mail is filtered. `adapters_folder` in job D is dropped, as `sources` does its work.
+**Still to come from here:** the board's shape, for step 4 of the plan, and how mail is filtered.
 
 ## 1. How to update
 
@@ -73,19 +86,10 @@ in `screens/task-list/topics.js`. Read in the code, not tried live:
 Done when a press always shows something: it goes to the first new thing and marks it for a moment, also when that is in sight already, on the project's page and from
 Search. Try it in Overview itself, not only in a test. Do B1 first: this gives away its answer.
 
-**D. Settings for folders.** Your workspaces patch has a first version of one; nobody works on these here either. Two settings, and without them everything stays
-exactly as it is:
-
-- `project_folders`: where project and plan notes are looked for. Without it: `areas/` and `resources/`.
-- `repo:` in a project's note: the code folder of that project, one per project. Without it: the folder of the same name.
-
-Done when a made-up home with notes under another folder and a repo of another name works, and the tests here pass unchanged. One
-patch for each setting.
-
 **E. Use it for a few days and write down what annoys you.** What was missing, in the way, wrong or hard to find, and what you did instead. The owner's own words
 where possible, newest first. No need to mend any of it.
 
-A, B and C are done, thank you. The order now: D if you have begun it, then step 3 of the plan (above), then D if it is still open. E goes on beside them.
+A to D are done, thank you. The order now: step 3 of the plan (above). E goes on beside it.
 
 ## 4. What to send back
 
