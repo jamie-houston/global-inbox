@@ -3,7 +3,44 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: Local pages has its yes, without a passkey. Two jobs: step 4, then Local pages
+## Newest: everything you sent is in. One job: the second patch of Local pages
+
+**Own tasks, the three starting views, links to this computer on a card, and the first patch of Local pages** were read, reviewed and tested, and are in. `git pull` brings them.
+
+**Added on top of own tasks and the links:**
+
+1. **The last board follows the rules of the list itself** (`may_keep` and `forgotten` in `adapters/own_tasks.py`). It goes for another agent, and when the setting goes, turns private or a server comes. It is written 0600, and `items forget` empties it.
+2. **A put-off that the source will never take is let go,** and the list goes on.
+3. **`finished` is only asked if `about` says so.**
+4. **Overview doesn't save the lines of tasks it added and that are on the list by now** (`save()` in `main.js`).
+5. **`test_private_at_home` sets up a computer that had the values,** whichever one runs it. The exit code 0 with JSON was a refusal, so your guard is fine.
+6. **`openable` has a test,** in `tests/test_card_words.mjs`, and `docs/screens.md` has the rule.
+7. **`bin/items` takes the state folder from `tools/private_rules.py`:** `tests/test_line.py` refuses a second place that names it.
+
+### The job: Local pages, second patch. Yes, build it
+
+The page that shows is taken in, with small repairs. Start from the newest `main`, not from your own copy: Messages has a new box on top, and the page's files changed with it. What the second patch may do stands further down, under "Second patch: the buttons"; this comes on top of it.
+
+- **What we changed:** "Send again" on Messages and "Start" under a talk were still there on this page. A look at the topics that was still going on could bring the folder back after the page was taken away. `install.sh --remove` takes the page away too; the owner said yes to that.
+- **Name each press that is allowed:** an answer, a plan's answers and notes, put off. Every other POST stays 405, and the test that presses everything keeps saying so for the rest. No box on Messages, no "Send again", no "Start".
+- **A press needs the browser's key.** Today the only POST is the trade of the code, which needs none: don't let a press go in by that door. `Host`, `Origin` and `Content-Type` as now, before the words are read.
+- **The server leaves out `buttons` and `do` today.** Send only those of the presses above, and never on a private card.
+- **The ids on this page are its own.** Find the card from this page's id on the server; never take a card's real name from the browser.
+- **Save it as `task-session answer` does,** never as a press from the phone, and let the refusals of that command reach the page in its own words.
+- **One press counts once,** also sent twice or after a restart of the page: it ends after ten minutes, so what was used can't be kept in memory only.
+- **A plan that changed, or a card that turned private or was answered since it was shown, is refused.**
+- **The ten seconds of Undo run in the browser.** Closing the page in them must not lose the answer without a word.
+- **Say in the docs** that before going back to an older version the setting has to come out: an older one doesn't know the page, and its launchd entry stays.
+- **Try by hand and tell us:** Safari, and notes that are in Documents.
+
+One patch from `main` and a short note, in a zip. **Then stop.**
+
+**The old tabs:** your description came and is just what was needed, thank you. A plan is with the owner. Build nothing for it yet.
+
+## Before that: Local pages has its yes, without a passkey, and step 4
+
+Both jobs here are done, but for the second patch.
+
 
 **Step 3, the source `local`,** was read, reviewed and tested, and taken as it was. `git pull` brings it. Added on top:
 
