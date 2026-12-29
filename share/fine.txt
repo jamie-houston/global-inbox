@@ -644,3 +644,5 @@ tests/test_project_repo.py | ~/code | a made-up path
 tests/test_project_repo.py | ~/notes/private | a folder of the test's made-up notes
 tests/test_project_repo.py | ~/code/src/green-things | a made-up path
 tests/test_project_repo.py | ~/elsewhere | a made-up path
+sources/local | abcdefghjkmnpqrstuvwxyz23456789 | the letters and digits a task's id is drawn from
+tests/test_local.py | 4539578763621486 | a made-up card number that is known as an example, to see it refused
