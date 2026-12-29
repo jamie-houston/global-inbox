@@ -1,0 +1,17 @@
+# The Orchestrator: one named Remote Control session in its own dir (the fallback that was decided:
+# server mode in the vault cannot give a named session its own CLAUDE.md or settings).
+# /home/hermes/orchestrator must be trusted once (interactive prompt, the owner).
+[Unit]
+Description=Claude Code Remote Control (orchestrator)
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=/home/hermes/orchestrator
+Environment=PATH=/home/hermes/.local/bin:/home/hermes/.hermes/node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/hermes/.local/bin/claude remote-control --name orchestrator --spawn session --settings /home/hermes/orchestrator/settings.json
+Restart=always
+RestartSec=300
+MemoryMax=1000M
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,209 @@
+{
+ "columns": {
+  "backlog": [
+   {
+    "id": "t9104",
+    "source": "backlog",
+    "title": "Someday: reseal the deck",
+    "context": null,
+    "minutes": null,
+    "priority": 4,
+    "due": null,
+    "target": null,
+    "deadline": null,
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "home",
+    "note": null,
+    "project": null,
+    "topics": [],
+    "description": "",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {},
+    "recurring": false,
+    "folder": null,
+    "n": 4,
+    "under": null,
+    "asleep": null
+   }
+  ],
+  "todo": [
+   {
+    "id": "t9105",
+    "source": "todoist",
+    "title": "Paint the shed",
+    "context": "errands",
+    "minutes": null,
+    "priority": 3,
+    "due": null,
+    "target": null,
+    "deadline": "2000-02-01",
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "work",
+    "note": null,
+    "project": null,
+    "topics": [],
+    "description": "",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {},
+    "recurring": false,
+    "folder": null,
+    "n": 0,
+    "under": null,
+    "asleep": null
+   },
+   {
+    "id": "t9101",
+    "source": "todoist",
+    "title": "Call the plumber",
+    "context": "phone",
+    "minutes": 10,
+    "priority": 1,
+    "due": "2000-01-01",
+    "target": null,
+    "deadline": null,
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "home",
+    "note": null,
+    "project": null,
+    "topics": [
+     "bandroom-remodel"
+    ],
+    "description": "",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {},
+    "recurring": false,
+    "folder": null,
+    "n": 1,
+    "under": null,
+    "asleep": null
+   }
+  ],
+  "doing": [
+   {
+    "id": "t9102",
+    "source": "todoist",
+    "title": "Order the paint",
+    "context": "computer",
+    "minutes": 30,
+    "priority": 2,
+    "due": null,
+    "target": null,
+    "deadline": null,
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "home",
+    "note": null,
+    "project": null,
+    "topics": [
+     "doing"
+    ],
+    "description": "Continue: mac 11111111-2222-3333-4444-555555555555 /tmp/x\nLeft off: picked the colour\nQuestion: Which colour? [choose: red | blue]\nQuestion: Is the quote enough? [yes/no]",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {
+     "continue": "mac 11111111-2222-3333-4444-555555555555 /tmp/x",
+     "left off": "picked the colour",
+     "question": "Is the quote enough? [yes/no]"
+    },
+    "recurring": false,
+    "folder": null,
+    "n": 3,
+    "under": null,
+    "asleep": null
+   }
+  ],
+  "waiting": [
+   {
+    "id": "t9103",
+    "source": "todoist",
+    "title": "Wait for the quote",
+    "context": "waiting",
+    "minutes": null,
+    "priority": 4,
+    "due": "2000-01-02",
+    "target": null,
+    "deadline": null,
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "home",
+    "note": null,
+    "project": null,
+    "topics": [],
+    "description": "",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {},
+    "recurring": true,
+    "folder": null,
+    "n": 2,
+    "under": "made-up",
+    "asleep": 1797900000000
+   }
+  ],
+  "done": [
+   {
+    "id": "t9106",
+    "source": "todoist",
+    "title": "Finished already",
+    "context": "home",
+    "minutes": null,
+    "priority": 4,
+    "due": null,
+    "note": null,
+    "project": null,
+    "area": "home",
+    "topics": [
+     "home"
+    ],
+    "done": "2030-01-01T12:00:00.000000Z"
+   }
+  ]
+ },
+ "facets": {
+  "areas": [
+   "home",
+   "work"
+  ],
+  "projects": [],
+  "topics": [
+   "bandroom-remodel"
+  ],
+  "contexts": [
+   "errands",
+   "phone",
+   "computer"
+  ]
+ },
+ "today": "2030-01-01",
+ "notes": {
+  "*": true
+ },
+ "areas": {
+  "*": "home"
+ },
+ "asks": [],
+ "put_off": {
+  "*": 1797900000000
+ }
+}

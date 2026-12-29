@@ -1,0 +1,176 @@
+"""Run now, Pause and Turn on again (an earlier story), on made-up jobs and a stand-in for `hermes` that keeps them in a file.
+
+    python3 -m unittest test_jobs_press      (from this folder)
+"""
+import json, os, stat, sys, tempfile, time, unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parents[2] / "hermes"
+sys.path.insert(0, str(HERE))
+import jobslist  # noqa: E402
+from test_jobs import NOW, job  # noqa: E402
+
+STAND_IN = f"""#!{sys.executable}
+import json, sys, time
+from pathlib import Path
+here = Path(__file__).parent
+do, ident = sys.argv[2], sys.argv[3]
+with open(here / "calls", "a") as f: f.write(do + " " + ident + "\\n")
+data = json.loads((here / "jobs.json").read_text())
+j = next(j for j in data["jobs"] if j["id"] == ident)
+how = (here / "how").read_text() if (here / "how").exists() else ""
+if how == "refuses":
+    print("Failed to " + do + " job: a secret-looking thing"); sys.exit(1)
+if do == "run":
+    if how in ("slow", "silent"):
+        if how == "slow":
+            j["fire_claim"] = {{"at": "2030-03-10T12:00:00+00:00"}}
+            (here / "jobs.json").write_text(json.dumps(data))
+        time.sleep(1.5)
+    print("Triggered job: x")
+    print("  " + {{"": "Ran now: succeeded.", "slow": "Ran now: succeeded.", "silent": "Ran now: succeeded.", "bad": "Ran now: failed.",
+                   "busy": "Job is already running (a scheduler tick or another manual run is executing it); not started again.",
+                   "later": "It will run on the next scheduler tick."}}[how])
+    sys.exit(1 if how == "bad" else 0)
+if do == "edit":  # as Hermes: a new time to run is worked out only for a job that is on
+    assert sys.argv[4:] == ["--schedule", j["schedule"]["expr"]], sys.argv
+    if j["enabled"] and how != "stuck": j["next_run_at"] = "2030-03-11T19:00:00+00:00"
+    (here / "jobs.json").write_text(json.dumps(data))
+elif how != "deaf":
+    j.update(enabled=do == "resume", state="paused" if do == "pause" else "scheduled")
+    (here / "jobs.json").write_text(json.dumps(data))
+"""
+
+WORDS = {"digest": {"press": ["run", "pause"]}, "sorter": {"press": ["run"]}, "asker": {"press": ["pause"]}, "keeper": {}}
+
+
+class Press(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.at = Path(folder.name)
+        hermes = self.at / "hermes"
+        hermes.write_text(STAND_IN)
+        hermes.chmod(hermes.stat().st_mode | stat.S_IXUSR)
+        self.jobs(job("digest"), job("sorter"), job("asker"), job("keeper"), job("other"))
+        for name, value in (("CRON", self.at), ("HERMES", str(hermes)), ("WAIT", 0.5), ("words", lambda: WORDS), ("PRESSED", {}), ("RUNNING", {})):
+            patch = mock.patch.object(jobslist, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def jobs(self, *jobs):
+        (self.at / "jobs.json").write_text(json.dumps({"jobs": list(jobs)}))
+
+    def how(self, words):
+        (self.at / "how").write_text(words)
+
+    def calls(self):
+        return (self.at / "calls").read_text().splitlines() if (self.at / "calls").exists() else []
+
+    def test_run_now_says_what_hermes_said(self):
+        self.assertEqual(jobslist.press("digest", "run"), (200, "It ran, and Hermes says it went well."))
+        self.assertEqual(self.calls(), ["run id-digest"])
+
+    def test_every_other_job_or_word_is_refused_and_hermes_not_asked(self):
+        for name, do in (("keeper", "run"), ("keeper", "pause"), ("other", "run"), ("nobody", "run"), ("sorter", "pause"), ("sorter", "resume"),
+                         ("asker", "run"), ("digest", "remove"), ("digest", "edit"), ("digest", ""), ("id-digest", "run"), (None, "run"),
+                         (["digest"], "run"), ("digest", ["run"])):
+            code, said = jobslist.press(name, do)
+            self.assertEqual((code, said), (403, jobslist.NOT_A_BUTTON), (name, do))
+        self.assertEqual(self.calls(), [])
+
+    def test_pressed_twice_runs_once_and_says_the_same(self):
+        first, second = jobslist.press("digest", "run"), jobslist.press("digest", "run")
+        self.assertEqual(first, second)
+        self.assertEqual(self.calls(), ["run id-digest"])
+
+    def test_two_at_the_same_moment_run_once(self):
+        import threading
+        self.how("slow")
+        got = []
+        both = [threading.Thread(target=lambda: got.append(jobslist.press("digest", "run"))) for _ in range(2)]
+        [t.start() for t in both]
+        [t.join() for t in both]
+        self.assertEqual(self.calls(), ["run id-digest"])
+        self.assertEqual(len(set(got)), 1)
+
+    def test_one_that_takes_long_is_said_as_started_only_when_hermes_says_so(self):
+        self.how("slow")
+        self.assertEqual(jobslist.press("digest", "run"), (200, "Hermes has started it. Its last run will say how it ends."))
+        self.how("silent")
+        self.assertEqual(jobslist.press("sorter", "run"), (200, "Hermes hasn't said yet that it started. Look at its last run in a minute."))
+
+    def test_still_running_after_a_minute_isnt_started_again(self):
+        self.how("slow")
+        jobslist.press("digest", "run")
+        jobslist.PRESSED.clear()  # as after the minute a press is remembered
+        self.assertEqual(jobslist.press("digest", "run"), (409, "It is still running, so it wasn't started again."))
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_what_didnt_go_well_is_not_called_done(self):
+        for how, code, said in (("bad", 200, "It ran, and Hermes says it failed."),
+                                ("busy", 409, "It is already running, so it wasn't started again."),
+                                ("later", 200, "Hermes will start it within a minute."),
+                                ("refuses", 502, "Not done. Hermes didn't take it.")):
+            jobslist.PRESSED.clear()
+            self.how(how)
+            self.assertEqual(jobslist.press("digest", "run"), (code, said), how)
+
+    def test_pause_and_on_again(self):
+        self.assertEqual(jobslist.press("asker", "pause"), (200, "Paused."))
+        self.assertEqual(jobslist.press("asker", "pause"), (200, "Paused."))
+        self.assertEqual(self.calls(), ["pause id-asker"])
+        code, said = jobslist.press("asker", "resume")
+        self.assertEqual(code, 200)
+        self.assertTrue(said.startswith("On again."), said)
+        self.assertEqual(jobslist.press("asker", "resume")[0], 200)
+        self.assertEqual(self.calls(), ["pause id-asker", "resume id-asker"])
+
+    def test_on_again_after_a_missed_run_waits_for_the_next_one(self):
+        """Hermes would make up for the missed run at once: the dinner question at two in the afternoon."""
+        missed = job("asker", enabled=False, state="paused", next_run_at="2020-01-01T08:00:00+00:00", schedule={"kind": "cron", "expr": "0 19 * * *"})
+        self.jobs(missed)
+        code, said = jobslist.press("asker", "resume")
+        self.assertEqual((code, said), (200, "On again. Its next run is Monday at 7:00 pm."))
+        self.assertEqual(self.calls(), ["resume id-asker", "edit id-asker"])
+        self.jobs(missed)
+        self.how("stuck")
+        self.assertEqual(jobslist.press("asker", "resume"), (200, "On again. A run was missed while it was paused, so Hermes may run it once now."))
+
+    def test_a_paused_one_is_not_run_as_that_would_turn_it_on(self):
+        self.jobs(job("digest", enabled=False, state="paused"))
+        self.assertEqual(jobslist.press("digest", "run"), (409, "It is paused. Turn it on first."))
+        self.assertEqual(self.calls(), [])
+
+    def test_hermes_that_says_nothing_happened_or_changes_nothing(self):
+        self.how("deaf")
+        self.assertEqual(jobslist.press("asker", "pause"), (502, "Not done. Hermes didn't take it."))
+
+    def test_no_hermes_to_ask(self):
+        with mock.patch.object(jobslist, "HERMES", str(self.at / "gone")):
+            self.assertEqual(jobslist.press("digest", "run"), (502, "Not done. Hermes couldn't be asked."))
+
+
+class Buttons(unittest.TestCase):
+    """What the list says may be pressed now."""
+
+    def pressable(self, *jobs):
+        return {j["id"]: j["press"] for j in jobslist.listing(list(jobs), {**WORDS, "off": {"press": ["run"]}}, [], {}, [], NOW)}
+
+    def test_by_the_words_and_whether_it_is_on(self):
+        self.assertEqual(self.pressable(job("digest"), job("sorter"), job("asker"), job("keeper")),
+                         {"digest": ["run", "pause"], "sorter": ["run"], "asker": ["pause"], "keeper": []})
+        self.assertEqual(self.pressable(job("digest", enabled=False), job("asker", enabled=False), job("off", enabled=False)),
+                         {"digest": ["resume"], "asker": ["resume"], "off": []})
+
+    def test_the_words_file_gives_what_was_decided(self):
+        words = json.loads((HERE / "jobs.about.json").read_text())
+        self.assertLessEqual({"calendar-enrich", "gmail-triage", "weekly-checkin"},  # An install adds the private jobs
+                             {n for n, w in words.items() if "run" in w.get("press", [])})
+        self.assertEqual(sorted(n for n, w in words.items() if "pause" in w.get("press", [])), ["dinner-checkin", "gmail-audit", "weekly-checkin"])
+
+
+if __name__ == "__main__":
+    unittest.main()

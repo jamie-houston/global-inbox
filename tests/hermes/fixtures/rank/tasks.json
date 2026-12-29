@@ -1,0 +1,21 @@
+{
+  "today": "2026-12-18",
+  "pins": {"pinned": {"pin_until": "2026-12-20"}, "lapsed": {"pin_until": "2026-12-17"}},
+  "completed_steps": {},
+  "tasks": [
+    {"id": "other", "content": "Other undated p1", "labels": ["computer", "m.10"], "priority": 4},
+    {"id": "later", "content": "Dated later, no deadline", "labels": ["computer", "m.10"], "due": {"date": "2027-03-01"}},
+    {"id": "lapsed", "content": "Pin lapsed", "labels": ["computer", "m.10", "pin"]},
+    {"id": "imp", "content": "Undated important", "labels": ["computer", "m.10", "important"]},
+    {"id": "dl-far", "content": "Deadline February", "labels": ["computer", "m.10"], "due": {"date": "2027-01-29"}, "deadline": {"date": "2027-02-01"}},
+    {"id": "dl-near", "content": "Deadline January", "labels": ["computer", "m.10"], "due": {"date": "2026-12-30"}, "deadline": {"date": "2027-01-02"}},
+    {"id": "appt", "content": "Appointment tomorrow", "labels": ["phone", "m.30"], "due": {"date": "2026-12-19T14:00:00"}},
+    {"id": "start", "content": "Start-by today", "labels": ["computer", "m.10"], "due": {"date": "2026-12-18"}, "deadline": {"date": "2026-12-21"}},
+    {"id": "wait", "content": "Follow-up due", "labels": ["waiting"], "due": {"date": "2026-12-18"}},
+    {"id": "wait-not", "content": "Follow-up not due", "labels": ["waiting", "pin"], "due": {"date": "2026-12-25"}},
+    {"id": "past", "content": "Deadline past, unlabelled", "labels": [], "due": {"date": "2026-12-14"}, "deadline": {"date": "2026-12-17"}},
+    {"id": "pinned", "content": "Pinned, unlabelled", "labels": ["pin"]},
+    {"id": "untagged", "content": "Unlabelled undated", "labels": []},
+    {"id": "cap", "content": "Capture", "labels": ["capture", "pin"]}
+  ]
+}

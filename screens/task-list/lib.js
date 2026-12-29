@@ -1597,22 +1597,22 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
     }
   }
   const cut = (key, list) => {
-    const first = list.findIndex((x) => x.fresh), keep = Math.max(PAGE_SHOWN, first < 0 ? 0 : list.length - first); // nothing new is left out
-    return all.has(key) || list.length <= keep ? { list, more: 0 } : { list: list.slice(-keep), more: list.length - keep };
+    const kept = all.has(key) ? list : list.filter((x, i) => i >= list.length - PAGE_SHOWN || x.fresh || x.thread?.some((m) => m.fresh)); // nothing new is left out
+    return { list: kept, more: list.length - kept.length };
   };
   const answers = page.answers.map((a) => ({ id: a.id, about: clip(a.about, 200), text: a.text, when: when(a.at), fresh: fresh(a.at) }));
   const came = [...(t.notes ?? []).map((n) => ({ id: `note-${n}`, text: `Note: ${n}`, note: n, when: "", fresh: false })),
     ...page.came.map((x) => ({ id: x.id, text: x.kind === "step" ? `✓ Step done: ${x.text}` : x.kind === "you" ? `You: ${x.text}` : x.kind === "reply" ? `Reply: ${x.text}` : x.text,
       left: x.left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(x.left) ? `Left: ${x.left}` : "", when: when(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put, thread: (x.thread ?? []).map((m) => ({ text: `${m.you ? "You" : "Reply"}: ${m.text}`, when: when(m.at), fresh: !m.you && fresh(m.at) })) }))];
-  const asked = (page.asked ?? []).filter(fresh).length;
+  const asks = t.cards.map((x) => fresh(x.at));
   const open = t.sessions.some((e) => ["works", "waits", "idle"].includes(e.state));
   const talk = (page.talk ?? []).map((x, i, all) => ({ ...talkRow(x, when), fresh: globalThis.viewRules.unread(x, since),
     start: x.needs && !x.did && !x.desk && i === all.length - 1 && !open && !t.private ? ["topic", "--", "start", t.name] : null }));
   const over = globalThis.viewRules.doneOf(t); // of one that is done: what came out, and how to see it
   const runs = (list) => (list ?? []).map((b) => ({ ...b, ...(b.ask ? { ask: b.ask.map(([label, days]) => ({ id: `off-${days}`, label, args: topicCommand(t, b, now, Number(days)) })) } : { args: topicCommand(t, b, now) }) }));
-  const news = [...answers, ...came, ...came.flatMap((x) => x.thread ?? []), ...talk].filter((x) => x.fresh).length + asked;
+  const news = [...answers, ...came, ...came.flatMap((x) => x.thread ?? []), ...talk].filter((x) => x.fresh).length + asks.filter(Boolean).length;
   return { name: t.name, title: t.title, project: t.project ?? NONE, key: t.project ?? "", about: t.about, description: t.description ?? "", talk, state: over.status === "signed" ? `${data.stands[t.state]}, signed off ${dayWords(t.signed * 1000)}` : data.stands[t.state], dot: STAND_DOT[t.state], line: over.out ?? t.line, see: over.see ? `See it: ${over.see}` : "", over: !!over.out,
-    strip, news, asked, looked: since ? when(since) : "", count: stepsOf(t), cards: t.cards, steps, tasks: (t.tasks ?? []).filter(Boolean), decided: globalThis.viewRules.decidedOf(t).map((x) => ({ ...x, when: when(x.at) })), answers: cut("answers", answers), came: cut("came", came),
+    strip, news, asked: asks.indexOf(true), looked: since ? when(since) : "", count: stepsOf(t), cards: t.cards, steps, tasks: (t.tasks ?? []).filter(Boolean), decided: globalThis.viewRules.decidedOf(t).map((x) => ({ ...x, when: when(x.at) })), answers: cut("answers", answers), came: cut("came", came),
     sessions: sessionRows(t.sessions, t.steps), close: t.close ?? null, show: runs(t.buttons?.show), more: runs(t.buttons?.more), say: t.buttons?.say ?? "" };
 }
 

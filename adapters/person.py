@@ -1,6 +1,10 @@
 """Who is typing. A guard against an agent answering in the user's name, not a lock: whoever runs as the same user could get round it."""
+import ctypes
 import os
 import sys
+
+OTHERS = ("CODEX_THREAD_ID", "CURSOR_AGENT", "ANTIGRAVITY_CONVERSATION_ID", "GI_JOB")  # what other agents set for the commands they run, and a run of `gi`
+HERDR = "/Herdr.app/Contents/MacOS/Herdr"  # it runs the panels; the terminals, and so all agents, are under `herdr-core`, a program of its own
 
 
 def inside():
@@ -31,3 +35,25 @@ def barred(proc="/proc"):
         except (OSError, ValueError, IndexError):
             return False
     return False
+
+
+def panel():
+    """Did a panel of Herdr's own window start this command? Then its output is drawn there."""
+    if sys.platform != "darwin":
+        return False
+    path = ctypes.create_string_buffer(4096)
+    try:
+        n = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidpath(os.getppid(), path, len(path))
+    except (OSError, AttributeError):
+        return False
+    return n > 0 and os.fsdecode(path.value).endswith(HERDR)
+
+
+def place():
+    """The way out this command's words take (`PLACES` in core/items.py). Who can't be told apart counts as another agent, but for one with a whole terminal of its own
+    that names itself nowhere."""
+    if any(os.environ.get(k) for k in OTHERS) or barred():
+        return "agent"
+    if inside() or os.environ.get("CLAUDE_CODE_SESSION_ID"):
+        return "session"
+    return "screen" if typed() and sys.stdout.isatty() or panel() else "agent"

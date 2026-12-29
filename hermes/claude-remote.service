@@ -1,0 +1,17 @@
+# Claude Code Remote Control on the vault. Starts at boot (linger).
+# Spec: resources/task-system/09-claude-on-hermes.md
+[Unit]
+Description=Claude Code Remote Control (vault)
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=/home/hermes/vault
+Environment=PATH=/home/hermes/.local/bin:/home/hermes/.hermes/node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/hermes/.local/bin/claude remote-control
+# The network may not be up at boot, and it exits after a long outage. An expired login also lands here.
+Restart=always
+RestartSec=300
+MemoryMax=1500M
+
+[Install]
+WantedBy=default.target

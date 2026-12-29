@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""route [PROJECT] [--lane LANE]: everything a session needs to pick its step, in one short read.
+PROJECT defaults to the current folder's name. With --lane (plan, impl, review, deploy, docs, publish) it prints only what that lane
+acts on: its own steps' stories in full (others as counts), its own model row, and the questions the owner hasn't answered yet
+. Without it, the whole picture, for a hand session. Read-only."""
+import collections, glob, json, os, re, subprocess, sys
+
+HIDE = ("done", "reverted")          # counted only
+TERSE = ("reviewed", "deployed", "built, not tried")  # story ids only
+sys.dont_write_bytecode = True     # an installed copy of the skill is read-only
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # also under `python3 -I`
+from stories import STEP, read, rows, section, table
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../.."))
+try:
+    from core import settings  # the Mac: where the notes and the server are
+except ImportError:
+    settings = None  # a copy of the skill alone, on the server itself: the notes are ~/vault and the scripts are here
+VAULT = settings.get("vault") if settings else os.path.expanduser("~/vault")
+if not VAULT:
+    sys.exit(f"route: {settings.says('vault')}")
+try:
+    from tools.at_home import ME as AT_HOME
+except ImportError:
+    AT_HOME = None
+ME = ((settings and settings.get("me")) or AT_HOME or "me").upper()  # as in an inbox note's two headings; `task-session` reads them the same way
+
+
+def sh(*cmd, timeout=10):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def clip(s, n):
+    return s if len(s) <= n else s[:n].rstrip() + "…"
+
+
+# the steps each lane acts on (the project skill's lane table); a lane named here sees only those stories in full
+LANE_STEPS = {"plan": ("needs-decision", "needs-planning"), "impl": ("planned", "in-progress", "partial", "verified"),
+              "deploy": ("verified", "reviewed", "committed", "deployed"), "review": (), "docs": (), "publish": ("committed", "deployed")}
+argv = sys.argv[1:]
+lane = None
+if "--lane" in argv:
+    i = argv.index("--lane")
+    lane = argv[i + 1] if i + 1 < len(argv) else ""
+    del argv[i:i + 2]
+    if lane not in LANE_STEPS:
+        sys.exit(f"route: --lane takes one of {', '.join(LANE_STEPS)}")
+name = argv[0] if argv else os.path.basename(os.getcwd())
+indexes = {p.split("/")[-3]: p for p in glob.glob(VAULT + "/areas/**/stories/README.md", recursive=True)}
+if name not in indexes:
+    sys.exit(f"route: no project '{name}'. Known: {', '.join(sorted(indexes))}")
+
+index = indexes[name]
+stories = os.path.dirname(index)
+root = os.path.dirname(stories)
+text = read(index)
+print(f"INDEX {index}")
+
+print("\n## Position")
+quote = re.search(r"(?:^>.*\n)+", text, re.M)
+block = [l.lstrip("> ").rstrip() for l in quote.group(0).splitlines()] if quote else ["(none found)"]
+start = next((i for i, l in enumerate(block) if l.startswith("**Phase")), 0)
+print("\n".join(l for l in block[start:] if l))
+
+unusual = section(text, "What is unusual about this project")
+if unusual:
+    print("\n## Unusual\n" + unusual)
+
+tool = os.path.expanduser("~/.local/bin/task-session")
+# where its topics stand, in place of the lanes and the statuses once its queue was put in on purpose (`queued`). Until then, with no
+# topic, or where there is no record, the index says it. What still stands in the index is shown too: a ledger may know a step the record doesn't.
+topics, queued = None, False
+if os.path.exists(tool):
+    try:
+        r = subprocess.run([tool, "projects-at-a-glance", name], capture_output=True, text=True, timeout=60)
+        topics, why = r.stdout.strip() if not r.returncode else None, (r.stderr or r.stdout).strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        why = type(e).__name__
+    if topics is None and "no topic on" not in why:
+        print(f"\n## Topics\n`task-session projects-at-a-glance {name}` failed ({clip(why, 200)}). Who works on what, and the queue, may be only there: run it before you claim anything.")
+    queued = bool(topics) and "still in the project's index" not in topics
+decided = sh(tool, "decided", name, timeout=60) if os.path.exists(tool) else None  # a version from before it has no such command, and Hermes has no `task-session`
+if decided and not decided.startswith("No "):
+    print(f"\n## Decisions (line: subject)\n{decided}\nNearest to a question: `task-session decided {name} \"the question\"`")
+lanes = "\n".join(" | ".join(r) for r in rows(section(text, "Lanes in flight")))
+if topics:
+    print(f"\n## Topics (task-session projects-at-a-glance {name})\n{topics}")
+if lanes or not queued:
+    print("\n## Lanes in flight\n" + (lanes or "none"))
+
+source, listed_stories = table(stories)
+found = collections.defaultdict(list)
+unread = []
+for link, _, status in listed_stories:
+    if status:
+        found[STEP.match(status).group(1)].append((link, status))
+    else:
+        unread.append(link)
+# a project comes in when work on it starts. Only where the record could be asked, and there is a story that isn't finished
+if os.path.exists(tool) and (topics or "no topic on" in why) and not queued and set(found) - set(HIDE):
+    print(f"\n## Not taken in yet\nIts stories aren't in the topics. Before you claim anything: `task-session topic take-in {name}` (project skill, \"Take a project in\").")
+if found or not queued:
+    print(f"\n## Stories ({os.path.basename(source)})")
+for step, items in found.items():
+    if step in HIDE:
+        print(f"{step}: {len(items)}")
+    elif lane and not any(step == w or (w == "needs-planning" and step.startswith("needs-")) for w in LANE_STEPS[lane]):
+        print(f"{step}: " + ", ".join(link.split("-")[0] for link, _ in items))
+    elif step in TERSE and not lane:
+        print(f"{step}: " + ", ".join(link.split("-")[0] for link, _ in items))
+    else:
+        for link, status in items:
+            print(f"- [[{link}]] {clip(status, 160)}")
+if unread and not queued:  # with the queue in the topics a story has its status there
+    print("status unreadable, check the table: " + ", ".join(unread))
+
+kinds = {"planned": "impl", "in-progress": "impl", "partial": "impl", "verified": "deploy",
+         "reviewed": "deploy", "committed": "deploy", "deployed": "deploy"}
+need = {kinds.get(s, "plan" if s.startswith("needs-") else None) for s in found}
+listed = sh(os.path.join(os.path.dirname(os.path.realpath(__file__)), "launch"), "--list") or ""
+print("\n## Model, effort, cache (launch KIND)")
+print("\n".join(l for l in listed.splitlines() if l.split()[0] == lane or (not lane and (l.split()[0] in need or queued and not found))) or "none")
+
+split = stories + "/open-work.md"
+work = rows(section(read(split) or text, "Open work not yet storied"))
+ready = [r for r in work if re.sub(r"[*`]", "", r[0]).startswith("ready")]
+print(f"\n## Open work: {len(work)} rows, {len(ready)} ready ({os.path.basename(split if os.path.exists(split) else index)})")
+for r in ready:
+    print("- " + clip(" ".join(r[1:]), 200))
+
+inbox = next(iter(glob.glob(glob.escape(root) + "/*inbox.md")), None)
+cards = sh(tool, "answers", name, timeout=60) if inbox and os.path.exists(tool) else None  # not on Hermes, where the note is all there is
+if inbox and cards is not None:
+    theirs = re.findall(r"^- (.*)", section(read(inbox), f"FROM {ME}"), re.M)
+    print(f"\n## FOR {ME} (task-session answers {name})\n{cards}")
+elif inbox:
+    box = read(inbox)
+    mine = re.sub(r"```.*?```", "(commands in file)", section(box, f"FOR {ME}"), flags=re.S)
+    if lane:  # a card with an **Answer:** line is settled: the lane reads the open ones
+        cards = re.split(r"(?m)^(?=### )", mine)
+        answered = [c for c in cards if "**Answer:**" in c]
+        mine = "".join(c for c in cards if "**Answer:**" not in c).strip()
+        mine = (mine + f"\n({len(answered)} answered card(s) not shown: read them in the inbox file)").strip() if answered else mine
+    theirs = re.findall(r"^- (.*)", section(box, f"FROM {ME}"), re.M)
+    print(f"\n## FOR {ME} ({inbox})\n" + (mine or "none"))
+    if os.path.exists(tool):
+        print(f"This is only what stands in the note: `task-session answers {name}` failed. Run it to see why.")
+if inbox:
+    print(f"\nFROM {ME} ({inbox}): {len(theirs)} bullets to drain")
+    for bullet in theirs:
+        print("- " + clip(bullet, 160))
+
+repo = next((d for d in glob.glob(os.path.expanduser(f"~/src/*/{name}")) if os.path.exists(d + "/.git")), None)
+print(f"\n## Repo {repo or '(none)'}")
+if repo:
+    git = ("git", "-C", repo)
+    print(sh(*git, "log", "--oneline", "-5"))
+    dirty = (sh(*git, "status", "--short") or "").splitlines()
+    print(f"branch {sh(*git, 'branch', '--show-current')}, {len(dirty)} uncommitted")
+    for line in dirty[:10]:
+        print(line)
+    for label, span in (("unpromoted (main..staging)", "origin/main..origin/staging"), ("unpublished", "published..HEAD")):
+        n = sh(*git, "rev-list", "--count", span)
+        if n:
+            print(f"{label}: {n} commits")
+
+label = re.search(r"^todoist-label:[ \t]*(\S+)", text, re.M)
+if label:
+    here = os.path.expanduser("~/.hermes/scripts/what-now.py")  # this is the server
+    hosts, scripts = (settings.get("server.hosts"), settings.get("server.scripts")) if settings else (None, None)
+    if os.path.isfile(here):
+        out = sh("python3", here, "--project", label.group(1), "--json", timeout=20)
+    elif hosts and scripts:
+        out = sh("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", hosts[0],
+                 f"python3 {scripts}/what-now.py --project {label.group(1)} --json", timeout=20)
+    else:
+        out = None
+        if settings:
+            print("\n" + settings.says("server.hosts" if not hosts else "server.scripts"))
+    try:
+        print(f"\nOpen tasks: {len(json.loads(out)['items'])}")
+    except (TypeError, KeyError, ValueError):
+        print("\nOpen tasks: unavailable (Hermes query failed)")
+
+heads = [f"{i}:{l[3:]}" for i, l in enumerate(text.splitlines(), 1) if l.startswith("## ")]
+print("\nOther index sections (line:heading): " + " · ".join(heads))

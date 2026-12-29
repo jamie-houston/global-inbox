@@ -1,8 +1,11 @@
 """Test files import this first: `ROOT` is the repo (or the copy being tested), and its folders can be imported from."""
 import contextlib
+import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 BIN, TOOLS = f"{ROOT}/bin", f"{ROOT}/tools"
@@ -11,8 +14,47 @@ sys.path[1:1] = [ROOT, TOOLS]
 with contextlib.suppress(ImportError):  # nor is this one
     import clean_up  # noqa: F401 (first: what this run makes goes when it ends)
 NOTES, ME, THEIRS, CODE = "mynotes", "jordy", {}, "areas/work/making"  # the notes' folder and the name by the owner's own file, where it is there: the guard and older numbers go by it
+MADE_UP = {"me": "robin", "desk": "deskbot", "work_label": "work-laptop", "vault": "Documents/ownnotes", "older": "old-private",
+           "code_folder": "areas/work/code", "inbox": "areas/work/work inbox.md", "folders": ["areas/work"]}
+
+
+def with_made_up_values():
+    """A clone without the owner's values: run this test file in a copy of the code that has made-up ones beside `at_home.py`, locked
+    and in an empty home, as the whole run does. Nothing is written here, where a guard could come to read it. Ends as the file did."""
+    import one_run
+    import practice_lock
+    with tempfile.TemporaryDirectory() as work:
+        home = os.path.realpath(work)  # the lock matches real paths
+        copy, stand_ins = f"{home}/code", f"{home}/.local/bin"
+        one_run.copy_of(ROOT, copy)
+        with open(f"{copy}/tools/at_home.json", "w", encoding="utf-8") as f:
+            json.dump(MADE_UP, f)
+        os.makedirs(stand_ins)
+        os.mkdir(f"{home}/tmp")
+        for name in ("hc", "ssh", "claude", "herdr", "herdr-app", MADE_UP["desk"]):
+            with open(f"{stand_ins}/{name}", "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\necho 'stand-in: not available in tests' >&2\nexit 1\n")
+            os.chmod(f.name, 0o755)
+        env = {**os.environ, "HOME": home, "PATH": f"{stand_ins}:{os.environ.get('PATH', '/usr/bin:/bin')}", "PYTHONDONTWRITEBYTECODE": "1",
+               "TMPDIR": f"{home}/tmp", practice_lock.MARK: "1"}
+        command = [sys.executable, f"{copy}/tests/{os.path.basename(sys.argv[0])}", *sys.argv[1:]]
+        if not practice_lock.locked():  # locks don't nest
+            command = practice_lock.command(command, [home])
+        print("No owner's values on this Mac: the tests run with made-up ones, in a copy.", file=sys.stderr, flush=True)
+        sys.exit(subprocess.run(command, cwd=copy, env=env).returncode)
+
+
 with contextlib.suppress(ImportError):
-    import at_home
+    try:
+        import at_home
+    except SystemExit as e:
+        if "(FileNotFoundError)" not in str(e):  # a file that is there and wrong stops the tests, as it stops everything
+            raise
+        with_made_up_values()
+    except ImportError:
+        if os.path.exists(f"{TOOLS}/at_home.py"):  # the whole repo, on a Mac without an owner; the listed files alone have none
+            with_made_up_values()
+        raise
     NOTES, ME, CODE = os.path.basename(at_home.VAULT), at_home.ME, at_home.CODE_FOLDER
     THEIRS = {"me": ME, "vault": os.path.join("~", at_home.VAULT)}
 

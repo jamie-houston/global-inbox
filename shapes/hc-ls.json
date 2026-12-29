@@ -1,0 +1,8 @@
+{
+ "terminals": [
+  {
+   "address": "t1",
+   "state": "live"
+  }
+ ]
+}

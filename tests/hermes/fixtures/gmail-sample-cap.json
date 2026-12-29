@@ -1,0 +1,58 @@
+[
+ {
+  "id": "c000000000000001",
+  "threadId": "c000000000000001",
+  "from": "Billing <bill@vendor1.example.com>",
+  "subject": "Payment due: Vendor 1 invoice",
+  "date": "Wed, 9 Dec 2026 08:00:00 -0600",
+  "snippet": "Your Vendor 1 invoice of $50.00 is due Dec 13, 2026. No autopay is set up. Pay online."
+ },
+ {
+  "id": "c000000000000002",
+  "threadId": "c000000000000002",
+  "from": "Billing <bill@vendor2.example.com>",
+  "subject": "Payment due: Vendor 2 invoice",
+  "date": "Wed, 9 Dec 2026 08:00:00 -0600",
+  "snippet": "Your Vendor 2 invoice of $50.00 is due Dec 14, 2026. No autopay is set up. Pay online."
+ },
+ {
+  "id": "c000000000000003",
+  "threadId": "c000000000000003",
+  "from": "Billing <bill@vendor3.example.com>",
+  "subject": "Payment due: Vendor 3 invoice",
+  "date": "Wed, 9 Dec 2026 08:00:00 -0600",
+  "snippet": "Your Vendor 3 invoice of $50.00 is due Dec 15, 2026. No autopay is set up. Pay online."
+ },
+ {
+  "id": "c000000000000004",
+  "threadId": "c000000000000004",
+  "from": "Billing <bill@vendor4.example.com>",
+  "subject": "Payment due: Vendor 4 invoice",
+  "date": "Wed, 9 Dec 2026 08:00:00 -0600",
+  "snippet": "Your Vendor 4 invoice of $50.00 is due Dec 16, 2026. No autopay is set up. Pay online."
+ },
+ {
+  "id": "c000000000000005",
+  "threadId": "c000000000000005",
+  "from": "Billing <bill@vendor5.example.com>",
+  "subject": "Payment due: Vendor 5 invoice",
+  "date": "Wed, 9 Dec 2026 08:00:00 -0600",
+  "snippet": "Your Vendor 5 invoice of $50.00 is due Dec 17, 2026. No autopay is set up. Pay online."
+ },
+ {
+  "id": "c000000000000006",
+  "threadId": "c000000000000006",
+  "from": "Billing <bill@vendor6.example.com>",
+  "subject": "Payment due: Vendor 6 invoice",
+  "date": "Wed, 9 Dec 2026 08:00:00 -0600",
+  "snippet": "Your Vendor 6 invoice of $50.00 is due Dec 18, 2026. No autopay is set up. Pay online."
+ },
+ {
+  "id": "c000000000000007",
+  "threadId": "c000000000000007",
+  "from": "Billing <bill@vendor7.example.com>",
+  "subject": "Payment due: Vendor 7 invoice",
+  "date": "Wed, 9 Dec 2026 08:00:00 -0600",
+  "snippet": "Your Vendor 7 invoice of $50.00 is due Dec 19, 2026. No autopay is set up. Pay online."
+ }
+]

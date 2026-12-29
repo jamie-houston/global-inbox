@@ -1,0 +1,47 @@
+# Runs as root inside the room, sent there by tools/room while the walls let it fetch. Safe to run again: that also brings Ubuntu and Claude up to date.
+set -euo pipefail
+umask 022
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive
+KEYS=/etc/apt/keyrings/claude-code.asc PRINT=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE  # code.claude.com/docs/en/setup
+no() { echo "STOPPED inside the room: $*" >&2; exit 1; }
+quiet() { "$@" >/tmp/room.log 2>&1 </dev/null || { tail -n 15 /tmp/room.log >&2; no "$1 $2 didn't work."; }; }
+
+for _ in $(seq 30); do getent ahostsv4 downloads.claude.ai >/dev/null && break; sleep 1; done
+# These would only fail behind the walls; tools/room does their work.
+systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades >/dev/null 2>&1 </dev/null || true
+quiet apt-get update
+# Proxmox's template brings a mail server and a key made for tries. Nothing here needs them, and room-check would take both for something that doesn't belong.
+quiet apt-get -y purge postfix ssl-cert
+quiet apt-get -y -o Dpkg::Options::=--force-confold dist-upgrade
+quiet apt-get -y --no-install-recommends install openssh-server ca-certificates curl gnupg python3
+install -d -m 755 /etc/apt/keyrings
+quiet curl -fsSL -m 60 https://downloads.claude.ai/keys/claude-code.asc -o "$KEYS.new"
+[ "$(gpg --show-keys --with-colons "$KEYS.new" 2>/dev/null | awk -F: '$1 == "pub" {p = 1} $1 == "fpr" && p {print $10; p = 0}')" = "$PRINT" ] || no "the key that signs Claude Code isn't Anthropic's."
+mv "$KEYS.new" "$KEYS"
+echo "deb [signed-by=$KEYS] https://downloads.claude.ai/claude-code/apt/stable stable main" >/etc/apt/sources.list.d/claude-code.list
+quiet apt-get update
+quiet apt-get -y install claude-code
+
+# `notes` takes the notes in and can't see the sign-in; `asker` runs Claude and can't change the notes. Neither has a password or root.
+id notes >/dev/null 2>&1 || useradd --system --user-group --home-dir /srv/notes --no-create-home --shell /bin/sh notes
+id asker >/dev/null 2>&1 || useradd --system --user-group --create-home --home-dir /home/asker --shell /usr/sbin/nologin asker
+chmod 700 /home/asker
+install -d -o notes -g asker -m 2750 /srv/notes
+install -d -o root -g asker -m 750 /etc/room
+install -d -m 755 /etc/ssh/keys
+
+put() { printf '%s' "$2" | base64 -d >"$1.new"; chmod "$3" "$1.new"; mv "$1.new" "$1"; }
+put /usr/local/bin/notes-in "$NOTES_IN" 755
+put /usr/local/sbin/room-sign-in "$SIGN_IN" 755
+put /usr/local/sbin/room-check "$CHECK" 755
+
+# ssh: only Hermes gets this far (the walls), only as `notes`, only with its key, and only to hand in notes.
+echo "restrict,command=\"/usr/local/bin/notes-in\" $KEY" >/etc/ssh/keys/notes
+printf '%s\n' "AllowUsers notes" "PasswordAuthentication no" "KbdInteractiveAuthentication no" "PermitRootLogin no" "DisableForwarding yes" \
+  "AuthorizedKeysFile /etc/ssh/keys/%u" >/etc/ssh/sshd_config.d/00-room.conf
+install -d -m 755 /run/sshd
+sshd -t || no "ssh's settings are wrong."
+systemctl enable ssh >/dev/null 2>&1 </dev/null
+systemctl restart ssh </dev/null
+rm -f /tmp/room.log
+echo "Inside: Ubuntu is up to date, Claude Code $(claude --version </dev/null | cut -d' ' -f1), the users notes and asker."

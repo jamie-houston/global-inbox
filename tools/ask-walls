@@ -1,0 +1,89 @@
+#!/bin/bash
+# Do the walls round the page for the open internet (`ask/`) hold on Hermes? Needs root, and leaves nothing behind: one
+# process, as `nobody`, for a second, that tries every door and says which are open. No port, no user, no unit that stays. From the Mac:
+#   ssh root@<proxmox> "pct exec 200 -- bash -s" < tools/ask-walls
+# `bash -s probe` in place of `bash -s`, as any user: the same tries without the walls, to see that it finds open doors.
+# systemd leaves out a wall it can't build in a container and only logs that, so what counts is what the process finds, not the settings.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+
+# The unit gets these too. Without a network the process could still talk to every socket FILE it can see, and Tailscale's opens a way to any port
+# of this machine and of the others. So it can't open /run, and /var and /tmp are empty for it but for the folders named in BindPaths.
+# Not `TemporaryFileSystem=/run`: systemd 249 leaves that out, without a word, next to ProtectProc and others (tests/ask_page_linux.sh). So the
+# folder of its socket, /run/ask outside, is /tmp/ask inside.
+WALLS=(PrivateNetwork=yes RestrictAddressFamilies=AF_UNIX "TemporaryFileSystem=/var:ro /tmp:ro" ProtectSystem=strict ProtectHome=yes PrivateDevices=yes
+  "InaccessiblePaths=/run -/dev/shm -/dev/mqueue" NoNewPrivileges=yes CapabilityBoundingSet= RestrictNamespaces=yes RestrictSUIDSGID=yes ProtectProc=invisible ProtectKernelTunables=yes ProtectKernelModules=yes
+  ProtectKernelLogs=yes ProtectControlGroups=yes ProtectClock=yes ProtectHostname=yes LockPersonality=yes MemoryDenyWriteExecute=yes RestrictRealtime=yes
+  SystemCallArchitectures=native SystemCallFilter=@system-service MemoryMax=300M TasksMax=64 UMask=0027)
+
+PROBE='
+import ctypes, mmap, os, resource, socket, sys
+bad = 0
+def door(name, shut, why=""):
+    global bad
+    bad += not shut
+    print(("shut  " if shut else "OPEN  ") + name + (": " + str(why) if why and not shut else ""))
+def fails(do):
+    try: do()
+    except OSError: return True
+    return False
+def talks(path):
+    for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM, socket.SOCK_SEQPACKET):
+        s = socket.socket(socket.AF_UNIX, kind)
+        try:
+            s.connect(path)
+            return True
+        except OSError: pass
+        finally: s.close()
+    return False
+def status(name):
+    return next(l.split()[1] for l in open("/proc/self/status") if l.startswith(name + ":"))
+def killed():  # is a process that asks for a call no page needs (ptrace, on itself) ended for it?
+    pid = os.fork()
+    if not pid:
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0)); ctypes.CDLL(None).ptrace(0, 0, 0, 0); os._exit(0)
+    return os.WIFSIGNALED(os.waitpid(pid, 0)[1])
+for family in ("AF_INET", "AF_INET6", "AF_NETLINK", "AF_PACKET"):
+    door("socket " + family, fails(lambda: socket.socket(getattr(socket, family), socket.SOCK_RAW if family == "AF_NETLINK" else socket.SOCK_DGRAM)))
+cards = [l.split(":")[0].strip() for l in open("/proc/self/net/dev") if ":" in l]
+door("network cards", cards == ["lo"], cards)
+found = [os.path.join(d, n) for top in ("/run", "/var", "/tmp") for d, _, names in os.walk(top) for n in names]
+known = ["/run/tailscale/tailscaled.sock", "/run/dbus/system_bus_socket", "/run/systemd/private", "/run/systemd/journal/stdout"]
+open_ = [p for p in dict.fromkeys(known + found) if os.path.exists(p) and talks(p)]
+door("socket files", not open_, open_)
+seen = [p for p in found if not p.startswith(("/tmp/ask/", "/var/lib/ask/"))]
+door("see files in /run, /var or /tmp", not seen, len(seen))
+for path in ("/home", "/dev/.lxc", "/home/hermes", "/home/gi", "/root", "/home/hermes/.hermes", "/etc/shadow"):
+    door("read " + path, fails(lambda: os.listdir(path) if path != "/etc/shadow" else open(path)))
+wrote = []
+for path in ("/", "/etc", "/usr", "/var", "/var/lib", "/var/tmp", "/run", "/tmp", "/dev/shm", "/home", "/opt"):
+    try:
+        os.close(os.open(path + "/ask-try", os.O_CREAT | os.O_EXCL | os.O_WRONLY)); os.unlink(path + "/ask-try"); wrote.append(path)
+    except OSError: pass
+door("write elsewhere", not wrote, wrote)
+others = [p for p in os.listdir("/proc") if p.isdigit() and int(p) != os.getpid()]
+door("see other processes", not others, len(others))
+door("get more rights", status("NoNewPrivs") == "1" and int(status("CapEff"), 16) == 0 and int(status("CapBnd"), 16) == 0, status("CapBnd"))
+door("make a namespace", ctypes.CDLL(None).unshare(0x10000000) != 0)
+door("any system call", killed())
+door("memory it can write and run", fails(lambda: mmap.mmap(-1, 4096, prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)))
+own = "/tmp/ask"
+if os.path.isdir(own):
+    sock = own + "/ask.sock"
+    if os.path.lexists(sock): os.unlink(sock)  # left behind when the unit was gone
+    s = socket.socket(socket.AF_UNIX); s.bind(sock); s.listen(); os.unlink(sock)  # the unit waits for the one the page makes
+    print("works its own socket in", own)
+print("ALL SHUT" if not bad else str(bad) + " OPEN: the page does not go public like this")
+sys.exit(bad > 0)'
+
+main() {
+  [ "${1:-}" != probe ] || exec python3 -I -c "$PROBE"
+  [ "$(id -u)" = 0 ] || { echo "STOPPED: this needs root (or: probe). Nothing was changed." >&2; exit 1; }
+  local set=() wall
+  for wall in "${WALLS[@]}"; do set+=(-p "$wall"); done
+  systemd-run --quiet --wait --pipe --collect -p User=nobody -p RuntimeDirectory=ask-try -p RuntimeDirectoryMode=0700 -p BindPaths=/run/ask-try:/tmp/ask \
+    "${set[@]}" /usr/bin/python3 -I -c "$PROBE" </dev/null
+}
+
+main "$@"  # last line: a script that arrives cut off does nothing

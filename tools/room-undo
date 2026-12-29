@@ -1,0 +1,41 @@
+#!/bin/bash
+# Takes back what tools/room made on the Proxmox host: container 201, "room", with all in it, and its walls. Needs root. Safe to run again, also when
+# tools/room stopped halfway. From the Mac:
+#   ssh root@<proxmox> bash -s < tools/room-undo
+# Nothing is lost by it: the notes in there are a copy. It can't end the sign-in, which lives at Anthropic, nor stop Hermes from sending: it says how.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+
+ID=201 WALL=/usr/local/sbin/room-wall MARK="Made by tools/room (global-inbox story 73)"
+stop() { echo "STOPPED: $*" >&2; exit 1; }
+
+main() {
+  local got=""
+  [ "$(id -u)" = 0 ] || stop "this needs root. Nothing was changed."
+  command -v pct >/dev/null || stop "there is no pct here: is this the Proxmox host? Nothing was changed."
+  exec 9>/run/room.lock
+  flock -n 9 || stop "tools/room or its undo is at work already. Nothing was changed."
+  if [ -n "$(find /etc/pve/nodes/ -name "$ID.conf")" ]; then
+    got=$(pct config "$ID" </dev/null 2>/dev/null) || stop "$ID is taken, and not by a container of this machine. Nothing was changed."
+    [[ $'\n'$got == *$'\n'"description: $MARK"* && $'\n'$got == *$'\n'"hostname: room"$'\n'* ]] || stop "container $ID isn't one that tools/room made. Nothing was changed."
+  fi
+  [ ! -e "$WALL" ] || grep -qF "$MARK" "$WALL" || stop "$WALL isn't the room's. Nothing was changed."
+
+  if [ -n "$got" ]; then
+    if [[ $(pct status "$ID" </dev/null) == *running* ]]; then pct stop "$ID" </dev/null; fi
+    pct destroy "$ID" </dev/null >/dev/null
+    [ -z "$(find /etc/pve/nodes/ -name "$ID.conf")" ] || stop "container $ID is still there. See: pct status $ID"
+    echo "Container $ID, the room, is gone, with the notes and the sign-in in it."
+  else
+    echo "There is no room."
+  fi
+  if [ -e "$WALL" ]; then  # the walls last, so that the room was never there without them
+    "$WALL" gone
+    rm "$WALL"
+    echo "Its walls are gone."
+  fi
+  rm -f "$WALL.new"
+  echo "DONE. Two things are left, and both are yours: end the sign-in in Claude's settings, and on Hermes: python3 ~/.hermes/scripts/room-notes.py off"
+}
+
+main "$@"  # last line: a script that arrives cut off does nothing

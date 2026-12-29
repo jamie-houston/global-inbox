@@ -1,0 +1,76 @@
+#!/bin/bash
+# Gives `gi` a Linux user of its own on Hermes, so that nothing running as `hermes` can read its record, answer as the owner or stop it.
+# Needs root, once. Safe to run again. It stops at the first surprise and says so. Way back: gi-user-undo. From the Mac:
+#   ssh root@<proxmox> "pct exec 200 -- bash -s -- $(cat ~/.ssh/id_ed25519.pub)" < tools/gi-user
+# What it does: 1 looks, 2 makes the user and its closed home, 3 lets the Mac's key in, 4 moves the record, 5 checks the lock.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+
+stop() { echo "STOPPED: $*" >&2; exit 1; }
+as() { local who=$1; shift; runuser -u "$who" -- "$@"; }  # root itself never writes in a folder `hermes` can change
+list() { as "$1" sh -c 'cd "$0" && find . -type d | sort && find . -type f -exec sha256sum {} + | sort -k2' "$2"; }
+same() { local a b; a=$(list "$1" "$2"); b=$(list "$3" "$4"); [ -n "$a" ] && [ "$a" = "$b" ]; }
+
+main() {
+  local key="${1:-} ${2:-}" state=/home/hermes/.local/state new=/home/gi/.local/state/gi odd
+  local old=$state/gi leaving=$state/gi.leaving
+
+  # 1. Looks. Nothing is changed before all of these are right.
+  [ "$(id -u)" = 0 ] || stop "this needs root. Nothing was changed."
+  [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/=]{60,}$ ]] || stop "give it the Mac's public key (the command is at the top of this file). Nothing was changed."
+  if as hermes sudo -n true 2>/dev/null; then
+    stop "hermes can become root without a password, so it could still do anything as gi: this would lock nothing. Nothing was changed."
+  fi
+  odd=$(sshd -T -C user=gi,host=mac,addr=192.0.2.2 | grep -E '^(allow|deny)(users|groups) |^pubkeyauthentication no|^authorizedkeysfile ' || true)
+  [ "$odd" = "authorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2" ] || stop "sshd's settings may not let gi in: $odd. Nothing was changed."
+  if id gi >/dev/null 2>&1; then
+    [ "$(getent passwd gi | cut -d: -f6-)" = /home/gi:/bin/bash ] && [ "$(id -Gn gi)" = gi ] || stop "there is another user gi here: $(id gi). Nothing was changed."
+  else
+    [ ! -e /home/gi ] || stop "/home/gi is there, but no user gi. Nothing was changed."
+  fi
+  if [ -d "$old" ]; then
+    [ ! -e "$leaving" ] && [ ! -e "$new" ] || stop "there are two records: $old, and one in $leaving or $new. Nothing was changed."
+  else
+    [ -d "$leaving" ] || [ -d "$new" ] || stop "no record of gi's in $old. Nothing was changed."
+  fi
+
+  # 2. The user: no password, no groups, a home only it can open.
+  if id gi >/dev/null 2>&1; then echo "The user gi was there already."
+  else useradd --create-home --user-group --shell /bin/bash gi; echo "Made the user gi."; fi
+  chmod 700 /home/gi
+
+  # 3. The Mac's key may sign in. Keys added there later stay.
+  as gi mkdir -p /home/gi/.ssh /home/gi/.local/state
+  as gi sh -c 'cd /home/gi/.ssh && touch authorized_keys && { grep -qF "$0" authorized_keys || echo "restrict,pty $0 mac" >> authorized_keys; }' "$key"
+  echo "The Mac's key can sign in as gi."
+
+  # 4. The record. Out of the way while nobody writes in it, copied, compared, and only then removed from hermes's home.
+  if [ -d "$old" ]; then
+    as hermes flock -w 30 "$old/record.lock" sh -c 'mv "$0" "$1" && echo "gi has a user of its own now: ssh gi@<server>" > "$0"' "$old" "$leaving" \
+      || stop "gi's record couldn't be set aside (in use?). Run this again."
+  fi
+  if [ -d "$leaving" ]; then
+    odd=$(as hermes find "$leaving" ! -type d ! -type f)
+    [ -z "$odd" ] || stop "there is something other than files in $leaving: $odd. It stays there."
+    if [ ! -e "$new" ]; then
+      as gi rm -rf "$new.part"
+      as gi mkdir "$new.part"
+      as hermes tar -C "$leaving" -cf - . | as gi tar -C "$new.part" -xf -
+      same hermes "$leaving" gi "$new.part" || stop "the copy isn't the same. The record is safe in $leaving. Run this again."
+      as gi mv "$new.part" "$new"
+    fi
+    same hermes "$leaving" gi "$new" || stop "$leaving and $new differ. Both stay."
+    as hermes rm -rf "$leaving"
+    echo "Moved the record to $new: $(as gi find "$new" -type f | wc -l) files, compared one by one."
+  else
+    echo "The record was moved already."
+  fi
+
+  # 5. Does the lock hold?
+  if as hermes ls /home/gi >/dev/null 2>&1 || as hermes cat "$new/record.lock" >/dev/null 2>&1; then stop "hermes can still look into /home/gi."; fi
+  echo "DONE. hermes can't open /home/gi. Until \`global-inbox install hermes\` on the Mac, gi on Hermes is off; nothing is lost."
+}
+
+main "$@"  # last line: a script that arrives cut off does nothing

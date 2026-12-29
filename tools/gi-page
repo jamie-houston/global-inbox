@@ -1,0 +1,104 @@
+#!/bin/bash
+# Turns on the page on Hermes where the phone answers what agents ask, at port 8444, for the phone only and never public.
+# Needs root, once. Safe to run again. It stops at the first surprise and says so. Way back: gi-page-undo. From the Mac:
+#   ssh root@<proxmox> "pct exec 200 -- bash -s" < tools/gi-page
+# What it does: 1 looks, 2 lets gi's service run when nobody is signed in, 3 starts the page and checks its lock, 4 gives it its address.
+# The code (`global-inbox install hermes`) and ~/.config/gi/page.json (address, phones) must be there already.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+
+PORT=8444
+READ=1.98.4  # the Tailscale whose code was read for this lock: who the caller is, and who may change an address
+stop() { echo "STOPPED: $*" >&2; exit 1; }
+as() { local who=$1; shift; runuser -u "$who" -- "$@" </dev/null; }
+ctl() { as gi env XDG_RUNTIME_DIR="$run" systemctl --user "$@"; }
+
+# Tailscale's addresses. `serving ours`: none, page (just as it should be), or other. `serving rest`: everything but our port, to compare.
+serving() {
+  tailscale serve status --json </dev/null | python3 -I -c '
+import json, sys
+what, port, sock = sys.argv[1:]
+ours, rest = {}, {}
+for key, value in (json.load(sys.stdin) or {}).items():
+    for name, v in (value.items() if isinstance(value, dict) else [("", value)]):
+        (ours if name.split(":")[-1] == port else rest).setdefault(key, {})[name] = v
+if what == "rest":
+    print(json.dumps(rest, sort_keys=True))
+else:
+    good = list(ours) in (["TCP", "Web"], ["Web", "TCP"]) and ours["TCP"] == {port: {"HTTPS": True}} and [
+        w for w in ours["Web"].values()] == [{"Handlers": {"/": {"Proxy": "unix:" + sock}}}]
+    print("page" if good else "other" if ours else "none")' "$1" "$PORT" "$sock"
+}
+
+# Checks page.json against the devices Tailscale knows, and names the one that will be let in.
+phone() {
+  tailscale status --json </dev/null | python3 -I -c '
+import json, sys
+net, page = json.load(sys.stdin), json.loads(sys.argv[1])
+name = net["Self"]["DNSName"].rstrip(".")
+if page["address"] != "https://" + name + ":" + sys.argv[2]:
+    sys.exit("the address in page.json is not this server at port " + sys.argv[2])
+if type(page["phones"]) is not list or not page["phones"]:
+    sys.exit("page.json has no phone")
+found = {n["ID"]: n for a in page["phones"] for n in net["Peer"].values() if a in (n.get("TailscaleIPs") or [])}
+if len(found) != 1 or not all(a in list(found.values())[0]["TailscaleIPs"] for a in page["phones"]):
+    sys.exit("the phones in page.json are not one device of yours other than this server")
+n = list(found.values())[0]
+print(ascii(n["HostName"]), "(" + ascii(n["OS"]).strip("\x27") + "), at", page["address"])' "$1" "$PORT"
+}
+
+main() {
+  local uid run sock page device before unit=/home/gi/.config/systemd/user/gi-page.service
+
+  # 1. Looks. Nothing is changed before all of these are right.
+  [ "$(id -u)" = 0 ] || stop "this needs root. Nothing was changed."
+  uid=$(id -u gi 2>/dev/null) || stop "there is no user gi (tools/gi-user). Nothing was changed."
+  run=/run/user/$uid sock=/run/user/$uid/gi-page.sock
+  if as hermes sudo -n true 2>/dev/null; then
+    stop "hermes can become root without a password, so this would lock nothing. Nothing was changed."
+  fi
+  [ "$(tailscale version --daemon </dev/null | sed -n 's/^Daemon: \([0-9.]*\).*/\1/p')" = "$READ" ] \
+    || stop "Tailscale here isn't $READ, the one this lock was read against. Nothing was changed."
+  page=$(tailscale debug prefs </dev/null)
+  [[ $page == *'"ControlURL"'* ]] || stop "Tailscale's settings don't read. Nothing was changed."
+  if [[ $page =~ \"OperatorUser\":\ *\"[^\"] ]]; then
+    stop "Tailscale has an operator: a user besides root who may move the address. Nothing was changed."
+  fi
+  as gi test -f "$unit" || stop "the page isn't installed (\`global-inbox install hermes\` on the Mac). Nothing was changed."
+  page=$(as gi cat /home/gi/.config/gi/page.json) || stop "there is no page.json in gi's settings. Nothing was changed."
+  device=$(phone "$page") || stop "that doesn't fit. Nothing was changed."
+  [ "$(serving ours)" != other ] || stop "port $PORT is used for something else. Nothing was changed."
+  before=$(serving rest)
+  echo "One device will be able to answer: $device."
+
+  # 2. gi's services run without anyone signed in, also after a restart.
+  loginctl enable-linger gi
+  for _ in $(seq 20); do [ -S "$run/systemd/private" ] && break; sleep 1; done
+  [ -S "$run/systemd/private" ] || stop "gi's services didn't start. The page has no address. Way back: gi-page-undo."
+  [ "$(stat -c '%U %a' "$run")" = "gi 700" ] || stop "$run is open to others. The page has no address. Way back: gi-page-undo."
+  echo "gi's services run by themselves now."
+
+  # 3. The page, on its socket file. It must say no to root, who is not the phone, and hermes must not even get to it.
+  ctl daemon-reload
+  ctl enable gi-page
+  ctl restart gi-page
+  for _ in $(seq 20); do [ "$(ask)" = 403 ] && break; sleep 1; done
+  [ "$(ask)" = 403 ] || stop "the page doesn't answer as it should ($(ask)). It has no address. Look: journalctl _UID=$uid. Way back: gi-page-undo."
+  if as hermes test -e "$sock" || as hermes curl -s -m 5 -o /dev/null --unix-socket "$sock" http://localhost/; then
+    stop "hermes can reach the page's socket. The page has no address. Way back: gi-page-undo."
+  fi
+  echo "The page is on. It refuses what isn't the phone, and hermes can't reach its socket."
+
+  # 4. Its address. Never `funnel`: that is what makes an address public.
+  [ "$(serving ours)" = page ] || tailscale serve --bg --https=$PORT "unix:$sock" </dev/null >/dev/null
+  [ "$(serving ours)" = page ] || stop "the address isn't as it should be. See \`tailscale serve status\`. Way back: gi-page-undo."
+  [ "$(serving rest)" = "$before" ] || stop "another address changed meanwhile. Before, it was: $before. See \`tailscale serve status\`."
+  echo "The other addresses are as they were."
+  echo "DONE. On that phone, with Tailscale on: ${device##* }"
+}
+
+ask() { curl -s -m 5 -o /dev/null -w '%{http_code}' --unix-socket "$sock" http://localhost/ </dev/null || true; }
+
+main "$@"  # last line: a script that arrives cut off does nothing

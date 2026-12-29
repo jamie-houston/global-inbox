@@ -1,0 +1,9 @@
+{
+ "labels": [
+  "taxes/shop expenses",
+  "Receipts"
+ ],
+ "on": [
+  "Receipts"
+ ]
+}

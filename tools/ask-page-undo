@@ -1,0 +1,75 @@
+#!/bin/bash
+# Takes the page for the open internet (`ask/`) off it on Hermes, and stops it. Needs root. Safe to run again, also when
+# `ask-page` stopped halfway. From the Mac:
+#   ssh root@<proxmox> "pct exec 200 -- bash -s" < tools/ask-page-undo
+# Nothing is thrown away: the questions, the answers, the user and the code stay, and `gi` still takes in what was answered last.
+# `ask-page` closes the page with the same lines, so this file goes along when that is sent.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+
+SOCK=/run/ask/ask.sock UNIT=/etc/systemd/system/ask.service MARK="# Made by tools/ask-page (global-inbox story 75)."
+stop() { echo "STOPPED: $*" >&2; exit 1; }
+
+# One at a time, or this would close the path and an `ask-page` still at work open it again. `alone SECONDS` waits that long for the other to end.
+alone() { exec 9>/run/ask-page.lock && flock -w "$1" 9; }
+
+# Tailscale's addresses. `serving ours`: where our socket is served, "PORT PATH" a line. `serving rest`: everything else, to compare.
+# `serving at PATH`: "taken" if something is served there, "free" if port 443 is public and it isn't, else "not public".
+serving() {
+  timeout 30 tailscale serve status --json </dev/null | python3 -I -c '
+import json, sys
+what, ours, path = sys.argv[1:]
+all_ = json.load(sys.stdin) or {}
+found, public, taken = [], False, False
+for at, site in (all_.get("Web") or {}).items():
+    port, there = at.split(":")[-1], site.get("Handlers") or {}
+    if port == "443":
+        public = "/" in there and (all_.get("AllowFunnel") or {}).get(at) is True
+        taken = any(m.rstrip("/") == path for m in there)
+    for mount in [m for m, to in there.items() if to.get("Proxy") == ours]:
+        found.append(port + " " + mount)
+        del there[mount]
+print({"ours": "\n".join(found), "rest": json.dumps(all_, sort_keys=True), "at": "taken" if taken else "free" if public else "not public"}[what])' \
+    "$1" "unix:$SOCK" "${2:-}"
+}
+
+# Takes our path away and nothing else. Always with the path: `off` for the port alone would take the card app's address too.
+close_path() {
+  local ours before after port mount
+  ours=$(serving ours) && before=$(serving rest) || stop "Tailscale doesn't say what it serves."
+  [ -n "$ours" ] || return 0
+  while read -r port mount; do
+    [[ $mount == /?* ]] || stop "the page is at $mount of port $port, where it never belongs. See \`tailscale serve status\`."
+    timeout 30 tailscale serve --https="$port" --set-path="$mount" off </dev/null >/dev/null || stop "Tailscale didn't close the page's path."
+  done < <(printf '%s\n' "$ours")  # not `<<<`: that needs a file, and on a full disk the path would stay open
+  ours=$(serving ours) && after=$(serving rest) || stop "Tailscale doesn't say what it serves."
+  [ -z "$ours" ] || stop "the page's path is still there. See \`tailscale serve status\`."
+  [ "$after" = "$before" ] || stop "another address changed meanwhile. Before, it was: $before. See \`tailscale serve status\`."
+}
+
+# Stops the page, also after a restart. Fails unless systemd says itself that it is so.
+page_off() {
+  if [ -e "$UNIT" ]; then systemctl disable --now ask; else systemctl stop ask; fi </dev/null >/dev/null 2>&1 || true
+  [[ $(systemctl is-active ask </dev/null 2>/dev/null) =~ ^(inactive|failed)$ ]] && ! systemctl is-enabled -q ask </dev/null 2>/dev/null
+}
+
+main() {
+  local busy="" open="" left=""
+  [ "$(id -u)" = 0 ] || stop "this needs root. Nothing was changed."
+  alone 60 || busy=yes
+
+  # The path first: from then on nobody outside gets to the page. If that fails, the page still stops, which shuts it too.
+  # Nothing is said before both are done: with the connection cut, the first word would end this.
+  (close_path) || open=yes
+  if [ -e "$UNIT" ] && ! grep -qxF "$MARK" "$UNIT"; then left="$UNIT isn't the page's, so it was left alone"
+  elif ! page_off; then left="the page still runs, or would after a restart"; fi
+  [ -n "$open" ] || echo "The page has no address. The others are as they were."
+  [ -z "$left" ] || stop "$left. See \`systemctl status ask\`.${open:+ AND ITS ADDRESS MAY STILL BE OPEN (above). Run this again.}"
+  [ -z "$open" ] || stop "the page is off, but its address didn't close as it should (above). Run this again."
+  [ -z "$busy" ] || stop "the page is off, but ask-page is still at work and may turn it on again. Run this again in a minute."
+  echo "DONE. The page is off, also after a restart. The answers are still in /var/lib/ask."
+}
+
+main "$@"  # last line: a script that arrives cut off does nothing

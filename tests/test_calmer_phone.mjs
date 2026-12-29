@@ -1,0 +1,179 @@
+// A calmer Overview on the phone: the same groups, numbers, short lines and sizes as on the Mac, from one made-up
+// record and board (phone_views.py), each screen drawn by its own code. The phone's page runs here on a stand-in for a document; in a browser it is page_check.mjs.
+import "../tools/practice_lock.mjs";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createContext, runInContext } from "node:vm";
+import { open } from "./mail_harness.mjs";
+import { said, status } from "./needs_fixture.mjs";
+
+const made = JSON.parse(execFileSync("python3", [fileURLToPath(new URL("phone_views.py", import.meta.url))], { maxBuffer: 1 << 26 }));
+const copy = (x) => JSON.parse(JSON.stringify(x)), core = (name) => readFileSync(new URL(`../core/${name}`, import.meta.url), "utf8");
+
+// --- the phone's page, with as much of a document as it asks for ---
+class Node {
+  constructor(tag) { Object.assign(this, { tagName: tag.toUpperCase(), children: [], dataset: {}, style: {}, attrs: {}, className: "", hidden: false, value: "", own: "" }); this.classList = { toggle() {}, contains: (c) => this.className.split(" ").includes(c) }; }
+  append(...more) { for (const x of more) { const n = typeof x === "object" ? x : Object.assign(new Node("#text"), { own: String(x) }); n.up = this; this.children.push(n); } }
+  get textContent() { return this.own + this.children.map((c) => c.textContent).join(""); }
+  set textContent(t) { [this.own, this.children] = [String(t), []]; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  replaceChildren(...more) { this.children = []; this.append(...more); }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  find(cls) { return this.all().filter((n) => n.classList.contains(cls)); }
+  querySelector(sel) { return this.find(sel.slice(1))[0] ?? null; }
+  after(n) { this.up.children.splice(this.up.children.indexOf(this) + 1, 0, n); n.up = this.up; }
+}
+function phone(list = copy(made.phone), stored = {}) {
+  const ids = new Map(), nothing = () => {}, dom = { hidden: false, body: new Node("body"), activeElement: null, createElement: (t) => new Node(t), addEventListener: nothing,
+    getElementById: (i) => ids.get(i) ?? ids.set(i, new Node("div")).get(i) };
+  const context = createContext({ console, document: dom, URL, AbortSignal, crypto, scrollY: 0, scrollTo: nothing, setTimeout: () => 0, clearTimeout: nothing, setInterval: nothing, addEventListener: nothing, Option: Node,
+    matchMedia: () => ({ matches: false, addEventListener: nothing }), location: { hash: "" }, history: { state: null, pushState(s) { this.state = s; } }, fetch: async () => { throw new Error("no server"); },
+    localStorage: { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } } });
+  // what is drawn, as nodes: `show` puts them on the real page
+  runInContext(`${["delta.js", "plan.js", "view.js", "page.views.js", "page.js"].map(core).join("\n")}\nfunction page(l) { draw = () => {}; return (l === null ? firstLevel(null) : l === ALL ? allProjects() : projectView(lineAt(l))).map((i) => i.make()); }
+    const give = (d) => { data = d; phoneViews.fresh(data); }, all = ALL, opened = (id) => node(data.cards.find((c) => c.id === id), "card").make(), unfolded = open;`, context);
+  const of = (code) => runInContext(code, context);
+  context.given = { machines: [{ name: "mac", at: new Date().toISOString(), saved: 0 }], views: [], ...list };
+  of("give(given)");
+  return { of, stored, page: (l) => { context.key = l; return of("page(key)"); }, press: (nodes, words) => { const b = nodes.flatMap((n) => [n, ...n.all()]).find((n) => n.tagName === "BUTTON" && n.textContent.includes(words)); assert.ok(b, words); b.onclick(); } };
+}
+const flat = (nodes) => [...nodes].flatMap((n) => [n, ...n.all()]); // the page's own lists are of another realm: `[...]` makes them ours
+/** The heads of the groups on the phone, as the Mac words them: "Planned · 2, next: …". `▸`: folded. */
+const heads = (nodes) => [...nodes].flatMap((n) => {
+  const f = n.find("fold")[0];
+  if (!f) return n.className === "sect" || n.tagName === "H4" ? [n.textContent] : [];
+  const [arrow, t] = f.children, [head, words] = t.children;
+  return [`${arrow.textContent} ${head.textContent}${words ? `, ${words.textContent}` : ""}`];
+});
+/** The lines of what is asked: [short line, size]. */
+const asked = (nodes) => [...nodes].filter((n) => n.find("short").length).map((n) => [n.find("short")[0].textContent, n.find("sub")[0].textContent.split(" · ")[0]]).sort();
+
+// --- the Mac's, the same record ---
+async function mac() {
+  const now = { cards: made.mac.cards, "projects-at-a-glance": made.mac.overview, board: made.mac.board, questions: [], queue: [], status: { ...status, queue: null, task: null, lines: [], last: [] },
+    messages: { ...said, mine: { ...said.mine, messages: [], finished: [] } }, mail: { snoozed: {} }, show: [] };
+  globalThis.fetch = async () => { throw new Error("no server"); };
+  const p = await open(async (cmd, args) => ({ code: 0, stdout: args[0] === "messages" ? JSON.stringify(cmd.endsWith("/gi") ? [] : now.messages.mine) : args[0] in now ? JSON.stringify(now[args[0]]) : "", stderr: "" }), "topics");
+  await p.settle();
+  p.view.sized(400, p.cx);
+  p.view.pick = null;
+  return p;
+}
+const GROUP = /^([▸▾] .+ · \d+|(Needs you|Stopped|In progress|Planned|Waiting|No plan yet|Done|Doing|To do|Backlog|Due|Back on a date|After another topic|Without a date) · \d+$)/;
+const grouped = (text) => text.split("\n").filter((l) => GROUP.test(l));
+const sizes = (text) => text.split("\n").flatMap((l, i, all) => (/^(yes or no|pick one|in your words|to try|plan)\b.*\b(sec|min)( ·|$)/.test(l) ? [[all[i - 1], l.split(" · ")[0]]] : [])).sort();
+const KEYS = ["state:planned:proj", "state:blocked:proj", "state:idea:proj", "state:done:proj", "tasks:proj", "due:proj"];
+
+test("a project's page has the same groups, numbers, short lines and sizes on both, folded and unfolded", async () => {
+  const p = await mac(), it = phone();
+  p.click("project-proj");
+  await p.settle();
+  const mine = it.page("proj");
+  assert.ok(grouped(p.text()).length >= 8 && sizes(p.text()).length >= 4, p.text());
+  assert.deepEqual(heads(mine).filter((h) => GROUP.test(h)), grouped(p.text()));
+  assert.deepEqual(asked(mine), sizes(p.text()));
+  const folded = heads(mine).join("\n");
+  for (const words of [/^▸ Planned · \d, next: Next$/m, /^▸ Waiting · 5, first back \w+ \d+ · 1 without a date$/m, /^▸ Due · [4-9], 1 late$/m, /^▸ Tasks · \d+, \d+ to do/m]) assert.match(folded, words);
+  for (const key of KEYS) { p.view.unfolded.set(key, 50); it.of(`unfolded.add(${JSON.stringify(key)})`); }
+  p.cx.notify?.();
+  const all = it.page("proj");
+  // the Mac heads a group in an opened one with its number apart, so only its name is held against the phone's
+  const names = (list) => list.map((h) => h.replace(/^▾ /, "").replace(/ · \d+.*$/, ""));
+  for (const name of ["Back on a date", "After another topic", "Without a date"]) assert.ok(names(heads(all)).includes(name) && p.text().includes(name), name);
+  const wait = flat(all).filter((n) => n.classList.contains("sub")).map((n) => n.textContent);
+  for (const words of ["after Next · It has to dry", "It is wet out", "The paint is wet"]) assert.ok(wait.some((w) => w.startsWith(words)) && p.text().includes(words.split(" · ").at(-1)), words);
+});
+
+test("All projects has the same groups and numbers on both", async () => {
+  const p = await mac(), it = phone();
+  p.click("project-all");
+  await p.settle();
+  const mine = heads(it.page(it.of("all"))), theirs = grouped(p.text());
+  assert.ok(theirs.some((h) => h.startsWith("▸ Due · ")) && theirs.some((h) => h.startsWith("▸ All other tasks · ")), p.text());
+  assert.deepEqual(mine.filter((h) => GROUP.test(h)), theirs);
+  assert.deepEqual(asked(it.page(it.of("all"))), sizes(p.text()));
+});
+
+test("unfolded, everything the page has of a project is there once: topics, questions, tasks", () => {
+  const it = phone(), d = it.of("data");
+  for (const key of KEYS) it.of(`unfolded.add(${JSON.stringify(key)})`);
+  const own = d.projects.find((p) => p.project === "proj"), nodes = it.page("proj"), shown = flat(nodes).map((n) => n.dataset.id).filter(Boolean);
+  const tasks = d.tasks.list.filter((t) => t.under === "proj").map((t) => t.id), cards = d.cards.filter((c) => c.project === "proj").map((c) => c.id);
+  assert.deepEqual(shown.sort(), [...copy(tasks), ...copy(cards)].sort());
+  const titles = flat(nodes).filter((n) => n.tagName === "BUTTON" && n.find("mark").length + n.find("st").length).map((n) => n.find("t")[0].textContent);
+  const stands = own.topics.filter((t) => t.state === "needs" && t.cards.some((c) => cards.includes(c)));
+  for (const t of own.topics) assert.equal(titles.filter((x) => x === t.title || x.startsWith(t.title)).length, stands.includes(t) ? 0 : 1, t.title);
+  assert.ok(stands.length);
+  for (const t of stands) assert.ok(t.cards.some((c) => it.of(`opened(${JSON.stringify(c)})`).find("its").some((b) => b.textContent === `Topic: ${t.title} ›`)), `${t.title}: its question has the way to it`);
+});
+
+test("a card that turned private says nothing of its topic, also while that topic's line still names it", () => {
+  const d = copy(made.phone), t = d.projects.flatMap((p) => p.topics).find((x) => x.cards.length), i = d.cards.findIndex((c) => c.id === t.cards[0]);
+  const { id, rec, machine, at, until } = d.cards[i];
+  d.cards[i] = { id, rec, private: true, machine, at, until };
+  const it = phone(d);
+  it.page(null); // the page's own drawing is off from here
+  const node = it.of(`opened(${JSON.stringify(id)})`);
+  assert.match(node.textContent, /A private card/);
+  assert.ok(!node.textContent.includes(t.title), node.textContent);
+});
+
+test("with many tasks due on a project, a step and a family request stay in sight: they wait for an answer", () => {
+  const d = copy(made.phone), due = d.tasks.list.find((t) => t.under === "proj" && t.needs);
+  d.tasks.list.push({ ...due, id: "s1", title: "Is it dry?", step: true }, { ...due, id: "s2", title: "Pip asks for tape", request: "Pip" });
+  const it = phone(d), nodes = it.page("proj"), shown = flat(nodes).map((n) => n.dataset.id);
+  assert.ok(heads(nodes).some((h) => h.startsWith("▸ Due · ")));
+  assert.ok(shown.includes("s1") && shown.includes("s2") && !shown.includes(due.id), shown.join());
+});
+
+test("from an older Mac, which says nothing of what is open or waited for, every state is open with its lines as they were", () => {
+  const old = copy(made.phone);
+  for (const p of old.projects) { delete p.open; for (const t of p.topics) delete t.waiting; }
+  const nodes = phone(old).page("proj"), text = nodes.map((n) => n.textContent).join("\n");
+  const mine = heads(nodes);
+  for (const h of ["Planned · ", "Waiting · 5", "No plan yet · ", "Done · "]) assert.ok(mine.some((x) => x.startsWith(h)), h);
+  assert.match(text, /It is wet out · until \d{4}-/);
+  assert.doesNotMatch(text, /Without a date|without a date/);
+  assert.match(phone(old).page(null).map((n) => n.textContent).join("\n"), /proj/);
+});
+
+test("a page still open while Hermes was put back to before: cards with no short line and no size show as they did", () => {
+  const old = copy(made.phone);
+  for (const c of old.cards) { delete c.short; delete c.size; }
+  const text = phone(old).page("proj").map((n) => n.textContent).join("\n");
+  assert.match(text, /Plan · /);
+  assert.match(text, /Which roof\?/);
+  assert.doesNotMatch(text, /undefined|NaN/);
+});
+
+test("what waits in a project where all waits: the day the first is back on its line, and nothing said of private ones", () => {
+  const d = copy(made.phone), own = d.projects.find((p) => p.project === "proj");
+  own.topics = own.topics.filter((t) => t.state === "blocked");
+  own.cards = [];
+  d.cards = [];
+  d.tasks.list = [];
+  Object.assign(d.lines.find((l) => l.project === "proj"), { ids: [], rest: "blocked", first: "Frost" });
+  d.projects.push({ project: "Private", queue: false, open: own.open, done: 0, topics: [1, 2].map((n) => ({ id: `s${n}`, title: "A private topic", state: "blocked", private: true, line: "", steps: [], cards: [], sessions: [] })), cards: [], sessions: [] });
+  d.lines.push({ project: "Private", name: "Private", area: null, ids: [], needs: 0, tasks: 0, first: "", side: "0 of 2 done", rest: "blocked" });
+  const it = phone(d), list = it.page(null).map((n) => n.textContent);
+  assert.ok(list.some((l) => /^projback \w+ \d+/.test(l)), list.join("\n"));
+  assert.ok(list.some((l) => l.startsWith("Private0 of 2 done")), list.join("\n"));
+  assert.deepEqual(heads(it.page("Private")).filter((h) => h.includes("Waiting")), ["▸ Waiting · 2"]);
+  it.of('unfolded.add("state:blocked:Private")');
+  assert.equal(it.page("Private").filter((n) => n.textContent.includes("A private topic")).length, 2);
+});
+
+test("what was unfolded outlasts a reload, what was open in a card doesn't, and a broken store is all folded", () => {
+  const it = phone();
+  it.press(it.page("proj"), "Waiting · 5");
+  it.of('unfolded.add("part:x:1"); keepFolds()');
+  assert.deepEqual(JSON.parse(it.stored["gi-folds"]), ["state:blocked:proj"]);
+  const again = phone(undefined, it.stored);
+  assert.ok(heads(again.page("proj")).some((h) => h.startsWith("▾ Waiting · 5")));
+  again.press(again.page("proj"), "Waiting · 5");
+  assert.deepEqual(JSON.parse(again.stored["gi-folds"]), []);
+  assert.ok(heads(phone(undefined, { "gi-folds": "{oops" }).page("proj")).some((h) => h.startsWith("▸ Waiting · 5")));
+});

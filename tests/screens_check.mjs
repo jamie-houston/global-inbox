@@ -1,0 +1,453 @@
+#!/usr/bin/env node
+// Draws every state of the "Needs me" screen off screen: a throwaway folder per state (outside Herdr's mods folder) holds a copy of
+// task-list with a made-up state in preview.js, and `herdr-app check` draws its first frame. Nothing opens on a screen.
+// Not a test_ file: it needs the real `herdr-app`, so run it by hand: node tests/screens_check.mjs [STATE...]
+import { execFile, execFileSync } from "node:child_process";
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+
+const here = new URL("..", import.meta.url).pathname;
+import { ITEMS, answer, item } from "./mail_fixture.mjs";
+import { heard, sendOne, sendTwo } from "./guest_fixture.mjs";
+import { big } from "./plans_fixture.mjs";
+import { both, cards, lostCards, makeBoard, manySaid, queue, questions, said, shape, status, topics, glanceShape } from "./needs_fixture.mjs";
+import * as lib from "../screens/task-list/lib.js";
+const real = both;
+const board = makeBoard(150);
+const withBoard = { ...real, board };
+const lone = { ...real, board: makeBoard(12) };
+const asks = (id) => `q:${id}`;
+const tab = (id, index, name, active = false) => ({ id, index, name, named: true, active });
+const herdr = (...tabs) => ({ own: "t3", spaces: [{ id: "s1", name: "mynotes", active: true, tabs }] });
+const there = herdr(tab("t1", 1, "front desk"), tab("t2", 2, "impl"), tab("t3", 3, "Needs me", true));
+const home = { kind: "area", value: "home" }, bandroom = { kind: "project", value: "project:bandroom" };
+const long = "A very long subject that goes on ".repeat(12);
+const now = Date.now(), away = "error sending request: connection refused";
+const mail = (more = {}, items = ITEMS) => ({ word: "mail", data: real, status, mail: { data: answer(items), at: now, fresh: true, ...more } });
+const picked = (pick, more = {}, items = ITEMS) => mail({ pick, ...more }, items);
+const school = ITEMS.find((i) => i.id === "school"), asking = (more) => ({ action: "trash", item: school, h: {}, mode: "", titles: null, error: null, ...more });
+const picker = (more) => ({ ids: ["school"], labels: null, on: [], error: null, busy: false, ...more });
+const mails = {
+  list: mail({ archivedToday: 9 }), "archived-one": mail({ archivedToday: 1 }), picked: picked("bank", { words: "half an answer" }),
+  "many-emails": picked("shop1", { open: ["promo-archive"] }), "batch-open": mail({ open: ["promo-archive", "other-trash"] }),
+  dated: picked("dated:form"), summary: picked("x", {}, [item("x", "followup", "now", "task", "bill", { summary: "Made up.", why: "It is due." })]),
+  "card-gone": picked("nope"), talked: picked("school", { talked: ["school"] }), talking: picked("school", { talking: true }),
+  "snooze-choices": picked("school", { snoozing: true }), hiding: picked("school", { hiding: true }),
+  hidden: mail({ snoozed: { bank: now + 9e6, feed: now + 9e6 } }), "all-hidden": mail({ snoozed: { x: now + 9e6 } }, [item("x", "followup", "now", "task", "bill")]),
+  "hidden-unread": mail({ hiddenError: "task-session mail exited 1" }),
+  "labels-loading": picked("school", { picker: picker({ busy: true }) }), "labels-list": picked("school", { picker: picker({ labels: ["home", "taxes/2026", long], on: ["home"] }) }),
+  "labels-many": picked("shop1", { picker: picker({ ids: ["shop1", "shop2"], labels: Array.from({ length: 120 }, (_, n) => `label ${n}`) }) }),
+  "labels-error": picked("school", { picker: picker({ error: away }) }),
+  rule: mail({ asking: asking() }), "rule-looking": mail({ asking: asking({ mode: "sender" }) }), "rule-sender": mail({ asking: asking({ mode: "sender", titles: ["One", "Two"] }) }),
+  "rule-subject": mail({ asking: asking({ mode: "subject", titles: [school.title, "Two"] }) }), "rule-error": mail({ asking: asking({ mode: "sender", error: away }) }),
+  "undo-task-left": mail({ note: { text: "The task was not deleted.", tasks: ["t1", "t2"] }, past: [{ items: [school], action: "keep" }] }),
+  checking: mail({ checking: true }), failed: picked("school", { errors: { school: "HTTP Error 502" }, note: { text: "1 did not go through: HTTP Error 502", tasks: [] } }),
+  empty: mail({ archivedToday: 0 }, []), "empty-archived-unknown": mail({ archivedToday: null }, []),
+  // 150 emails, each text as long as Hermes sends it
+  long: picked("l3", { open: ["promo-archive"], errors: { l3: long }, note: { text: long, tasks: [] } }, Array.from({ length: 150 }, (_, n) => item(`l${n}`, "archived",
+    ["now", "know", "routine"][n % 3], "archive", "promo", { title: `${long.slice(0, 115)}${n}`, sender: long.slice(0, 60), summary: long.slice(0, 240), why: long.slice(0, 240), labels: [long, "b"] }))),
+  "away-old-list": picked("school", { fresh: false, error: away, at: now - 42 * 60000, words: "kept words" }), "away-never-read": { word: "mail", data: real, status, mail: { error: away } },
+  loading: { word: "mail", data: real, status }, "without-gi": { ...picked("school"), data: null, error: "gi: can't read the record" },
+  "line-under-needs-you": { ...mail(), word: "needs" }, "line-under-needs-you-old": { ...mail({ fresh: false, error: away }), word: "needs" },
+  "line-under-needs-you-unread": { word: "needs", data: real, status, mail: { error: away } },
+};
+// A family request, and a session stopped at a question
+const family = { ...real, cards: { ...cards, items: cards.items.map((i) => (i.id === "t:t9101" ? { ...i, request: "Pip" } : i)) } };
+const familyBoard = { ...real, board: { ...board, columns: Object.fromEntries(Object.entries(board.columns).map(([k, l]) => [k, l.map((t) => (t.id === "t1002" ? { ...t, request: "Pip" } : t))])) } };
+const stopped = { ...there, terminals: [{ address: "a1", state: "live", status: "blocked", name: long, labels: { project: "garden" } }] };
+const plain = { what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "", agent: null, filters: [] };
+// A table of tasks by its filters, group and order, picked and not kept; `list`: the views there are
+const table = ({ filters = [], by = "state", sort = "rank" } = {}, list = [], shaping = {}) => ({ list, shaping, draft: { ...plain, what: "task", filters, group: by === "state" ? "status" : by, order: sort === "rank" ? "" : sort } });
+const task = (name, more = {}) => ({ ...plain, name, what: "task", group: "status", ...more });
+const agents = task("Agent queue", { filters: [["agent", "*"]] }), fifteen = task("15 minutes at home", { area: "home", minutes: 15, agent: "pretend" });
+const mine = [agents, task("Bandroom", { project: "bandroom" }), fifteen];
+const many = [...mine, { ...plain, name: "Asks", what: "asks" }, task(long), ...Array.from({ length: 25 }, (_, n) => task(`Saved ${n}`, { minutes: n + 1 }))];
+const idle = { ...status, queue: null, task: null };
+const mixed = (more = {}, on = agents.name, list = mine) => ({ word: "topics", inside: true, data: withBoard, status: idle, views: { list, on }, ...more });
+const last = (more) => ({ ...idle, last: [{ mix: "Agent queue", at: new Date(now - 9e6).toISOString(), ends: { done: 1, asked: 1, cant: 1 }, stopped: false, ...more }] });
+const lines = ["15:02  t1 started: Fix it", "15:10  t1 done"];
+const mixStates = {
+  few: { word: "needs", data: real, status: idle, views: { list: mine }, picking: true }, many: mixed({}, agents.name, many), "many-picked-long": mixed({}, long, many), "picked-area": mixed({}, fifteen.name),
+  idle: mixed(), ended: mixed({ status: last() }), stopped: mixed({ status: last({ stopped: true, ends: {} }) }), agents: mixed({ choosingAgent: true, status: { ...idle, agents: [...status.agents, { name: "antigravity", model: null, room: null, open_only: true }] } }),
+  running: mixed({ status: { ...status, queue: "Agent queue", mix: "Agent queue", lines } }), "running-other": mixed({ status: { ...status, queue: long, lines }, said: true }),
+  between: mixed({ status: { ...status, queue: "Agent queue", task: null } }), said: mixed({ status: { ...last(), lines }, said: true }),
+  "said-long": mixed({ status: { ...last(), lines: Array.from({ length: 40 }, () => long) }, said: true }), "said-nothing": mixed({ said: true }),
+  refused: mixed({ notice: "gi: a worker is already running (process 12). One at a time." }), unread: mixed({ views: { list: null, error: "gi: views.json doesn't read" } }),
+  "status-unread": mixed({ status: null }), away: mixed({ data: { ...withBoard, failed: { board: away }, boardAge: 7 * 60000 } }), "away-never-read": mixed({ data: { ...real, failed: { board: away } } }),
+  "in-mail": { ...mail(), views: { list: mine } }, empty: mixed({ data: { questions: [], queue: [], cards: null, board: makeBoard(0), failed: {} } }),
+};
+const waits = { ...cards, items: cards.items.map((i) => (["q:bandroom:colour", "t:t9101"].includes(i.id) ? { ...i, needs: false, group: "running", waits_for_reply: true } : i)) };
+const talk = (more = {}, data = {}) => ({ word: "messages", data: { ...withBoard, cards: lostCards, said, ...data }, status, ...more });
+const noneSaid = { mine: { me: "jordy", messages: [] }, agents: [], failed: {} };
+const messages = {
+  list: talk(), agents: talk({ talk: { agents: true } }), who: talk({ menu2: { kind: "who" }, talk: { who: "codex" } }), project: talk({ whose: bandroom }), empty: talk({}, { said: noneSaid }), "empty-whose": talk({ whose: home }, { said: noneSaid }),
+  loading: talk({}, { said: null }), long: talk({}, { said: manySaid(400, long) }), "long-last-page": talk({ talk: { page: 7 } }, { said: manySaid(400, long) }), "long-picked": talk({ pick: "m:s:n0", past: true }, { said: manySaid(400, long) }),
+  "away-one": talk({}, { said: { ...said, agents: null, failed: { agents: away } } }), "away-both": talk({}, { said: { mine: null, agents: null, failed: { mine: away, agents: away } } }), "no-cards": talk({ pick: "m:s:lost" }, { cards: null }),
+  ...Object.fromEntries([...said.mine.messages.map((m) => `m:s:${m.id}`), ...said.agents.map((m) => `m:g:${m.id}`)].map((pick) => [`card-${pick.slice(4)}`, talk({ pick, past: true, talk: { agents: ["m:s:wire", "m:g:g4"].includes(pick) } })])),
+  "card-folded": talk({ pick: "m:s:lost" }), "card-busy": talk({ pick: "m:s:lost", busy: { "t1002:pdf": "again" } }), "card-gone": talk({ pick: "m:s:nope" }),
+  "came-back-up": talk({ word: "needs", pick: "c:a:lost" }), "came-back-up-snooze": talk({ word: "needs", pick: "c:a:lost", snoozing: true, past: true }), "on-a-task": talk({ word: "tasks", pick: "b:t1002", past: true }),
+};
+const topicked = (more = {}, view = {}) => ({ word: "topics", data: real, status, topics: { data: topics, ...more }, ...view });
+const names = topics.projects.flatMap((p) => p.topics.map((t) => t.name));
+const manyProjects = Array.from({ length: 12 }, (_, n) => ({ ...topics.projects[0], project: `p${n}`,
+  topics: Array.from({ length: n ? 5 : 60 }, (_, i) => ({ ...topics.projects[0].topics[i % 8], name: `n${n}-${i}`, line: long })) }));
+// one topic with several sessions open at once, long names among them, on the project's own page
+const busy = [["s-a", "worker", "works"], ["s-b", long, "waits"], ["s-c", "a private session", "idle"], ["s-d", "app one", "idle"]]
+  .map(([id, name, state], n) => ({ id, name, role: "impl", state, step: null, ...(n < 3 ? { button: "Go to session", args: ["resume", id] } : { note: "open in the Claude app" }) }));
+// talks of a project's page: one long one, one slow, one that takes work
+const line = (talk, n, more = {}) => ({ id: `${talk}${n}`, talk, text: `Which colour for the hall? ${n}`, at: new Date(now - (40 - n) * 6e4).toISOString(), state: "done", why: "", reply: `The warm white.\n${long.repeat(n ? 30 : 1)}`, reply_at: new Date(now - (40 - n) * 6e4 + 3e4).toISOString(), needs: "", ...more });
+const talked = { ...topics, projects: topics.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, older_quick: 2, since: new Date(now - 9e7).toISOString(), quick: [...Array.from({ length: 30 }, (_, n) => line("long", n, n === 29 ? { state: "slow", reply: "", reply_at: null } : {})),
+  ...Array.from({ length: 12 }, (_, i) => line(`t${i}`, 0, i ? {} : { needs: "measure the hall", desk: true }))] })) };
+const talksMany = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, quick: Array.from({ length: 200 }, (_, i) => line(`m${i}`, 0)) })) };
+const severalOpen = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "worker-repairs" ? { ...t, sessions: busy } : t)) })) };
+const topicStates = {
+  "talks-many": topicked({ data: talksMany, proj: "bandroom", folds: ["talks:bandroom"] }), // far over 100 talks, unfolded: within Herdr's draw time
+  "live-sessions": topicked({ data: severalOpen, proj: "bandroom" }),
+  list: topicked(), "done-shown": topicked({ folds: ["done:bandroom"] }), loading: topicked({ data: null }), unread: topicked({ data: null, error: away }), "old-list": topicked({ error: away }),
+  empty: topicked({ data: { ...topics, projects: [], loose: [] } }), "whose-empty": topicked({}, { whose: { kind: "area", value: "family" } }), whose: topicked({}, { whose: bandroom, picking: true }),
+  "todoist-away": topicked({ data: { ...topics, tasks_as_of: "2026-12-21T11:40" } }), "todoist-never": topicked({ data: { ...topics, tasks_as_of: "never" } }), "without-gi": topicked({}, { data: null, error: "gi: can't read the record" }),
+  many: topicked({ data: { ...topics, projects: manyProjects }, folds: ["done:p0"] }), "saved-shape": topicked({ data: glanceShape }),
+  "project-nothing-open": topicked({ data: { ...topics, lines: [...topics.lines, { project: "attic", area: null, name: "attic", rest: "nothing", first: "", side: "1 put off", ids: [] }] }, proj: "attic" }), "project-none": topicked({ proj: "" }), "project-sessions-only": topicked({ proj: "global-inbox", folds: ["earlier:project:global-inbox"] }), "project-earlier": topicked({ folds: ["earlier:project:bandroom"] }),
+  "project-second-card": topicked({}, { pick: "c:q:bandroom:rail" }),
+  ...Object.fromEntries([...names, "gone"].map((n) => [`open-${n}`, topicked({ open: n, folds: [`earlier:topic:${n}`] }, { pick: n === "paint" ? "c:q:bandroom:colour" : null })])),
+  "open-loose": topicked({ open: "card:demo:loose" }), "open-loose-gone": topicked({ open: "card:no:such" }),
+  "open-busy": topicked({ open: "paint", busy: "topic" }), "open-refused": topicked({ open: "paint" }, { notice: "a card of it is still open: “x”. Answer it first" }), "open-second-card": topicked({ open: "paint" }, { pick: "c:q:bandroom:quote" }),
+  "open-card-busy": topicked({ open: "paint" }, { pick: "c:q:bandroom:colour", busy: { "bandroom:colour": "answer" } }), "open-cards-unread": topicked({ open: "paint" }, { data: { ...real, cards: null, failed: { cards: away } }, pick: "c:q:bandroom:colour" }),
+  "search": { word: "needs", data: real, status, search: "sand it", topics: { data: topics } }, "search-topic": { word: "needs", data: real, status, search: "sand it", pick: "p:next-one", topics: { data: topics } },
+};
+const deadlines = {
+  picked: { word: "tasks", data: withBoard, status, pick: "b:t1001" }, sorted: { word: "tasks", data: withBoard, status, views: table({ filters: [], by: "none", sort: "deadline" }) },
+  grouped: { word: "tasks", data: withBoard, status, views: table({ filters: [["deadline", "2026-12-25"]], by: "deadline", sort: "rank" }) },
+};
+// the column: one thing at a time
+const column = (more) => ({ column: true, data: withBoard, status, ...more });
+const columnStates = {
+  "talk-lines": column({ topics: { data: talked, proj: "bandroom" } }), talk: column({ topics: { data: talked, proj: "bandroom", open: "talk:t0" } }), "talk-long": column({ topics: { data: talked, proj: "bandroom", open: "talk:long" } }),
+  projects: column({ topics: { data: topics } }), all: column({ inside: true, topics: { data: topics } }), project: column({ topics: { data: topics, proj: "bandroom" } }),
+  topic: column({ topics: { data: topics, open: "paint" } }), card: column({ pick: "c:q:bandroom:colour" }), plan: column({ pick: "c:q:global-inbox:plan-49" }),
+  tasks: column({ word: "tasks", topics: { data: topics } }), task: column({ word: "tasks", pick: "b:t1001" }), messages: column({ word: "messages", data: { ...withBoard, said } }),
+  message: column({ word: "messages", data: { ...withBoard, said }, pick: `m:g:${said.agents[0].id}` }), search: column({ search: "a" }),
+  mail: column({ word: "mail", mail: { data: answer(ITEMS), at: now, fresh: true } }), email: column({ word: "mail", mail: { data: answer(ITEMS), at: now, fresh: true, pick: "bank" } }),
+};
+// A Mac with no server in its settings: no Mail, no add box, no task list but the agents' own
+const alone = (more = {}) => ({ alone: true, word: "topics", data: { ...real, cards: { ...cards, items: [], snoozed: [] } }, status, topics: { data: topics }, ...more });
+const nothing = { questions: [], queue: [], cards: { front_desk: {}, projects: [], items: [], snoozed: [] }, board: null, failed: {} };
+const aloneStates = {
+  empty: alone({ data: nothing, topics: { data: { ...topics, projects: [], lines: [], loose: [] } } }), "empty-tasks": alone({ data: nothing, word: "tasks" }), projects: alone(),
+  project: alone({ topics: { data: topics, proj: "bandroom" } }), topic: alone({ topics: { data: topics, open: "paint" } }), tasks: alone({ word: "tasks" }), messages: alone({ word: "messages" }),
+  search: alone({ search: "a" }), mail: alone({ word: "mail" }), column: alone({ column: true }), "column-project": alone({ column: true, topics: { data: topics, proj: "bandroom" } }), "column-tasks": alone({ column: true, word: "tasks" }),
+};
+const scenarios = {
+  ...Object.fromEntries(Object.entries(aloneStates).map(([k, v]) => [`alone-${k}`, v])),
+  ...Object.fromEntries(Object.entries(columnStates).map(([k, v]) => [`column-${k}`, v])),
+  ...Object.fromEntries(Object.entries(messages).map(([k, v]) => [`messages-${k}`, v])),
+  ...Object.fromEntries(Object.entries(deadlines).map(([k, v]) => [`deadline-${k}`, v])),
+  ...Object.fromEntries(Object.entries(topicStates).map(([k, v]) => [`topics-${k}`, v])),
+  ...Object.fromEntries(Object.entries({
+    search: { search: "a", board }, "search-nothing": { search: "qqqqqq", board }, "search-picked": { search: "a", board, pick: "c:q:bandroom:colour" },
+    "search-one-group": { search: "a", board, kind: "Tasks" }, "search-many": { search: "e", board, said: manySaid(400, long), word: "tasks" }, "search-most": { search: "a", board, said: manySaid(400, long) },
+    "search-from-mail": { search: "a", word: "mail", board }, "search-no-board": { search: "a" },
+    "search-plan-unread": { search: "a", board, plans: { "rec-x": { error: "that plan is private" } } },
+  }).map(([k, { board: b, said: s = said, word = "needs", ...more }]) => [k, { word, data: { ...real, ...(b && { board: b }), said: s }, status, ...more }])),
+  "not-right": talk({ word: "needs", pick: "m:s:fin" }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", result: long, left: long, text: long }] } } }),
+  "not-right-told": talk({ word: "needs", pick: "m:s:fin", told: { pick: "m:s:fin", words: "No front desk is open. It gets your words when it opens." } }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", result: "Done", left: "nothing" }] } } }),
+  "waiting-for-reply": { word: "needs", data: { ...real, cards: waits }, status, pick: "c:q:bandroom:colour" },
+  "waiting-for-reply-only": { word: "needs", data: { ...real, questions: [], cards: { ...waits, items: waits.items.filter((i) => i.waits_for_reply) } }, status },
+  ...Object.fromEntries([["card-send", sendOne], ["card-send-two", sendTwo], ["card-heard", heard]].map(([name, c]) => [name, { word: "needs", pick: "c:q:bandroom:quote", data: { ...real,
+    cards: { ...cards, items: cards.items.map((i) => (i.id === "q:bandroom:quote" ? { ...i, ...c, actions: ["answer", "change", "talk", "snooze", "pics"] } : i)) } }, status }])), 
+  "card-change": { word: "needs", data: { ...real, cards: { ...cards, items: cards.items.map((i) => (i.id === "q:bandroom:quote" ? { ...i, ask: "choose", choices: ["Approve", "No"], actions: [...i.actions, "see"],
+    text: `**Label: may this small change go in?** The label now reads Oven.\nWhy: It is the oven.\n1 file and 2 lines. The tests passed.\nYour yes is for room/label at 9fccbd3be8 only, and another session reviews it before it goes in.` } : i)) } }, status, pick: "c:q:bandroom:quote" },
+  "card-busy": { word: "needs", data: real, status, pick: "c:q:bandroom:colour", busy: { "bandroom:colour": "answer" } },
+  "card-other-busy": { word: "needs", data: real, status, pick: "c:q:bandroom:quote", busy: { "bandroom:colour": "answer" } },
+  ...Object.fromEntries(Object.entries(mixStates).map(([k, v]) => [`mix-${k}`, v])),
+  ...Object.fromEntries(Object.entries(mails).map(([k, v]) => [`mail-${k}`, v])),
+  list: { word: "needs", data: real, status },
+  tasks: { word: "tasks", data: real, status },
+  "picked-agent-question": { word: "needs", data: real, status, pick: asks("q-long"), thread: shape("gi-show") },
+  "picked-finished-words": { word: "needs", data: real, status, pick: asks("20261220-mac-928e8dc9"), thread: shape("gi-show") },
+  "picked-task": { word: "tasks", data: real, status, pick: "t:t2" },
+  "picked-gone": { word: "needs", data: real, status, pick: "q:no-such" },
+  "card-choose": { word: "needs", data: real, status, pick: "c:q:bandroom:colour" },
+  "card-yesno": { word: "needs", data: real, status, pick: "c:q:bandroom:quote" },
+  "card-todo": { word: "needs", data: real, status, pick: "c:q:bandroom:try" },
+  "card-free-long": { word: "needs", data: real, status, pick: "c:q:bandroom:free" },
+  "card-plan": { word: "needs", data: real, status, pick: "c:q:global-inbox:plan-49" },
+  "card-task": { word: "needs", data: real, status, pick: "c:t:t9101" },
+  "card-task-snooze-choices": { word: "needs", data: real, status, pick: "c:t:t9101", snoozing: true },
+  "card-step": { word: "needs", data: real, status, pick: "c:t:t9103" },
+  "card-task-more": { word: "needs", data: real, status, pick: "c:t:t9101", moreCard: "c:t:t9101" },
+  "card-task-more-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "c:t:t9101", moreCard: "c:t:t9101" },
+  "board-task-more": { word: "tasks", data: withBoard, status, pick: "b:t1002", moreCard: "b:t1002" },
+  "card-request": { word: "needs", data: family, status, pick: "c:t:t9101" },
+  "board-request": { word: "tasks", data: familyBoard, status, pick: "b:t1002" },
+  "card-stopped": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped },
+  "stopped-column": { word: "needs", column: true, narrow: true, data: real, status, herdr: stopped },
+  "card-gone": { word: "needs", data: real, status, pick: "c:t:nope" },
+  "card-notice": { word: "needs", data: real, status, pick: "c:t:t9101", notice: "task-session: nothing to hide: that card is gone" },
+  "cards-failed": { word: "needs", data: { ...real, cards: null, failed: { cards: "task-session cards exited 1: Todoist is not answering" } }, status },
+  "questions-failed": { word: "needs", data: { ...real, questions: null, failed: { questions: "gi: can't read the record: line 4 does not parse" } }, status },
+  "both-failed": { word: "needs", data: { questions: null, queue: null, cards: null, failed: { questions: "x", queue: "x", cards: "y" } }, status },
+  "cards-off": { word: "needs", data: { ...real, cards: null }, status },
+  "tasks-board": { word: "tasks", data: withBoard, status, herdr: there },
+  "tasks-board-small": { word: "tasks", data: lone, status },
+  "tasks-filtered": { word: "tasks", data: withBoard, status, views: table({ filters: [["context", "phone"]], by: "state", sort: "priority" }) },
+  "tasks-filtered-nothing": { word: "tasks", data: withBoard, status, views: table({ filters: [["context", "phone"], ["minutes", 10], ["area", "family"], ["state", "doing"]], by: "none", sort: "rank" }) },
+  "tasks-done-filter": { word: "tasks", data: withBoard, status, views: table({ filters: [["state", "done"]], by: "area", sort: "rank" }) },
+  "tasks-sorted-by-title": { word: "tasks", data: withBoard, status, views: table({ filters: [], by: "none", sort: "title" }), pick: "b:t1004" },
+  "tasks-sorted-by-state": { word: "tasks", data: withBoard, status, views: table({ filters: [], by: "none", sort: "state" }), pick: "b:t1002" },
+  "tasks-whose-project": { word: "tasks", data: withBoard, status, whose: { kind: "project", value: "project:bandroom" } },
+  "task-picked": { word: "tasks", data: withBoard, status, pick: "b:t1002" },
+  "task-picked-backlog": { word: "tasks", data: withBoard, status, pick: "b:t1000" },
+  "task-picked-done": { word: "tasks", data: withBoard, status, views: table({ filters: [["state", "done"]], by: "state", sort: "rank" }), pick: "b:t1039" },
+  "task-closing": { word: "tasks", data: withBoard, status, pick: "b:t1002", closing: { t1002: 1 } },
+  ...Object.fromEntries(["priority", "minutes", "context", "area", "project", "due", "topic", "agent"].map((k) => [`task-changing-${k}`, { word: "tasks", data: withBoard, status, pick: "b:t1002", changing: k }])),
+  "task-tick-waits": { word: "tasks", data: withBoard, status: { ...status, ticks: [{ task: "t1", ref: "t1002", state: "waiting" }] }, pick: "b:t1002" },
+  "task-tick-unsure": { word: "tasks", data: withBoard, status: { ...status, ticks: [{ task: "t1", ref: "t1002", state: "unsure" }] }, pick: "b:t1002" },
+  "agent-card-closing": { word: "needs", data: real, status, pick: asks("20261220-mac-928e8dc9"), closing: { "gi:t1": 1, "gi:t2": 1, "gi:t3": 1 } },
+  "task-notice": { word: "tasks", data: withBoard, status, pick: "b:t1002", notice: "Todoist can't be reached, so nothing is written to it. Refresh first." },
+  "todoist-down-last-list": { word: "tasks", data: { ...withBoard, failed: { board: "task-session board exited 1: No route to host" }, boardAge: 7 * 60000 }, status },
+  "todoist-down-never-read": { word: "tasks", data: { ...real, failed: { board: "task-session board exited 1: No route to host" } }, status },
+  // What a narrowed list of all tasks leaves out, and 200 tasks: fifty lines, and all opened
+  "tasks-place-time": { word: "tasks", data: withBoard, status, views: table({ filters: [["context", "phone"], ["minutes", 20]], by: "state", sort: "rank" }) },
+  "tasks-200": { word: "tasks", data: { ...real, board: makeBoard(200) }, status, topics: { data: topics } },
+  "tasks-200-open": { word: "tasks", data: { ...real, board: makeBoard(200) }, status, topics: { data: topics }, pick: "b:t1002", unfolded: { all: 200 } },
+  "add-box-said": { word: "tasks", data: withBoard, status, added: [{ text: "Buy a new hose", said: "Saved. Sorting, about 2 min." }, { text: "Call Sam", said: "Not saved: no text", bad: true }] },
+  "task-merged-agent": { word: "tasks", data: { ...real, board: { ...board, columns: { ...board.columns, todo: [{ ...board.columns.todo[0], id: "tref" }, ...board.columns.todo] } }, queue: queue.map((t, i) => (i === 0 ? { ...t, attrs: { ...t.attrs, ref: "tref" } } : t)) }, status },
+  error: { word: "needs", data: null, error: "gi: can't read the record: line 4 does not parse" },
+  "error-over-list": { word: "needs", data: real, status, error: "gi questions exited 1", notice: "2 is already answered: yes" },
+  empty: { word: "needs", data: { questions: [], queue: [], cards: { ...cards, items: [], snoozed: [] }, failed: {} }, status: { ...status, queue: null, task: null } },
+  "empty-but-snoozed": { word: "needs", data: { questions: [], queue: [], cards: { ...cards, items: [] }, failed: {} }, status: { ...status, queue: null, task: null } },
+  "empty-tasks": { word: "tasks", data: { questions: [], queue: [], cards: null, failed: {} }, status: { ...status, queue: null, task: null } },
+  loading: { word: "needs", data: null },
+  "whose-all-session": { word: "needs", data: real, status, herdr: there },
+  "whose-area": { word: "needs", data: real, status, whose: home, herdr: there },
+  "whose-project-tasks": { word: "tasks", data: real, status, whose: bandroom, herdr: there },
+  "whose-project-needs": { word: "needs", data: real, status, whose: { kind: "project", value: "project:garden" }, herdr: there },
+  "whose-empty": { word: "needs", data: real, status, whose: { kind: "project", value: "project:nowhere" }, herdr: there },
+  "whose-empty-tasks": { word: "tasks", data: real, status, whose: { kind: "area", value: "work" }, herdr: there },
+  "whose-picked-card-hidden": { word: "needs", data: real, status, whose: bandroom, pick: asks("q-job"), herdr: there },
+  "whose-picked-card-shown": { word: "needs", data: real, status, whose: bandroom, pick: "c:q:bandroom:colour", herdr: there },
+  "picker-row": { word: "needs", data: real, status, picking: true, herdr: there },
+  "picker-row-area-picked": { word: "needs", data: real, status, picking: true, whose: home, herdr: there },
+  "picker-row-no-cards": { word: "needs", data: { ...real, cards: null }, status, picking: true, herdr: there },
+  "popup-menu": { menu: { options: lib.whoseOptions(real), current: lib.ALL } },
+  "popup-menu-area-picked": { menu: { options: lib.whoseOptions(real, home), current: home } },
+  "popup-menu-no-cards": { menu: { options: lib.whoseOptions({ ...real, cards: null }), current: lib.ALL } },
+  "session-ended": { word: "needs", data: real, status, herdr: herdr(tab("t1", 1, "front desk"), tab("t3", 3, "Needs me", true)), came: "t2" },
+  "session-ended-notice": { word: "needs", data: real, status, herdr: herdr(tab("t3", 3, "Needs me", true)), came: "t2", notice: lib.sessionButton([], "t2").ended },
+  "session-none": { word: "needs", data: real, status, herdr: herdr(tab("t3", 1, "Needs me", true)) },
+  "session-unnamed-tab": { word: "needs", data: real, status, herdr: { own: "t3", spaces: [{ id: "s1", name: "mynotes", active: true, tabs: [{ ...tab("t1", 1, "1"), named: false }, tab("t3", 2, "Needs me", true)] }] } },
+};
+
+// Needs you as one list: 13 of one project beside one of another, and as much as it has to draw at once.
+const card = (i, project = "bandroom") => ({ id: `q:${project}:${i}`, kind: "question", project: `project:${project}`, needs: true, title: project, text: `${i} ${long}`, key: `${project}:${i}`,
+  ask: "yesno", choices: [], actions: ["answer", "talk", "snooze"], thread: [], at: new Date(now - i * 3600000).toISOString() });
+const report = (i, project = "bandroom") => ({ id: `r${i}`, at: new Date(now - i * 600000).toISOString(), kind: "report", from: { name: "session", kind: "agent" }, to: { name: "front desk", kind: "agent" }, text: `${long}\n${long}`,
+  about: "", key: null, task: null, project, state: "", says: "", over: false, session: null, came: null, result: `${i} ${long}`, left: long });
+const reports = (n, spread = 1) => Array.from({ length: n }, (_, i) => report(i, spread === 1 ? "bandroom" : `made-up-${i % spread}`));
+const one = (items, finished, more = {}) => ({ word: "needs", status, data: { questions: [], queue: [], cards: { ...cards, items }, failed: {}, said: { mine: { me: "jordy", messages: said.mine.messages, finished }, agents: [], failed: {} } }, ...more });
+const thirteen = [...Array.from({ length: 13 }, (_, i) => card(i)), card(0, "garden")];
+const sixty = Array.from({ length: 60 }, (_, i) => card(i));
+// 100 lines: Herdr's time limit stops a draw of a few hundred, and a press opens only 50 more
+const all = { "group:Bandroom remodel": 50, "fin:Bandroom remodel": 50, answered: 50, off: 50 };
+Object.assign(scenarios, {
+  "one-13-and-1": one(thirteen, reports(3)),
+  "one-200-finished-60-cards": one(sixty, reports(200), { unfolded: all }),
+  "one-50-finished-50-projects": one(sixty.slice(0, 50).map((c, i) => ({ ...c, project: `project:made-up-${i}` })), reports(50, 50), { unfolded: all }),
+  "one-500-finished": one(sixty, reports(500), { unfolded: all }),
+  "one-report-card": one([], reports(3), { pick: "m:s:r0", past: true }),
+  "one-hiding": one(thirteen, reports(3), { whose: bandroom }),
+  "one-linked-answered": one(thirteen, [], { linked: { words: `Already answered: “${long}”\n${long}` } }),
+  "one-linked-put-off": one(thirteen, [], { linked: { words: "That card is put off until 2999-01-02.\nPaint it?", off: "q:demo:paint" } }),
+  "one-hiding-open": one(thirteen, reports(3), { whose: bandroom, picking: true }),
+  "one-popup-filter": one(thirteen, [], { picking: true, popup: true }),
+});
+
+// 30 projects, 60 topics and 60 cards on the two sides at once, and a project's page with 150 tasks
+const full = (() => {
+  const projects = Array.from({ length: 30 }, (_, n) => ({ ...topics.projects[0], project: `p${n}`, topics: Array.from({ length: 2 }, (_, i) => ({ ...topics.projects[0].topics[(n + i) % 8], name: `n${n}-${i}`, line: long, cards: [] })) }));
+  const items = Array.from({ length: 60 }, (_, i) => card(i, `p${i % 30}`));
+  const lines = projects.map((p, n) => ({ project: p.project, area: null, name: p.project, rest: ["stopped", "works", "planned"][n % 3], first: long, side: "1 of 8 done", ids: items.filter((_, i) => i % 30 === n).map((c) => c.id) }));
+  return { data: { questions: [], queue: [], cards: { ...cards, items }, failed: {} }, glance: { ...topics, projects, lines, loose: topics.loose } };
+})();
+const open60 = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`group:p${i}`, 50]));
+const fullState = (more = {}, proj = null) => ({ word: "topics", status, data: full.data, topics: { data: full.glance, ...(proj && { proj }) }, ...more });
+Object.assign(scenarios, {
+  "full-all": fullState(), "full-all-open": fullState({ unfolded: { ...open60, "st:stopped": true, "st:works": true, "st:planned": true } }), "full-project": fullState({}, "p0"),
+  "full-project-tasks": { word: "topics", status, data: withBoard, topics: { data: topics, proj: "bandroom" } },
+  "full-project-backlog": { word: "topics", status, data: withBoard, unfolded: { "back:bandroom": 50 }, topics: { data: topics, proj: "bandroom" } },
+  "full-area": { word: "topics", status, data: withBoard, topics: { data: topics, proj: "area:home" } },
+  "full-task-open": { word: "topics", status, data: withBoard, pick: "b:t1000", topics: { data: topics, proj: "bandroom" } },
+});
+
+// A plan's card by its parts
+const planId = "q:global-inbox:plan-49", planLine = `c:${planId}`;
+const planned = { ...real, cards: { ...cards, items: cards.items.map((i) => (i.id === planId ? { ...i, record: "r1", asked_by: "11111111-2222-3333-4444-555555555555" } : i)) } };
+const written = "## Parts\n### The wall\nStrip it.\n### The floor\nSand it.\n\n| What | Sum |\n|---|---|\n| paint | 40 |\n\n<b>not bold</b>\n## Choices\n### Which colour?\n- red (recommended)\n- blue\n## Notes\nThe roof waits.";
+const planCard = (got, more = {}) => ({ word: "needs", data: planned, status, pick: planLine, plans: { r1: got }, ...more });
+const marks = { [planLine]: { parts: { "The floor": { mark: "Change", sig: "x", words: "oil it too" }, "Gone part": { mark: "Ask", sig: "x", words: "why?" } }, picks: { "Which colour?": "blue" } } };
+Object.assign(scenarios, {
+  "plan-parts": planCard({ plan: written, before: written }), "plan-marked-open": planCard({ plan: written, before: null }, { marks, folds: ["r1:1", "r1:rest"] }),
+  "plan-loading": planCard(undefined, { plans: {} }), "plan-error": planCard({ error: "there is no note '07-x'" }), "plan-whole-30k": planCard({ plan: "| a | b |\n|---|---|\n" + "| one long cell of made-up words | two |\n".repeat(750) }),
+  "plan-parts-30k-open": planCard({ plan: big(60) }, { folds: ["r1:0", "r1:1", "r1:2"] }), "plan-200-parts": planCard({ plan: big(200) }),
+  "plan-in-topic": { word: "topics", data: planned, status, pick: planLine, plans: { r1: { plan: written } }, topics: { data: { ...topics, projects: [{ ...topics.projects[0], topics: [{ ...topics.projects[0].topics[0], name: "p", cards: [{ id: planId, needs: true, text: "Plan" }] }] }] }, open: "p" } },
+});
+
+// A topic's page as full as it gets (ten of each shown, all shown), the topics with news, and what names no topic
+const pageOf = (n, more = {}) => ({ next: long, waits: "your answer", since: "2026-12-01T09:00:00-06:00", new: n, new_at: "2026-12-21T11:19:00-06:00",
+  answers: Array.from({ length: n }, (_, i) => ({ id: `a${i}`, about: long, text: long, at: "2026-12-21T11:19:00-06:00" })),
+  came: Array.from({ length: n }, (_, i) => ({ id: `r${i}`, kind: "report", text: long, left: long, at: "2026-12-21T11:19:00-06:00" })), ...more });
+const pagedData = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => ({ ...t, page: pageOf(t.name === "paint" ? 60 : 1) })) })),
+  answers: Array.from({ length: 800 }, (_, i) => ({ id: `x${i}`, about: long, text: `sand it ${i}`, at: "2026-12-21T11:19:00-06:00", project: "bandroom", topic: i % 2 ? "paint" : null, title: "paint" })),
+  off: { bandroom: { total: 900, reports: Array.from({ length: 30 }, (_, i) => ({ id: `o${i}`, text: long, at: "2026-12-21T11:19:00-06:00" })) } } };
+const paged = (view = {}, top = {}) => ({ word: "topics", data: real, status, topics: { data: pagedData, ...top }, ...view });
+// A description, what was written there in each of its states, and a note open under its line
+const writtenThere = (id, more) => ({ id, text: long, at: "2026-12-21T11:19:00-06:00", state: "done", why: "", reply: "", reply_at: null, needs: "", ...more });
+const talkData = { ...pagedData, projects: pagedData.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name !== "paint" ? t : { ...t, description: `${long} ${long}`, notes: ["long-note"],
+  page: pageOf(2, { talk: [writtenThere("s1", { reply: `${long}\n\n${long}`, reply_at: "2026-12-21T11:20:00-06:00" }), writtenThere("s2", { state: "none", why: long }), writtenThere("s3", { state: "way" }),
+    writtenThere("s4", { reply: long, reply_at: "2026-12-21T11:21:00-06:00", needs: long })] }) })) })) };
+// A topic where much was asked, each question a talk of its own
+const manyTalks = { ...pagedData, projects: pagedData.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name !== "paint" ? t : { ...t,
+  page: pageOf(2, { talk: Array.from({ length: 60 }, (_, i) => ({ ...line(`m${i}`, 1), id: `m${i}`, talk: `m${i}` })) }) })) })) };
+const talking = (more) => topicked({ data: talkData, open: "paint", ...more });
+Object.assign(scenarios, { "page-full": paged({}, { open: "paint" }), "page-all": paged({}, { open: "paint", folds: ["answers:paint", "came:paint"] }),
+  "page-news": paged({}, { open: "paint", news: true }),
+  "page-talk": talking({}), "page-many-talks": topicked({ data: manyTalks, open: "paint" }), "page-talk-sending": talking({ sending: { name: "paint", text: long } }), "page-note": talking({ reading: { key: "paint/long-note", text: `${long}\n\n`.repeat(150) } }), "page-off": paged({}, { proj: "bandroom", folds: ["off:bandroom"], putting: "x0" }),
+  "page-search": { ...paged(), word: "needs", search: "sand it", pick: "a:x1" }, "page-search-loose": { ...paged(), word: "needs", search: "sand it", pick: "a:x0" } });
+// The box on a project's page with its quick questions, "More" on a topic, a changed answer, a session put in a
+// project, an answer held back, and a plan's part with its old words
+const quickData = { ...pagedData, projects: pagedData.projects.map((p) => (p.project === "bandroom" ? { ...p, quick: [writtenThere("q1", { reply: long, reply_at: "2026-12-21T11:20:00-06:00" }), writtenThere("q2", { state: "none", why: long })] } : p)),
+  lines: [...pagedData.lines, ...Array.from({ length: 30 }, (_, i) => ({ project: `made-up-${i}`, area: null, name: `${long.slice(0, 60)}${i}`, rest: "tasks", first: "", side: "" }))] };
+Object.assign(scenarios, {
+  "box-project": topicked({ data: quickData, proj: "bandroom" }), "box-file": topicked({ data: quickData, proj: "bandroom", putting: "s:s-loose" }),
+  "topic-more": paged({}, { open: "next-one", more: "next-one" }),
+  "topic-room": topicked({ open: "next-one", more: "next-one", data: { ...pagedData, projects: pagedData.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "next-one" ? { ...t, state: "planned", room: "waits", line: "Starts by itself when there is room · waits 3 days" } : t)) })) } }), "topic-change": paged({}, { open: "paint", changing: "a5" }),
+  "plan-was": planCard({ plan: written, before: written.replace("Sand it.", "Leave it.") }, { folds: ["r1:1:was"] }) });
+
+
+// All projects' views, with twice a real day: Herdr stops a draw that takes too long
+const shownViews = [{ ...plain, name: "Mine", status: "needs" }, { ...plain, name: "Late", due: "today" }, { ...plain, name: "Plans", status: "needs", step: "plan" }, { ...plain, name: "Topics", what: "topic", show: "last", group: "none", order: "new" },
+  { ...plain, name: "Everything", group: "status" }, { ...plain, name: "At home", place: "home" }, { ...plain, name: "None", what: "try", area: "family" }, { ...plain, name: fifteen.name, what: "task", area: "home", minutes: 15 }];
+const fullDay = { ...real, board: makeBoard(200, { today: lib.localToday() }), said: heard, cards: { ...cards, items: [...cards.items, ...Array.from({ length: 60 }, (_, n) => ({ ...cards.items[0], id: `q:many:${n}`, key: `many:${n}`, text: long }))] } };
+const doubleDay = { ...fullDay, board: makeBoard(400, { today: lib.localToday() }), cards: { ...fullDay.cards, items: [...fullDay.cards.items, ...fullDay.cards.items.map((i) => ({ ...i, id: `${i.id}-2`, key: i.key && `${i.key}-2` }))] } };
+const fullTopics = { ...topics, projects: topics.projects.map((p, i) => (i ? p : { ...p, topics: Array.from({ length: 90 }, (_, n) => ({ ...p.topics[n % p.topics.length], id: `n${n}`, name: `n${n}`, title: long })) })) };
+const viewed = (on, more = {}, views = {}) => ({ word: "topics", data: fullDay, status, topics: { data: fullTopics }, views: { list: shownViews, on, ...views }, ...more });
+const manyViews = [...shownViews, ...Array.from({ length: 30 }, (_, n) => ({ ...plain, name: `${long.slice(0, 70)}${n}` }))];
+const drafted = (draft, shaping = { box: "filter" }, more = {}, on = "") => viewed(on, more, { draft: { ...plain, ...draft }, shaping }); // picked, and not kept
+const undoable = { words: "“Mine” is changed.", back: [] };
+Object.assign(scenarios, { "views-none-pressed": viewed(""), ...Object.fromEntries(shownViews.slice(0, 7).map((v) => [`views-${v.name.replace(" ", "-").toLowerCase()}`, viewed(v.name)])),
+  "views-narrow": viewed("Topics", { narrow: true }), "views-more": viewed("Everything", { unfolded: { view: 200 } }), "views-double": viewed("Everything", { data: doubleDay }), "views-double-none": viewed("", { data: doubleDay }), "views-unread": viewed("", {}, { list: null, error: away }),
+  "views-many-buttons": viewed("Late", {}, { list: manyViews }), "views-of-tasks": viewed(fifteen.name, { inside: true }),
+  "shape-filter": viewed("", {}, { shaping: { box: "filter" } }), "shape-topics": drafted({ what: "topic", show: "last", group: "none", order: "new" }), "shape-tasks": drafted({ what: "task" }), "shape-tasks-menu": drafted({ what: "task", place: "home" }, { box: "filter", menu: "project" }),
+  "shape-changed": drafted({ status: "needs", area: "home" }, { box: "filter", menu: "status" }, {}, "Mine"), "shape-twin": drafted({ due: "today" }), "shape-kept": drafted({ what: "task", filters: [["priority", 1], ["agent", "*"]], group: "agent", order: "title" }),
+  "shape-labels": drafted({ what: "task", filters: [["priority", 1]] }, { box: "filter", menu: "topic" }, { data: { ...fullDay, board: { ...fullDay.board, facets: { ...fullDay.board.facets, topics: Array.from({ length: 60 }, (_, i) => `a made-up label ${i}`) } } } }),
+  "shape-outside": drafted({ what: "topic" }, { box: "filter" }, { unfolded: { outside: 50 } }), "shape-narrow": drafted({ what: "task" }, { box: "filter", menu: "project" }, { narrow: true, inside: true }), "shape-narrow-topics": drafted({ what: "topic" }, { box: "filter" }, { narrow: true, inside: true, unfolded: { outside: 50 } }),
+  "shape-edit": viewed("Mine", {}, { list: manyViews, shaping: { box: "edit" } }), "shape-edit-narrow": viewed("Mine", { narrow: true, inside: true }, { list: manyViews, shaping: { box: "edit" } }), "shape-undo": viewed("Mine", {}, { shaping: { said: undoable } }), "shape-saving": viewed("Mine", { busy: { views: "view" } }),
+  "shape-double": drafted({ group: "status", place: "home" }, { box: "filter", menu: "project" }, { data: doubleDay, unfolded: { outside: 50 } }), "shape-double-tasks": drafted({ what: "task" }, { box: "filter", menu: "project" }, { data: doubleDay, unfolded: { outside: 50 } }) });
+
+// the choices with their numbers, as many as there get to be: labels over twice a day's tasks
+const manyLabels = Array.from({ length: 60 }, (_, i) => `a made-up label ${i}`), labelled = { ...doubleDay, board: { ...doubleDay.board, facets: { ...doubleDay.board.facets, topics: manyLabels } } };
+Object.assign(scenarios, { "shape-counted-labels": drafted({ what: "task" }, { box: "filter", menu: "topic" }, { data: labelled }), "shape-counted-what": drafted({ status: "needs" }, { box: "filter", menu: "what" }, { data: doubleDay }) });
+
+// Details, and the list beside it with the open line marked
+const longPlan = { "bandroom-plan": { plan: big(40) } }, planItem = cards.items.find((i) => i.kind === "plan"), planDay = { ...real, board, cards: { ...cards, items: cards.items.map((i) => (i === planItem ? { ...i, record: "bandroom-plan" } : i)) } };
+const manyAnswers = { ...cards.items.find((i) => i.key === "bandroom:colour"), id: "q:long", key: "long", text: `${long}\n`.repeat(12), choices: Array.from({ length: 30 }, (_, n) => `${n} ${long.slice(0, 90)}`) };
+const detail = (pick, more = {}) => ({ word: "topics", data: planDay, status, pick, topics: { data: topics }, ...more });
+Object.assign(scenarios, { "view-details-question": detail("c:q:bandroom:colour"), "view-details-plan": detail(`c:${planItem.id}`, { plans: longPlan }), "view-details-plan-loading": detail(`c:${planItem.id}`), "view-details-task": detail("b:t1001"), "view-details-task-more": detail("b:t1001", { moreCard: "b:t1001" }),
+  "view-details-long": detail("c:q:long", { data: { ...planDay, cards: { ...cards, items: [manyAnswers, ...cards.items] } } }), "view-details-gone": detail("c:q:no:such"), "view-details-none": detail(null), "view-details-loading": detail(null, { data: null }), "view-details-unread": detail(null, { data: null, error: away }),
+  "view-details-linked": detail(null, { linked: { words: "It is put off.", off: "q:x" } }), ...Object.fromEntries([...names, "gone"].map((n) => [`view-details-topic-${n}`, detail(null, { topics: { data: topics, open: n, proj: "bandroom" } })])),
+  "main-lit-card": viewed("", { main: true, there: { pick: "c:q:bandroom:colour" } }), "main-lit-topic": topicked({ proj: "bandroom" }, { main: true, column: true, there: { topic: "paint" } }) });
+const drawDetails = (dir, state) => {
+  execFileSync("cp", ["-RL", `${here}screens/view-details`, `${dir}/view-details`]); // its links as real files, as installed
+  writeFileSync(`${dir}/view-details/preview.js`, `export default ${JSON.stringify(state)};\n`);
+  return `${dir}/view-details`;
+};
+
+Object.assign(scenarios, { "views-topics-instead": drafted({ status: "blocked" }, {}, { data: { ...real, queue: [], board: makeBoard(0) }, topics: { data: topics } }) });
+
+// A search that finds what was written, in 400 messages of which 100 were written on a topic, and in 90 topics' talk
+const askedMine = manySaid(400, long).mine, askedSaid = { ...said, mine: { ...askedMine, messages: askedMine.messages.map((m, i) => (i % 4 ? m : { ...m, kind: "say", key: null, task: null, session: null, asked: { card: null, topic: `n${(i / 4) % 90}` } })) } };
+const askedTopics = { ...fullTopics, projects: fullTopics.projects.map((p, i) => (i ? p : { ...p, topics: p.topics.map((t) => ({ ...t, page: { ...t.page, talk: Array.from({ length: 5 }, (_, n) => ({ id: `s${n}`, text: long, at: new Date(now).toISOString(), state: "done", why: "", reply: long, reply_at: new Date(now).toISOString(), needs: "" })) } })) })) };
+const askedDay = { data: { ...real, board, said: askedSaid }, status, topics: { data: askedTopics } };
+Object.assign(scenarios, { "search-asked": { word: "needs", search: "a", ...askedDay }, "search-asked-narrow": { word: "needs", search: "a", narrow: true, ...askedDay }, "messages-asked": { word: "messages", ...askedDay } });
+
+// 200 topics that are done, with long sentences, half of them signed off
+const overTopics = (n, of = 1) => ({ ...topics, projects: topics.projects.map((p, i) => ({ ...p, topics: i >= of ? [] : Array.from({ length: n }, (_, k) => ({ ...p.topics[0], id: `d${i}-${k}`, name: `d${i}-${k}`, title: `${k} ${long.slice(0, 120)}`, state: "done", private: false, cards: [], ended: now / 1000 - k * 60, signed: k % 2 ? now / 1000 : 0,
+  came_out: k % 5 ? { text: long.slice(0, 290), see: long.slice(0, 190), at: now / 1000 - k * 60 } : null, buttons: { show: k % 2 ? [{ id: "ok-off", label: "Take the OK back" }] : [{ id: "ok", label: "OK", main: true }, { id: "not-right", label: "Not right", words: { ask: "What isn't right?", send: "Send to the front desk" } }], more: [], say: "" } })) })) });
+const doneList = (more = {}, data = overTopics(200)) => viewed("Done", { topics: { data }, ...more }, { list: [...shownViews, { ...plain, name: "Done", what: "topic", status: "done", show: "last", order: "new" }] });
+Object.assign(scenarios, { "done-list": doneList({}, overTopics(12)), "done-200": doneList(), "done-200-narrow": doneList({ narrow: true, inside: true, unfolded: { signed: 50 } }), "done-200-more": doneList({ unfolded: { view: 100, signed: 100 } }), "done-none": doneList({}, overTopics(0)),
+  "done-box": doneList({ topics: { data: overTopics(12), wrong: "d0-0" } }), "done-box-narrow": doneList({ narrow: true, inside: true, topics: { data: overTopics(12), wrong: "d0-0" } }), "view-details-done": detail(null, { topics: { data: overTopics(12), open: "d0-0", proj: topics.projects[0].project, wrong: "d0-0" } }) });
+
+// What was decided on, with the plan's text open
+const decidedRow = (more) => ({ kind: "picture", id: "p1", text: long.slice(0, 190), said: "", at: new Date(now).toISOString(), kept: true, file: "", there: true, why: "", private: false, url: "", ...more });
+const DECIDED = [decidedRow({ kind: "plan", id: "c1", said: long.slice(0, 280) }), decidedRow({ url: "https://box.example/kept-0123456789ab.html" }), decidedRow({ id: "p2", kept: false, why: "changed" })];
+const withDecided = () => { const d = overTopics(12); return { ...d, projects: d.projects.map((p) => ({ ...p, topics: p.topics.map((t) => ({ ...t, decided: DECIDED })) })) }; };
+const readingPlan = { key: "d0-0/c1", from: 200, text: Array.from({ length: 900 }, () => long.slice(0, 160)).join("\n") };
+const decidedPage = (more = {}, herdr = {}) => detail(null, { ...herdr, topics: { data: withDecided(), open: "d0-0", proj: topics.projects[0].project, ...more } });
+Object.assign(scenarios, { "decided-list-narrow": doneList({ narrow: true, inside: true }, withDecided()), "decided-page": decidedPage(), "decided-open": decidedPage({ reading: readingPlan }), "decided-open-narrow": decidedPage({ reading: readingPlan }, { narrow: true, inside: true }) });
+
+// Folded by state and unfolded, with 90 topics that wait and long words everywhere
+const calm = (list) => list.map((i) => ({ ...i, short: long.slice(0, 90), size: { secs: 700, words: "to try, 12 steps, 12 min" } }));
+const calmDay = { ...fullDay, cards: { ...fullDay.cards, items: [...calm(fullDay.cards.items), ...Array.from({ length: 12 }, (_, n) => ({ ...cards.items[0], id: `t:late${n}`, kind: "task", task: `late${n}`, title: long, project: "project:bandroom", due: "2000-01-01", needs: true }))] } };
+const longWaits = Array.from({ length: 90 }, (_, n) => ({ ...topics.projects[0].topics[0], id: `w${n}`, name: `w${n}`, title: long, state: "blocked", line: long, cards: [], sessions: [], waiting: { why: n % 4 ? long : "", on: n % 3 === 1 ? long : null, until: n % 3 ? null : "2026-12-28" } }));
+const calmTopics = { ...topics, projects: topics.projects.map((p, i) => (i ? p : { ...p, topics: [...p.topics, ...longWaits] })) };
+const unfolded = Object.fromEntries(["planned", "blocked", "idea", "done"].map((s) => [`state:${s}:bandroom`, 50]).concat([["tasks:bandroom", 50], ["due:bandroom", 50], ["due", 50], ["rest", 50], ["finished", 50], ["answered", 50], ["off", 50], ["waiting", 50]]));
+for (const [name, more] of [["", {}], ["-narrow", { narrow: true, column: true, inside: true }]]) {
+  const project = (extra) => ({ word: "topics", data: calmDay, status, topics: { data: calmTopics, proj: "bandroom" }, views: { list: shownViews, on: "" }, ...more, ...extra });
+  Object.assign(scenarios, { [`calm-project${name}`]: project({}), [`calm-project-open${name}`]: project({ unfolded }), [`calm-all${name}`]: viewed("", { data: calmDay, topics: { data: calmTopics }, ...more }),
+    [`calm-all-open${name}`]: viewed("", { data: calmDay, topics: { data: calmTopics }, unfolded, ...more }), [`calm-two-minutes${name}`]: viewed("Two", { data: calmDay, topics: { data: calmTopics }, ...more }, { list: [{ ...plain, name: "Two", minutes: 30 }] }) });
+}
+
+// A project's Decisions page, a long file with every subject open: Herdr stops a draw that takes too long
+const decision = (i) => ({ words: `${long.slice(0, 90)} [a link](https://box.example/${i}) and **made-up** words, ${i}.`, src: "Jordy, 12-20, card `made-up`.", was: i % 3 ? "" : long.slice(0, 60) });
+const subjects = [{ name: "", n: 0, items: [{ text: long }] }, ...Array.from({ length: 14 }, (_, s) => ({ name: `Subject ${s} ${long.slice(0, 50)}`, n: 15,
+  items: [{ smaller: "A smaller heading" }, ...Array.from({ length: 12 }, (_, i) => decision(s * 100 + i)), ...(s % 2 ? [{ head: ["What", "Now", "From spring", "Who"], rows: Array.from({ length: 3 }, () => [long.slice(0, 60), "$1", "$2", "Store"]) }] : [])] }))];
+const decisionsGot = (more = {}) => ({ raw: "", got: { project: "bandroom", file: "/v/decisions.md", vault: "v", note: "decisions", total: 200, conflicts: ["decisions.sync-conflict-1.md"], subjects, ...more } });
+const allOpen = Object.fromEntries(subjects.map((s, i) => [`dec:bandroom:${i}:${s.name}`, true]));
+const decisions = (more = {}, got = decisionsGot()) => ({ word: "topics", data: real, status, unfolded: allOpen, ...more, topics: { data: topics, open: "dec:bandroom", proj: "bandroom", inside: true, decided: { "dec:bandroom": got } } });
+Object.assign(scenarios, { "decisions-long": decisions(), "decisions-first-open": decisions({ unfolded: {} }), "decisions-column": decisions({ narrow: true, column: true, inside: true }),
+  "decisions-empty": decisions({}, decisionsGot({ total: 0, subjects: [], conflicts: [] })), "decisions-unread": decisions({}, { error: away }),
+  "view-details-talk": detail(null, { topics: { data: talked, open: "talk:long", proj: "bandroom" } }),
+  "view-details-decisions": detail(null, { unfolded: allOpen, topics: { data: topics, open: "dec:bandroom", proj: "bandroom", decided: { "dec:bandroom": decisionsGot() } } }),
+  "decisions-button": topicked({ proj: "bandroom", data: { ...topics, lines: topics.lines.map((l) => (l.project === "bandroom" ? { ...l, decisions: true } : l)) } }) });
+
+// The jobs that run by themselves, the line at the foot of Projects and their page, at both widths and in Details
+const ran = Math.floor(Date.now() / 1000) - 7200;
+const oneJob = (name, group, more = {}) => ({ id: name, name, group, what: `What ${name} is for.`, result: "A card on the phone", link: "", when: "0 8 * * *", last: ran, status: "ok", error: "", ai: false, cost: null, ...more });
+const jobsGot = { server: { at: ran + 7200, failed: false, list: [oneJob("Morning note", "tell", { status: "off" }), oneJob("Weekly check-in", "tell", { when: "0 18 * * 0", ai: true, cost: { run: 0.01, month: 0.05 } }),
+  oneJob("Sort new mail", "do", { when: "15 7,12,17 * * *", ai: true, status: "failed", error: "the made-up server didn't answer, and these words are long so that they are cut off in the line" }),
+  oneJob("Read the statements", "do", { when: "30 10 3 * *", ai: true, link: "https://example.invalid/sheet" }), oneJob("Build the pages", "keep", { when: "*/10 * * * *" })] },
+  macs: [{ machine: "mac", at: ran + 7200, list: [oneJob("Nightly check", "mac", { when: "0 3 * * *" }), oneJob("To Hermes and back", "mac", { when: "*/1 * * * *" })] }] };
+const jobsAt = (more = {}, unfolded = []) => ({ word: "topics", data: real, status, ...more, jobs: { got: jobsGot, unfolded }, topics: { data: topics, open: "jobs:", inside: true } });
+Object.assign(scenarios, { "jobs": jobsAt(), "jobs-open": jobsAt({}, ["job:Sort new mail", "job:Read the statements", "part:keep", "part:mac"]), "jobs-narrow": jobsAt({ narrow: true }),
+  "jobs-away": { ...jobsAt(), jobs: { got: { server: { at: null, failed: true, list: [] }, macs: jobsGot.macs } } }, "jobs-unread": { ...jobsAt(), jobs: { got: null, error: "made up: gi didn't answer" } },
+  "view-details-jobs": detail(null, { jobs: { got: jobsGot, unfolded: ["job:Sort new mail"] }, topics: { data: topics, open: "jobs:" } }) });
+const pressable = { ...jobsGot, server: { ...jobsGot.server, list: jobsGot.server.list.map((j) => ({ ...j, press: j.status === "off" ? ["resume"] : j.group === "keep" ? [] : ["run", "pause"] })) } };
+const pressAt = (more, extra = {}) => ({ ...jobsAt(extra), jobs: { got: pressable, unfolded: ["job:Weekly check-in", "job:Morning note"], ...more } });
+Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly check-in", said: { "Morning note": ["Paused.", false] } }), "job-buttons-narrow": pressAt({ said: { "Weekly check-in": ["Not done. Hermes didn't take it.", true] } }, { narrow: true }) });
+
+let failed = 0;
+const check = async ([name, state]) => {
+  if (name.startsWith("view-details-")) {
+    const dir = mkdtempSync(`${tmpdir()}/view-details-`);
+    return drawn(name, dir, drawDetails(dir, state));
+  }
+  const dir = mkdtempSync(`${tmpdir()}/needs-me-`);
+  cpSync(`${here}screens/task-list`, `${dir}/task-list`, { recursive: true });
+  for (const link of ["mail-lib.js", "lib-plan.js", "lib-view.js"]) { // links here, real files once installed
+    rmSync(`${dir}/task-list/${link}`);
+    copyFileSync(`${here}screens/task-list/${link}`, `${dir}/task-list/${link}`);
+  }
+  writeFileSync(`${dir}/task-list/preview.js`, `export default ${JSON.stringify(state)};\n`);
+  await drawn(name, dir, `${dir}/task-list`);
+};
+const drawn = async (name, dir, mod) => {
+  const [ok, out] = await new Promise((done) => execFile("herdr-app", ["check", mod], { timeout: 60000 }, (e, stdout, stderr) => done([!e, stdout + stderr])));
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `\n${out}`}`);
+  rmSync(dir, { recursive: true, force: true });
+};
+const only = process.argv.slice(2); // names to draw; none = all
+const waiting = Object.entries(scenarios).filter(([name]) => !only.length || only.includes(name));
+await Promise.all(Array.from({ length: 3 }, async () => { while (waiting.length) await check(waiting.shift()); })); // three at a time: Herdr stops a draw that takes too long, and a crowd makes them slow
+process.exit(failed ? 1 : 0);

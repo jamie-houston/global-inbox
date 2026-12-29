@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# ha-push "title" "message" [url] [channel] [priority] — push to the owner's phone via the
+# Home Assistant automation "Hermes → phone push". see resources/task-system/03-alerting.md.
+set -euo pipefail
+HA="$(python3 /home/hermes/.hermes/scripts/private_settings.py home_assistant_url)"  # missing: it says so and stops
+WH="$(grep -E '^HA_PUSH_WEBHOOK=' /home/hermes/.hermes/.env | cut -d= -f2-)"
+# Optional url: tapping the notification opens it (HA passes it as clickAction).
+# Optional channel: Android notification channel — "Hermes" (default) or "Hermes urgent" (alarms).
+# Optional priority: "normal" (default) or "high" (alarms and answers to the owner's questions).
+python3 -c 'import json,sys; print(json.dumps({"title":sys.argv[1],"message":sys.argv[2],"url":sys.argv[3],"channel":sys.argv[4],"priority":sys.argv[5]}))' "$1" "$2" "${3:-noAction}" "${4:-Hermes}" "${5:-normal}" \
+  | curl -sf --max-time 15 -H 'Content-Type: application/json' -X POST --data @- \
+      "$HA/api/webhook/$WH" >/dev/null
+# Log for the dashboard's "What Hermes did" feed (timestamp, title, message on one line).
+mkdir -p /home/hermes/.hermes/logs
+printf '%s\t%s\t%s\n' "$(date -Iseconds)" "$1" "${2//$'\n'/ / }" >> /home/hermes/.hermes/logs/ha-push.log

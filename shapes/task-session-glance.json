@@ -1,0 +1,1818 @@
+{
+ "projects": [
+  {
+   "project": "demo-label",
+   "queue": false,
+   "topics": [
+    {
+     "id": "26c6ed6ebb1f",
+     "name": "phone-page",
+     "title": "Phone page",
+     "about": "What it is",
+     "description": "A page for the phone. You will see your topics on it.",
+     "state": "needs",
+     "line": "Try it on the phone.",
+     "since": null,
+     "private": false,
+     "for": null,
+     "made": [
+      "t9105"
+     ],
+     "items": [
+      {
+       "ref": "github:example/garden#4"
+      },
+      {
+       "ref": "tracker:3",
+       "private": true
+      }
+     ],
+     "steps": [
+      {
+       "id": "5c13a9a5280c",
+       "n": 0,
+       "name": "Plan",
+       "done": false
+      },
+      {
+       "id": "1146e4334f7a",
+       "n": 1,
+       "name": "The page",
+       "done": false
+      },
+      {
+       "id": "a5836ab04a68",
+       "n": 2,
+       "name": "Try it",
+       "done": false
+      }
+     ],
+     "place": 1798279250.6650748,
+     "cards": [
+      {
+       "id": "q:demo:try",
+       "kind": "question",
+       "text": "Try it on the phone.",
+       "needs": true,
+       "waits_for_reply": false,
+       "at": "2026-12-20T15:00:00+00:00"
+      }
+     ],
+     "sessions": [
+      {
+       "id": "11111111-1111-1111-1111-111111111111",
+       "name": "impl",
+       "role": "impl",
+       "state": "works",
+       "step": null,
+       "note": "no longer saved"
+      }
+     ],
+     "asks": "question",
+     "decided": [],
+     "page": {
+      "next": "Plan",
+      "waits": "your answer",
+      "answers": [
+       {
+        "id": "5d2821afa04b",
+        "about": "Which one?",
+        "text": "The left one",
+        "at": "2026-12-26T04:00:50-06:00"
+       }
+      ],
+      "came": [
+       {
+        "id": "342b28e035de",
+        "kind": "report",
+        "text": "The page is on.",
+        "left": "A test with a trick page.",
+        "at": "2026-12-26T04:00:50-06:00",
+        "thread": [
+         {
+          "you": true,
+          "text": "it is off",
+          "at": "2026-12-26T04:00:50-06:00"
+         },
+         {
+          "you": false,
+          "text": "It is on again.",
+          "at": "2026-12-26T04:00:50-06:00"
+         }
+        ]
+       }
+      ],
+      "talk": [
+       {
+        "id": "fb6a1c110678",
+        "text": "Is it on?",
+        "at": "2026-12-26T04:00:50-06:00",
+        "state": "done",
+        "why": "",
+        "reply": "Yes, since today.",
+        "reply_at": "2026-12-26T04:00:50-06:00",
+        "needs": "",
+        "nothing": "Nothing to do for you.",
+        "send": true,
+        "did": [
+         {
+          "words": "Started:",
+          "topic": "hall",
+          "id": "hall",
+          "title": "Hall"
+         }
+        ]
+       }
+      ],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 1,
+      "new_at": "2026-12-26T04:00:50-06:00",
+      "read": 1798279250.7385979,
+      "asked": [
+       "2026-12-26T04:00:50-06:00"
+      ]
+     },
+     "came": [
+      {
+       "text": "The page is on.",
+       "at": "2026-12-26T04:00:50-06:00",
+       "by": ""
+      }
+     ],
+     "said": [
+      {
+       "text": "The left one",
+       "about": "Which one?",
+       "at": "2026-12-26T04:00:50-06:00",
+       "waits": false
+      }
+     ],
+     "notes": [],
+     "left": [
+      "A test with a trick page.",
+      "Paint the shed"
+     ],
+     "tasks": [
+      "Paint the shed"
+     ],
+     "buttons": {
+      "show": [],
+      "more": [],
+      "say": "Its buttons are on the question"
+     }
+    },
+    {
+     "id": "4794f01b524d",
+     "name": "gift",
+     "title": "Gift",
+     "about": "What it is",
+     "description": "",
+     "state": "needs",
+     "line": "Plan waits for your yes",
+     "since": null,
+     "private": true,
+     "for": null,
+     "made": [],
+     "steps": [],
+     "place": 1798279250.70444,
+     "cards": [],
+     "sessions": [],
+     "wait": {
+      "at": "2026-12-26T04:00:50-06:00",
+      "note": "70-phone"
+     },
+     "decided": [],
+     "page": {
+      "next": "No plan yet",
+      "waits": "your yes to its plan: Somebody has to agree",
+      "answers": [],
+      "came": [],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 1,
+      "new_at": "2026-12-26T04:00:50-06:00",
+      "read": 1798279250.7385979,
+      "asked": []
+     },
+     "came": [],
+     "said": [],
+     "notes": [],
+     "left": [],
+     "tasks": [],
+     "buttons": {
+      "show": [
+       {
+        "id": "show-plan",
+        "label": "Show me the plan",
+        "main": true
+       }
+      ],
+      "more": [],
+      "say": ""
+     }
+    },
+    {
+     "id": "c0b7730e39da",
+     "name": "door",
+     "title": "Door",
+     "about": "What it is",
+     "description": "",
+     "state": "needs",
+     "line": "Plan waits for your yes",
+     "since": null,
+     "private": true,
+     "for": null,
+     "made": [],
+     "steps": [
+      {
+       "id": "ddd683489206",
+       "n": 0,
+       "name": "Plan",
+       "done": false
+      },
+      {
+       "id": "eb7a11dc7d43",
+       "n": 1,
+       "name": "The page",
+       "done": false
+      },
+      {
+       "id": "62137ecb549f",
+       "n": 2,
+       "name": "Try it",
+       "done": false
+      }
+     ],
+     "place": 1798279250.726201,
+     "cards": [
+      {
+       "id": "q:demo:door-plan",
+       "kind": "plan",
+       "text": "Plan for the door",
+       "needs": true,
+       "waits_for_reply": false,
+       "at": "2026-12-20T15:00:00+00:00"
+      }
+     ],
+     "sessions": [],
+     "asks": "plan",
+     "decided": [],
+     "page": {
+      "next": "Plan",
+      "waits": "your yes to the plan",
+      "answers": [],
+      "came": [],
+      "talk": [
+       {
+        "id": "3eecbea01ad0",
+        "card": "d4d1c9b48d01",
+        "about": "Plan for the door",
+        "text": "Why oak?",
+        "at": "2026-12-26T04:00:50-06:00",
+        "state": "none",
+        "why": "The run failed.",
+        "reply": "",
+        "reply_at": null,
+        "needs": ""
+       }
+      ],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 1,
+      "new_at": "2026-12-26T04:00:50-06:00",
+      "read": 1798279250.7385979,
+      "asked": [
+       "2026-12-26T04:00:50-06:00"
+      ]
+     },
+     "came": [],
+     "said": [],
+     "notes": [],
+     "left": [],
+     "tasks": [],
+     "buttons": {
+      "show": [],
+      "more": [],
+      "say": "Its buttons are on the plan"
+     }
+    },
+    {
+     "id": "2f50e5bce888",
+     "name": "worker-repairs",
+     "title": "Worker repairs",
+     "about": "What it is",
+     "description": "",
+     "state": "works",
+     "line": "",
+     "since": null,
+     "private": false,
+     "for": null,
+     "made": [],
+     "steps": [],
+     "place": 1798279250.666101,
+     "cards": [],
+     "sessions": [
+      {
+       "id": "22222222-1111-1111-1111-111111111111",
+       "name": "impl",
+       "role": "impl",
+       "state": "works",
+       "step": null,
+       "button": "Go to session",
+       "args": [
+        "resume",
+        "22222222-1111-1111-1111-111111111111"
+       ]
+      }
+     ],
+     "decided": [],
+     "page": {
+      "next": "No plan yet",
+      "waits": "",
+      "answers": [],
+      "came": [],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 0,
+      "new_at": null,
+      "read": 1798279250.7385979,
+      "asked": []
+     },
+     "came": [],
+     "said": [],
+     "notes": [],
+     "left": [],
+     "tasks": [],
+     "buttons": {
+      "show": [
+       {
+        "id": "go",
+        "label": "Go to session",
+        "main": true,
+        "mac": true,
+        "args": [
+         "resume",
+         "22222222-1111-1111-1111-111111111111"
+        ]
+       }
+      ],
+      "more": [],
+      "say": ""
+     }
+    },
+    {
+     "id": "e459b2d03158",
+     "name": "broken-one",
+     "title": "Broken one",
+     "about": "What it is",
+     "description": "",
+     "state": "works",
+     "line": "",
+     "since": null,
+     "private": false,
+     "for": null,
+     "made": [],
+     "steps": [],
+     "place": 1798279250.666946,
+     "cards": [],
+     "sessions": [
+      {
+       "id": "33333333-1111-1111-1111-111111111111",
+       "name": "impl",
+       "role": "impl",
+       "state": "works",
+       "step": null,
+       "note": "no longer saved"
+      }
+     ],
+     "decided": [],
+     "page": {
+      "next": "No plan yet",
+      "waits": "",
+      "answers": [],
+      "came": [],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 0,
+      "new_at": null,
+      "read": 1798279250.7385979,
+      "asked": []
+     },
+     "came": [],
+     "said": [],
+     "notes": [],
+     "left": [],
+     "tasks": [],
+     "buttons": {
+      "show": [],
+      "more": [],
+      "say": ""
+     }
+    },
+    {
+     "id": "6240a17287ac",
+     "name": "video-review",
+     "title": "Video review",
+     "about": "What it is",
+     "description": "",
+     "state": "works",
+     "line": "",
+     "since": null,
+     "private": false,
+     "for": null,
+     "made": [],
+     "steps": [],
+     "place": 1798279250.6676521,
+     "cards": [],
+     "sessions": [
+      {
+       "id": "44444444-1111-1111-1111-111111111111",
+       "name": "impl",
+       "role": "impl",
+       "state": "works",
+       "step": null,
+       "note": "no longer saved"
+      }
+     ],
+     "decided": [],
+     "page": {
+      "next": "A test with a trick page.",
+      "waits": "",
+      "answers": [],
+      "came": [
+       {
+        "id": "a0baf305327f",
+        "kind": "report",
+        "text": "The page is on.",
+        "left": "A test with a trick page.",
+        "at": "2026-12-26T04:00:50-06:00"
+       }
+      ],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 0,
+      "new_at": null,
+      "read": 1798279250.7385979,
+      "asked": []
+     },
+     "came": [
+      {
+       "text": "The page is on.",
+       "at": "2026-12-26T04:00:50-06:00",
+       "by": ""
+      }
+     ],
+     "said": [],
+     "notes": [],
+     "left": [
+      "A test with a trick page."
+     ],
+     "tasks": [],
+     "buttons": {
+      "show": [],
+      "more": [],
+      "say": ""
+     }
+    },
+    {
+     "id": "1cf30dafb9ac",
+     "name": "shed",
+     "title": "Shed",
+     "about": "What it is",
+     "description": "",
+     "state": "planned",
+     "line": "Starts by itself when there is room \u00b7 handed over today",
+     "since": null,
+     "private": true,
+     "for": null,
+     "made": [],
+     "steps": [],
+     "place": 1798279250.70651,
+     "cards": [],
+     "sessions": [],
+     "room": "waits",
+     "decided": [],
+     "page": {
+      "next": "No plan yet",
+      "waits": "",
+      "answers": [],
+      "came": [],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 0,
+      "new_at": null,
+      "read": 1798279250.7385979,
+      "asked": []
+     },
+     "came": [],
+     "said": [],
+     "notes": [],
+     "left": [],
+     "tasks": [],
+     "buttons": {
+      "show": [
+       {
+        "id": "room-now",
+        "label": "Start it now",
+        "main": true
+       },
+       {
+        "id": "room-off",
+        "label": "Not any more"
+       }
+      ],
+      "more": [
+       {
+        "id": "first",
+        "label": "First"
+       },
+       {
+        "id": "off",
+        "label": "Put off",
+        "ask": [
+         [
+          "Tomorrow",
+          "1"
+         ],
+         [
+          "1 week",
+          "7"
+         ],
+         [
+          "1 month",
+          "30"
+         ]
+        ]
+       },
+       {
+        "id": "done",
+        "label": "Done"
+       }
+      ],
+      "say": ""
+     }
+    },
+    {
+     "id": "c3e096be22c6",
+     "name": "hose",
+     "title": "Hose",
+     "about": "What it is",
+     "description": "",
+     "state": "blocked",
+     "line": "It hangs in there \u00b7 waits for Shed",
+     "since": null,
+     "private": true,
+     "for": null,
+     "made": [],
+     "steps": [],
+     "place": 1798279250.7080371,
+     "cards": [],
+     "sessions": [],
+     "waiting": {
+      "why": "It hangs in there",
+      "on": "Shed",
+      "until": null
+     },
+     "decided": [],
+     "page": {
+      "next": "No plan yet",
+      "waits": "It hangs in there \u00b7 waits for Shed",
+      "answers": [],
+      "came": [],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 0,
+      "new_at": null,
+      "read": 1798279250.7385979,
+      "asked": []
+     },
+     "came": [],
+     "said": [],
+     "notes": [],
+     "left": [],
+     "tasks": [],
+     "buttons": {
+      "show": [
+       {
+        "id": "unblock",
+        "label": "Bring it back",
+        "main": true
+       }
+      ],
+      "more": [
+       {
+        "id": "done",
+        "label": "Done"
+       }
+      ],
+      "say": ""
+     }
+    },
+    {
+     "id": "10188f03045a",
+     "name": "rake",
+     "title": "Rake",
+     "about": "What it is",
+     "description": "",
+     "state": "blocked",
+     "line": "The shop is shut \u00b7 until 2999-01-02",
+     "since": null,
+     "private": true,
+     "for": null,
+     "made": [],
+     "steps": [],
+     "place": 1798279250.710915,
+     "cards": [],
+     "sessions": [],
+     "waiting": {
+      "why": "The shop is shut",
+      "on": null,
+      "until": "2999-01-02"
+     },
+     "decided": [],
+     "page": {
+      "next": "No plan yet",
+      "waits": "The shop is shut \u00b7 until 2999-01-02",
+      "answers": [],
+      "came": [],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 0,
+      "new_at": null,
+      "read": 1798279250.7385979,
+      "asked": []
+     },
+     "came": [],
+     "said": [],
+     "notes": [],
+     "left": [],
+     "tasks": [],
+     "buttons": {
+      "show": [
+       {
+        "id": "unblock",
+        "label": "Bring it back",
+        "main": true
+       }
+      ],
+      "more": [
+       {
+        "id": "done",
+        "label": "Done"
+       }
+      ],
+      "say": ""
+     }
+    },
+    {
+     "id": "4e76ac3522c2",
+     "name": "old-dashboard",
+     "title": "Old dashboard",
+     "about": "What it is",
+     "description": "",
+     "state": "idea",
+     "line": "",
+     "since": null,
+     "private": false,
+     "for": null,
+     "made": [],
+     "steps": [],
+     "place": 1798279250.668339,
+     "cards": [],
+     "sessions": [],
+     "decided": [],
+     "page": {
+      "next": "No plan yet",
+      "waits": "",
+      "answers": [],
+      "came": [],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 0,
+      "new_at": null,
+      "read": 1798279250.7385979,
+      "asked": [],
+      "unopened": true
+     },
+     "came": [],
+     "said": [],
+     "notes": [],
+     "left": [],
+     "tasks": [],
+     "buttons": {
+      "show": [
+       {
+        "id": "start",
+        "label": "Make a plan",
+        "main": true
+       }
+      ],
+      "more": [
+       {
+        "id": "room",
+        "label": "When there is room"
+       },
+       {
+        "id": "first",
+        "label": "First"
+       },
+       {
+        "id": "off",
+        "label": "Put off",
+        "ask": [
+         [
+          "Tomorrow",
+          "1"
+         ],
+         [
+          "1 week",
+          "7"
+         ],
+         [
+          "1 month",
+          "30"
+         ]
+        ]
+       },
+       {
+        "id": "done",
+        "label": "Done"
+       }
+      ],
+      "say": ""
+     }
+    },
+    {
+     "id": "13f8bb954893",
+     "name": "path",
+     "title": "Path",
+     "about": "What it is",
+     "description": "",
+     "state": "done",
+     "line": "",
+     "since": null,
+     "private": true,
+     "for": "t9106",
+     "made": [],
+     "steps": [],
+     "place": 1798279250.695908,
+     "cards": [],
+     "sessions": [],
+     "ended": 1798279250.702399,
+     "signed": 0,
+     "came_out": null,
+     "decided": [],
+     "page": {
+      "next": "No plan yet",
+      "waits": "",
+      "answers": [],
+      "came": [],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 0,
+      "new_at": null,
+      "read": 1798279250.7385979,
+      "asked": []
+     },
+     "came": [],
+     "said": [],
+     "notes": [],
+     "left": [
+      "Sweep the path"
+     ],
+     "tasks": [],
+     "close": {
+      "words": "Its task is still open: Sweep the path",
+      "button": "Done",
+      "args": [
+       "done",
+       "t9106"
+      ]
+     },
+     "buttons": {
+      "show": [
+       {
+        "id": "ok",
+        "label": "OK",
+        "main": true
+       },
+       {
+        "id": "not-right",
+        "label": "Not right",
+        "words": {
+         "ask": "What isn't right?",
+         "send": "Send to the front desk"
+        }
+       }
+      ],
+      "more": [],
+      "say": ""
+     }
+    },
+    {
+     "id": "d8db9f861988",
+     "name": "tap",
+     "title": "Tap",
+     "about": "What it is",
+     "description": "",
+     "state": "done",
+     "line": "",
+     "since": null,
+     "private": true,
+     "for": null,
+     "made": [],
+     "steps": [
+      {
+       "id": "5efc00867a9d",
+       "n": 0,
+       "name": "Plan",
+       "done": true
+      },
+      {
+       "id": "58b867586c7f",
+       "n": 1,
+       "name": "The page",
+       "done": false
+      },
+      {
+       "id": "64c1c3a091f7",
+       "n": 2,
+       "name": "Try it",
+       "done": false
+      }
+     ],
+     "place": 1798279250.712686,
+     "cards": [],
+     "sessions": [],
+     "ended": 1798279250.723254,
+     "signed": 0,
+     "came_out": {
+      "text": "The tap is mended.",
+      "see": "Turn it on",
+      "at": 1798279250.72401
+     },
+     "decided": [
+      {
+       "kind": "plan",
+       "id": "12eb1f0573b6",
+       "text": "Plan for the tap",
+       "said": "Approved",
+       "at": "2026-12-26T04:00:50-06:00",
+       "kept": true,
+       "file": "",
+       "there": false,
+       "why": "",
+       "private": true,
+       "url": ""
+      },
+      {
+       "kind": "picture",
+       "id": "27d0e39781c3",
+       "text": "The tap as drawn",
+       "said": "",
+       "at": "2026-12-26T04:00:50-06:00",
+       "kept": true,
+       "file": "kept-0123456789ab.html",
+       "there": true,
+       "why": "",
+       "private": true,
+       "url": "https://box.invalid:8443/kept-0123456789ab.html"
+      }
+     ],
+     "page": {
+      "next": "The page",
+      "waits": "",
+      "answers": [
+       {
+        "id": "3bc03e79f1e4",
+        "about": "Plan for the tap",
+        "text": "Approved",
+        "at": "2026-12-26T04:00:50-06:00"
+       }
+      ],
+      "came": [],
+      "talk": [],
+      "since": "2026-12-26T04:00:50-06:00",
+      "new": 1,
+      "new_at": "2026-12-26T04:00:50-06:00",
+      "read": 1798279250.7385979,
+      "asked": []
+     },
+     "came": [],
+     "said": [
+      {
+       "text": "Approved",
+       "about": "Plan for the tap",
+       "at": "2026-12-26T04:00:50-06:00",
+       "waits": true
+      }
+     ],
+     "notes": [],
+     "left": [],
+     "tasks": [],
+     "buttons": {
+      "show": [
+       {
+        "id": "ok",
+        "label": "OK",
+        "main": true
+       },
+       {
+        "id": "not-right",
+        "label": "Not right",
+        "words": {
+         "ask": "What isn't right?",
+         "send": "Send to the front desk"
+        }
+       }
+      ],
+      "more": [],
+      "say": ""
+     }
+    }
+   ],
+   "cards": [
+    {
+     "id": "q:demo:door",
+     "text": "Which door?",
+     "private": true
+    }
+   ],
+   "sessions": [
+    {
+     "id": "55555555-1111-1111-1111-111111111111",
+     "name": "hello",
+     "role": null,
+     "state": "ended",
+     "step": null,
+     "button": "Reopen session",
+     "args": [
+      "resume",
+      "55555555-1111-1111-1111-111111111111"
+     ]
+    }
+   ],
+   "quick": [
+    {
+     "id": "b7152be43f63",
+     "text": "How many doors?",
+     "at": "2026-12-26T04:00:50-06:00",
+     "state": "done",
+     "why": "",
+     "reply": "Two.",
+     "reply_at": "2026-12-26T04:00:50-06:00",
+     "needs": "",
+     "nothing": "Nothing to do for you.",
+     "send": true,
+     "did": [
+      {
+       "words": "Started:",
+       "topic": "hall",
+       "id": "hall",
+       "title": "Hall"
+      }
+     ]
+    }
+   ],
+   "since": "2026-12-26T04:00:50-06:00",
+   "new": 1,
+   "new_at": "2026-12-26T04:00:50-06:00",
+   "read": 1798279250.7385979,
+   "done": 2,
+   "state": "needs",
+   "first": "Which door?"
+  },
+  {
+   "project": null,
+   "queue": false,
+   "topics": [],
+   "cards": [],
+   "sessions": [],
+   "done": 0,
+   "state": null,
+   "first": "",
+   "loners": [
+    {
+     "id": "t9107",
+     "title": "Mend the chair",
+     "note": "no longer saved"
+    },
+    {
+     "id": "t9108",
+     "title": "Oil the hinge",
+     "button": "Reopen session",
+     "args": [
+      "resume",
+      "77777777-1111-1111-1111-111111111111"
+     ]
+    }
+   ]
+  }
+ ],
+ "open": [
+  "needs",
+  "stopped",
+  "works"
+ ],
+ "lines": [
+  {
+   "project": "demo-label",
+   "area": null,
+   "needs": 4,
+   "tasks": 0,
+   "ids": [
+    "q:demo:try",
+    "q:demo:door",
+    "q:demo:door-plan",
+    "w:4794f01b524d"
+   ],
+   "rest": "needs",
+   "state": "needs",
+   "first": "Phone page",
+   "decisions": true,
+   "name": "demo-label",
+   "side": "2 of 12 done",
+   "buttons": {
+    "show": [
+     {
+      "box": "A question or a new topic"
+     },
+     {
+      "id": "ask",
+      "label": "Ask",
+      "main": true
+     },
+     {
+      "id": "new",
+      "label": "New topic"
+     }
+    ],
+    "more": [
+     {
+      "id": "task",
+      "label": "Add as a task"
+     },
+     {
+      "id": "room",
+      "label": "When there is room"
+     }
+    ],
+    "say": ""
+   }
+  },
+  {
+   "project": null,
+   "area": null,
+   "needs": 0,
+   "tasks": 4,
+   "ids": [],
+   "rest": "tasks",
+   "state": "tasks",
+   "first": "",
+   "name": "No project",
+   "side": "4 tasks"
+  }
+ ],
+ "stands": {
+  "needs": "Needs you",
+  "stopped": "Stopped",
+  "works": "In progress",
+  "planned": "Planned",
+  "blocked": "Waiting",
+  "idea": "No plan yet",
+  "done": "Done"
+ },
+ "loose": [
+  {
+   "key": "demo:loose",
+   "about": "Leave it?",
+   "text": "yes",
+   "at": "2026-12-26T03:00:50-06:00",
+   "project": "demo-label"
+  }
+ ],
+ "tasks_as_of": null,
+ "cards": {
+  "front_desk": {
+   "id": "front-desk",
+   "kind": "front-desk",
+   "name": "Front desk",
+   "needs": 3,
+   "unfiled": 0,
+   "snoozed": 0,
+   "chips": {
+    "question": 2,
+    "plan": 1
+   }
+  },
+  "projects": [
+   {
+    "id": "project:demo-label",
+    "kind": "project",
+    "name": "demo",
+    "area": "",
+    "last": "",
+    "left_off": "",
+    "label": "demo-label",
+    "folder": "areas/work/demo",
+    "sessions": [],
+    "needs": 3,
+    "snoozed": 0,
+    "chips": {
+     "question": 2,
+     "plan": 1
+    },
+    "last_line": "",
+    "group": "blocked"
+   }
+  ],
+  "items": [
+   {
+    "id": "q:demo:try",
+    "kind": "question",
+    "project": "project:demo-label",
+    "group": "needs",
+    "needs": true,
+    "waits_for_reply": false,
+    "replied": false,
+    "title": "demo",
+    "text": "Try it on the phone.",
+    "actions": [
+     "answer",
+     "talk",
+     "snooze"
+    ],
+    "key": "demo:try",
+    "ask": "todo",
+    "at": "2026-12-26T04:00:50-06:00",
+    "choices": [],
+    "recommended": null,
+    "thread": [],
+    "topic": "phone-page",
+    "buttons": {
+     "show": [
+      {
+       "id": "answer",
+       "label": "It works",
+       "value": "it works",
+       "main": true
+      },
+      {
+       "box": "What is wrong?"
+      },
+      {
+       "id": "send",
+       "label": "Not right"
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss"
+      },
+      {
+       "id": "off",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      }
+     ],
+     "more": [],
+     "say": ""
+    },
+    "short": "Try it on the phone.",
+    "size": {
+     "secs": 10,
+     "words": "to try, 10 sec"
+    }
+   },
+   {
+    "id": "q:demo:door",
+    "kind": "question",
+    "project": "project:demo-label",
+    "group": "needs",
+    "needs": true,
+    "waits_for_reply": false,
+    "replied": false,
+    "title": "demo",
+    "text": "Which door?",
+    "actions": [
+     "answer",
+     "talk",
+     "snooze"
+    ],
+    "key": "demo:door",
+    "ask": null,
+    "at": "2026-12-26T04:00:50-06:00",
+    "choices": [],
+    "recommended": null,
+    "thread": [],
+    "looked": "the notes",
+    "buttons": {
+     "show": [
+      {
+       "box": "Your answer"
+      },
+      {
+       "id": "send",
+       "label": "Send",
+       "main": true
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss"
+      },
+      {
+       "id": "off",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      }
+     ],
+     "more": [],
+     "say": ""
+    },
+    "short": "Which door?",
+    "size": {
+     "secs": 10,
+     "words": "in your words, 10 sec"
+    }
+   },
+   {
+    "id": "q:demo:door-plan",
+    "kind": "plan",
+    "project": "project:demo-label",
+    "group": "needs",
+    "needs": true,
+    "waits_for_reply": false,
+    "replied": false,
+    "title": "demo",
+    "text": "Plan for the door",
+    "actions": [
+     "approve",
+     "change",
+     "discuss",
+     "snooze"
+    ],
+    "key": "demo:door-plan",
+    "ask": "plan",
+    "at": "2026-12-26T04:00:50-06:00",
+    "choices": [],
+    "recommended": null,
+    "thread": [
+     {
+      "who": "jordy",
+      "text": "Why oak?",
+      "at": 1798279250.729693,
+      "none": "The run failed."
+     }
+    ],
+    "topic": "door",
+    "summary": [
+     "one"
+    ],
+    "file": "70-phone",
+    "record": "d4d1c9b48d01",
+    "buttons": {
+     "show": [
+      {
+       "id": "approve",
+       "label": "Approve all",
+       "main": true
+      },
+      {
+       "box": "What should be different?"
+      },
+      {
+       "id": "change",
+       "label": "Change"
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss"
+      },
+      {
+       "id": "off",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      }
+     ],
+     "more": [],
+     "say": ""
+    },
+    "short": "Plan for the door",
+    "size": {
+     "secs": 10,
+     "words": "plan, 10 sec"
+    }
+   },
+   {
+    "id": "t:t9105",
+    "kind": "task",
+    "project": null,
+    "group": "other",
+    "needs": false,
+    "waits_for_reply": false,
+    "replied": false,
+    "title": "Paint the shed",
+    "text": null,
+    "actions": [
+     "done",
+     "discuss",
+     "snooze",
+     "start",
+     "alone",
+     "backlog"
+    ],
+    "task": "t9105",
+    "due": null,
+    "deadline": null,
+    "buttons": {
+     "show": [
+      {
+       "id": "done",
+       "label": "Done",
+       "main": true
+      },
+      {
+       "id": "doing",
+       "label": "I'm on it"
+      },
+      {
+       "id": "snooze",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      },
+      {
+       "id": "start",
+       "label": "Start a session",
+       "mac": true
+      }
+     ],
+     "more": [
+      {
+       "id": "backlog",
+       "label": "Move to backlog"
+      },
+      {
+       "id": "wait",
+       "label": "Wait until"
+      },
+      {
+       "id": "due",
+       "label": "Date"
+      },
+      {
+       "id": "context",
+       "label": "Place"
+      },
+      {
+       "id": "desk",
+       "label": "Hand to the front desk",
+       "mac": true
+      },
+      {
+       "id": "unattended",
+       "label": "Run unattended",
+       "mac": true
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss",
+       "mac": true
+      },
+      {
+       "id": "store",
+       "label": "Open the task itself"
+      }
+     ],
+     "say": ""
+    },
+    "thread": [],
+    "topic": "phone-page"
+   },
+   {
+    "id": "t:t9106",
+    "kind": "task",
+    "project": null,
+    "group": "other",
+    "needs": false,
+    "waits_for_reply": false,
+    "replied": false,
+    "title": "Sweep the path",
+    "text": "All its topics are done, and it is still open.",
+    "actions": [
+     "done",
+     "discuss",
+     "snooze",
+     "start",
+     "alone",
+     "backlog"
+    ],
+    "task": "t9106",
+    "due": null,
+    "deadline": null,
+    "buttons": {
+     "show": [
+      {
+       "id": "done",
+       "label": "Done",
+       "main": true
+      },
+      {
+       "id": "doing",
+       "label": "I'm on it"
+      },
+      {
+       "id": "snooze",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      },
+      {
+       "id": "start",
+       "label": "Start a session",
+       "mac": true
+      }
+     ],
+     "more": [
+      {
+       "id": "backlog",
+       "label": "Move to backlog"
+      },
+      {
+       "id": "wait",
+       "label": "Wait until"
+      },
+      {
+       "id": "due",
+       "label": "Date"
+      },
+      {
+       "id": "context",
+       "label": "Place"
+      },
+      {
+       "id": "desk",
+       "label": "Hand to the front desk",
+       "mac": true
+      },
+      {
+       "id": "unattended",
+       "label": "Run unattended",
+       "mac": true
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss",
+       "mac": true
+      },
+      {
+       "id": "store",
+       "label": "Open the task itself"
+      }
+     ],
+     "say": ""
+    },
+    "thread": [],
+    "topic": "path"
+   },
+   {
+    "id": "t:t9107",
+    "kind": "task",
+    "project": null,
+    "group": "other",
+    "needs": false,
+    "waits_for_reply": false,
+    "replied": false,
+    "title": "Mend the chair",
+    "text": null,
+    "actions": [
+     "done",
+     "discuss",
+     "snooze",
+     "go",
+     "backlog"
+    ],
+    "task": "t9107",
+    "due": null,
+    "deadline": null,
+    "buttons": {
+     "show": [
+      {
+       "id": "done",
+       "label": "Done",
+       "main": true
+      },
+      {
+       "id": "snooze",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      },
+      {
+       "id": "go",
+       "label": "Go to session",
+       "mac": true
+      }
+     ],
+     "more": [
+      {
+       "id": "wait",
+       "label": "Wait until"
+      },
+      {
+       "id": "due",
+       "label": "Date"
+      },
+      {
+       "id": "context",
+       "label": "Place"
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss",
+       "mac": true
+      },
+      {
+       "id": "store",
+       "label": "Open the task itself"
+      }
+     ],
+     "say": ""
+    },
+    "thread": []
+   },
+   {
+    "id": "t:t9108",
+    "kind": "task",
+    "project": null,
+    "group": "other",
+    "needs": false,
+    "waits_for_reply": false,
+    "replied": false,
+    "title": "Oil the hinge",
+    "text": null,
+    "actions": [
+     "done",
+     "discuss",
+     "snooze",
+     "go",
+     "backlog"
+    ],
+    "task": "t9108",
+    "due": null,
+    "deadline": null,
+    "buttons": {
+     "show": [
+      {
+       "id": "done",
+       "label": "Done",
+       "main": true
+      },
+      {
+       "id": "snooze",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      },
+      {
+       "id": "go",
+       "label": "Go to session",
+       "mac": true
+      }
+     ],
+     "more": [
+      {
+       "id": "wait",
+       "label": "Wait until"
+      },
+      {
+       "id": "due",
+       "label": "Date"
+      },
+      {
+       "id": "context",
+       "label": "Place"
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss",
+       "mac": true
+      },
+      {
+       "id": "store",
+       "label": "Open the task itself"
+      }
+     ],
+     "say": ""
+    },
+    "thread": []
+   },
+   {
+    "id": "w:4794f01b524d",
+    "kind": "waits",
+    "title": "Gift",
+    "text": "Gift",
+    "short": "Gift",
+    "project": null,
+    "under": "demo-label",
+    "needs": true,
+    "waits_for_reply": false,
+    "topic": "gift",
+    "note": "70-phone",
+    "at": "2026-12-26T04:00:50-06:00",
+    "actions": [
+     "plan"
+    ],
+    "summary": [
+     "Waits for: your yes to its plan: Somebody has to agree"
+    ],
+    "buttons": {
+     "show": [
+      {
+       "id": "show-plan",
+       "label": "Show me the plan",
+       "main": true
+      }
+     ],
+     "more": [],
+     "say": ""
+    }
+   }
+  ],
+  "groups": {
+   "blocked": [
+    "project:demo-label"
+   ],
+   "running": [],
+   "touched": [],
+   "history": []
+  },
+  "snoozed": [],
+  "unsent": 0,
+  "tasks_as_of": null
+ },
+ "cards_error": null,
+ "answers": [
+  {
+   "id": "908ff8060f45",
+   "about": "Leave it?",
+   "text": "yes",
+   "at": "2026-12-26T03:00:50-06:00",
+   "project": "demo-label",
+   "topic": null,
+   "title": ""
+  },
+  {
+   "id": "5d2821afa04b",
+   "about": "Which one?",
+   "text": "The left one",
+   "at": "2026-12-26T04:00:50-06:00",
+   "project": "demo",
+   "topic": "phone-page",
+   "title": "Phone page"
+  },
+  {
+   "id": "08844d559591",
+   "about": "Keep the latch?",
+   "text": "Yes",
+   "at": "2026-12-26T04:00:50-06:00",
+   "project": "demo-label",
+   "topic": null,
+   "title": ""
+  },
+  {
+   "id": "3bc03e79f1e4",
+   "about": "Plan for the tap",
+   "text": "Approved",
+   "at": "2026-12-26T04:00:50-06:00",
+   "project": "demo-label",
+   "topic": "tap",
+   "title": "Tap"
+  }
+ ],
+ "off": {
+  "*": {
+   "reports": [
+    {
+     "id": "24ac12027543",
+     "text": "Counted the hinges.",
+     "at": "2026-12-26T04:00:50-06:00"
+    }
+   ],
+   "total": 1
+  }
+ }
+}

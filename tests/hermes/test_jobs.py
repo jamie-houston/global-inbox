@@ -1,0 +1,128 @@
+"""The list of jobs (an earlier story): made-up jobs, well, failed, not delivered, behind, off and new without words.
+
+    python3 -m unittest test_jobs      (from this folder)
+"""
+import json, tempfile, unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import sys
+HERE = Path(__file__).resolve().parents[2] / "hermes"
+sys.path.insert(0, str(HERE))
+import jobslist  # noqa: E402
+
+NOW = datetime(2030, 3, 10, 12, 0, tzinfo=timezone.utc)
+
+
+def job(name, **more):
+    return {"id": f"id-{name}", "name": name, "enabled": True, "schedule_display": "0 8 * * *", "no_agent": True,
+            "last_run_at": (NOW - timedelta(hours=4)).isoformat(), "last_status": "ok", "last_delivery_error": None,
+            "next_run_at": (NOW + timedelta(hours=20)).isoformat(), **more}
+
+
+JOBS = [job("well", no_agent=False), job("broke", last_status="error", last_error="no answer " * 40), job("lost", last_delivery_error="channel gone"),
+        job("late", next_run_at=(NOW - timedelta(minutes=30)).isoformat()), job("stopped", enabled=False, state="paused"),
+        job("forgotten", enabled=False), job("fresh", last_run_at=None, last_status=None)]
+WORDS = {n: {"name": n.title(), "group": "tell", "what": f"What {n} is for.", "result": "A note", "press": ["run"]} for n in ("well", "broke", "lost", "late", "stopped")}
+AUDIT = [{"ts": (NOW - timedelta(days=d)).isoformat(), "job_id": "id-well", "model": "made/model", "prompt_tokens": 100_000, "completion_tokens": 1000} for d in (15, 1)]
+PRICES = {"made/model": [1e-6, 1e-5]}
+
+
+def listed(**more):
+    got = jobslist.listing(**{"jobs": JOBS, "words": WORDS, "audit": AUDIT, "prices": PRICES, "timers": [], "now": NOW, **more})
+    return {j["id"]: j for j in got}
+
+
+class Listing(unittest.TestCase):
+    def test_every_job_that_is_on_and_the_off_ones_with_words(self):
+        self.assertEqual(sorted(listed()), ["broke", "fresh", "late", "lost", "stopped", "well"])
+
+    def test_how_the_last_run_went(self):
+        self.assertEqual({n: j["status"] for n, j in listed().items()},
+                         {"well": "ok", "broke": "failed", "lost": "undelivered", "late": "behind", "stopped": "off", "fresh": "new"})
+
+    def test_a_job_that_stopped_or_never_gets_a_next_run_is_failed(self):
+        cron = {"kind": "cron", "expr": "0 8 * * *"}
+        got = listed(jobs=[job("stuck", state="error", schedule=cron, next_run_at=None, last_error="Failed to compute next run"),
+                           job("dropped", schedule=cron, next_run_at=None), job("once", schedule={"kind": "once"}, next_run_at=None)], words={})
+        self.assertEqual({n: (j["status"], j["error"]) for n, j in got.items()},
+                         {"stuck": ("failed", "Failed to compute next run"), "dropped": ("failed", "no next run is planned"), "once": ("ok", "")})
+
+    def test_not_delivered_is_said_once(self):
+        """Hermes writes `delivery_failed` as the status too."""
+        lost = job("lost", last_status="delivery_failed", last_delivery_error="channel gone")
+        self.assertEqual([kind for kind, _, _ in jobslist.trouble(lost, NOW)], ["deliv"])
+        self.assertEqual([kind for kind, _, _ in jobslist.trouble({**lost, "last_delivery_error": None}, NOW)], ["err"])
+
+    def test_an_error_goes_out_whole(self):
+        """Who shows it checks it for what may not be shown, and cuts it after that: half a key looks like no key."""
+        self.assertGreater(len(listed()["broke"]["error"]), 120)
+        self.assertEqual(listed()["lost"]["error"], "channel gone")
+        self.assertEqual(listed()["well"]["error"], "")
+
+    def test_a_job_without_words_has_its_own_name(self):
+        self.assertEqual((listed()["fresh"]["name"], listed()["fresh"]["what"], listed()["fresh"]["group"]), ("fresh", "no description yet", "do"))
+
+    def test_only_named_fields_leave(self):
+        for j in listed().values():
+            self.assertEqual(set(j), {"id", "name", "group", "what", "result", "link", "when", "last", "status", "error", "ai", "cost", "press"})
+
+    def test_cost(self):
+        well = listed()["well"]
+        self.assertTrue(well["ai"])
+        self.assertAlmostEqual(well["cost"]["run"], 0.11)
+        self.assertAlmostEqual(well["cost"]["month"], 0.44)  # two runs in 15 days
+        self.assertIsNone(listed(prices={})["well"]["cost"])
+        self.assertIsNone(listed(audit=[])["well"]["cost"])
+        self.assertFalse(listed()["lost"]["ai"])
+        self.assertTrue(listed(words={**WORDS, "lost": {**WORDS["lost"], "ai": True}})["lost"]["ai"])
+
+    def test_the_two_timers(self):
+        timers = [{"name": "hermes-backup", "on": True, "when": "30 3 * * 0", "last": 100, "ok": True},
+                  {"name": "hermes-update-check", "on": False, "when": "0 9 * * 1", "last": None, "ok": True}]
+        got = listed(jobs=[], timers=timers)
+        self.assertEqual({n: (j["status"], j["last"]) for n, j in got.items()}, {"hermes-backup": ("ok", 100), "hermes-update-check": ("failed", None)})  # nobody pauses these: one that is off has stopped
+        self.assertEqual(listed(jobs=[], timers=[{**timers[0], "ok": False}])["hermes-backup"]["status"], "failed")
+
+    def test_a_timer_systemd_says_nothing_of_is_not_left_out(self):
+        timers = jobslist.timers_said("", ["hermes-backup"])
+        self.assertEqual(listed(jobs=[], timers=timers)["hermes-backup"]["status"], "failed")
+
+    def test_what_systemd_says(self):
+        show = ("Id=hermes-backup.timer\nActiveState=active\nLastTriggerUSec=Sun 2030-03-10 03:30:06 UTC\n"
+                "TimersCalendar={ OnCalendar=Sun *-*-* 03:30:00 ; next_elapse=Sun 2030-03-17 03:30:00 UTC }\n\n"
+                "Id=hermes-backup.service\nResult=exit-code\nActiveState=failed\n")
+        self.assertEqual(jobslist.timers_said(show, ["hermes-backup"]),
+                         [{"name": "hermes-backup", "on": True, "when": "30 3 * * 0", "ok": False, "last": int(datetime(2030, 3, 10, 3, 30, 6).timestamp())}])
+
+    def test_prices_are_asked_at_most_once_a_day(self):
+        asked = []
+
+        def fetch():
+            asked.append(1)
+            return {"made/model": [1, 2]}
+
+        def broken():
+            asked.append(1)
+            raise OSError("down")
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "prices.json"
+            self.assertEqual(jobslist.prices(file, broken, NOW.timestamp()), {})
+            self.assertEqual(jobslist.prices(file, fetch, NOW.timestamp() + 60), {})
+            self.assertEqual(jobslist.prices(file, fetch, NOW.timestamp() + 86400), {"made/model": [1, 2]})
+            self.assertEqual(jobslist.prices(file, broken, NOW.timestamp() + 2 * 86400), {"made/model": [1, 2]})  # the last ones stay
+            self.assertEqual(len(asked), 3)
+            self.assertEqual(jobslist.prices(Path(folder) / "prices.json" / "no-folder", fetch, 0 + 86400), {"made/model": [1, 2]})  # can't be kept: no reason to have no list
+
+    def test_the_words_file(self):
+        words = json.loads((HERE / "jobs.about.json").read_text())
+        for name, w in words.items():
+            self.assertLessEqual(set(w), {"name", "group", "what", "result", "link", "press", "ai"}, name)
+            self.assertIn(w["group"], ("tell", "do", "keep"), name)
+            self.assertTrue(w["name"] and w["what"], name)
+            self.assertLessEqual(set(w.get("press", [])), {"run", "pause"}, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

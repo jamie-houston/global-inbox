@@ -81,7 +81,7 @@ def item(node, asked=False, given=False, text=False):
 
 
 def about():
-    return {"kinds": ["pr", "issue"], "can": {}, "every": 5}
+    return {"kinds": ["pr", "issue"], "can": {}, "every": 5, "needs": ["gh"]}
 
 
 def list_():

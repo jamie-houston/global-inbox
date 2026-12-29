@@ -4,7 +4,8 @@ One tab in [Herdr](https://herdr.dev) that shows your projects, what each Claude
 Overview. You press Start, a session asks its questions on a card, you press an answer, and you see what came out. Global Inbox keeps all of it in files on
 your Mac and has no server. What Claude reads goes to Anthropic, as in any Claude Code session.
 
-For now this is a copy that gets new versions from time to time; the full code comes into this same repository later.
+This repository holds all of the code. This page sets up the part that works on any Mac: the tab, its commands and the agent. What the rest is, and
+how to change the code, is in [docs/code.md](docs/code.md).
 
 ![Overview: the projects, and what needs you in each, with one question open to answer](docs/pictures/overview-projects.png)
 
@@ -12,7 +13,7 @@ For now this is a copy that gets new versions from time to time; the full code c
 
 - **Projects and topics:** one page says where each stands and which needs you.
 - **Questions on a card:** a session asks, you press an answer or type your own, and it goes on.
-- **Plans in parts:** read each part, change or ask about it, and approve before anything bigger is built.
+- **Plans:** read the plan, or part by part, change or ask about it, and approve before anything bigger is built.
 - **Sessions:** start Claude on a topic's next step, go to its tab, and read what came out.
 - **Messages:** what you said, what came back, and what is still unanswered.
 - **Decisions:** what is decided on a project, in one file, by subject.
@@ -74,7 +75,7 @@ You should see: a window that asks to install. Click Install and wait until it s
 
 **2. Claude Code**
 
-Type `claude --version` first. If it says a number and you are signed in, go on to step 3.
+Type `claude --version` first. If it says a number, type `claude`: if it opens without asking you to sign in, type `/exit` and go on to step 3.
 
 ```sh
 curl -fsSL https://claude.ai/install.sh | bash
@@ -152,7 +153,8 @@ You should see: a tab named Overview, with **first-project** on the left. Keep t
 2. Press **Your new topic: Cat poem**, under the box, then **Make a plan**. A new tab opens with Claude in it.
 3. "Trust this folder?" Press the down arrow, then Enter (Yes). It is the folder of this one project, and Yes lets Claude work in it. Claude asks this once
    for each project.
-4. Claude says what it will do and waits. Type `go`, press Enter, and go back to the Overview tab.
+4. Claude says what it will do and waits. Type `go`, press Enter, and go back to the Overview tab. Claude may ask before it runs a command or writes a
+   file, and no card comes while it waits, so look at its tab. For `task-session`, choose the answer that says not to ask again.
 5. Within a minute you see **Needs you. Is the cat black or orange?** Press one. (In a hurry? Press **Refresh**.)
 6. Next comes the plan. Read it to the end and press **Approve**.
 7. Under **What came out** it says that the poem is there. It is in `~/overview-notes/areas/work/first-project/poem.txt`.
@@ -164,7 +166,7 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 
 - **A project:** ask Claude, in any session: `Use the overview skill and make a project for the billing app`. It is one note in a folder of its own,
   like the first one.
-- **Its code:** sessions start in the project's repo if that repo is in `~/src` and has the same name as the project's folder.
+- **Its code:** sessions start in a folder in `~/src` that has the same name as the project's folder, if it is a git clone. Deeper folders aren't searched.
 - **Your own skills:** if you have skills that plan, ask or keep lists, give Claude [your-own-skills.md](your-own-skills.md). It says which lines to add so that
   they work together with Overview, and changes nothing before your yes.
 - **Other folders:** change them in `~/.config/gi/settings.json`. `vault` is your notes folder (projects are under `areas/` in it), `repos_folder` where
@@ -178,7 +180,7 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 | `command not found: claude` | Do the second line of step 2 again, and open a new Terminal window |
 | An installer is blocked, or macOS won't open Herdr | Your employer manages this Mac: ask them to allow Apple's command line tools, Claude Code and Herdr |
 | `Stopped, nothing changed` | It names what is missing or in the way. It never replaces a file it didn't make: rename that file, then run it again |
-| `settings.json can't be written` | Something else manages Claude's settings. Overview needs its one line under `hooks`, `SessionStart` there: it is `HOOK =` in `share/install.py`. Once it is in, run step 4 again |
+| `settings.json can't be written` | Something else manages Claude's settings. Overview needs [one line there](#the-line-for-claudes-settings): ask whoever manages it to add it, then run step 4 again |
 | "macOS doesn't show this Python which ports other programs have" | `gi` runs under Homebrew's Python, and no agent or test is started so. In a new Terminal window, type `export PATH="/usr/bin:$PATH"` and start `gi` there. That holds for this window only |
 | Cmd-Shift-P finds no Overview | Run step 4 again. Then type `herdr-app status` in Terminal: it names an error in a panel |
 | "no space yet" | Press Cmd-N in Herdr first |
@@ -187,6 +189,14 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 | Claude stops to ask before each `task-session` command | Choose the answer that says not to ask again |
 | A finished session's step isn't ticked | Close its tab, and leave Overview open for two minutes |
 | A topic is done and says "Not said yet whether it is live" | Nothing is wrong: its session left out one sentence. What it reported is on the topic's page |
+
+## The line for Claude's settings
+
+Only where `install.sh` says it can't write `settings.json`. Under `hooks`, `SessionStart`:
+
+```json
+{"hooks": [{"type": "command", "command": "[ -x \"$HOME/.local/bin/session-start-hook\" ] && \"$HOME/.local/bin/session-start-hook\" || true"}]}
+```
 
 ## Bring it up to date, or move it
 
@@ -208,7 +218,8 @@ this folder. Delete those yourself if you want.
 ## What isn't here
 
 - Other computers than a Mac with an Apple chip.
-- A task list, mail, a page on your phone, or a session that watches the others. Some help texts still name them.
+- A task list, mail, a page on your phone, or a session that watches the others: their code is here, for a server of your own, but `install.sh` sets up
+  none of it ([docs/code.md](docs/code.md)). Some help texts still name them.
 - With an API key and no plan login: the quick replies to **Ask** and **Write here**. They say so and stop. Sessions do work.
 - A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on.
 - Help: nobody promises to answer.
@@ -218,7 +229,16 @@ this folder. Delete those yourself if you want.
 `gi`, also in here, gives a task to an agent that works by itself, in a copy of your repo. You type it in Terminal; its questions come up in Overview.
 
 1. `gi try claude` checks that it works here: two short runs of Claude in a made-up project, a minute or two.
-2. Name your repo in `~/.config/gi/settings.json`: `"repos": {"billing": {"path": "~/src/billing", "test": "npm test"}}`. `test` is what checks its work.
+2. Name your repo in `~/.config/gi/settings.json`: add the `repos` entry inside the braces, with a comma before it. `test` is what checks its work.
+
+   ```json
+   {
+     "vault": "~/overview-notes",
+     "repos_folder": "~/src",
+     "repos": {"billing": {"path": "~/src/billing", "test": "npm test"}}
+   }
+   ```
+
 3. `gi add "Mend the typo in the README" --repo billing`, then `gi run`. What it made stays on a branch of its own: nothing is merged or pushed.
    `gi questions` says what waits for you, and `gi answer 1 close` ends a task that is finished.
 
@@ -230,5 +250,6 @@ installer puts in `~/.local/bin`, not npm's, or `gi` starts nothing. All command
 
 ## Licence
 
-[MIT](LICENSE). All code here was written for it; none was copied from elsewhere. Herdr and Claude Code are other people's, with terms of their own, and aren't
+[MIT](LICENSE). All code here was written for it, except two screens of the full setup, `screens/questions` and `screens/task-asks`: they are adapted from
+herdr-agent-ask, also MIT, with its notice in each folder's `LICENSE`. Herdr and Claude Code are other people's, with terms of their own, and aren't
 included.

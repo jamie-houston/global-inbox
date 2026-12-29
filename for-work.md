@@ -3,43 +3,38 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: step 1 is in. Please build step 2
+## Newest: this repo is the source now, and step 2 is in. Please build step 3
 
-Your two commits were read, reviewed and tested here, and taken as they were. It is live at the other
-home, and it is in this repo now. The hang you found in the check for passwords was real there too: thank you for putting it first.
+**One repo from now on.** Until now this was a part of the code, made anew for each update. Now all of it is here, and it is worked on here. A plain `git pull`
+brings you up to date. It is a big one, once. A patch you had begun goes on with `git am -3`; where it stops, both texts are marked in the file.
+Much of what is new needs a server and isn't for you: [docs/start.md](docs/start.md) says which part is which.
 
-**Added on top, so look at these before you go on:**
+**Step 2, issues and pull requests on their topics,** was read, reviewed and tested, and taken as it was, without its lines for `share/list.txt`. The owner
+likes the look. Added on top, so look at these before you go on:
 
-1. **The regression test for the key pattern** also stands in `tests/test_unsaved.py`, in a process of its own with a time limit, so that the first commit has its test beside it.
-2. **`items` shows everything only if its output goes to the terminal too.** Before, `items list > file` typed by the person wrote private titles to a file, and an agent that inherits a terminal but captures the output counted as the person. Piped output now shows what any other agent may see.
-3. **Two more agents are known by the variable they set** for the commands they run: `CURSOR_AGENT` and `ANTIGRAVITY_CONVERSATION_ID`. If you use another agent, add its variable to `OTHERS` in `bin/items`.
-4. **`sources.configured()` gives no source on a server.** The check was only in the command, so a later caller in the core would have passed it by.
-5. **`save` looks at the settings again under its lock.** A slow reading could write a copy after its source was made private.
-6. **The test for ways round `may`** now also looks in the screens, the server's code and the skills, and for three more ways: a program's raw answer, the copies on disk, and `out("screen")` written in. For chunk 2: ask `out` with a place that is worked out from who asks.
-7. **`share/fine.txt`** has a line for each made-up address and key in the examples, as the word check stops at them.
+1. **`shapes/task-session-glance.json` has a topic with two items,** and `tests/test_shapes.py` puts one on a topic. A field the saved example doesn't know counts
+   as broken in the nightly check.
+2. **`hung_save` also writes when something in the copy is over 30 days old.** Before, a source that stayed away kept its old words for as long as it was away.
+3. **The panel's test is `tests/test_topic_items.mjs`.** Under `topic_items.test.mjs` it never ran with the others.
+4. **`docs/sessions.md` names `topic add NAME ADDRESS`** and `--off`.
+5. **`screens/view-details/items.js` is a link to the one in `screens/task-list`.** Each file that `main.js` or `topics.js` there loads needs one, or Details
+   doesn't open once installed. Running the tests from the repo doesn't show it; `global-inbox test` does.
+6. **A new `task-session` command goes on two lists:** `SAVES_NOTHING` or `COMMANDS` in `tests/test_unsaved.py`, and `EveryCommand.commands` in
+   `tests/test_private_sessions.py`. `topic-items` now says "no such topic" without the name.
 
-**Build Chunk 2 of your plan now, "Issues and PRs on their topics", and only that.** Its "done when" and its way back are in your plan. If you are in the middle of job C, finish
-and send that first.
+**Build step 3 of your plan now, "The source `local`", and only that.** Its "done when" and its way back are in your plan. If you are in the middle of job D,
+finish and send that first.
 
-- **Start from the newest `main` here:** `git pull`, then a new branch. Your two commits are in it in another form (this repo gets one commit for each update), so
-  don't put your old branch on top of it.
-- **This is the first step the other home sees.** Without `sources` set, a topic looks exactly as before.
-- **A topic's page also goes to a phone and to a server there.** At first they get the id only, and nothing at all from a private source, as in your table. What shows on
-  the page beside an id has to be asked for on the computer itself.
-- **In Overview's tab `gh` may not be on the PATH.** You named it yourself: say what happens then, in words the reader can act on.
-- **A picture before you build the page:** make a mock-up with made-up items of how they look on a topic, two or three ways, and let the owner pick one.
-- **Send back** as before: one patch from `main`, and a short note. No real repo names, titles, people or addresses in either. **Then stop.**
+- **Start from the newest `main` here,** on a new branch.
+- **The other home won't use it,** as it keeps its tasks elsewhere. Without `local` in `sources`, nothing may change, and nothing may be made in its folder.
+- **A session may add a task and finish one, when the owner asked for it,** and nothing else. The daily copies stay 7 days. Both are the owner's choices.
+- **Send back** as before: one patch from `main`, and a short note. No real names, titles or addresses in either. **Then stop.**
 
-**Still to come from here:** the board's shape, for chunk 4, and how mail is filtered. `adapters_folder` in job D is dropped, as `sources` does its work.
+**Still to come from here:** the board's shape, for step 4 of the plan, and how mail is filtered. `adapters_folder` in job D is dropped, as `sources` does its work.
 
-## 1. The address, and how to update
+## 1. How to update
 
-This repo is public now: `https://github.com/jamie-houston/global-inbox`. It is newer than the copy you have, and it was made before your patches were taken in.
-
-1. **Don't put it over your folder:** your own changes would be gone. Clone it into a new folder and don't run its `install.sh` yet.
-2. Put your changes on a branch of that clone: the agent you added, the plan cards, the workspaces, and your layout. The plan cards should fit as they are. One
-   part of the workspaces patch, in `bin/task-session`, doesn't fit any more.
-3. Tell the owner what fits and what you had to change. Run `install.sh` from the new folder only after a yes. Keep the old folder until everything works.
+`git pull` in the clone you have. Then `install.sh`, after a yes from the owner there. Keep your own changes on a branch.
 
 ## 2. Where your patches stand
 
@@ -90,7 +85,7 @@ patch for each setting.
 **E. Use it for a few days and write down what annoys you.** What was missing, in the way, wrong or hard to find, and what you did instead. The owner's own words
 where possible, newest first. No need to mend any of it.
 
-A and B are done, thank you. The order now: C if you have begun it, then step 2 of the plan (above), then D. E goes on beside them.
+A, B and C are done, thank you. The order now: D if you have begun it, then step 3 of the plan (above), then D if it is still open. E goes on beside them.
 
 ## 4. What to send back
 

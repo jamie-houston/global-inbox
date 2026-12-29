@@ -1,0 +1,150 @@
+#!/bin/bash
+# Puts the page where one person answers questions (`ask/`) on Hermes, and opens it to the internet, last.
+# Needs root. Safe to run again: it shuts the page, looks at everything anew and opens it. Way back: ask-page-undo. First `ask-walls`. From the Mac,
+# where this only prints what is to be sent (itself, the page's code, and the lines it shares with the other two):
+#   tools/ask-page /for-NAME | ssh root@<proxmox> "pct exec 200 -- bash -s"
+# What it does: 1 looks, 2 shuts the page if there is one, 3 makes a user, its folders and the code, 4 starts the page behind its walls and tries them,
+# 5 tells `gi` the folder, 6 opens the path. It stops at the first surprise, and then the page is off and has no address.
+# The code of `gi` (`global-inbox install hermes`) must be there already. It prints no key and no link, and knows neither.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+CODE=/opt/ask DATA=/var/lib/ask TOLD=/home/gi/.config/gi/ask.json
+SETTING="{\"folder\": \"$DATA\"}"
+stop() { echo "STOPPED: $*" >&2; exit 1; }
+as() { local who=$1; shift; runuser -u "$who" -- "$@" </dev/null; }
+
+pack() {  # on the Mac. All of it or nothing
+  local here name out=""
+  [[ ${1:-} =~ ^/[a-z][a-z0-9-]+$ ]] || stop "give it the page's path, like /for-NAME. Nothing was sent."
+  here=$(cd "$(dirname "$0")/.." && pwd)
+  [ -z "$(git -C "$here" status --porcelain -- ask tools || echo no git)" ] || stop "ask/ or tools/ in $here isn't as it is in git. Nothing was sent."
+  for name in ask.py page.html page.css page.js; do out+="$name $(base64 <"$here/ask/$name" | tr -d '\n')"$'\n'; done
+  out="ASK_PATH=$1 ASK_CODE='$out'"$'\n'
+  for name in ask-walls ask-page-undo; do out+=$(sed '$d' "$here/tools/$name")$'\n'; done  # without their last line, the one that starts them
+  printf '%s' "$out"
+  cat "$here/tools/ask-page"
+}
+
+ours_or_absent() {  # a folder of root's that nobody could have swapped
+  [ ! -e "$1" ] && [ ! -L "$1" ] && return
+  [ ! -L "$1" ] && [ -d "$1" ] && [ "$(stat -c %U "$1")" = "$2" ] || stop "$1 is there and isn't the page's. Nothing was changed."
+}
+
+unit() {
+  echo "$MARK"
+  printf '%s\n' "[Unit]" "Description=The page for one person's answers" "" "[Service]" User=ask Group=ask RuntimeDirectory=ask RuntimeDirectoryMode=0700 \
+    "BindReadOnlyPaths=$DATA" "BindPaths=${SOCK%/*}:/tmp/ask $DATA/out" "ReadWritePaths=$DATA/out" "${WALLS[@]}" \
+    "# Once the page has made its socket, the folder is root's: whoever broke in there could put a link to another socket in its place, and Tailscale," \
+    "# which is root, would let the internet in there." \
+    "ExecStartPost=+/bin/sh -c 'timeout 10 sh -c \"until [ -e $SOCK ]; do sleep 0.1; done\" && chown root:root ${SOCK%/*} && [ -S $SOCK ] && [ ! -L $SOCK ]'" \
+    "# Tries every wall from the inside, at each start: with one open the page doesn't start." "ExecStartPre=/usr/bin/python3 -I $CODE/walls.py" \
+    "ExecStart=/usr/bin/python3 -I $CODE/ask.py $DATA /tmp/ask/${SOCK##*/}" Restart=always RestartSec=5 "" "[Install]" WantedBy=multi-user.target
+}
+
+says() { curl -s -m 5 -o /dev/null -w '%{http_code}' --unix-socket "$SOCK" "http://localhost$1" </dev/null || true; }
+
+# However it ends before the end: no address, no page. Only then does it say so. A signal or a cut connection comes with the code of the last command,
+# often 0, so only CHANGED says whether it got there.
+CHANGED=""
+ending() {
+  local code=$?
+  trap '' HUP INT TERM PIPE
+  set +e
+  if [ -z "$CHANGED" ]; then exit "$code"; fi
+  local open="" runs=""
+  (close_path) || open=" AND THE PATH MAY STILL BE OPEN."
+  page_off || runs=" THE PAGE MAY STILL RUN."
+  if [ -n "$open$runs" ]; then echo "It didn't get to the end,${open:- but the path is closed.}${runs:- The page is off.} Run ask-page-undo now." >&2; exit 2; fi
+  echo "It didn't get to the end. The page is off and has no address; no answer is lost. Way back: ask-page-undo." >&2
+  exit 1
+}
+
+main() {
+  local before pid group at name data
+  if [ -z "${ASK_CODE:-}" ]; then pack "$@"; return; fi
+
+  # 1. Looks. Nothing is changed before all of these are right.
+  [ "$(id -u)" = 0 ] || stop "this needs root. Nothing was changed."
+  alone 0 || stop "ask-page or its undo is at work already. Wait a minute. Nothing was changed."
+  id gi >/dev/null 2>&1 || stop "there is no user gi (tools/gi-user). Nothing was changed."
+  as gi test -f /home/gi/.local/share/gi/adapters/ask_folder.py || stop "gi here doesn't know the page yet (\`global-inbox install hermes\` on the Mac). Nothing was changed."
+  if as gi test -e "$TOLD"; then [ "$(as gi cat "$TOLD")" = "$SETTING" ] || stop "gi's ask.json says something else. Nothing was changed."; fi
+  if id ask >/dev/null 2>&1; then
+    [ "$(getent passwd ask | cut -d: -f6-)" = /nonexistent:/usr/sbin/nologin ] && [ "$(id -Gn ask)" = ask ] || stop "there is another user ask here. Nothing was changed."
+  else
+    [ ! -e "$DATA" ] && [ ! -e "$CODE" ] || stop "$DATA or $CODE is there, but no user ask. Nothing was changed."
+  fi
+  ours_or_absent "$CODE" root; ours_or_absent "$DATA" root; ours_or_absent "$DATA/in" gi; ours_or_absent "$DATA/out" ask
+  [ ! -e "$UNIT" ] || grep -qxF "$MARK" "$UNIT" || stop "$UNIT isn't the page's. Nothing was changed."
+  at=$(serving ours)
+  case $at in
+    "") [ "$(serving at "$ASK_PATH")" = free ] || stop "port 443 isn't public, or has something else at $ASK_PATH. Nothing was changed." ;;
+    "443 $ASK_PATH") ;;
+    *) stop "the page has another address already ($at). Run ask-page-undo first. Nothing was changed." ;;
+  esac
+  before=$(serving rest)
+  echo "All is as expected."
+
+  # 2. Shut while it is worked on, so that whatever goes wrong below, nobody outside gets to it.
+  CHANGED=yes
+  trap ending EXIT
+  close_path
+  if [ -e "$UNIT" ]; then systemctl stop ask </dev/null; fi
+
+  # 3. The user, without a login or a home. Its code is root's. `in` is gi's and `ask` reads it; `out` is ask's and gi reads it; nobody else gets in.
+  if ! id ask >/dev/null 2>&1; then useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin ask; fi
+  install -d -o root -g root -m 755 "$CODE" "$DATA"
+  install -d -o gi -g ask -m 750 "$DATA/in"
+  install -d -o ask -g gi -m 2750 "$DATA/out"  # 2: what ask makes in it is for gi's group
+  while read -r name data; do
+    [ -n "$name" ] || continue
+    printf '%s' "$data" | base64 -d >"$CODE/$name"
+  done < <(printf '%s' "$ASK_CODE")
+  printf '%s\n' "$PROBE" >"$CODE/walls.py"
+  chmod 644 "$CODE"/*
+  for at in "$DATA" "$DATA/in" "$CODE" "$CODE/ask.py" "$CODE/walls.py"; do
+    if as ask test -w "$at"; then stop "the page could write in $at."; fi
+  done
+  echo "The user, the folders and the code are there."
+
+  # 4. The page, behind its walls. It starts only if its own look from the inside finds every one shut.
+  unit >"$UNIT.new"
+  chmod 644 "$UNIT.new"
+  mv "$UNIT.new" "$UNIT"
+  systemctl daemon-reload </dev/null
+  systemctl enable ask </dev/null 2>/dev/null
+  if ! systemctl restart ask </dev/null; then
+    journalctl -u ask -n 60 -o cat --no-pager --since -2min </dev/null | grep -E '^OPEN|OPEN:|Error|rror:' >&2 || true
+    stop "the page doesn't start behind its walls (what is open is above). See \`journalctl -u ask\`."
+  fi
+  for _ in $(seq 20); do [ "$(says /)" = 200 ] && break; sleep 1; done
+  [ "$(says /) $(says /mine)" = "200 403" ] || stop "the page doesn't answer as it should without a key: $(says /) $(says /mine)."
+  # systemd leaves out what it can't build and only logs that, so: from the outside too, what the probe can't see.
+  pid=$(systemctl show -p MainPID --value ask </dev/null) group=/sys/fs/cgroup$(systemctl show -p ControlGroup --value ask </dev/null)
+  [ "$(stat -c %U "/proc/$pid")" = ask ] || stop "the page doesn't run as ask."
+  grep -qE '^Seccomp:[[:space:]]*2$' "/proc/$pid/status" || stop "the page may make any system call."
+  [ "$(readlink "/proc/$pid/ns/net")" != "$(readlink /proc/self/ns/net)" ] || stop "the page has this machine's network."
+  [ "$(cat "$group/memory.max") $(cat "$group/pids.max")" = "314572800 64" ] || stop "the page's limits on memory and processes don't hold."
+  as gi test -w "$DATA/in" && as gi test -r "$DATA/out" && as gi test -r "$DATA/out/pictures" || stop "gi can't write the questions or read the answers."
+  if as ask test -w "${SOCK%/*}"; then stop "the page could write in ${SOCK%/*}, and put another socket in the place of its own."; fi
+  for at in "$DATA/in" "$DATA/out" "$SOCK"; do
+    if as hermes ls "$at" >/dev/null 2>&1; then stop "hermes can look into $at."; fi
+  done
+  echo "ALL SHUT, tried from the inside. The page runs behind its walls."
+
+  # 5. From its next look, within a minute, gi writes the questions there and reads the answers.
+  as gi sh -c 'printf "%s\n" "$1" >"$0.new" && mv "$0.new" "$0"' "$TOLD" "$SETTING"
+
+  # 6. The path, last. `funnel` and not `serve`, which would take the whole port off the internet, the card app with it.
+  [ "$(serving rest)" = "$before" ] || stop "another address changed meanwhile. Before, it was: $before. See \`tailscale serve status\`."
+  timeout 30 tailscale funnel --bg --https=443 --set-path="$ASK_PATH" "unix:$SOCK" </dev/null >/dev/null
+  [ "$(serving ours)" = "443 $ASK_PATH" ] || stop "the path isn't as it should be. See \`tailscale serve status\`."
+  [ "$(serving rest)" = "$before" ] || stop "another address changed meanwhile. Before, it was: $before. See \`tailscale serve status\`."
+  echo "The other addresses are as they were."
+  echo "DONE. The page is on the internet. Without its link it shows nothing."
+  CHANGED=""
+}
+
+main "$@"  # last line: a script that arrives cut off does nothing

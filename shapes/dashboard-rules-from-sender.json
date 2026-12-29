@@ -1,0 +1,7 @@
+{
+ "addr": "orders@hardware.example",
+ "titles": [
+  "Your receipt from the hardware store",
+  "Your other receipt"
+ ]
+}

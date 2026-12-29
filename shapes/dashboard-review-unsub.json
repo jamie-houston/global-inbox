@@ -1,0 +1,23 @@
+{
+ "name": "Unsubscribe",
+ "title": "",
+ "groups": [
+  {
+   "group": "sender",
+   "label": "senders",
+   "actions": [
+    "done",
+    "skip"
+   ],
+   "items": [
+    {
+     "id": "hardware.example",
+     "title": "Hardware store",
+     "detail": "hardware.example",
+     "link": "https://hardware.example/u/1",
+     "added": "2026-12-20T16:03:45"
+    }
+   ]
+  }
+ ]
+}

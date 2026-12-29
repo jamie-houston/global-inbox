@@ -1,0 +1,48 @@
+#!/bin/bash
+# Takes back what gi-user did on Hermes: gi's record goes home to `hermes`, the user gi goes. Needs root. Safe to run again. From the Mac:
+#   ssh root@<proxmox> "pct exec 200 -- bash -s" < tools/gi-user-undo
+# Nothing is thrown away: gi's whole home is kept in /root.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+
+stop() { echo "STOPPED: $*" >&2; exit 1; }
+as() { local who=$1; shift; runuser -u "$who" -- "$@"; }
+list() { as "$1" sh -c 'cd "$0" && find . -type d | sort && find . -type f -exec sha256sum {} + | sort -k2' "$2"; }
+same() { local a b; a=$(list "$1" "$2"); b=$(list "$3" "$4"); [ -n "$a" ] && [ "$a" = "$b" ]; }
+
+main() {
+  local old=/home/hermes/.local/state/gi new=/home/gi/.local/state/gi keys=/home/gi/.ssh/authorized_keys kept
+  [ "$(id -u)" = 0 ] || stop "this needs root. Nothing was changed."
+  if ! id gi >/dev/null 2>&1; then echo "There is no user gi: nothing to take back."; exit 0; fi
+  [ ! -e /var/lib/systemd/linger/gi ] || stop "gi's page for the phone is still on. Run gi-page-undo first. Nothing was changed."
+  [ -d "$new" ] || stop "no record in $new. If gi-user stopped halfway, run that again first. Nothing was changed."
+
+  # Nobody new gets in, and whoever is in finishes first.
+  [ ! -e "$keys" ] || mv "$keys" "$keys.off"
+  for _ in $(seq 60); do pgrep -u gi >/dev/null || break; sleep 1; done
+  if pgrep -u gi >/dev/null; then
+    mv "$keys.off" "$keys"
+    stop "something still runs as gi: $(pgrep -u gi -l | tr '\n' ' '). Sign out there and run this again. Nothing was changed."
+  fi
+
+  # The record: copied, compared, put in place.
+  if [ -d "$old" ]; then
+    same gi "$new" hermes "$old" || stop "hermes has a record too, and it differs: $old. Both stay; gi can't sign in now."
+  else
+    as hermes rm -rf "$old.part"
+    as hermes mkdir "$old.part"
+    as gi tar -C "$new" -cf - . | as hermes tar -C "$old.part" -xf -
+    same gi "$new" hermes "$old.part" || stop "the copy isn't the same. The record is safe in $new. Run this again."
+    as hermes sh -c 'rm -f "$0" && mv "$0.part" "$0"' "$old"
+  fi
+  echo "The record is back in $old: $(as hermes find "$old" -type f | wc -l) files, compared one by one."
+
+  kept=/root/gi-home-$(date +%Y%m%d-%H%M%S)
+  mv /home/gi "$kept"
+  userdel gi 2>/dev/null || stop "the user gi couldn't be removed. Its home is in $kept."
+  echo "DONE. The user gi is gone; its home is kept in $kept. Now on the Mac: the hub's address back to Hermes's own login, then \`global-inbox install hermes\`."
+}
+
+main "$@"

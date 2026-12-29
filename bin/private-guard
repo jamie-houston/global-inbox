@@ -11,13 +11,18 @@ if os.environ.get("GI_PRIVATE"):  # `launch KIND --private`: this one may
     sys.exit(0)
 call = sys.stdin.buffer.read()
 after = b'"hook_event_name":"PostToolUse' in call or b'"hook_event_name": "PostToolUse' in call
-if after and not any(w in call.lower() for w in (b"private", b"projects/personal", b"said.jsonl", b"aside/", b"global-inbox/rehearsal/")):
-    sys.exit(0)
+sys.dont_write_bytecode = True
+sys.path.insert(0, f"{os.path.dirname(os.path.dirname(os.path.realpath(__file__)))}/tools")
+if after and not any(w in call.lower() for w in (b"private", b"said.jsonl", b"aside/", b"global-inbox/rehearsal/")):
+    try:
+        from at_home import OLDER  # an earlier name of private/, one of the owner's values
+    except (Exception, SystemExit):  # the copy others get has none; where it can't be read, the call before was refused
+        sys.exit(0)
+    if OLDER.lower().encode() not in call.lower():
+        sys.exit(0)
 
 import json  # noqa: E402
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, f"{os.path.dirname(os.path.dirname(os.path.realpath(__file__)))}/tools")
 try:
     import private_rules  # noqa: E402
 except (Exception, SystemExit) as e:  # the owner's values can't be read, say

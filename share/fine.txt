@@ -1,0 +1,639 @@
+# Finds of `tools/check-private.py` that may leave this Mac. FILE | the found text | why
+# FILE is a pattern (`*` for any file). The text is exactly what the check prints.
+* | 127.0.0.1 | this machine itself
+share/skills/overview/SKILL.md | Chunk 1 | how a plan's part is headed, which `task-session` reads
+core/unsaved.py | Amex | a card brand the guard looks for
+core/unsaved.py | 4242424242424242 | a public test card number, which the guard lets through
+core/unsaved.py | 4000000000009995 | public test card number
+core/unsaved.py | 4000000000003220 | public test card number
+core/unsaved.py | 4000002500003155 | public test card number
+core/unsaved.py | 4012888888881881 | public test card number
+core/unsaved.py | 5555555555554444 | public test card number
+core/unsaved.py | 5105105105105100 | public test card number
+core/unsaved.py | 2223003122003222 | public test card number
+core/unsaved.py | 378282246310005 | public test card number
+core/unsaved.py | 371449635398431 | public test card number
+core/unsaved.py | 6011000990139424 | public test card number
+core/unsaved.py | 3056930009020004 | public test card number
+core/unsaved.py | 30569309025904 | public test card number
+core/unsaved.py | 38520000023237 | public test card number
+core/unsaved.py | 3530111333300000 | public test card number
+shapes/gi-queue.json | b8c98fd9b9b9c2ffbce83e6982c8cbc8c38d196e | a made-up commit in a made-up run
+adapters/fences.py | 10.0.0.1 | a made-up address in a house: `gi fences` sees that it can't be called
+adapters/fence_tries.py | 10.0.0.1 | a made-up address in a house: `gi fences` sees that it can't be called
+tests/test_practice_lock.py | 1.1.1.1 | a public name server: the lock must refuse the internet
+adapters/capture_dashboard.py | https://app.todoist.com/app/task/ | Todoist's public address for one task
+core/page.html | http://www.w3.org/2000/svg | the name of the picture format
+core/page.py | https://name:port. | how the address is to be written, in a comment
+core/page.py | https://NAME:PORT | how the address is to be written, in a message
+screens/task-list/mail-lib.js | https://mail.google.com/ | Gmail's public address: only such a link is opened
+screens/task-list/link-todoist.js | https://app.todoist.com/app/task/ | Todoist's public address for one task
+tests/test_gi.py | 0249563999 | the decimals of a made-up cost
+bin/task-session | ~/vault | where a server keeps its copy of the notes; without a server never used
+bin/task-session | https://mail.google.com/ | Gmail's public address: only such a link is passed on
+tools/private_rules.py | ~/ | any home folder, in a comparison
+tools/room_change.py | 1::2 | every second one of a list, in Python
+skills/project/bin/launch | mattpocock-skills@claude-plugins-official | a public plugin of Claude Code
+skills/project/bin/launch | commit-commands@anthropic-plugin-directory | a public plugin of Claude Code
+share/fine.txt | https://github.com/jamie-houston/global-inbox.git | the line above, in this list
+share/install.py | ~/src | the same
+docs/pictures/overview-column.png | fd1e9bac89f1 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-done.png | d2045735894c | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-messages.png | a634320de59b | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-plan.png | 0578f226cb56 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-project.png | 6ba5d6fef187 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-projects.png | 6672dfe81c99 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-search.png | b549d28724ac | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-topic.png | 6874715e58db | looked at: Overview with made-up projects (tests/pictures.mjs)
+tools/check-private.py | 1::2 | every second one of a list, in Python
+hermes/answer-question.py | Home Assistant | a home automation program
+hermes/answer-question.py | Telegram | a chat service
+hermes/capture-fast.py | OpenRouter | a model service Hermes calls
+hermes/capture-fast.py | openrouter | a model service Hermes calls
+hermes/capture-fast.py | https://openrouter.ai/api/alpha/decisions | OpenRouter's public address
+hermes/capture-fast.py | OPENROUTER | a model service Hermes calls
+hermes/costsection.py | OpenRouter | a model service Hermes calls
+hermes/dashboard-build.py | https://fonts.googleapis.com | Google's public fonts
+hermes/dashboard-build.py | https://fonts.gstatic.com | Google's public fonts
+hermes/dashboard-server.py | Home Assistant | a home automation program
+hermes/family-requests.py | Home Assistant | a home automation program
+hermes/gmail-triage.py | openrouter | a model service Hermes calls
+hermes/gmail-triage.py | https://openrouter.ai/api/v1/chat/completions | OpenRouter's public address
+hermes/gmail-triage.py | Discord | a chat service, where Hermes sends
+hermes/gmail-triage.py | OPENROUTER | a model service Hermes calls
+hermes/ha-entity-audit.py | Home Assistant | a home automation program
+hermes/ha-heartbeat.sh | Home Assistant | a home automation program
+hermes/ha-push | Home Assistant | a home automation program
+hermes/hermes-backup.sh | discord | a chat service, where Hermes sends
+hermes/jobs.about.json | Discord | a chat service, where Hermes sends
+hermes/jobslist.py | openrouter | a model service Hermes calls
+hermes/jobslist.py | https://openrouter.ai/api/v1/models | OpenRouter's public list of models
+hermes/links.py | 1::2 | every second one of a list, in Python
+hermes/links.py | 2::2 | every second one of a list, in Python
+hermes/private_settings.py | proxmox | the program the server runs under
+hermes/source_gmail.py | https://mail.google.com/mail | Gmail's public address
+hermes/source_gmail.py | https://mail | the start of Gmail's address, in a pattern
+hermes/targets | openrouter | a model service Hermes calls
+hermes/task-completion-sweep.py | openrouter | a model service Hermes calls
+hermes/task-completion-sweep.py | https://openrouter.ai/api/alpha/decisions | OpenRouter's public address
+hermes/task-completion-sweep.py | OPENROUTER | a model service Hermes calls
+hermes/taskstore.py | https://api.todoist.com/api/v1 | Todoist's public address
+hermes/taskstore.py | https://app.todoist.com/app/task/ | Todoist's public address for one task
+hermes/alerts/alert-runner.py | Discord | a chat service, where Hermes sends
+hermes/alerts/alertlib.py | Discord | a chat service, where Hermes sends
+hermes/alerts/alertlib.py | discord | a chat service, where Hermes sends
+hermes/alerts/alertlib.py | Home Assistant | a home automation program
+hermes/alerts/modules/ha-health.py | Home Assistant | a home automation program
+hermes/alerts/modules/ha-health.py | Discord | a chat service, where Hermes sends
+hermes/alerts/modules/ha-unreachable.py | Home Assistant | a home automation program
+hermes/alerts/modules/ha-unreachable.py | Discord | a chat service, where Hermes sends
+hermes/alerts/modules/openrouter-spend.py | openrouter | a model service Hermes calls
+hermes/alerts/modules/openrouter-spend.py | OpenRouter | a model service Hermes calls
+hermes/alerts/modules/openrouter-spend.py | $0.50; Sundays get a $1 allowance for the gmail-audit), balance | a limit for the spend on models, in the alert's description
+hermes/alerts/modules/openrouter-spend.py | OPENROUTER | a model service Hermes calls
+hermes/alerts/modules/openrouter-spend.py | https://openrouter.ai/api/v1/ | OpenRouter's public address
+hermes/alerts/modules/openrouter-spend.py | https://openrouter.ai/settings/credits | OpenRouter's page to top up
+share/fine.txt | Home Assistant | a home automation program, in a line above
+share/fine.txt | Telegram | a chat service, in a line above
+share/fine.txt | OpenRouter | a model service Hermes calls, in a line above
+share/fine.txt | openrouter | a model service Hermes calls, in a line above
+share/fine.txt | OPENROUTER | a model service Hermes calls, in a line above
+share/fine.txt | Discord | a chat service, where Hermes sends, in a line above
+share/fine.txt | Proxmox | the program the server runs under, in a line above
+share/fine.txt | discord | a chat service, where Hermes sends, in a line above
+share/fine.txt | monarch | a budget service, in a line above
+share/fine.txt | proxmox | the program the server runs under, in a line above
+share/fine.txt | Monarch | a budget service, in a line above
+hermes/dashboard-build.py | https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap | Google's public fonts
+tools/practice_hermes.py | proxmox | the program the server runs under, in a setting's name
+tests/hermes/made_up_private.py | proxmox | the program the server runs under, in a setting's name
+skills/hermes/SKILL.md | Proxmox | the program the server runs under
+skills/project/bin/route | ~/vault | where a server keeps its copy of the notes; without a server never used
+skills/project/bin/route | ~/src/*/{name} | where a project's repo is looked for, on any Mac
+skills/project/bin/test_launch.py | mattpocock-skills@claude-plugins-official | a public plugin of Claude Code
+skills/project/bin/test_launch.py | ~/other/private/** | a made-up rule in a test
+skills/token-audit/SKILL.md | ccusage@latest | a public program that counts Claude Code's use
+skills/token-audit/references/cost-model.md | 2026-12-23 | the day the prices were checked
+skills/token-audit/references/cost-model.md | https://platform.claude.com/docs/en/about-claude/pricing. | Anthropic's public price page
+skills/token-audit/scripts/analyze.py | 2026-12-23 | the day the prices were checked
+skills/token-audit/scripts/analyze.py | https://platform.claude.com/docs/en/about-claude/pricing | Anthropic's public price page
+docs/agents.md | https://NAME:8444 | how the address is to be written
+docs/install.md | USER@HOME-ADDRESS | how the server's address is to be written
+docs/install.md | USER@AWAY-ADDRESS | how the server's address is to be written
+docs/install.md | https://SERVER-NAME:8443 | how the address is to be written
+docs/install.md | https://SERVER-NAME:8444 | how the address is to be written
+docs/install.md | http://HOUSE-ADDRESS:PORT | how the address is to be written
+docs/install.md | ~/notes | a made-up notes folder in an example
+docs/install.md | ~/notes/private/** | the same, in an example of a rule
+docs/install.md | ~/src | an example, in the settings
+docs/ask.md | ~/ask-try | a folder to try with, on any Mac
+docs/ask.md | ~/ask-try/link | a file in it
+docs/install.md | proxmox | the program the server runs under, in a setting's name
+docs/room.md | Proxmox | the program the server runs under
+docs/testing.md | Proxmox | the program the server runs under
+docs/room.md | 1.1.1.1 | a public name server the room uses
+docs/room.md | https://platform.claude.com/docs/en/api/ip-addresses | Anthropic's public page of addresses
+docs/screens.md | https://github.com/sachin-philip/herdr-agent-ask | the public project two screens are adapted from
+docs/pictures/how-it-fits.svg | http://www.w3.org/2000/svg | the name of the picture format
+skills/project/bin/test_launch.py | ~/Documents/{launch.vault_name( | the folder of the rule, in a test
+docs/pictures/home-dashboard.png | 974ae01bdfae | looked at: made-up projects, tasks and mail
+docs/pictures/home-mail.png | 4f736d72df63 | looked at: made-up projects, tasks and mail
+docs/pictures/home-one-person.png | ee4a4d7e73c6 | looked at: made-up projects, tasks and mail
+docs/pictures/home-projects.png | b1dda69c74a8 | looked at: made-up projects, tasks and mail
+docs/pictures/home-tasks.png | 7e3aa97123af | looked at: made-up projects, tasks and mail
+docs/pictures/home-views.png | 6835da1d9c82 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-all.png | 8b4e266b61d4 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-messages.png | d64c27ed1935 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-plan.png | 242786c76b51 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-project.png | fbb5538d8095 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-projects.png | e96fed4f2956 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-question.png | d0cce0a40212 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-tasks.png | da6cacc0361b | looked at: made-up projects, tasks and mail
+docs/pictures/phone-topic.png | 3058c05da5ee | looked at: made-up projects, tasks and mail
+bin/ask-video | https://generativelanguage.googleapis.com/v1beta/models/{MODEL} | the service's public address, which the code calls or reads
+bin/ask-video | https://www.youtube.com/watch?v=… | the service's public address, which the code calls or reads
+bin/ask-video | https://youtu.be/… | the service's public address, which the code calls or reads
+bin/ask-video | https://www.youtube.com/watch?v={m[1]} | the service's public address, which the code calls or reads
+bin/cost-facts | OpenRouter | a product's name
+bin/global-inbox | ~/notes | made up for practice
+bin/global-inbox | ~/src | made up for practice
+bin/global-inbox | /home/shed/Paint | made up for practice
+room/check.py | 1.1.1.1 | a public resolver or a set-aside network range that the walls are written with
+room/check.py | 8.8.8.8 | a public resolver or a set-aside network range that the walls are written with
+room/check.py | Proxmox | a product's name
+room/check.py | ff02::1 | a public resolver or a set-aside network range that the walls are written with
+room/inside | 31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE | the public fingerprint of the maker's package key
+room/inside | Proxmox | a product's name
+room/inside | https://downloads.claude.ai/keys/claude-code.asc | the service's public address, which the code calls or reads
+room/inside | https://downloads.claude.ai/claude-code/apt/stable | the service's public address, which the code calls or reads
+room/notes_in.py | 0123456789abcdef | the digits of hex, not an id
+room/sign-in | proxmox | a product's name
+room/wall | story 73 | the mark in an installed file, by which this code knows its own: changing it would disown what is on the server
+room/wall | Proxmox | a product's name
+room/wall | 1.1.1.1 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 160.79.104.0 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 153.61.224.0 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 0.0.0.0 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 10.0.0.0 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 100.64.0.0 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 127.0.0.0 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 169.254.0.0 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 172.16.0.0 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 192.168.0.0 | a public resolver or a set-aside network range that the walls are written with
+room/wall | 224.0.0.0 | a public resolver or a set-aside network range that the walls are written with
+tools/ask-page | proxmox | a product's name
+tools/ask-page | 314572800 | a memory limit in bytes
+tools/ask-page-undo | proxmox | a product's name
+tools/ask-page-undo | story 75 | the mark in an installed file, by which this code knows its own: changing it would disown what is on the server
+tools/ask-walls | proxmox | a product's name
+tools/gi-page | proxmox | a product's name
+tools/gi-page-undo | proxmox | a product's name
+tools/gi-user | proxmox | a product's name
+tools/gi-user-undo | proxmox | a product's name
+tools/gi-user-undo | /root/gi-home-$(date | where the made account's home is kept, under root
+tools/practice_hermes.py | https://api.todoist.com | the service's public address, which the code calls or reads
+tools/practice_hermes.py | https://app.todoist.com | the service's public address, which the code calls or reads
+tools/practice_hermes.py | openrouter | a product's name
+tools/practice_hermes.py | https://openrouter.ai | the service's public address, which the code calls or reads
+tools/practice_hermes.py | https://mail.google.com | the service's public address, which the code calls or reads
+tools/practice_hermes.py | monarch | a product's name
+tools/practice_hermes.py | TOKEN="practice-token" | made up for practice
+tools/practice_hermes.py | API_KEY="practice-key" | made up for practice
+tools/room | Proxmox | a product's name
+tools/room | proxmox | a product's name
+tools/room | story 73 | the mark in an installed file, by which this code knows its own: changing it would disown what is on the server
+tools/room | Home Assistant | a product's name
+tools/room | 1.1.1.1 | a public resolver or a set-aside network range that the walls are written with
+tools/room-undo | Proxmox | a product's name
+tools/room-undo | proxmox | a product's name
+tools/room-undo | story 73 | the mark in an installed file, by which this code knows its own: changing it would disown what is on the server
+tests/made_up.py | ~/src/made-up/global-inbox | a made-up repo's place
+bin/global-inbox | practice@127.0.0.1 | a made-up login on this machine
+room/inside | /home/asker | the home of an account this code makes itself
+tools/ask-page | /home/gi/.config/gi/ask.json | the home of an account this code makes itself
+tools/ask-page | /home/gi/.local/share/gi/adapters/ask_folder.py | the home of an account this code makes itself
+tools/ask-walls | /home/gi | the home of an account this code makes itself
+tools/gi-page | /home/gi/.config/systemd/user/gi-page.service | the home of an account this code makes itself
+tools/gi-page | /home/gi/.config/gi/page.json | the home of an account this code makes itself
+tools/gi-page-undo | /home/gi/.config/systemd/user/default.target.wants/gi-page.service | the home of an account this code makes itself
+tools/gi-user | /home/gi/.local/state/gi | the home of an account this code makes itself
+tools/gi-user | /home/gi:/bin/bash | the home of an account this code makes itself
+tools/gi-user | /home/gi | the home of an account this code makes itself
+tools/gi-user | /home/gi/.ssh | the home of an account this code makes itself
+tools/gi-user | /home/gi/.local/state | the home of an account this code makes itself
+tools/gi-user | /home/gi. | the home of an account this code makes itself
+tools/gi-user-undo | /home/gi/.local/state/gi | the home of an account this code makes itself
+tools/gi-user-undo | /home/gi/.ssh/authorized_keys | the home of an account this code makes itself
+tools/gi-user-undo | /home/gi | the home of an account this code makes itself
+tools/check-private.py | /Users/[^\s\ | the pattern that looks for a home path
+tools/check-private.py | /root/[^\s\ | the same
+tools/check-private.py | ~/(?!\. | the same
+share/fine.txt | Amex | a card brand, in a line above
+share/fine.txt | 2045735894 | part of a picture's mark, in a line above
+# The words of the tests: made up.
+tests/made_up.py | ~/Documents/mynotes | made up for the test
+tests/test_one_run.py | ~/Documents/mynotes | made up for the test
+tests/test_private_guard.py | ~/Documents/mynotes | made up for the test
+tests/test_settings.py | ~/Documents/mynotes | made up for the test
+tests/made_up.py | ~/src/jordy-porters | made up for the test
+tests/room_linux.sh | notes@192.0.2.25 | made up for the test
+tests/room_linux.sh | root@192.0.2.25 | made up for the test
+tests/room_linux.sh | ~/vault/areas/work/making/side-efforts/tea/tea.md; | made up for the test
+tests/room_linux.sh | ~/vault/areas/work/making/side-efforts/shed/shed.md | made up for the test
+tests/test_card_words.mjs | /Users/x/Documents/mynotes/private/a.md | made up for the test
+tests/test_card_words.mjs | /Users/x/Documents/mynotes/%70rivate/a.md | made up for the test
+tests/test_decisions_page.mjs | /home/bandroom/decisions.md | made up for the test
+tests/test_decisions_page.mjs | /home/bandroom/it | made up for the test
+tests/test_global_inbox.py | ~/{self.VAULT} | made up for the test
+tests/test_global_inbox.py | ~/{os.path.dirname(self.REPO_AT | made up for the test
+tests/test_line.py | ~/Documents/mynotes/x.md | made up for the test
+tests/test_lookup.py | http://192.0.2.22/x | made up for the test
+tests/test_private_guard.py | ~/Documents/mynotes/private/Diary/a.md | made up for the test
+tests/test_private_guard.py | ~/Documents/mynotes/private/** | made up for the test
+tests/test_private_guard.py | ~/Documents/mynotes/private | made up for the test
+tests/test_road.py | ~/Documents/mynotes/private/x.md | made up for the test
+tests/test_settings.py | ~/documents/Mynotes/ | made up for the test
+# Numbers in made-up plans and reports of the tests, which the code reads by them
+tests/room_linux.sh | story 73 | the mark tools/room writes into its files
+tests/test_nuc_room.py | story 73 | the mark tools/room writes into its files
+tests/test_share.py | story 55 | a made-up line the check itself must refuse
+tests/test_share.py | story-55 | a made-up line the check itself must refuse
+tests/test_share.py | gi-55 | a made-up line the check itself must refuse
+tests/test_share.py | (50) | a made-up line the check itself must refuse
+tests/test_share.py | global-inbox 54 | a made-up line the check itself must refuse
+# Ids and numbers made up for the tests, none of them one of the owner's
+shapes/hc-get.json | 946684800000 | made up in a test
+shapes/* | 1797900000000 | made up in a test
+tests/* | 1797900000000 | made up in a test
+shapes/task-session-cards.json | 1798027200000 | made up in a test
+shapes/task-session-glance.json | 1798279250 | made up in a test
+shapes/task-session-glance.json | 683489206 | made up in a test
+shapes/* | 0123456789 | made up in a test
+tests/* | 0123456789 | made up in a test
+shapes/task-session-mail.json | 1797957655146 | made up in a test
+shapes/task-session-messages.json | 1798283424 | made up in a test
+shapes/task-session-messages.json | 426826005 | made up in a test
+shapes/task-session-state.json | 1797900000 | made up in a test
+shapes/* | 4102444800000 | made up in a test
+tests/* | 4102444800000 | made up in a test
+tests/* | 0123456789abcdef | made up in a test
+tests/test_ask_page_root.py | 314572800 | made up in a test
+tests/test_guest.py | 4539148803436467 | made up in a test
+tests/test_jobs_dashboard.py | 1234567890123456789 | made up in a test
+tests/test_lookup.py | 2130706433 | made up in a test
+tests/test_owner.py | 1893492000 | made up in a test
+tests/test_practice_hermes.py | 6MadeUpInboxOne1 | made up in a test
+tests/test_private_guard.py | 1766400000 | made up in a test
+tests/test_road.py | 4dc67a4dc624c53558d1f6152f29f03a | made up in a test
+tests/test_road.py | b732284c94b5f77143ece866c5d0aede | made up in a test
+tests/test_road.py | bb4f9be46d646d0d83187863c2d02ee2 | made up in a test
+tests/test_road.py | 4539578763621486 | made up in a test
+tests/test_seams.py | 6CmadeUpAreaId01 | made up in a test
+tests/test_shapes.py | 1782000000 | made up in a test
+tests/test_share.py | 1234abcd-12ab-34cd-56ef-1234567890ab | made up in a test
+tests/test_share.py | 1234567890 | made up in a test
+tests/test_share.py | bPxRfiCYzz9Qa1b2c | made up in a test
+tests/test_task_session.py | 900012345678 | made up in a test
+tests/test_unsaved.py | 453298104417263 | made up in a test
+tests/test_unsaved.py | 540392817365204 | made up in a test
+tests/test_unsaved.py | 37918264053719 | made up in a test
+tests/test_unsaved.py | 370400440532013000 | made up in a test
+tests/test_unsaved.py | QX7RT2LM9PWZ4KDE | made up in a test
+tests/test_unsaved.py | 4417263958 | made up in a test
+tests/test_unsaved.py | 80417263951 | made up in a test
+tests/test_unsaved.py | 1Z999AA10123456784 | made up in a test
+tests/test_unsaved.py | 1766390400 | made up in a test
+tests/test_unsaved.py | 1766390400123 | made up in a test
+tests/test_unsaved.py | b1c70000-0000-4000-8000-000000000000 | made up in a test
+tests/test_unsaved.py | d9f0c2a4e1b84c3390aa | made up in a test
+tests/test_unsaved.py | 5555555555554444 | made up in a test
+tests/test_unsaved.py | 1234567890123456 | made up in a test
+tests/test_view_shaping.mjs | 2147483647 | made up in a test
+tests/hermes/test_capture_status.py | 6AmadeUpTaskId01 | made up in a test
+tests/hermes/test_nightly_comparison.py | 123456789 | made up in a test
+tests/test_links.py | https://mail.google.com/mail/u/0/#all/1a00000000000001 | a made-up id in a made-up Gmail link
+# Web addresses in the tests: reserved names made up for them, and public services
+shapes/* | https://mail.google.com/mail/u/0/#all/th3 | a made-up or public address
+tests/* | https://mail.google.com/mail/u/0/#all/th3 | a made-up or public address
+shapes/* | https://mail.google.com/mail/u/0/#all/th1 | a made-up or public address
+tests/* | https://mail.google.com/mail/u/0/#all/th1 | a made-up or public address
+shapes/* | https://mail.google.com/mail/u/0/#all/th2 | a made-up or public address
+tests/* | https://mail.google.com/mail/u/0/#all/th2 | a made-up or public address
+tests/* | https://app.todoist.com/app/task/ | a made-up or public address
+tests/* | https://mail.google.com/mail/u/0/#all/${id} | a made-up or public address
+tests/* | https://mail.google.com/x | a made-up or public address
+tests/mail_practice.py | https://mail.google.com/mail/u/0/#all/th-{mid} | a made-up or public address
+tests/page_check.mjs | https://app.todoist.com/app/task/1 | a made-up or public address
+tests/test_ask_video.py | https://youtu.be/abcdefghijk?si=tracking | a made-up or public address
+tests/test_ask_video.py | https://www.youtube.com/watch?v=abcdefghijk | a made-up or public address
+tests/test_ask_video.py | https://youtube.com/shorts/abcdefghijk | a made-up or public address
+tests/test_ask_video.py | https://m.youtube.com/watch?list=x&v=abcdefghijk&t=3 | a made-up or public address
+tests/test_ask_video.py | http://youtu.be/abcdefghijk | a made-up or public address
+tests/test_ask_video.py | https://www.youtube.com/playlist?list=x | a made-up or public address
+tests/test_ask_video.py | https://youtu.be/abcdefghijk | a made-up or public address
+tests/* | https://bank.example@example.invalid/b | a made-up or public address
+tests/* | https://app.todoist.com/app/task/T1 | a made-up or public address
+tests/* | https://mail.google.com/mail/u/0/#all/1a | a made-up or public address
+tests/test_gi_store.py | https://calendar.google.com/x | a made-up or public address
+tests/test_guest.py | https://bank.invalid@evil.invalid/ | a made-up or public address
+tests/test_links.py | https://mail.google.com/mail/?authuser=x#all/thread-f:255 | a made-up or public address
+tests/test_mail.mjs | https://mail.google.com/mail/u/0/#all/bank | a made-up or public address
+tests/test_missing.mjs | https://app.todoist.com/app/task/1007 | a made-up or public address
+tests/test_panel.mjs | https://app.todoist.com/app/task/due | a made-up or public address
+tests/test_plan.mjs | https://bank.example@example.invalid/b. | a made-up or public address
+tests/test_practice_hermes.py | https://openrouter.ai | a made-up or public address
+tests/test_private_guard.py | https://github.com/someone/their-vault/blob/main/{name}/Diary/a.md | a made-up or public address
+tests/test_seams.py | https://api.todoist.com/api/v1/tasks | a made-up or public address
+tests/test_seams.py | https://mail.google.com/mail/u/0/#all/{i} | a made-up or public address
+tests/test_seams.py | https://app.todoist.com/app/task/${id} | a made-up or public address
+tests/* | https://mail.google.com/mail/u/0/#all/abc | a made-up or public address
+tests/hermes/test_alert_wording.py | https://mail.google.com/mail/u/0/#all/t1 | a made-up or public address
+tests/* | https://mail.google.com/mail/u/0/#all/ | a made-up or public address
+tests/hermes/test_gmail_calls.py | https://mail.google.com/mail/u/0/#all/thread-f:255000000000000 | a made-up or public address
+tests/hermes/fixtures/gmail_calls.json | https://mail.google.com/mail/u/0/#all/aaaaaaaaaaaaaaaa | a made-up or public address
+tests/hermes/fixtures/gmail_calls.json | https://mail.google.com/mail/u/0/#all/1111111111111111 | a made-up or public address
+tests/hermes/fixtures/gmail_calls.json | https://mail.google.com/mail/u/0/#all/dddddddddddddddd | a made-up or public address
+tests/hermes/fixtures/gmail_calls.json | https://mail.google.com/mail/u/0/#all/2222222222222222 | a made-up or public address
+tests/hermes/fixtures/gmail_calls.json | https://mail.google.com/mail/u/0/#search/from%3Adeals.example.test | a made-up or public address
+tests/hermes/fixtures/gmail_calls.json | https://mail.google.com/mail/u/0/#all/0000000000000000 | a made-up or public address
+# Home folders that no one has, made up for the tests
+shapes/task-session-decided.json | /home/sam/vault/areas/work/demo/decisions.md | a made-up path
+tests/* | /home/gi | a made-up path
+tests/* | /root/ | a made-up path
+tests/made_up_claude.py | ~/claude.log, | a made-up path
+tests/made_up_herdr.py | ~/herdr: | a made-up path
+tests/made_up_herdr.py | ~/herdr | a made-up path
+tests/page_check.mjs | /Users/x/mock.html\n1. | a made-up path
+tests/private_cases.py | ~/src/x | a made-up path
+tests/stand_in_sessions.py | ~/deck/seats, | a made-up path
+tests/stand_in_sessions.py | ~/deck/said/ID.txt, | a made-up path
+tests/stand_in_sessions.py | ~/deck | a made-up path
+tests/* | ~/notes | a made-up path
+tests/* | ~/n | a made-up path
+tests/test_alone.py | ~/src | a made-up path
+tests/test_alone.py | ~/bin/gone | a made-up path
+tests/test_alone.py | ~/bin | a made-up path
+tests/test_alone.py | ~/notes/plain | a made-up path
+tests/* | ~/bin/mine | a made-up path
+tests/test_answers.py | /home/paint/paint.md | a made-up path
+tests/test_answers.py | /home/paint/paint | a made-up path
+tests/* | /home/paint/07-x.md | a made-up path
+tests/test_ask_page_root.py | /home/ask:/bin/bash\n | a made-up path
+tests/test_card_words.mjs | /Users/x/.local/share/mock.html | a made-up path
+tests/test_card_words.mjs | /Users/x/run.command | a made-up path
+tests/test_card_words.mjs | /Users/x/Downloads/a.html | a made-up path
+tests/test_card_words.mjs | /Users/x/notes/private/a.md | a made-up path
+tests/test_card_words.mjs | /Users/x/vault//private/a.md | a made-up path
+tests/test_card_words.mjs | /Users/x/vault/%2Fprivate/a.md | a made-up path
+tests/test_card_words.mjs | /Users/x/a.command%00.html | a made-up path
+tests/test_card_words.mjs | /Users/x/a.command%0a.html | a made-up path
+tests/test_card_words.mjs | /Users/x/mock.html | a made-up path
+tests/test_card_words.mjs | /Users/x/mock.html\n | a made-up path
+tests/test_card_words.mjs | /Users/x/vault/private/a.md | a made-up path
+tests/* | /home/paint | a made-up path
+tests/test_cards.py | /home/paint/stories/07-x.md | a made-up path
+tests/test_decided.py | /home/paint/decisions | a made-up path
+tests/test_decided.py | /home/door/door.md | a made-up path
+tests/test_decided.py | /home/many | a made-up path
+tests/test_gi_user.py | /home/gi:/bin/bash | a made-up path
+tests/test_gi_user.py | /home/gi* | a made-up path
+tests/test_gi_user.py | /home/gi/.local/state/gi | a made-up path
+tests/test_gi_user.py | /home/gi/.ssh/authorized_keys | a made-up path
+tests/test_gi_user.py | /root/{kept}/.local/state/gi | a made-up path
+tests/test_hermes_apply.py | /home/gi:/bin/bash\n | a made-up path
+tests/test_jobs_dashboard.py | /home/madeup/notes/x.md | a made-up path
+tests/test_missing.mjs | /home/garden | a made-up path
+tests/test_one_view.py | /home/zz-done/zz-done.md | a made-up path
+tests/test_one_view.py | /home/zz-someday/zz-someday.md | a made-up path
+tests/test_one_view.py | /home/zzz-active/zzz-active.md | a made-up path
+tests/test_phone_buttons.py | /home/x | a made-up path
+tests/test_private_guard.py | ~/state/said.jsonl | a made-up path
+tests/test_private_guard.py | ~/state/aside/* | a made-up path
+tests/test_private_guard.py | ~/state | a made-up path
+tests/test_private_guard.py | ~/state/state.json | a made-up path
+tests/test_private_guard.py | ~/state/ | a made-up path
+tests/* | /Users/made-up/** | a made-up path
+tests/test_sessions_swap.py | /home/shed/shed.md | a made-up path
+tests/* | /home/shed/shed | a made-up path
+tests/* | /home/shed | a made-up path
+tests/test_sessions_swap.py | ~/task.json | a made-up path
+tests/test_settings.py | ~/noets | a made-up path
+tests/test_settings.py | ~/a-file | a made-up path
+tests/test_settings.py | ~/Documents/../notes | a made-up path
+tests/test_settings.py | ~/nowhere | a made-up path
+tests/test_settings.py | ~/elsewhere | a made-up path
+tests/test_settings.py | ~/lo | a made-up path
+tests/test_settings.py | ~/all | a made-up path
+tests/test_share.py | ~/claude-argv.json | a made-up path
+tests/test_share.py | /Users/someone/x | a made-up path
+tests/test_share.py | /root/notes | a made-up path
+tests/test_share.py | ~/Documents/things | a made-up path
+tests/test_share_install.py | ~/overview. | a made-up path
+tests/test_share_install.py | ~/mine | a made-up path
+tests/test_task_session.py | /home/shed/Shed.md | a made-up path
+tests/test_topics.py | ~/argv.new | a made-up path
+tests/test_topics.py | ~/argv | a made-up path
+tests/hermes/test_backup.py | ~/drive; | a made-up path
+tests/hermes/test_backup.py | ~/ | a made-up path
+# Times of made-up events: tests count with their offset and DST, so it stays
+shapes/* | 12:00:00-06:00 | a made-up time; the zone is in every commit
+tests/* | 12:00:00-06:00 | a made-up time; the zone is in every commit
+shapes/task-session-glance.json | 04:00:50-06:00 | a made-up time; the zone is in every commit
+shapes/task-session-glance.json | 03:00:50-06:00 | a made-up time; the zone is in every commit
+shapes/task-session-messages.json | 05:10:24-06:00 | a made-up time; the zone is in every commit
+shapes/task-session-topics.json | 15:28:03-06:00 | a made-up time; the zone is in every commit
+shapes/task-session-topics.json | 14:28:03-06:00 | a made-up time; the zone is in every commit
+tests/* | 08:00:00-06:00 | a made-up time; the zone is in every commit
+tests/* | 09:00:00-06:00 | a made-up time; the zone is in every commit
+tests/screens_check.mjs | 11:19:00-06:00 | a made-up time; the zone is in every commit
+tests/screens_check.mjs | 11:20:00-06:00 | a made-up time; the zone is in every commit
+tests/screens_check.mjs | 11:21:00-06:00 | a made-up time; the zone is in every commit
+tests/* | 10:00:00-06:00 | a made-up time; the zone is in every commit
+tests/test_link.mjs | 10:00:00-07:00 | a made-up time; the zone is in every commit
+tests/test_list.mjs | 22:50:00-06:00 | a made-up time; the zone is in every commit
+tests/test_list.mjs | 22:39:49-06:00 | a made-up time; the zone is in every commit
+tests/test_list.mjs | 22:40:00-06:00 | a made-up time; the zone is in every commit
+tests/test_say.py | 00:00:00-06:00 | a made-up time; the zone is in every commit
+tests/test_shapes.py | 15:00:00-06:00 | a made-up time; the zone is in every commit
+tests/test_share.py | America/Nuuk | a made-up time; the zone is in every commit
+tests/hermes/made_up_private.py | America/Denver | a made-up time; the zone is in every commit
+tests/hermes/test_reaching.py | 01:00:00-06:00 | a made-up time; the zone is in every commit
+tests/hermes/test_reaching.py | 02:00:00-06:00 | a made-up time; the zone is in every commit
+# Mail addresses of the tests
+tests/test_email.mjs | a@b.co | a made-up or public address
+tests/test_private_guard.py | git@github.com | a made-up or public address
+tools/check-private.py | git@github | how GitHub's own public address begins, to read an account from it
+tools/check-private.py | https://github | the same
+tests/test_private_check.py | git@github.com | GitHub's own public address, before a made-up repo
+tests/test_private_check.py | https://github.com/{account}/made-up.git | an address of a made-up repo
+tests/test_task_session.py | e@x.co | a made-up or public address
+tests/hermes/test_reaching.py | a@b.com | a made-up or public address
+# Addresses the locks must refuse or let through
+tests/room_linux.sh | 172.31.0.1 | a made-up or well-known address; the tests tell private from public by it
+tests/room_linux.sh | 172.31.0.2 | a made-up or well-known address; the tests tell private from public by it
+tests/room_linux.sh | 172.31.0.0 | a made-up or well-known address; the tests tell private from public by it
+tests/room_linux.sh | 1.1.1.1 | a made-up or well-known address; the tests tell private from public by it
+tests/test_jobs_dashboard.py | 10.20.30.40 | a made-up or well-known address; the tests tell private from public by it
+tests/test_lookup.py | 93.184.216.34 | a made-up or well-known address; the tests tell private from public by it
+tests/test_lookup.py | 192.168.1.1 | a made-up or well-known address; the tests tell private from public by it
+tests/test_lookup.py | 172.16.0.1 | a made-up or well-known address; the tests tell private from public by it
+tests/test_lookup.py | 169.254.169.254 | a made-up or well-known address; the tests tell private from public by it
+tests/test_lookup.py | 100.100.1.1 | a made-up or well-known address; the tests tell private from public by it
+tests/test_lookup.py | 0.0.0.0 | a made-up or well-known address; the tests tell private from public by it
+tests/test_lookup.py | 224.0.0.251 | a made-up or well-known address; the tests tell private from public by it
+tests/test_lookup.py | 239.1.1.1 | a made-up or well-known address; the tests tell private from public by it
+tests/test_lookup.py | 255.255.255.255 | a made-up or well-known address; the tests tell private from public by it
+tests/test_share.py | 10.1.2.3 | a made-up or well-known address; the tests tell private from public by it
+tests/made_up_herdr.py | 2::2 | a made-up address or a slice in Python
+tests/made_up_herdr.py | 3::2 | a made-up address or a slice in Python
+tests/test_gatekeeper.py | 1::2 | a made-up address or a slice in Python
+tests/* | 2001:db8::7 | a made-up address or a slice in Python
+tests/test_page_buttons.py | 0::2 | a made-up address or a slice in Python
+tests/test_share.py | fd7a:115c:a1e0::1234 | a made-up address or a slice in Python
+tests/test_share.py | fe80:0:0:0:1:2:3:4 | a made-up address or a slice in Python
+tests/* | 12 Example St | a made-up street
+tests/test_share.py | 12 Maple Grove Road | a made-up street
+tests/hermes/test_asks.py | 1 Made Up Lane | a made-up street
+tests/hermes/test_asks.py | 7 Typed Road | a made-up street
+tests/hermes/test_asks.py | 1 Made Up Ln | a made-up street
+tests/* | school@example | a made-up server
+tests/page_check.mjs | https://me@evil.example/ | a made-up server
+tests/test_card_words.mjs | https://example | a made-up server
+tests/* | h@one | a made-up server
+tests/* | h@two | a made-up server
+tests/test_gi_user.py | someone@mac | a made-up server
+tests/test_share.py | root@cellar | a made-up server
+tests/test_share.py | http://cellar:8090/x | a made-up server
+tests/hermes/test_room_notes.py | root@room | a made-up server
+share/fine.txt | hermes@ | the server user Hermes runs as, in the rows for made-up servers
+# Public products, named in made-up cases
+tests/* | Proxmox | a public product the code works with
+tests/* | Home Assistant | a public product the code works with
+tests/room_linux.sh | proxmox | a public product the code works with
+tests/* | discord | a public product the code works with
+tests/* | openrouter | a public product the code works with
+tests/* | Home assistant | a public product the code works with
+tests/test_unsaved.py | AMEX | a public product the code works with
+tests/test_unsaved.py | Amex | a public product the code works with
+tests/hermes/test_alert_moves.py | DISCORD | a public product the code works with
+tests/* | Monarch | a public product the code works with
+tests/hermes/test_reaching.py | Discord | a public product the code works with
+tests/test_share.py | .ts.net | a made-up name, or an ordinary English word
+tests/test_share.py | box.tail0000.ts.net | a made-up name, or an ordinary English word
+# Made-up numbers the checks must find
+tests/test_share.py | (555)123-4567 | made up, for the check and the guard to find
+tests/test_share.py | 555-123-4567 | made up, for the check and the guard to find
+tests/test_unsaved.py | 1,250.00 dollars", "$48,300 is left on the loan | made up, for the check and the guard to find
+tests/test_unsaved.py | loan is $250000 | made up, for the check and the guard to find
+tests/test_unsaved.py | loan: 312000", "loan 312500 USD", "account balance 12,345.67 | made up, for the check and the guard to find
+tests/test_unsaved.py | 555-867-5309 | made up, for the check and the guard to find
+tests/test_unsaved.py | (555) 867-5309 | made up, for the check and the guard to find
+tests/test_unsaved.py | +1 555 867 5309 | made up, for the check and the guard to find
+tests/test_unsaved.py | 800-555-0142 | made up, for the check and the guard to find
+# Made-up keys the guards must find
+tests/room_linux.sh | sk-ant-oat01-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | made up: a placeholder, a marker of a test or a documentation example
+tests/room_linux.sh | sk-ant-oat01-short | made up: a placeholder, a marker of a test or a documentation example
+tests/room_linux.sh | ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | made up: a placeholder, a marker of a test or a documentation example
+tests/* | SECRET = "zebrasecret" | made up: a placeholder, a marker of a test or a documentation example
+tests/test_ask_video.py | SECRET = "made-up-key-123" | made up: a placeholder, a marker of a test or a documentation example
+tests/test_share.py | wJalrXUtnFEMI/K7MDENG/bPxRfiCYzz9Qa1b2c | made up: a placeholder, a marker of a test or a documentation example
+tests/test_share.py | TOKEN = "correcthorsebattery" | made up: a placeholder, a marker of a test or a documentation example
+tests/hermes/test_room_notes.py | BEGIN OPENSSH PRIVATE KEY | made up: a placeholder, a marker of a test or a documentation example
+share/fine.txt | Home assistant | the rows above
+share/fine.txt | AMEX | the rows above
+share/fine.txt | DISCORD | the rows above
+share/fine.txt | home assistant | the rows above
+share/fine.txt | .ts.net | the rows above
+tests/* | hermes@hub.invalid | a made-up server
+tests/* | hermes@away.invalid | the same, another one
+tests/* | America/Matamoros | a made-up place, with the clock the times in these tests are written for
+tests/test_private_check.py | https://box.example@{FIRM}/x | what only looks like an example's address, for the check to stop
+tests/test_private_check.py | https://example.com@{FIRM}/x | the same
+tests/test_private_check.py | https://example.com:pw@{FIRM} | the same
+tests/test_private_check.py | https://example.com,x@{FIRM}/ | the same
+tests/test_private_check.py | https://box.example.{FIRM} | the same
+tests/test_private_check.py | sam@latest | the same
+tests/test_private_check.py | 11111111417 | a made-up number for the check to stop
+tests/test_private_check.py | Chunk 2 | made up, for the check to let through
+tests/test_private_check.py | chunk 5 | the same
+tests/test_private_check.py | sam@shop.example | the same
+tests/test_private_check.py | sam@mail.example.test | the same
+tests/test_private_check.py | https://box.example:8443/x?a=1 | the same
+tests/test_private_check.py | http://example.invalid | the same
+tests/test_private_check.py | https://a.b.test/x | the same
+# The screens
+screens/*/lib.js | ~/${SETTINGS} | the settings file's place on any Mac, in a message
+screens/*.js | https://app.todoist.com/app/task/${encodeURIComponent(id | Todoist's public address for one task
+screens/task-list/link-todoist.js | https://app.todoist.com/app/task/ | Todoist's public address for one task
+screens/tasks/main.js | https://app.todoist.com/app/task/${t.id.slice(1 | Todoist's public address for one task
+screens/task-asks/*.svg | http://www.w3.org/2000/svg | the name of the picture format
+screens/*/state.js | 2166136261 | the public start number of the FNV hash
+screens/*/state.js | ~/]/.test(title | the home folder's mark in front of a path, in code that reads or shortens paths
+screens/task-asks/state.js | ~/… | the home folder's mark in front of a path, in code that reads or shortens paths
+screens/task-asks/state.js | ~/} | the home folder's mark in front of a path, in code that reads or shortens paths
+screens/task-asks/state.js | ~/ | the home folder's mark in front of a path, in code that reads or shortens paths
+# What only older commits still hold: each commit is checked by itself when it is pushed.
+tests/room_linux.sh | notes@192.0.2.73 | an address set aside for examples, another one since
+tests/room_linux.sh | root@192.0.2.73 | the same
+tests/room_linux.sh | 354271232 | the size of a made-up disk, another one since
+tests/room_linux.sh | 270556939 | the same
+tests/test_lookup.py | http://192.0.2.49/x | an address set aside for examples, another one since
+tests/test_nuc_room.py | 10.0.0.7 | a made-up address, another one since
+tests/test_nuc_room.py | 10.0.0.8 | the same
+tests/test_nuc_room.py | 10.0.0.9 | the same
+tests/* | America/Chicago | a time zone, another one since
+core/sources.py | ~/ | how a path to the home folder begins
+shapes/items.json | https://github.com/example/garden/issues/3 | a made-up address in a saved example
+shapes/items.json | https://github.com/example/garden/pull/4 | the same
+tests/test_items.py | https://github.com/{repo}/pull/{n} | an address of a made-up repo
+tests/test_items.py | https://github.com/{repo}/issues/{n} | the same
+tests/test_items.py | https://github.com/Example/Garden/pull/12 | the same
+tests/test_items.py | https://github.com/example/garden/issues/12 | the same
+tests/test_items.py | http://www.github.com/example/GARDEN/pull/12/files?x=1#top | the same
+tests/test_items.py | https://github.com/example/garden/pull/12#issuecomment-5 | the same
+tests/test_items.py | https://github.com/example/garden | the same
+tests/test_items.py | https://github.com/example/garden/pull/x | the same
+tests/test_items.py | https://github.com/example/garden/pull/12abc | the same
+tests/test_items.py | https://github.com/a | the same
+tests/test_items.py | https://github.com/example/garden/pull/ | the same
+tests/test_items.py | https://github.com/a/b/pull/1 | the same
+tests/test_items.py | BEGIN PRIVATE KEY | the first line of a key, without one: what the guard is tried with
+tests/test_items.py | ~/x/y | a made-up path
+share/fine.txt | com/example/GARDEN/pull/12/files | part of the made-up address above, in this list
+share/fine.txt | Chunk 2 | how a plan's part is headed, in rows that have left this list
+share/fine.txt | Chunk 3 | the same
+share/fine.txt | Chunk 7 | the same
+share/fine.txt | Chunk 9 | the same
+share/fine.txt | chunk 1 | the same
+share/fine.txt | chunk 2 | the same
+share/fine.txt | dwell | an ordinary English word, in a row that has left this list
+README.md | https://github.com/jamie-houston/global-inbox.git | where this repository is, to clone it
+README.md | https://herdr.dev | Herdr's own page
+README.md | https://claude.ai/install.sh | Claude Code's installer
+README.md | https://releases.herdr.dev/app/install.sh | Herdr's installer
+README.md | ~/Applications/Herdr.app | where Herdr's installer puts it, on any Mac
+README.md | ~/global-inbox/install.sh | where the guide has this folder put
+README.md | ~/global-inbox. | the same, in what the installer says
+README.md | ~/global-inbox/skills/project/bin/launch | where the guide has this folder put
+README.md | ~/global-inbox | where the guide has this folder put
+README.md | ~/src/billing | a made-up repo in an example
+your-own-skills.md | ~/global-inbox/your-own-skills.md | where the guide has this folder put
+README.md | ~/overview-notes | the notes folder the installer makes
+README.md | ~/overview-notes/areas/work/first-project/poem.txt | a file of the made-up first project
+README.md | ~/src | an example, in the settings the installer makes
+hermes/alerts/modules/backup-age.py | proxmox | the program the server runs under (the file has left, its commits haven't)
+share/fine.txt | /Users/[^\s\ | a pattern of the check, in a line above
+share/fine.txt | /root/[^\s\ | a pattern of the check, in a line above
+share/fine.txt | ~/(?!\. | a pattern of the check, in a line above
+share/fine.txt | bank.example@example.invalid | a made-up lookalike address in the rows for web addresses
+share/fine.txt | bank.invalid@evil.invalid | the same
+# The workflow's pinned action
+.github/workflows/check.yml | 3d3c42e5aac5ba805825da76410c181273ba90b1 | the public commit of GitHub's checkout action, v7.0.1
+core/on_topics.py | https://github.com/{m[1]}/issues/{m[2]} | the shape of an address, filled in from an id
+tests/test_topic_items.py | https://github.com/example/garden/issues/4 | an address of a made-up repo
+tests/test_topic_items.mjs | https://github.com/example/garden/pull/4 | the same
+tests/test_topic_items.mjs | https://github.com/example/garden/issues/3 | the same
+tests/test_topic_items.mjs | https://github.com/example/garden/issues/4 | the same
+tests/topic_items.test.mjs | https://github.com/example/garden/pull/4 | the same, under the test's first name in an older commit
+tests/topic_items.test.mjs | https://github.com/example/garden/issues/3 | the same
+tests/topic_items.test.mjs | https://github.com/example/garden/issues/4 | the same

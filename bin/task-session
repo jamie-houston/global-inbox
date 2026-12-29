@@ -48,6 +48,9 @@
     task-session topic add NAME WHAT   hang a task (t123), a note's name or a session's id on it; for a session from before it had a
                                        topic, --result and --left put its last report in plain words. --made: a task it made for the user,
                                        not the one it is for
+    task-session topic add NAME URL    hang an issue or a pull request on it, by its address. Only its id is kept; how it is, is read from its source
+                                       (`sources` in the settings) when somebody looks. --off: take it off again, by its address or its id
+    task-session topic-items NAME      those of this topic as they are, as far as whoever asks may see them (JSON). --now: not from a copy
     task-session topic join NAME [--step N|plan|review|release|check]   the session you are in goes on with this topic, on that step; a new name also
                                        needs --about "what it is" and has no steps yet. It says who else is on the step
     task-session topic step NAME N done|open   correct a step
@@ -155,14 +158,14 @@ from core import answers as record_answers
 from core import buttons
 from core import cards as record_cards
 from core import decided as record_decided
-from core import guest, hub, one_view, road
+from core import guest, hub, on_topics, one_view, road
 from core import looks as record_looks
 from core import record as record_file
 from core import room as record_room
 from core import said as record_said
 from core import snapshots as record_snapshots
 from core import talks as record_talks
-from core import settings
+from core import settings, sources
 from core import take_in as record_take_in
 from core import topics as record_topics
 from core import unsaved
@@ -170,6 +173,7 @@ from core.record import clean
 from core.topics import how_long, one_line
 from core.worker import lock
 from adapters import awake_mac, fence_mac
+from adapters import person as typist
 from core.copies import CopyError
 
 # where things are on this machine: ~/.config/gi/settings.json (core/settings.py). What is missing there says its name where it is used
@@ -4359,7 +4363,7 @@ def cards(old_ok=False):
         if not due(q):
             hidden.append({"id": "q:" + q["key"], "kind": "plan" if plan else "question", "project": c["id"] if c else None,
                            "title": (t or {}).get("title") or q.get("title") or q["project"] or "Question",
-                           "until": int(q["until"] * 1000), "text": q["text"], **({"summary": q["summary"], "record": q["card"]["id"]} if plan else {}),
+                           "until": int(q["until"] * 1000), "at": datetime.datetime.fromtimestamp(q["card"]["at"]).astimezone().isoformat(timespec="seconds"), "text": q["text"], **({"summary": q["summary"], "record": q["card"]["id"]} if plan else {}),
                            **under(t, c), **topic(q["task"], q)})
             continue  # Approve = answer "Approved"; Change = answer "Change: …"; Discuss = talk
         add("plan" if plan else "question", "q:" + q["key"], c, "needs",
@@ -4891,15 +4895,15 @@ def may_go(words):
         return "it names a private note"
     if os.path.exists(f"{STATE}/{TOPICS_BACK}") or topics_there():
         return "the topics aren't all in the record, so nothing here can tell if a private one is named"
-    # what a private line says is a topic's name or title, or a note's name; the note may be on a topic that is open
+    # what a private line says is a topic's name or title, a private item's id, or a note's name; the note may be on a topic that is open
     shut = {t["id"] for t in topics_kept()[0].values() if t["private"]}
-    lines = [e for e in topic_lines() if (e.get("private") or e["topic"] in shut) and e["do"] in ("new", "note", "steps")]
-    if any(("name" if e["do"] == "new" else "note") not in e for e in lines):
+    lines = [e for e in topic_lines() if (e.get("private") or e["topic"] in shut) and e["do"] in ("new", "note", "steps", "item")]
+    if any({"new": "name", "item": "ref"}.get(e["do"], "note") not in e for e in lines):
         return "the words of a private topic are gone, so nothing here can tell if it is named"
     # however it is written: capitals, dashes, accents, and what `clean` takes out before it is saved there
     bare = lambda text: "".join(c for c in unicodedata.normalize("NFKD", clean(text)) if not unicodedata.combining(c)).casefold()
     plain = lambda text: " " + " ".join(re.findall(r"[^\W_]+", bare(text))) + " "
-    hidden = {plain(e[k]) for e in lines for k in ("name", "title", "note") if isinstance(e.get(k), str)} - {"  "}
+    hidden = {plain(e[k]) for e in lines for k in ("name", "title", "note", "ref") if isinstance(e.get(k), str)} - {"  "}
     return "there is a private word in it" if any(n in plain(w) for n in hidden for w in words) else "yes"
 
 
@@ -4927,7 +4931,7 @@ def topic_line_of(ident, do, line=None, private=False, **more):
 def topic_log(do, name, **more):
     """A line on a topic that is there, or with `do` new a new one. What is said of a private one is private too."""
     t = None if do == "new" else topics_kept()[0][name]
-    private = private_caller() if do == "new" else t["private"] and do in ("note", "words", "blocked", "result", "picture") or do == "blocked" and private_caller()
+    private = private_caller() if do == "new" else t["private"] and do in ("note", "item", "words", "blocked", "result", "picture") or do == "blocked" and private_caller()
     if do == "new":
         more["name"] = name
     hidden = more.pop("hidden", False)
@@ -5648,7 +5652,7 @@ def topic_facts(t, data, repo):
     """(the paths of a topic's notes, its facts in words) for a run that only reads. `data`: a `glance` with all covered that it may not read."""
     row = next(x for p in data["projects"] for x in p["topics"] if x["id"] == t["id"])
     notes = [p for p in map(plan_path, dict.fromkeys([*t["notes"], *filter(None, t["plans"])])) if p]
-    return notes, record_topics.brief(row, record_topics.STANDS[row["state"]], notes, repo, Owner)
+    return notes, record_topics.brief(row, record_topics.STANDS[row["state"]], notes, repo, Owner, on_topics.lines(t["items"], "session"))
 
 
 def answer_one(name, say, log):
@@ -6666,6 +6670,53 @@ def topic_add(words, what, result=None, left=None, made=False):
     return f"on {name}: {what}"
 
 
+def names_item(what):
+    """Is this the address of something a source may know, not a task or a note? Without `sources` in the settings nothing is."""
+    return bool(re.match(r"https?://", what, re.I)) and any(sources.configured())
+
+
+def topic_item(words, what, off=False):
+    """Hang an item of a source on it, or take it off. The source is asked first, and the topics are locked only while the line is written."""
+    name, place = known_topic(words), typist.place()
+    if off:
+        held = {i["ref"] for i in topics_kept()[0][name]["items"] if not (i["private"] and place != "screen")}
+        ref = next((r for r in held if r == what or on_topics.address(r) == what), None)
+        if not ref and names_item(what):
+            with contextlib.suppress(on_topics.NotFound):
+                ref = on_topics.find(what, place)[0]
+        if ref not in held:
+            raise Stop(f"that isn't on {name}; its ids are under: task-session topic {name}")
+    else:
+        try:
+            ref, private = on_topics.find(what, place)
+        except on_topics.NotFound as e:
+            raise Stop(str(e))
+    with locked("topics.lock"):
+        there = next((i for i in topics_kept()[0][name]["items"] if i["ref"] == ref), None)
+        if off:
+            topic_log("item", name, ref=ref, hidden=there and there["private"], **{"is": "off"})
+        elif not there or private and not there["private"]:
+            topic_log("item", name, ref=ref, hidden=private)
+    return f"off {name}: {ref}" if off else f"on {name}{' already' if there else ''}: {ref}"
+
+
+def turned_private(name):
+    """What is called with an id that was hung on this topic as an ordinary one and is private at its source by now: from then on it is so in the record too."""
+    def turned(ref):
+        with locked("topics.lock"):
+            if any(i["ref"] == ref and not i["private"] for i in topics_kept()[0][name]["items"]):
+                topic_log("item", name, ref=ref, hidden=True)
+    return turned
+
+
+def topic_items(words, fresh=False):
+    """`topic-items`, which the topic's page asks for: the ids are in `glance`, and what they say is only for who may see it here."""
+    t = topics_kept()[0].get(topic_name(words))
+    if not t or t["private"] and not t["from_before"] and in_session():
+        raise Stop("no such topic; see: task-session topics")
+    return on_topics.read(t["items"], typist.place(), fresh=fresh, turned=turned_private(t["name"]))
+
+
 def topic_done(words):
     name = known_topic(words)
     t = next(t for t in topics()["topics"] if t["name"] == name)
@@ -7191,6 +7242,7 @@ def topic_text(words, as_json=False):
     at = next((x for p in glance(numbers=True, paged=True)["projects"] for x in p["topics"] if x["name"] == name), None)
     if at:
         parts[:0] = [("WHERE IT STANDS", [" · ".join(filter(None, [record_topics.STANDS[at["state"]], at["line"]]))]),
+                     ("ISSUES AND PULL REQUESTS", on_topics.lines(topics_kept()[0][name]["items"], typist.place(), turned=turned_private(name))),
                      ("STEPS", [f"{'✓' if s['done'] else '○'} {s['name']}" for s in at["steps"]]),
                      ("WHAT YOU DECIDED ON", [f"{d['text']} → {d['said']}  (task-session plan {d['id']})" if d["kind"] == "plan" else
                                               f"Picture: {d['text']}  ({d['file'] or 'not kept: ' + WHY_NOT.get(d['why'], '')})" for d in at["decided"]])]
@@ -7368,8 +7420,16 @@ def note_views(idents):
 def glance(cover=covered_words, paged=False, numbers=False, labels=None):
     """Every project with its topics and where each one stands, from the record alone."""
     labels = labels if labels is not None else {os.path.basename(p["folder"]): p["label"] or p["name"] for p in project_notes() if p["only"]}
-    return record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), labels, cover, paged, numbers,
+    seen = record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), labels, cover, paged, numbers,
                                 dead=lambda pid: not app.alive(pid))
+    with_items = [t for p in seen["projects"] for t in p["topics"] if t.get("items")]
+    if with_items:  # another agent isn't kept from private words by `cover`, and a source may have become stricter since
+        place = typist.place() if cover is covered_words else "away"
+        for t in with_items:
+            t["items"] = on_topics.known(t["items"], place)
+            if not t["items"]:
+                del t["items"]
+    return seen
 
 
 def doors():
@@ -7569,7 +7629,8 @@ def topic_command(a):
     if verb == "add":
         if len(a.words) < 3:
             raise Stop("say which topic and what: task-session topic add NAME t123")
-        return topic_add(a.words[1], " ".join(a.words[2:]), a.result, a.left, a.made)
+        what = " ".join(a.words[2:])
+        return topic_item(a.words[1], what, a.off) if a.off or names_item(what) else topic_add(a.words[1], what, a.result, a.left, a.made)
     if verb in ("describe", "say", "note") and len(a.words) < 3:
         raise Stop({"describe": 'say which topic and what it is: task-session topic describe NAME "two to four sentences"',
                     "say": 'say which topic and what: task-session topic say NAME "words"', "note": "say which topic and note: task-session topic note NAME NOTE"}[verb])
@@ -7798,6 +7859,9 @@ def main(argv):
         np.add_argument(f"--{name}", action="store_true")
     by_name = f"--{ME}"  # `--needs-me` by the owner's own name too
     np.add_argument("--needs-me", *([by_name] if re.fullmatch("--[a-z]+", by_name) and by_name not in np.format_help() else []), nargs="?", const="")
+    ti = sub.add_parser("topic-items")
+    ti.add_argument("name")
+    ti.add_argument("--now", action="store_true")
     pg = sub.add_parser("projects-at-a-glance")
     pg.add_argument("project", nargs="?")
     pg.add_argument("--json", action="store_true")
@@ -7920,6 +7984,13 @@ def main(argv):
         try:
             print(json.dumps(decisions_page(a.project)))
         except (Stop, OSError, UnicodeDecodeError) as e:
+            print(f"task-session: {e}", file=sys.stderr)
+            return 1
+        return 0
+    if a.cmd == "topic-items":  # nor here: an open page waits for it
+        try:
+            print(json.dumps(topic_items(a.name, a.now)))
+        except Stop as e:
             print(f"task-session: {e}", file=sys.stderr)
             return 1
         return 0
@@ -8072,7 +8143,7 @@ def main(argv):
             return 0
         if a.cmd == "topic":  # its own lock around a change, which checks first and then adds
             # `say` takes the lock itself, only while it writes: typing into a session can take minutes
-            with locked("topics.lock") if a.words[0] in TOPIC_VERBS and a.words[0] not in ("say", "note", "start", "ask", "change", "more") else contextlib.nullcontext():
+            with locked("topics.lock") if a.words[0] in TOPIC_VERBS and a.words[0] not in ("say", "note", "start", "ask", "change", "more") and not (a.words[0] == "add" and (a.off or names_item(" ".join(a.words[2:])))) else contextlib.nullcontext():
                 print(topic_command(a))
             return 0
         if a.cmd == "answer-run":  # started by `topic say`, apart from it

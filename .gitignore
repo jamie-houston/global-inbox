@@ -1,0 +1,5 @@
+__pycache__/
+prototype/
+.claude/
+screens/*/*.d.ts
+screens/*/jsconfig.json

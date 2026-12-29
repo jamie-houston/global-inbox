@@ -1,0 +1,3 @@
+#!/bin/sh
+# The private check (tools/check-private.py). Off: git config --unset core.hooksPath
+exec python3 "$(dirname "$0")/../tools/check-private.py" --push "$1"

@@ -1,0 +1,1466 @@
+#!/usr/bin/env python3
+"""global-inbox install mac|hermes|mac hermes|hermes mac | undo mac|hermes | versions | practice run COMMAND
+
+What runs on the Mac is a numbered copy of a commit, so saving a file here changes nothing live.
+  install mac   test the current commit, try it on a copy of today's data, try the fences for real (`gi fences`), copy it to ~/.local/share/global-inbox/versions/N, point the links at it
+                With the owner's values beside it (tools/at_home.py). `--new-values`: they differ from the live number's, and that is meant
+                Typed as the installed command it hands over to the commit's own `bin/global-inbox`, which knows what that commit adds
+  install mac hermes   (or `hermes mac`) both, in that order: it stops at the first that refuses, and its last line says which. For a script
+  undo mac      point the links back at the number that was live before this one
+  versions      list the numbers; * is live
+  check         a read-only look at the live Mac side: files match their number, links point at it, and what
+                `task-session` gives now still has the saved shapes. Says what is broken and the undo command; undoes nothing.
+                Runs at the end of install mac and undo mac.
+  test             run every tests/test_* and tests/hermes/test_* file of the worktree it is typed in (else of the copy it is in), as the
+                   installs do: on a copy, side by side, one whole run at a time on this Mac, an install first in line. A run that passed counts for
+                   `install mac` of exactly the same files for 24 hours (docs/testing.md)
+  test --tell      the same run by itself, for a review that ends its turn: the front desk hears how it ended, and only a failure
+                   is typed into the session that started it
+                Both forms of `check` also compare the Mac with Hermes and the phone's page: differences are notes, never broken
+  check --report   the same, and leaves the result on Hermes for its nightly `system-check` alert
+  timer on|off     the Mac's nightly `check --report` at 03:00, Sunday 17:00's `cost-facts` and each minute's `task-session look` and `gi sync --only` (launchd; a missed one runs on waking); off removes all three
+Skills: `skills/{project,orchestrator,now,wrap-up,hermes,token-audit}` are linked from ~/.claude/skills by number too
+(`launch` is `skills/project/bin/launch`). Edit them here, commit, `global-inbox install mac`; a skill's own copy is read-only.
+Number 0 is the links as they were before the first install; `sh <versions>/0/restore.sh` puts them back.
+Undo changes code, never data; only what was said, the open cards and the held answers are written back into the files and notes an older number reads
+(`task-session back said`, `back held`, `back cards`), and it refuses a number whose `gi` would send those words to Hermes. It leaves the `global-inbox` command itself on the newest copy installed.
+
+  install hermes   test the vault's committed hermes/ folder, send it to Hermes as a number and make that live
+  undo hermes      on Hermes, make the number before live again (there: ~/.hermes/releases/apply undo)
+Hermes numbers are copies on the server (see `tools/hermes-apply`); the vault commit is tagged `hermes-N`.
+
+  practice run COMMAND   run COMMAND locked, in a made-up home folder (~/.local/share/global-inbox/practice), with its
+                   own `hc` and this repo's working folder as the tools. It can't write anywhere else or leave this Mac.
+                   Its `hermes/` is Hermes's code with live addresses swapped for made-up ones, and `ssh` runs there. Start the
+                   made-up Todoist with `practice run python3 tools/practice_hermes.py serve` (stop it with Ctrl-C).
+                   Deleting that folder resets it (first: practice run hc server stop)."""
+import contextlib, time, datetime, fcntl, filecmp, glob, plistlib, hashlib, io, json, os, re, runpy, shlex, shutil, subprocess, sys, tarfile, tempfile, traceback
+
+sys.dont_write_bytecode = True  # no __pycache__ in an installed number
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # the repo, or the number this copy is
+sys.path[1:1] = [f"{ROOT}/tools", f"{ROOT}/core"]  # `settings` by itself: `core` as a package is the live number's, for the nightly comparison
+import practice_hermes
+import practice_lock
+import rehearse
+import settings
+import one_run
+import at_home  # this command is only on the owner's Mac
+
+HOME = os.path.expanduser("~")
+# Where the repo is: the `repo` setting. Missing, whatever needs it stops and names it
+REPO = os.path.expanduser(settings.get("repo") or "") or settings.Unset("repo")
+VERSIONS = f"{HOME}/.local/share/global-inbox/versions"
+STATE = os.environ.get("TASK_SESSION_STATE") or f"{HOME}/.local/state/task-session"
+BIN = f"{HOME}/.local/bin"
+MODS = f"{HOME}/.config/herdr-app/mods"
+# what undo moves: live path -> file in the copy
+LINKS = {**{f"{BIN}/{n}": f"bin/{n}" for n in ("task-session", "front-desk-hook", "session-start-hook", "cost-facts", "gi", "job", "items", "ask-video", "private-guard")},
+         f"{BIN}/{at_home.DESK}": "bin/front-desk",  # the front desk's command goes by the name in tools/at_home.py
+         **{f"{MODS}/{n}": f"screens/{n}" for n in ("tasks", "email-review", "questions", "task-asks", "task-cards", "task-list", "your-side", "view-any", "view-details")}}
+# `screens/your-side` and `screens/view-any` are in no newer number: they stay listed, so an install takes them off the Mac and `undo` brings them back
+# where numbers up to mac-72 have these files (the repo was tidied after it); `at` finds them there, so undo still works
+OLD = {"bin/global-inbox": ("global-inbox",), **{name: (os.path.basename(name),) for name in LINKS.values() if name.startswith("bin/")},
+       "screens/tasks": ("mod",), "screens/email-review": ("mod-email",), "screens/questions": ("mod-questions",), "screens/task-asks": ("mod-asks",),
+       "screens/task-cards": ("mod-cards",), "screens/task-list": ("mod-list",),
+       "bin/front-desk": (f"bin/{at_home.DESK}", at_home.DESK)}  # until numbers had it under the desk's name
+SKILLS = ("project", "orchestrator", "now", "wrap-up", "hermes", "token-audit")  # `launch` is project/bin/launch
+LINKS.update({f"{HOME}/.claude/skills/{n}": f"skills/{n}" for n in SKILLS})
+LATER = ("skills/", "bin/gi", "bin/job", "bin/items", "bin/ask-video", "bin/private-guard", "screens/task-list", "screens/your-side", "screens/view-any", "screens/view-details")  # what older numbers don't have: skipped there, and undo puts back what was in its place
+SELF = f"{BIN}/global-inbox"
+WAITS = f"{STATE}/test-waits"  # `test --tell`: a note for each run nobody waits for; `task-session look` says one whose run died
+PRACTICE = f"{HOME}/.local/share/global-inbox/practice"
+# where the notes and the server are (core/settings.py). Missing, it says so when used: `undo` and `versions` use neither
+VAULT = settings.value("vault")
+HERMES_SKILLS = ("now", "project", "token-audit")  # the skills Hermes's own Claude sessions have (not `hermes`: it ssh's to Hermes)
+CODE = "hermes"  # Hermes's code, in this repo
+RULES = f"{os.path.dirname(at_home.INBOX)}/hermes"  # rules, prompts and skills stay in the vault; the install joins both
+HERMES = (settings.get("server.hosts") or [settings.Unset("server.hosts")])[0]
+GI_USER = settings.Unset("server.hosts") if isinstance(HERMES, settings.Unset) else f"gi@{HERMES.split('@')[-1]}"  # who has `gi` there once `tools/gi-user` ran; until then it is HERMES's
+APPLY = ".hermes/releases/apply"
+
+
+class Stop(Exception):
+    pass
+
+
+def git(*args, repo=REPO):
+    if repo is REPO and not os.path.exists(f"{REPO}/.git"):
+        raise Stop(f"`repo` in {settings.file()} is {REPO}, and no repo is there.")
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    if r.returncode:
+        raise Stop(f"git {args[0]} failed: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def at(copy, name):
+    """The path of `name` in this number, wherever that number keeps it."""
+    new = f"{copy}/{name}"
+    return next((f"{copy}/{old}" for old in OLD.get(name, ()) if os.path.exists(f"{copy}/{old}") and not os.path.exists(new)), new)
+
+
+def tags():
+    return {int(t[4:]): t for t in git("tag", "--list", "mac-*").split() if t[4:].isdigit()}
+
+
+def files_of(commit, folder):
+    """The files of this commit, unpacked into `folder`: each one's place in it."""
+    archive = subprocess.run(["git", "-C", REPO, "archive", commit], capture_output=True, check=True).stdout
+    subprocess.run(["tar", "-x", "-C", folder], input=archive, check=True)
+    return [os.path.relpath(os.path.join(here, name), folder) for here, _, files in os.walk(folder) for name in files]
+
+
+def sum_of(path):
+    """A sum of this file's bytes, or None where there is nothing to read."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def noted(n):
+    """What number `n`'s own folder keeps of its commit, or None: also for half of it, which would find nothing broken."""
+    with contextlib.suppress(OSError, ValueError):
+        with open(f"{VERSIONS}/{n}/.saved/commit.json") as f:
+            note = json.load(f)
+        if (isinstance(note, dict) and all(isinstance(note.get(key), str) for key in ("commit", "line"))
+                and isinstance(note.get("files"), dict) and note["files"]):
+            return note
+
+
+def note_commits():
+    """Give each number that has a tag and no note one. Made from the tag, never from the folder: a broken folder stays broken."""
+    for n, tag in tags().items():
+        if os.path.isdir(f"{VERSIONS}/{n}") and noted(n) is None:
+            with tempfile.TemporaryDirectory() as expect:
+                sums = {member: sum_of(f"{expect}/{member}") for member in files_of(tag, expect)}
+            os.makedirs(f"{VERSIONS}/{n}/.saved", exist_ok=True)
+            with open(f"{VERSIONS}/{n}/.saved/commit.json", "w") as f:
+                json.dump({"commit": git("rev-parse", f"{tag}^{{commit}}"), "line": git("log", "-1", "--format=%h %cs %s", tag), "files": sums}, f)
+
+
+def live():
+    """The number the links point at, read from `task-session`'s."""
+    path = f"{BIN}/task-session"
+    target = os.readlink(path) if os.path.islink(path) else ""
+    n = target[len(VERSIONS) + 1:].split("/")[0] if target.startswith(VERSIONS + "/") else ""
+    return int(n) if n.isdigit() else 0
+
+
+HERDR_OWN = (".d.ts", "jsconfig.json", "tsconfig.json")  # files Herdr writes into a mod folder itself, and doesn't watch
+
+
+def herdr_own(name):
+    return name.startswith(".") or name == "node_modules" or name.endswith(HERDR_OWN)
+
+
+def mod_files(folder):
+    """The files of a mod folder that matter, as paths relative to it."""
+    found = []
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not herdr_own(d)]
+        found += [os.path.relpath(os.path.join(here, f), folder) for f in files if not herdr_own(f)]
+    return sorted(found)
+
+
+def mod_ours(path, name):
+    """A real mod folder that holds only links or files an installed number put there (so replacing them loses nothing)."""
+    if not os.path.isdir(path) or os.path.islink(path):
+        return False
+    for rel in mod_files(path):
+        at = os.path.join(path, rel)
+        if os.path.islink(at):
+            continue
+        with open(at, "rb") as f:
+            have = f.read()
+        if not any(os.path.isfile(c) and open(c, "rb").read() == have for n in (name, *OLD.get(name, ())) for c in glob.glob(f"{VERSIONS}/*/{n}/{rel}")):
+            return False
+    return True
+
+
+def swap(a, b):
+    """Exchange two paths in one step (macOS `renamex_np`), so a mod never goes missing for Herdr. False if the system can't."""
+    try:
+        import ctypes
+        return ctypes.CDLL(None, use_errno=True).renamex_np(os.fsencode(a), os.fsencode(b), 2) == 0
+    except (OSError, AttributeError):
+        return False
+
+
+def copy_files(folder, target):
+    """Make the real folder `folder` hold a real copy of each of target's files. Herdr refuses an import through a link that
+    leaves the mod folder ("resolves outside the application directory"), so these are copies, never links.
+    Each file goes in with one rename (a save), and what an older number had and this one doesn't is removed. Herdr's own
+    files (gpui-kit.d.ts, jsconfig.json, dotfiles) are left alone."""
+    want = mod_files(target)
+    for rel in want:
+        at = os.path.join(folder, rel)
+        with open(os.path.join(target, rel), "rb") as f:
+            new = f.read()
+        try:
+            with open(at, "rb") as f:
+                if not os.path.islink(at) and f.read() == new:
+                    continue
+        except OSError:
+            pass
+        os.makedirs(os.path.dirname(at), exist_ok=True)
+        spare = os.path.join(os.path.dirname(at), f".global-inbox-{os.getpid()}")  # a dotted name: not a save
+        with open(spare, "wb") as f:
+            f.write(new)
+        os.replace(spare, at)
+    for rel in mod_files(folder):
+        if rel not in want:
+            os.remove(os.path.join(folder, rel))
+
+
+def same_file(a, b):
+    try:
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            return fa.read() == fb.read()
+    except OSError:
+        return False
+
+
+def mod_changed(path, target):
+    """The files of the mod whose content differs in `target` (empty: nothing to reload). Herdr reloads a mod only when its content changes."""
+    out = []
+    for rel in mod_files(target):
+        try:
+            with open(os.path.join(path, rel), "rb") as a, open(os.path.join(target, rel), "rb") as b:
+                if a.read() != b.read():
+                    out.append(rel)
+        except OSError:
+            out.append(rel)
+    return out
+
+
+def reload_note(changed):
+    if not changed:
+        return "mods: no panel's code changed, so Herdr has nothing to reload."
+    return (f"mods: {', '.join(sorted(changed))} changed. Herdr reloads a panel that is on screen by itself, no restart; "
+            "one that is not shown yet starts with the new code when it first shows.")
+
+
+def mod_errors():
+    """What `herdr-app status` lists as errors; None if Herdr can't be asked."""
+    try:
+        r = subprocess.run(["herdr-app", "status"], capture_output=True, text=True, timeout=20)
+        return [str(e) for e in json.loads(r.stdout).get("errors", [])] if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def point_mod(path, target):
+    """`path` becomes a real folder holding real copies of `target`'s files; an old folder-link is swapped for it in one step."""
+    if os.path.isdir(path) and not os.path.islink(path):
+        if not mod_ours(path, LINKS[path]):
+            raise Stop(f"{path} holds files of its own; nothing changed there.")
+        copy_files(path, target)
+        return
+    spare = f"{os.path.dirname(os.path.dirname(path))}/.global-inbox-mod-{os.getpid()}"
+    os.makedirs(spare)
+    copy_files(spare, target)
+    if os.path.lexists(path) and swap(spare, path):
+        os.remove(spare)  # the old folder-link, now at the spare name
+    else:
+        if os.path.lexists(path):
+            os.remove(path)
+        os.replace(spare, path)
+
+
+def mods_loaded(was, n):
+    """Stop loudly if Herdr reports a mod error that wasn't there before this change. Skipped when Herdr can't be asked."""
+    if was is None:
+        return
+    time.sleep(3)  # a reload is quick; a refused import shows in `herdr-app status` at once
+    new = [e for e in (mod_errors() or []) if e not in was]
+    if new:
+        raise Stop("herdr-app status shows a mod error after this change: " + "; ".join(new) + f"\nRun `global-inbox undo mac` to go back.")
+
+
+def point(path, target):
+    """Make `path` a link to `target` in one step. The spare name is outside mods/, which Herdr watches."""
+    if path.startswith(MODS + "/"):
+        return point_mod(path, target)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    spare = os.path.join(os.path.dirname(os.path.dirname(path)), f".global-inbox-{os.getpid()}")
+    os.symlink(target, spare)
+    os.replace(spare, path)
+
+
+def said_of(file, out):
+    """What to print of a test file that failed: its own report of what did, or else its last lines."""
+    lines = out.rstrip().splitlines()
+    blocks, taken = [], 0
+    for i, line in enumerate(lines):
+        if i >= taken and line.lstrip().startswith("not ok "):
+            taken = next((j + 1 for j in range(i, min(i + 30, len(lines))) if lines[j].strip() == "..."), i + 30)
+            blocks += lines[i:taken]
+    return f"--- {file}\n" + "\n".join(blocks[:60] or lines[-60:])
+
+
+def run_tests(copy, only=None, folder="tests", also=()):
+    """Each file locked, in a throwaway HOME with stand-ins, so no test can reach a real session, front desk or Hermes; side by side
+    (tools/one_run.py). Every file runs, also after one failed. `only`: just these test files. `also`: folders in `folder` whose files run too."""
+    names, node = one_run.files(copy, folder, only), shutil.which("node")
+    names += [f"{sub}/{name}" for sub in also for name in one_run.files(copy, f"{folder}/{sub}", only)]
+    if not node and any(n.endswith(".mjs") for n in names):
+        raise Stop("node isn't on PATH, so the tests can't run")
+    began = time.monotonic()
+    failed, missed = one_run.run(copy, folder, names, node, said_of, stand_ins=("hc", at_home.DESK, "ssh", "claude", "herdr", "herdr-app"))
+    print(f"{len(names)} test file(s) in {time.monotonic() - began:.0f} seconds, {len(failed)} failed.", flush=True)
+    if failed:  # the person reads the end: what failed, then the names
+        raise Stop("\n\n".join(failed[n] for n in sorted(failed))
+                   + f"\n\nA test failed: {', '.join(f'{folder}/{n}' for n in sorted(failed))}. Nothing live changed.")
+    return len(names), missed
+
+
+def tests_of_an_install(tried, head):
+    """Run them, unless exactly these files passed a whole run in the last 24 hours (`global-inbox test` writes that down)."""
+    key = one_run.fingerprint(tried, shutil.which("node"))
+    run, why = one_run.trusted(key, ROOT)
+    if run:
+        print(f"TESTS SKIPPED at the install of {head[:7]}: these exact files, with this Python and node, passed a whole run of "
+              f"{run['files']} test files at {datetime.datetime.fromtimestamp(run['at']):%Y-%m-%d %H:%M} in {run['root']} "
+              f"({run['seconds']} seconds).", flush=True)
+        return
+    if why:
+        print(f"the tests run: {why}", flush=True)
+    one_run.forget(key)
+    run_tests(tried)
+
+
+def worktree():
+    """The repo folder the command was typed in, or the one this file is in."""
+    here = os.getcwd()
+    while not (os.path.isfile(f"{here}/bin/global-inbox") and os.path.isdir(f"{here}/tests")):
+        if here == os.path.dirname(here):
+            return ROOT
+        here = os.path.dirname(here)
+    return here
+
+
+def test(at=None):
+    """Every test of the worktree this was typed in (how `gi` tests an agent's changes to this repo), on the same kind of
+    copy an install makes."""
+    root = worktree()
+    with one_run.queue(f"the tests of {root}"), tempfile.TemporaryDirectory() as work:
+        word = one_run.copy_of(root, f"{work}/copy")
+        print(f"testing {root}, {word}.", flush=True)
+        if at and (word != "as committed" or git("rev-parse", "HEAD", repo=root) != at):
+            raise Stop(f"{root} changed before the run's turn came, so nothing was tested. Commit, and start it again.")
+        key = one_run.fingerprint(f"{work}/copy", shutil.which("node"))
+        one_run.forget(key)
+        began = time.monotonic()
+        count, missed = run_tests(f"{work}/copy", also=("hermes",))  # Hermes's tests too, which only `install hermes` ran otherwise
+        # skipped for want of a git or a browser, or behind a fence: that isn't a whole run
+        if missed or not os.path.isdir(f"{work}/copy/.git"):
+            print(f"{missed} test(s) were skipped, or there is no git here, so this run doesn't count for an install.")
+        else:
+            one_run.write_passed(key, ROOT, root, count, time.monotonic() - began)
+    print("All tests passed.")
+
+
+def tell(text, sid=None):
+    """Through `task-session tell`, the one beside this command. -> was it taken?"""
+    try:
+        return not subprocess.run([sys.executable, f"{ROOT}/bin/task-session", "tell", text, *(["--session", sid] if sid else [])]).returncode
+    except OSError:
+        return False
+
+
+def test_and_tell():
+    """The whole run of a review that nobody waits for: a process of its own runs it and says how it ended. A pass wakes no session."""
+    root = worktree()
+    if git("status", "--porcelain", repo=root):
+        raise Stop("uncommitted changes. Commit them first: the run says how a commit did.")
+    head = git("rev-parse", "HEAD", repo=root)
+    about = f"{git('rev-parse', '--abbrev-ref', 'HEAD', repo=root)} ({head[:7]}) in {root}"
+    os.makedirs(WAITS, exist_ok=True)
+    for old in os.scandir(WAITS):
+        if old.name.endswith(".log") and time.time() - old.stat().st_mtime > 7 * 24 * 3600:
+            os.remove(old.path)
+    name = f"{WAITS}/{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
+    note = {"about": about, "root": root, "head": head, "sid": os.environ.get("CLAUDE_CODE_SESSION_ID"), "log": f"{name}.log"}
+    with open(f"{name}.new", "w") as held, open(note["log"], "w") as log:
+        fcntl.flock(held, fcntl.LOCK_EX)  # the watcher keeps it: a note whose lock is free is a run that died
+        p = subprocess.Popen([sys.executable, os.path.realpath(__file__), "test-watch", f"{name}.json", str(held.fileno())], cwd=root,
+                             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, pass_fds=(held.fileno(),))
+        json.dump({**note, "watcher": p.pid}, held)
+        held.flush()
+        os.rename(f"{name}.new", f"{name}.json")
+    print(f"The whole run of {about} goes on by itself. Report \"safe if the whole run passes\" and end your turn: the desk hears how it\n"
+          f"ends, and only a failure comes back here. Its output: {note['log']}")
+
+
+def watch(path, fd):
+    """The other end of `test_and_tell`. `fd`: the note's lock, held until the run's end is said."""
+    end = time.monotonic() + 30
+    while not os.path.exists(path):  # it is renamed into place just after this starts
+        if time.monotonic() > end:
+            raise Stop("the note of this run never came")
+        time.sleep(0.05)
+    with open(path) as f:
+        note = json.load(f)
+
+    def keep(**more):
+        note.update(more)
+        with open(path, "r+") as f:  # in place: a new file wouldn't have the lock
+            f.truncate(0)
+            json.dump(note, f)
+
+    began, awake = time.time(), time.monotonic()
+    run = subprocess.Popen([sys.executable, os.path.realpath(__file__), "test-at", note["head"]], cwd=note["root"])
+    keep(run=run.pid)
+    code = run.wait()
+    # the clock runs on while the Mac sleeps, the other one doesn't
+    slept = " The Mac slept during it, so a failure may be only its timing." if (time.time() - began) - (time.monotonic() - awake) > 60 else ""
+    with open(note["log"], errors="replace") as f:
+        out = f.read()
+    failed = re.search(r"^A test failed: (.*)\. Nothing live changed\.$", out, re.M)
+    if code == 0:
+        count = re.findall(r"^(\d+) test file\(s\) in (\d+) seconds", out, re.M)
+        say = (f"The whole run of {note['about']} PASSED" + (f": {count[-1][0]} files in {count[-1][1]} seconds" if count else "")
+               + f". A review that said \"safe if the whole run passes\" is now safe.{slept}")
+    elif failed:
+        say = f"The whole run of {note['about']} FAILED: {failed[1]}. It is not safe.{slept}"
+        blocks = re.split(r"^(?=--- )", out[:failed.start()].replace("global-inbox: --- ", "--- "), flags=re.M)[1:]
+        ends = "\n".join("\n".join(b.rstrip().splitlines()[:1] + b.rstrip().splitlines()[1:][-8:]) for b in blocks)
+        short = f"{say}\nAll of it: {note['log']}"  # if `tell` refuses the output (a number in it): without it
+        if note["sid"] and not (tell(f"{short}\n{ends[:3000]}", note["sid"]) or tell(short, note["sid"])):
+            say += f" Its session couldn't be told; all of it: {note['log']}."
+    else:
+        last = " / ".join(out.strip().splitlines()[-3:])[:500]
+        say = (f"The whole run of {note['about']} died or didn't run (code {code}), so it did not pass: {last or 'it said nothing'}."
+               f"{slept} All of it: {note['log']}")
+    keep(say=say)  # if it can't be told now, `task-session look` does
+    if tell(say):
+        os.remove(path)
+        if code == 0:
+            os.remove(note["log"])
+    os.close(fd)
+
+
+def check_places(copy):
+    """Stop before anything changes if a live path holds something this would destroy."""
+    for path, name in LINKS.items():
+        if os.path.islink(path) or not os.path.exists(path) or (path.startswith(MODS + "/") and mod_ours(path, name)):
+            continue
+        saved = f"{VERSIONS}/0/{os.path.basename(path)}"
+        same_as = saved if os.path.exists(saved) else at(copy, name)
+        if name != "bin/front-desk" or os.path.isdir(path) or not filecmp.cmp(path, same_as, shallow=False):
+            raise Stop(f"{path} is a real file or folder that differs from {same_as}. Look at it first; nothing changed.")
+    if os.path.exists(SELF) and not os.path.islink(SELF):
+        raise Stop(f"{SELF} is a real file, not a link; nothing changed.")
+
+
+def mod_line(path, target):
+    """The plain-script way to make a mod folder hold a real copy of `target`'s files. Herdr refuses an import through a link
+    that leaves the mod folder, so these are copies, never links."""
+    q, t = shlex.quote(path), shlex.quote(target)
+    return (f"[ -L {q} ] && rm {q}; mkdir -p {q}; rm -f {q}/*.js {q}/mod.json; "
+            f"for f in {t}/*; do case \"$f\" in *.d.ts|*/jsconfig.json|*/tsconfig.json) ;; *) cp -f \"$f\" {q}/;; esac; done")
+
+
+def fix_zero():
+    """A restore.sh written before mods became real folders has `ln -sfn` lines for them, and one from before the repo was tidied
+    names files where they were then; rewrite those lines."""
+    script = f"{VERSIONS}/0/restore.sh"
+    if not os.path.exists(script):
+        return
+    with open(script) as f:
+        lines = f.read().split("\n")
+    out = []
+    for line in lines:
+        parts = shlex.split(line) if line.startswith("ln -sfn ") else []
+        out.append(mod_line(parts[3], parts[2]) if len(parts) == 4 and parts[3].startswith(MODS + "/") else line)
+    out = [line.replace('*) ln -sf "$f" ', '*) cp -f "$f" ') for line in out]  # an older script linked the files; Herdr refuses links
+    for new, old in ((new, old) for new, olds in OLD.items() for old in olds):
+        if os.path.exists(f"{REPO}/{new}"):
+            out = [re.sub(re.escape(f"{REPO}/{old}") + r"(?=[ /])", lambda _: f"{REPO}/{new}", line) for line in out]
+    if out != lines:
+        with open(script, "w") as f:
+            f.write("\n".join(out))
+
+
+def save_zero():
+    """The links as they are now, as a plain script. Written once."""
+    script = f"{VERSIONS}/0/restore.sh"
+    if os.path.exists(script):
+        return
+    os.makedirs(f"{VERSIONS}/0", exist_ok=True)
+    lines = ["#!/bin/sh", "# Puts back what was live before the first `global-inbox install mac`.", "set -e"]
+    for path, name in LINKS.items():
+        q = shlex.quote(path)
+        if os.path.islink(path):
+            lines.append(mod_line(path, os.readlink(path)) if path.startswith(MODS + "/") else f"ln -sfn {shlex.quote(os.readlink(path))} {q}")
+        elif os.path.isfile(path):  # the front desk's command, a loose file
+            copy = f"{VERSIONS}/0/{os.path.basename(path)}"
+            shutil.copy2(path, copy)
+            spare = shlex.quote(path + ".new")
+            lines.append(f"cp -p {shlex.quote(copy)} {spare} && mv -f {spare} {q}")
+        elif path.startswith(MODS + "/"):  # a mod that wasn't there: take its links out, and the folder if empty
+            lines.append(f"if [ -L {q} ]; then rm {q}; elif [ -d {q} ]; then rm -f {q}/*.js {q}/mod.json; rmdir {q} 2>/dev/null || true; fi")
+        else:
+            lines.append(f"rm -f {q}")
+    with open(script, "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+ALLOW = f"{RULES}/skills.allow"  # in the vault: the list is private
+HERMES_SKILL_LIST = (  # what Hermes has, in the allow file's sections; the `.archive` and other dot-folders aren't skills in use
+    "echo '[hermes]'; (cd ~/.hermes/skills && find . -name SKILL.md -not -path './.*' | sed 's|^\\./||;s|/SKILL.md$||'); "
+    "echo '[hermes-claude]'; cd ~/.claude/skills && for d in *; do if [ \"$d\" = synced ]; then "
+    "for s in synced/*/*/; do echo \"${s%/}\" | sed 's|synced/[^/]*/|synced/|'; done; else echo \"$d\"; fi; done")
+
+
+def skills_found(text):
+    """{section: {skill}} from the lines `[mac]`, `[hermes]`, `[hermes-claude]` and the skills under each."""
+    found, section = {}, None
+    for line in text.splitlines():
+        line = line.split(" #")[0].strip()
+        if line.startswith("["):
+            section = line.strip("[]")
+        elif line and not line.startswith("#") and section:
+            found.setdefault(section, set()).add(line)
+    return found
+
+
+def mac_skills():
+    folder, names = f"{HOME}/.claude/skills", set()
+    for name in os.listdir(folder) if os.path.isdir(folder) else ():
+        if name.startswith("."):
+            continue  # .trash, .aside-…: not in use
+        if name == "synced":  # the claude.ai account's skills, one folder deeper
+            for bucket in glob.glob(f"{folder}/synced/*/"):
+                names.update(f"synced/{s}" for s in os.listdir(bucket) if not s.startswith(".") and os.path.isdir(f"{bucket}{s}"))  # `.staging` comes and goes during a sync
+        else:
+            names.add(name)
+    return names
+
+
+def check_skills():
+    """Any skill on the Mac or Hermes that isn't in the vault's `skills.allow` is named. A line each; or [] and a note if it couldn't look."""
+    try:
+        with open(f"{VAULT}/{ALLOW}") as f:
+            allowed = skills_found(f.read())
+    except PermissionError:  # macOS keeps the nightly job out of the vault: Hermes has a synced copy
+        try:
+            allowed = skills_found(ssh(f"cat vault/{ALLOW}", capture=True))
+        except Stop:
+            print(f"check: couldn't read {ALLOW}, here or in Hermes's copy of the vault; skills not compared.")
+            return []
+    except OSError:
+        print(f"check: couldn't read {ALLOW} in the vault; skills not compared.")
+        return []
+    found = {"mac": mac_skills()}
+    try:
+        found.update(skills_found(ssh(HERMES_SKILL_LIST, capture=True)))
+    except Stop:
+        print("check: couldn't look at Hermes's skills.")
+    where = {"mac": "on the Mac (~/.claude/skills)", "hermes": "on Hermes (~/.hermes/skills)", "hermes-claude": "on Hermes (~/.claude/skills)"}
+    return [f"skill {name} {where[section]} is not in {ALLOW}"
+            for section in where for name in sorted(found.get(section, set()) - allowed.get(section, set()))]
+
+
+def check_labels(copy):
+    """The label names two or more scripts use (`shapes/label-names.json`) against the live Todoist account, read-only
+    (`todoist-ops.py labels` on Hermes). Todoist makes a label when a task first gets it and the account's list only holds labels
+    now in use, so a name that is absent is a note (a typo would show here), never a break. Says so if it couldn't look."""
+    import shapes
+    try:
+        names = json.loads(ssh("python3 .hermes/scripts/todoist-ops.py labels", b"", capture=True).splitlines()[-1])["labels"]
+    except (Stop, ValueError, KeyError, IndexError):
+        print("check: couldn't read Todoist's labels (Hermes, or its todoist-ops.py has no `labels` yet); label names not compared.")
+        return []
+    try:
+        missing = shapes.labels_missing(names, f"{copy}/shapes")
+    except OSError:
+        print(f"check: no label-names.json in {copy}/shapes (a number from before it); label names not compared.")
+        return []
+    if missing:
+        print(f"check: note: {len(missing)} label(s) the scripts use (shapes/label-names.json) aren't in the Todoist account right now "
+              f"(each is made when a task first gets it; a typo would show here): {', '.join(missing)}")
+    return []
+
+
+def vault_blocked():
+    """macOS keeps a launchd job out of the Documents folder (the folder shows, listing it is refused)."""
+    try:
+        os.listdir(f"{VAULT}/areas")
+    except PermissionError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def check_project_labels():
+    """`tools/vault_labels.py`: project notes and their labels. Blocked here, it looks at Hermes's synced copy instead.
+    A line each; or [] and a note if there is no vault to read."""
+    import vault_labels
+    if not vault_blocked():
+        if not os.path.isdir(f"{VAULT}/areas"):
+            print(f"check: no {VAULT}/areas; project labels not checked.")
+            return []
+        return vault_labels.look(VAULT)
+    try:
+        with open(vault_labels.__file__, "rb") as f:
+            bad = json.loads(ssh("python3 - vault", f.read(), capture=True))
+    except (Stop, ValueError):
+        print("check: couldn't look at the project labels: macOS keeps this job out of the vault, and Hermes's copy gave no answer.")
+        return []
+    print("check: macOS keeps this job out of the vault here; project labels checked on Hermes's copy.")
+    return bad
+
+
+def check_terminals():
+    """Every live Herdr terminal running `claude` has `project` and `role` labels. One without is a note, never a break
+    (a session started before the hook, or by a start path that doesn't pass its project, shows under Not filed): named so it is found."""
+    try:
+        live = json.loads(subprocess.run(["hc", "ls", "--json"], capture_output=True, text=True, timeout=15).stdout)["terminals"]
+        bare = []
+        for t in live:
+            if t.get("state") != "live":
+                continue
+            got = json.loads(subprocess.run(["hc", "get", t["address"], "--json"], capture_output=True, text=True, timeout=15).stdout)
+            argv = (got.get("foreground") or {}).get("argv") or [""]
+            labels = got.get("labels") or {}
+            if os.path.basename(argv[0]) == "claude" and not (labels.get("project") and labels.get("role")):
+                bare.append(t["address"])
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        print("check: couldn't look at Herdr's terminals; session labels not checked.")
+        return
+    if bare:
+        print(f"check: note: {len(bare)} live claude terminal(s) have no project/role labels, so they show under Not filed: {', '.join(bare)}")
+
+
+def find_broken(n, broken):
+    """The looks themselves: a line in `broken` for each break, "couldn't look" printed."""
+    copy = f"{VERSIONS}/{n}"
+    if not settings.get("repo"):  # the looks at the commit and its hooks need the repo; the links don't
+        broken.append(settings.says("repo"))
+    elif not os.path.exists(f"{REPO}/.git"):
+        broken.append(f"`repo` in {settings.file()} is {REPO}, and no repo is there")
+    else:
+        tag, note = f"mac-{n}", noted(n)
+        tagged = tag in tags().values()
+        if not tagged and not note:
+            broken.append(f"no tag {tag} and no record of its files")
+        else:  # by the tag where the repo has it; a repo that was started anew has not, so by the number's own note
+            if tagged:
+                with tempfile.TemporaryDirectory() as expect:  # the commit as install makes it
+                    want = {member: sum_of(f"{expect}/{member}") for member in files_of(tag, expect)}
+                source = f"the commit tagged {tag}"
+            else:
+                want, source = note["files"], f"the commit {note['commit'][:7]} it was installed from"
+            for member, expected in want.items():
+                if expected is None or sum_of(f"{copy}/{member}") != expected:
+                    broken.append(f"{copy}/{member} is missing or differs from {source}")
+            since = tag if tagged else note["commit"]
+            if tagged or not subprocess.run(["git", "-C", REPO, "cat-file", "-e", f"{since}^{{commit}}"], capture_output=True).returncode:
+                waiting = git("rev-list", "--count", f"{since}..HEAD")
+                print(f"check: {waiting} commit(s) in the repo not installed yet." if waiting != "0" else f"check: the repo has nothing newer than {tag}.")
+            else:
+                print(f"check: {tag} came from a commit the repo doesn't have, so what waits to be installed can't be counted.")
+        had = values_of(n)
+        if had is not None and os.path.exists(at_home.OUTSIDE):
+            with open(at_home.OUTSIDE, "rb") as f, open(f"{copy}/tools/at_home.json", "rb") as was:
+                if f.read() != was.read():
+                    print(f"check: note: {at_home.OUTSIDE} differs from what mac-{n} has; it counts from the next install.")
+        hooks = subprocess.run(["git", "-C", REPO, "config", "--get", "core.hooksPath"], capture_output=True, text=True).stdout.strip()
+        if os.path.isdir(f"{REPO}/.githooks") and hooks != f"{REPO}/.githooks":
+            print(f"check: note: the private check at commit and push is off. On: cd {REPO} && python3 tools/check-private.py --on")
+    for path, name in LINKS.items():
+        want = at(copy, name)
+        if name.startswith(LATER) and not os.path.exists(want):
+            continue  # a number from before it was added
+        if path.startswith(MODS + "/"):
+            wrong = [r for r in mod_files(want) if os.path.islink(f"{path}/{r}") or not same_file(f"{path}/{r}", f"{want}/{r}")]
+            if os.path.islink(path) or wrong:
+                broken.append(f"{path} doesn't hold the files of {want}" + ("" if os.path.islink(path) else f" ({', '.join(wrong)})"))
+        elif not os.path.islink(path) or os.readlink(path) != want:
+            broken.append(f"{path} does not point at {want}")
+    newest = max(int(d) for d in os.listdir(VERSIONS) if d.isdigit() and os.path.exists(at(f"{VERSIONS}/{d}", "bin/global-inbox")))
+    if not os.path.islink(SELF) or os.readlink(SELF) != at(f"{VERSIONS}/{newest}", "bin/global-inbox"):
+        broken.append(f"{SELF} does not point at the newest copy ({newest})")
+    for name in settings.FOLDERS:
+        folder = settings.get(name)
+        if folder and not os.path.isdir(folder):  # a mistyped one reads as empty everywhere else
+            broken.append(f"`{name}` in {settings.file()} is {folder}, which isn't a folder")
+    if settings.get("unusual_weeks") is None:  # Sunday's `cost-facts` stops without it, and only its log would say so
+        broken.append(settings.says("unusual_weeks"))
+    gone = settings.missing()
+    if gone:  # the looks below run `task-session` and reach the server, which need them
+        broken += [settings.says(name) for name in gone]
+        print("check: settings are missing, so the data, the skills and the labels were not looked at.")
+        return
+    import shapes  # here, so a copy without it still installs and undoes
+    folder = f"{copy}/shapes"  # the live number's own: the copy running this may be older (an install) or newer (after undo)
+    for name, args in (("task-session-board", ["board"]), ("task-session-questions", ["questions"]),
+                       ("task-session-projects", ["projects"]), ("task-session-cards", ["cards"]), ("task-session-topics", ["topics", "--json"]),
+                       ("task-session-glance", ["projects-at-a-glance", "--json"])):
+        if args == ["projects"] and vault_blocked():  # it would find no notes, and an empty list has any shape
+            print("check: couldn't look at `task-session projects`: macOS keeps this job out of the vault.")
+            continue
+        if args[0] in ("topics", "projects-at-a-glance") and not os.path.exists(f"{folder}/{name}.json"):
+            continue  # a number from before the command
+        out = None
+        for _ in range(2):  # busy or away: try twice, then say so
+            try:
+                r = subprocess.run([at(copy, "bin/task-session"), *args], capture_output=True, text=True, timeout=120)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                r = subprocess.CompletedProcess(args, 1, "", str(e))
+            if r.returncode == 0:
+                out = r.stdout
+                break
+        if out is None:
+            print(f"check: couldn't look at `task-session {args[0]}`: {(r.stderr.strip().splitlines() or ['no answer'])[-1]}")
+            continue
+        if not os.path.exists(f"{folder}/{name}.json"):
+            continue  # a number from before this shape
+        try:
+            # the board is Hermes's, which an undo here leaves as it is: what it gained since the older number is nothing broken
+            more = shapes.check(name, json.loads(out), folder, more_ok=name == "task-session-board" and n < newest)
+            if more:
+                print(f"check: note: Hermes gives more than mac-{n} knows: " + "; ".join(line.rsplit(": ", 1)[0] for line in more[:12]))
+        except (AssertionError, ValueError) as e:
+            broken.append(str(e))
+    saved = f"{STATE}/state.json"  # today's data, read by the live number (after undo: the older one)
+    if os.path.exists(f"{copy}/{SAID}"):  # the looks above ran `task-session`, which takes the old files in first
+        old = [name for name in ("said.jsonl", "reports.md") if os.path.exists(f"{STATE}/{name}")]
+        with contextlib.suppress(OSError, ValueError), open(saved) as f:
+            old += ["the threads in state.json"] if "threads" in json.load(f) else []
+        if os.path.exists(f"{STATE}/said.back"):
+            print(f"check: note: {STATE}/said.back is there, so what was said is also in the files of an older number and those aren't taken in. "
+                  "`global-inbox install mac` takes it away.")
+        elif old:
+            broken.append(f"what was said earlier isn't in the record yet ({', '.join(old)} in {STATE}); `task-session reports` says why")
+    if os.path.exists(f"{copy}/{HELD}") and os.path.exists(f"{STATE}/held.back"):
+        broken.append(f"{STATE}/held.back is there, so mac-{n} saves no answer: the held ones are in state.json for an older number. "
+                      "`global-inbox install mac` takes it away, `global-inbox undo mac` goes on to the older number")
+    if os.path.exists(f"{copy}/{TOPICS}") and os.path.exists(f"{STATE}/topics.back"):
+        broken.append(f"{STATE}/topics.back is there, so mac-{n} looks at no session: the topics are in topics.jsonl for an older number. "
+                      "`global-inbox install mac` ends it")
+    if os.path.exists(f"{copy}/{CARDS}") and not vault_blocked():
+        if os.path.exists(f"{STATE}/cards.back"):
+            broken.append(f"{STATE}/cards.back is there, so mac-{n} shows no cards: they are in the inbox notes for an older number. "
+                          "`global-inbox install mac` takes it away, `global-inbox undo mac` goes on to the older number")
+        else:
+            left = [os.path.basename(p) for p in cards_in_notes()]
+            if left:
+                broken.append(f"a card is still in a note and not in the record ({', '.join(left)}); `task-session questions` says why")
+    if os.path.exists(saved) and os.path.exists(f"{folder}/task-session-state.json"):
+        try:
+            with open(saved) as f:
+                shapes.check("task-session-state", json.load(f), folder)
+        except (AssertionError, ValueError) as e:
+            broken.append(f"mac-{n} can't read today's {saved}: {e}")
+    broken += check_skills()
+    broken += check_labels(copy)
+    broken += check_project_labels()
+    check_terminals()
+
+
+def cards_in_notes():
+    """Inbox notes with an item under `## FOR` the owner that nobody touched for two minutes: a younger one waits, as somebody may be writing in it."""
+    out = []
+    for path in glob.glob(f"{VAULT}/areas/**/* inbox.md", recursive=True):
+        with open(path) as f:
+            found = re.search(rf"(?ms)^## FOR {re.escape((settings.get('me') or at_home.ME).upper())}[ \t]*\n(.*?)(?=^## |\Z)", f.read())
+        if found and re.search(r"(?m)^### \[[^\]\n]+\]", found[1]) and time.time() - os.path.getmtime(path) > 120:
+            out.append(path)
+    return out
+
+
+def nightly_comparison(n):
+    """`core/compare.py` of the live number: the Mac and Hermes compared, each difference a note. Never `broken`: its cure is
+    not an undo. None from a number before it."""
+    copy = f"{VERSIONS}/{n}"
+    if not os.path.exists(f"{copy}/core/compare.py"):
+        return None
+
+    def said(argv, seconds):
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=seconds)
+        if r.returncode:
+            raise OSError(f"{argv[0]} failed")
+        return json.loads(r.stdout)
+
+    def again():
+        print("check: nightly comparison: something differs; looking once more in 2 minutes.", flush=True)
+        time.sleep(float(os.environ.get("GLOBAL_INBOX_SECOND_LOOK", 120)))
+
+    try:
+        sys.path.insert(0, copy)
+        from core import compare
+        got = compare.check(lambda: said([sys.executable, f"{copy}/bin/gi", "sync", "--compare"], 300),
+                            lambda: said([f"{copy}/bin/task-session", "cards"], 180),
+                            lambda ids: said(["ssh", "-o", "ConnectTimeout=10", HERMES, shlex.join([".hermes/scripts/links.py", "--closed", *ids])], 120)["closed"],
+                            again)
+    except Exception as e:
+        traceback.print_exc()
+        why = f"the comparison failed ({type(e).__name__})"  # sent as a look that couldn't, so seven such nights are said
+        got = {"looks": {name: {"state": "couldn't look", "finds": [], "why": why} for name in ("record", "page", "closed", "twice", "overview")}, "lines": None}
+    for name, look in got["looks"].items():
+        for f in look["finds"]:
+            print(f"check: note: nightly comparison: {f['says']}")
+        if "why" in look:
+            print(f"check: nightly comparison: couldn't look at `{name}`: {look['why']}.")
+    print("check: nightly comparison: " + ", ".join(f"{name} {look['state']}" for name, look in got["looks"].items()) + ".")
+    return got
+
+
+def check(report=False, compare=False):
+    """Read-only. Prints one line per finding; stops (exit 1) only on something broken, never on "couldn't look".
+    A crash of the check counts as broken: nobody sees a traceback in a log at 03:00.
+    report: also leave the result on Hermes for its nightly `system-check`.
+    compare: also the nightly comparison, by hand and at 03:00, not as part of an install or undo."""
+    n = live()
+    if n == 0:
+        print("check: number 0 is live (the links into the working folder); nothing numbered to look at.")
+        return
+    broken = []
+    try:
+        find_broken(n, broken)
+    except Exception as e:
+        traceback.print_exc()
+        broken.append(f"the check itself crashed, so it did not finish: {type(e).__name__}: {e}")
+    for line in broken:
+        print(f"check: BROKEN: {line}")
+    compared = nightly_comparison(n) if compare and not settings.missing() else None
+    if report:
+        try:
+            ssh("mkdir -p .hermes/state && cat > .hermes/state/mac-check.json.new && mv .hermes/state/mac-check.json.new .hermes/state/mac-check.json",
+                json.dumps({"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "n": n, "broken": broken, **({"compared": compared} if compared else {})}).encode())
+        except (Stop, settings.Missing) as e:
+            print(f"check: couldn't report to Hermes: {e}")
+    if broken:
+        raise Stop(f"check found {len(broken)} problem(s). To go back: global-inbox undo mac")
+    print("check: ok.")
+
+
+TIMER_LOG = f"{HOME}/.local/state/global-inbox-check.log"
+COST_LOG = f"{HOME}/.local/state/global-inbox-cost.log"
+# the Mac's timers: label -> (what runs, when, the same in words, log). A weekday of 0 is Sunday; a number is seconds.
+TIMERS = {"check": ([SELF, "check", "--report"], {"Hour": 3, "Minute": 0}, "nightly at 03:00", TIMER_LOG),
+          "cost-facts": ([f"{BIN}/cost-facts"], {"Weekday": 0, "Hour": 17, "Minute": 0}, "Sundays at 17:00", COST_LOG),  # before Sunday's 18:00 check-in
+          "look": ([f"{BIN}/task-session", "look"], 60, "every minute", os.devnull),  # what became of the sessions, also with Overview closed
+          "sync": ([f"{BIN}/gi", "sync", "--only"], 60, "every minute", os.devnull)}  # what no command's own sync brought to Hermes. No log: it would grow by a line a minute; `gi status` says when Hermes was last heard from
+
+
+def timer(on):
+    """The Mac's timers (41, 58). launchd runs a missed one when the Mac wakes, and never two of one at once. `timer off` removes them all."""
+    domain = f"gui/{os.getuid()}"
+    for name, (command, when, words, log) in TIMERS.items():
+        path = f"{HOME}/Library/LaunchAgents/com.global-inbox.{name}.plist"
+        subprocess.run(["launchctl", "bootout", domain, path], capture_output=True)  # not loaded is fine
+        if not on:
+            if os.path.exists(path):
+                os.remove(path)
+            print(f"timer {name}: removed.")
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.makedirs(os.path.dirname(log), exist_ok=True)
+        plist = {"Label": f"com.global-inbox.{name}", "ProgramArguments": command, "StartInterval" if isinstance(when, int) else "StartCalendarInterval": when,
+                 "StandardOutPath": log, "StandardErrorPath": log,
+                 "EnvironmentVariables": {"PATH": f"{BIN}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": HOME}}
+        with open(path, "wb") as f:
+            plistlib.dump(plist, f)
+        r = subprocess.run(["launchctl", "bootstrap", domain, path], capture_output=True, text=True)
+        if r.returncode:
+            raise Stop(f"launchctl couldn't load the {name} timer: {r.stderr.strip()}")
+        print(f"timer {name}: on ({words}; a missed run goes on waking). Log: {'none' if log == os.devnull else log}")
+    if on:
+        print("Remove: global-inbox timer off")
+
+
+def values_of(number):
+    """The owner's values as the numbered copy was installed with them; None for a number that has them in its code."""
+    try:
+        with open(f"{VERSIONS}/{number}/tools/at_home.json", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def changed_values(number, given):
+    """The names of the values that differ from what number `number` has, in its file or, before there was one, in its code."""
+    code = f"{VERSIONS}/{number}/tools/at_home.py"
+    if not os.path.exists(code):
+        return []
+    had = runpy.run_path(code)  # runs it and writes nothing into the copy
+    return [k for k in at_home.KEYS if k.upper() in had and given[k] != (list(had[k.upper()]) if k == "folders" else had[k.upper()])]
+
+
+def install(new_values=False):
+    # The list of what goes live (`LINKS`) is in this file, and the number that is live doesn't have what the commit adds: that was left out, with "ok".
+    # Nothing is uncommitted, so the repo's own file is the commit's.
+    own, head = f"{REPO}/bin/global-inbox", git("rev-parse", "HEAD")
+    if os.path.realpath(own) == os.path.realpath(__file__) or not os.path.exists(own) or git("status", "--porcelain"):
+        with one_run.queue("`install mac`", install=True):  # from the start: the number to give is read once the turn is this one's
+            if git("rev-parse", "HEAD") == head:
+                return install_in_turn(new_values)
+        print("a commit came in while this waited for its turn, so it begins again, with that one's own installer.")
+    sys.stdout.flush()
+    os.execv(sys.executable, [sys.executable, own, "install", "mac"] + ["--new-values"] * new_values)
+
+
+def install_in_turn(new_values=False):
+    if git("status", "--porcelain"):
+        raise Stop("uncommitted changes in the repo. Commit them first; nothing changed.")
+    head, before, known = git("rev-parse", "HEAD"), live(), tags()
+    given = at_home.read(at_home.FILE)  # the owner's file, as the repo has no other; stops by itself if missing or wrong
+    differ = [] if new_values or not before else changed_values(before, given)
+    if differ:
+        raise Stop(f"{at_home.FILE} differs from what mac-{before} has in: {', '.join(differ)}. What is guarded would change with it; nothing changed. "
+                   "If you mean it: `global-inbox install mac --new-values`.")
+    here = [n for n, t in known.items() if git("rev-parse", f"{t}^{{commit}}") == head and values_of(n) in (None, given)]
+    dirs = [int(d) for d in os.listdir(VERSIONS) if d.isdigit()] if os.path.isdir(VERSIONS) else []
+    n = max(here) if here else max([0, *known, *dirs]) + 1
+    copy = f"{VERSIONS}/{n}"
+    if not here and os.path.exists(copy):
+        raise Stop(f"{copy} exists but no tag mac-{n} points here. Look at it first; nothing changed.")
+    os.makedirs(VERSIONS, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=VERSIONS, prefix=".new-") as work:
+        new = f"{work}/copy"
+        os.mkdir(new)
+        archive = subprocess.run(["git", "-C", REPO, "archive", head], capture_output=True, check=True).stdout
+        subprocess.run(["tar", "-x", "-C", new], input=archive, check=True)
+        tried = f"{work}/tried"  # tests may leave files behind, so they get their own copy
+        shutil.copytree(new, tried)
+        shutil.copyfile(at_home.FILE, f"{new}/tools/at_home.json")  # the values this number goes by; no commit has them, and the tests run as a whole run does
+        one_run.give_git(REPO, tried, head)  # a test may ask git about its own commit
+        tests_of_an_install(tried, head)
+        check_places(new)
+        rehearsal(new, before)
+        try_fences(new)
+        if not os.path.exists(copy):
+            for folder, _, files in os.walk(new):  # files only: Herdr writes its type files into mod folders
+                for f in files:
+                    path = os.path.join(folder, f)
+                    os.chmod(path, os.stat(path).st_mode & ~0o222)
+            os.rename(new, copy)
+    if not here:
+        git("tag", f"mac-{n}", head)
+    note_commits()
+    if before == 0:
+        save_zero()
+    fix_zero()
+    os.makedirs(f"{copy}/.saved", exist_ok=True)
+    if before != n:
+        with open(f"{copy}/.saved/before", "w") as f:
+            f.write(f"{before}\n")
+    if os.path.exists(f"{STATE}/state.json"):
+        shutil.copyfile(f"{STATE}/state.json", f"{copy}/.saved/state.json")
+    if before != n:  # where each link pointed, so undo can put back what the number before it never had (`LATER`)
+        with open(f"{copy}/.saved/links", "w") as f:
+            json.dump({p: os.readlink(p) if os.path.islink(p) else None for p in LINKS}, f)
+    changed, was = [], mod_errors()
+    for path, name in LINKS.items():
+        target = at(copy, name)
+        if os.path.exists(target) or not name.startswith(LATER):
+            if path.startswith(MODS + "/") and mod_changed(path, target):
+                changed.append(os.path.basename(path))
+            point(path, target)
+        elif path.startswith(MODS + "/") and os.path.lexists(path):  # a screen this number no longer has
+            print(f"mods: {os.path.basename(path)} " + ("is taken away." if take_mod(path, name) else f"stays: {path} holds something that isn't ours."))
+    for file, name in BACK.values():  # an older number was live: the next `task-session` takes in what was said and asked meanwhile
+        if os.path.exists(f"{copy}/{file}") and os.path.exists(f"{STATE}/{name}"):
+            os.remove(f"{STATE}/{name}")
+    newest = max(int(d) for d in os.listdir(VERSIONS) if d.isdigit() and os.path.exists(at(f"{VERSIONS}/{d}", "bin/global-inbox")))
+    point(SELF, at(f"{VERSIONS}/{newest}", "bin/global-inbox"))
+    print(f"mac-{n} is live ({head[:7]}). Before it: {before}. `global-inbox undo mac` goes back.")
+    print(reload_note(changed))
+    mods_loaded(was, n)
+    check()
+
+
+def install_both(first, then):
+    """One after the other, each as a command of its own. A script that starts both itself may go on after a refusal."""
+    for name, done, left in ((first, None, then), (then, first, None)):
+        sys.stdout.flush()
+        code = subprocess.run([sys.executable, os.path.realpath(__file__), "install", name]).returncode
+        if code:
+            raise Stop(f"STOPPED at `install {name}` (above: why, and if it went live). " + (f"Done before it: `install {done}`." if done else f"Not started: `install {left}`."))
+    print(f"Both are live: `install {first}`, then `install {then}`.")
+
+
+def rehearsal(new, before):
+    """The new copy reads a copy of today's data before anything is switched (tools/rehearse.py)."""
+    if settings.missing():
+        print("rehearsal: settings are missing, so there is no data to try the new copy on.")
+        return
+    found = rehearse.run(new, f"{VERSIONS}/{before}" if before else REPO, HOME, STATE, HERMES)
+    if found:
+        raise Stop("\n".join(found) + "\nOn a copy of today's data the new version doesn't give what its shapes say. Nothing changed.")
+
+
+def try_fences(new):
+    """The fences round the agents and a repo's tests, tried for real. Only here: the tests run in a lock, and locks don't nest."""
+    if practice_lock.locked():
+        print("fences: not tried, as this is in the practice lock itself.")
+        return
+    r = subprocess.run([sys.executable, f"{new}/bin/gi", "fences"], capture_output=True, text=True)
+    print(r.stdout, end="", flush=True)
+    if r.returncode:
+        raise Stop(f"{r.stderr.strip()}\nThe new version isn't live. Nothing changed. What to do: docs/install.md, \"When a fence stops it\".")
+
+
+def put_back_later(n, copy=None):
+    """Links the number before this one never had (`LATER`: the skills from mac-12 on, `gi` and `job` after mac-58) go back to where they pointed
+    before this number was installed, read from its `.saved/links`. `copy`: the number going live, if it has them."""
+    try:
+        with open(f"{VERSIONS}/{n}/.saved/links") as f:
+            before = json.load(f)
+    except OSError:
+        return
+    for path, name in LINKS.items():
+        if not name.startswith(LATER) or (copy and os.path.exists(at(copy, name))):
+            continue
+        if before.get(path):
+            point(path, before[path])
+        elif os.path.islink(path):
+            os.remove(path)
+        elif path.startswith(MODS + "/"):  # a mod that wasn't there
+            take_mod(path, name)
+
+
+def only_ours(path, name):
+    """Stricter than `mod_ours`, as the whole folder goes: something of ours is in it, and no hidden file, and no link to a place of someone else's."""
+    if not mod_ours(path, name) or not mod_files(path):
+        return False
+    for here, dirs, files in os.walk(path):
+        for n in dirs + files:
+            at = os.path.join(here, n)
+            if os.path.islink(at):
+                if not os.readlink(at).startswith((VERSIONS + "/", REPO + "/")):
+                    return False
+            elif herdr_own(n) and not n.endswith(HERDR_OWN) and n != ".DS_Store" and not n.startswith(".global-inbox-"):
+                return False
+    return True
+
+
+def take_mod(path, name):
+    """A mod folder leaves the Mac, in one step, so Herdr never sees half of it. Only one that holds nothing but ours and
+    Herdr's own files (gpui-kit.d.ts, jsconfig.json: they come back with it). -> did it go"""
+    if not only_ours(path, name):
+        return False
+    spare = f"{os.path.dirname(os.path.dirname(path))}/.global-inbox-gone-{os.getpid()}"  # outside mods/, which Herdr watches
+    os.rename(path, spare)
+    shutil.rmtree(spare)
+    return True
+
+
+SAID = "core/said.py"  # a number with this has what was said in `gi`'s record; one without it, in files of its own
+
+
+HELD = "core/answers.py"  # the same for answers that wait for a task's session: in the record, or in `task-session`'s state.json
+CARDS = "core/cards.py"  # the same for questions and plans: in the record, or in the projects' inbox notes
+TOPICS = "core/topics.py"  # the same for topics and which session is on one: in the record, or in topics.jsonl and sessions.json
+BACK = {"held": (HELD, "held.back"), "cards": (CARDS, "cards.back"), "said": (SAID, "said.back"), "topics": (TOPICS, "topics.back")}  # `task-session back WHAT`: from which file on, and what is there while an older number is live
+
+
+def said_in_record():
+    """Has `gi`'s record on this Mac a line with something said or asked? The folder is worked out as `task-session` does."""
+    usual = os.path.realpath(STATE) == os.path.realpath(f"{HOME}/.local/state/task-session")
+    path = f"{os.environ.get('GI_STATE') or (f'{HOME}/.local/state/gi' if usual else f'{STATE}/gi')}/record.jsonl"
+    try:
+        with open(path, "rb") as f:
+            return any(re.search(rb'"ev": "(said|passed|card|card_end|snooze|phone|topic|session)"', line) for line in f)
+    except FileNotFoundError:
+        return False
+
+
+def check_said(copy):
+    """Stop before going back to a number whose `gi` would send Hermes what was said or asked: it sends every kind of line, those it doesn't know too."""
+    try:
+        with open(f"{copy}/core/hub.py") as f:
+            sends_all = not re.search(r"(?m)^SENT\b", f.read())
+    except FileNotFoundError:
+        return  # from before there was a hub
+    if sends_all and said_in_record():
+        raise Stop(f"the `gi` of {copy} would send Hermes what was said on this Mac, words and all, so it can't be live again. Nothing changed.")
+
+
+def give_back(n, copy):
+    """What was asked and what was said go back to where the older number reads them. Both or neither."""
+    gave = []
+    for what, (file, name) in BACK.items():
+        if os.path.exists(at(f"{VERSIONS}/{n}", file)) and not os.path.exists(at(copy, file)):
+            r = subprocess.run([sys.executable, at(f"{VERSIONS}/{n}", "bin/task-session"), "back", what], capture_output=True, text=True)
+            if r.returncode:
+                for done in gave:
+                    os.remove(f"{STATE}/{done}")  # the next command takes it in again
+                raise Stop(f"what was {dict(held='answered', cards='asked', said='said', topics='kept of the topics')[what]} couldn't be written back for the older number, so nothing changed: {(r.stderr or r.stdout).strip()}")
+            gave.append(name)
+            print(r.stdout.strip())
+
+
+@contextlib.contextmanager
+def or_say_so(n):
+    """What comes after `give_back`. If it breaks off while number `n` is still live, that one takes the cards in again: with the flags there it would show none."""
+    try:
+        yield
+    except BaseException as e:
+        still = live() == n
+        for file, name in BACK.values():
+            if still and os.path.exists(at(f"{VERSIONS}/{n}", file)):
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(f"{STATE}/{name}")
+        if not isinstance(e, (Stop, OSError, subprocess.SubprocessError)):
+            raise
+        now = (f"{n} is still live; its cards are there again within two minutes. Run `global-inbox undo mac` again, or `global-inbox install mac` to go forward" if still
+               else f"{live()} is live, but not all of it is in its place. Run `global-inbox install mac` to go forward; an undo now would go back one number more")
+        raise Stop(f"undo broke off: {e}. {now}.")
+
+
+def undo():
+    n = live()
+    if n == 0:
+        raise Stop("number 0 is live: there is nothing to undo.")
+    with open(f"{VERSIONS}/{n}/.saved/before") as f:
+        back = int(f.read())
+    check_said(f"{VERSIONS}/{back}" if back else REPO)
+    if back == 0:
+        fix_zero()
+        check_places(f"{VERSIONS}/{n}")
+        give_back(n, REPO)
+        with or_say_so(n):
+            subprocess.run(["sh", f"{VERSIONS}/0/restore.sh"], check=True)
+            put_back_later(n)
+    else:
+        if not os.path.isdir(f"{VERSIONS}/{back}"):
+            raise Stop(f"{VERSIONS}/{back} is missing; nothing changed.")
+        check_places(f"{VERSIONS}/{back}")
+        give_back(n, f"{VERSIONS}/{back}")
+        with or_say_so(n):
+            changed, was = [], mod_errors()
+            for path, name in LINKS.items():
+                target = at(f"{VERSIONS}/{back}", name)
+                if os.path.exists(target):
+                    if path.startswith(MODS + "/") and mod_changed(path, target):
+                        changed.append(os.path.basename(path))
+                    point(path, target)
+            put_back_later(n, f"{VERSIONS}/{back}")
+    print(f"{back} is live again (was {n}).")
+    print(reload_note(changed) if back else "mods: put back as they were before the first install; Herdr reloads a panel that changed.")
+    if os.path.exists(f"{VERSIONS}/{n}/.saved/state.json"):
+        print(f"Data was not touched. state.json from before {n}: {VERSIONS}/{n}/.saved/state.json")
+    check()
+
+
+def ssh(command, data=None, capture=False, to=HERMES):
+    sys.stdout.flush()
+    r = subprocess.run(["ssh", to, command], input=data, stdout=subprocess.PIPE if capture else None)
+    if r.returncode:
+        raise Stop(f"Hermes: `{command.split(' && ')[0]}` failed (see above).")
+    return r.stdout.decode().strip() if capture else ""
+
+
+def targets(copy):
+    """(name, file in `copy`, path under Hermes's home, mode): `targets` and the vault's `targets.home` are the list."""
+    rows = []
+    for name in ("targets", HOME_LIST):
+        if not os.path.isfile(f"{copy}/{name}"):
+            raise Stop(f"the list {name} is missing ({'the vault' if name == HOME_LIST else 'the repo'}'s hermes/); nothing changed.")
+        with open(f"{copy}/{name}") as f:
+            for line in f.read().splitlines():
+                if row := re.fullmatch(r'([^:#\s]+):([^:]+):/home/hermes/([^:]+):(\d{3})', line):
+                    rows.append(row.groups())
+                elif line.strip() and not line.startswith("#"):  # skipped, its file would be taken off Hermes
+                    raise Stop(f"a line of {name} can't be read: {line}. Nothing changed.")
+    if not rows:
+        raise Stop("found no targets in hermes/targets; nothing changed.")
+    for name in HERMES_SKILLS:  # the skills are the repo's `skills/`, one row per file, so a skill's folder is its own list
+        for folder, _, files in sorted(os.walk(f"{copy}/skills/{name}")):
+            for file in sorted(files):
+                rel = os.path.relpath(f"{folder}/{file}", copy)
+                mode = "755" if os.access(f"{copy}/{rel}", os.X_OK) else "644"
+                rows.append((f"skill-{name}", rel, f".claude/{rel}", mode))
+    return rows
+
+
+def join_home(folder, repo, vault):
+    """Money and the house are in the vault's `hermes/`: its archive and the repo's into one folder, or a Stop."""
+    names = []
+    for archive in (repo, vault):
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            names.append({m.name for m in tar if not m.isdir()})
+        subprocess.run(["tar", "-x", "-C", folder], input=archive, check=True)
+    if both := sorted(names[0] & names[1]):
+        raise Stop(f"in both folders, the repo's hermes/ and the vault's: {', '.join(both)}. Nothing changed.")
+    join_jobs(folder)
+    if missing := sorted(file for _, file, _, _ in targets(folder) if not file.startswith(("../", "skills/")) and not os.path.isfile(f"{folder}/{file}")):
+        raise Stop(f"listed and missing in both folders of hermes/: {', '.join(missing)}. Nothing changed.")
+    listed = {file for _, file, _, _ in targets(folder)}
+    if left := sorted(n for n in names[1] if n.endswith((".py", ".sh")) and not n.startswith("tests/") and n not in listed):
+        raise Stop(f"in the vault's hermes/ but in neither targets nor {HOME_LIST}, so Hermes wouldn't have it: {', '.join(left)}. Nothing changed.")
+    paths = [path for _, _, path, _ in targets(folder)]
+    if twice := sorted({p for p in paths if paths.count(p) > 1}):
+        raise Stop(f"listed twice in targets and {HOME_LIST}: {', '.join(twice)}. Nothing changed.")
+
+
+def join_jobs(folder):
+    """The vault's lines of `jobs.about.json` (one job a line) into the repo's, each after the last one of its group."""
+    file = f"{folder}/jobs.about.json"
+    if not os.path.isfile(file):
+        return
+    if not os.path.isfile(f"{folder}/{HOME_JOBS}"):
+        raise Stop(f"{HOME_JOBS} is missing in the vault's hermes/; nothing changed.")
+
+    def lines(path):
+        with open(path, encoding="utf-8") as f:
+            return [line.rstrip(",") for line in f.read().splitlines()[1:-1]]
+
+    def one(line):
+        (name, words), = json.loads("{" + line + "}").items()
+        return name, words["group"]
+
+    own, home = lines(file), lines(f"{folder}/{HOME_JOBS}")
+    try:
+        with open(f"{folder}/{HOME_JOBS}", encoding="utf-8") as f:
+            whole = {one(line)[0] for line in home} == set(json.load(f))
+    except (ValueError, KeyError, TypeError):
+        whole = False
+    if not whole:
+        raise Stop(f"{HOME_JOBS} can't be read: one job a line, the brackets on lines of their own. Nothing changed.")
+    if both := sorted({one(line)[0] for line in own} & {one(line)[0] for line in home}):
+        raise Stop(f"in both jobs.about.json and {HOME_JOBS}: {', '.join(both)}. Nothing changed.")
+    for line in home:
+        after = max((i for i, other in enumerate(own) if one(other)[1] == one(line)[1]), default=len(own) - 1)
+        own.insert(after + 1, line)
+    with open(file, "w", encoding="utf-8") as f:
+        f.write("{\n" + ",\n".join(own) + "\n}\n")
+
+
+def release(rows, copy, commit):
+    """The number as a tar: `manifest`, then `files/<path on Hermes>`."""
+    lines = [f"# commit {git('log', '-1', '--format=%h %cs %s', commit[0], repo=REPO)}; rules {git('log', '-1', '--format=%h', commit[1], repo=VAULT)}"]
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as tar:
+        def add(name, data):
+            info = tarfile.TarInfo(name)
+            info.size, info.mode = len(data), 0o644
+            tar.addfile(info, io.BytesIO(data))
+        for _, file, path, mode in sorted(rows, key=lambda t: t[2]):
+            with open(f"{copy}/{file}", "rb") as f:
+                data = f.read()
+            add(f"files/{path}", data)
+            lines.append(f"{hashlib.sha256(data).hexdigest()} {mode} {path}")
+        add("manifest", ("\n".join(lines) + "\n").encode())
+    return out.getvalue()
+
+
+GI = ("bin/gi", "core", "adapters", "bin/ask-video")  # the Mac's `gi` and `ask-video`: what Hermes gets as the rows `../` in `targets`
+HERMES_TESTS = "tests/hermes"
+HOME_LIST, HOME_JOBS = "targets.home", "jobs.about.home.json"  # the vault's part of `targets` and of `jobs.about.json`
+HERMES_CHECK = ".hermes/alerts/modules/system-check.py"
+
+
+def check_hermes():
+    """The Hermes half of `check`, right after an install or undo: the nightly module's own looks, run now.
+    Its `log` lines and the Mac's (`mac-`) are not this install's problem; anything else is. No module yet = couldn't look."""
+    try:
+        out = ssh(f"test -f {HERMES_CHECK} && python3 {HERMES_CHECK}", capture=True)
+    except Stop:
+        print("check: couldn't look at Hermes (no system-check module there, or no answer).")
+        return
+    broken = [l.split("\t", 1)[1].strip() for l in out.splitlines()
+              if "\t" in l and not l.startswith(("#", "mac-")) and not l.endswith("\tlog")]
+    for line in broken:
+        print(f"check: BROKEN: Hermes: {line}")
+    if broken:
+        raise Stop(f"check found {len(broken)} problem(s) on Hermes. To go back: global-inbox undo hermes")
+    print("check: Hermes ok.")
+
+
+def install_hermes():
+    with one_run.queue("`install hermes`", install=True):
+        install_hermes_in_turn()
+
+
+def install_hermes_in_turn():
+    code = (CODE, HERMES_TESTS, "skills", *GI)
+    for repo, folders in ((REPO, code), (VAULT, (RULES,))):
+        if git("status", "--porcelain", "--untracked-files=all", "--", *folders, repo=repo):
+            raise Stop(f"uncommitted changes in {repo}/{' or '.join(folders)}. Commit them first; nothing changed.")
+    commit = (git("log", "-1", "--format=%H", "--", *code, repo=REPO), git("log", "-1", "--format=%H", "--", RULES, repo=VAULT))
+    with tempfile.TemporaryDirectory() as work:
+        archives = [subprocess.run(["git", "-C", REPO, "archive", f"{commit[0]}:{CODE}"], capture_output=True, check=True).stdout,
+                    subprocess.run(["git", "-C", VAULT, "archive", f"{commit[1]}:{RULES}"], capture_output=True, check=True).stdout]
+        for folder in ("copy", f"tried/{CODE}"):  # tests may leave files behind, so they get their own
+            os.makedirs(f"{work}/{folder}")
+            join_home(f"{work}/{folder}", *archives)
+        if subprocess.run(["git", "-C", REPO, "cat-file", "-e", f"{commit[0]}:{HERMES_TESTS}"], capture_output=True).returncode == 0:
+            subprocess.run(["tar", "-x", "-C", f"{work}/tried"], input=subprocess.run(
+                ["git", "-C", REPO, "archive", commit[0], HERMES_TESTS], capture_output=True, check=True).stdout, check=True)
+        for test_file in glob.glob(f"{work}/tried/{CODE}/tests/*"):  # the vault's tests run beside the repo's
+            to = f"{work}/tried/{HERMES_TESTS}/{os.path.basename(test_file)}"
+            if os.path.exists(to):
+                raise Stop(f"{os.path.basename(test_file)} is a test in both, the repo's {HERMES_TESTS} and the vault's hermes/tests. Nothing changed.")
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            os.rename(test_file, to)
+        run_tests(f"{work}/tried", folder=HERMES_TESTS)
+        if subprocess.run(["git", "-C", REPO, "cat-file", "-e", f"{commit[0]}:skills"], capture_output=True).returncode == 0:
+            subprocess.run(["tar", "-x", "-C", f"{work}/copy"], input=subprocess.run(  # the skills ride in the same number
+                ["git", "-C", REPO, "archive", "--prefix=skills/", f"{commit[0]}:skills"], capture_output=True, check=True).stdout, check=True)
+        if subprocess.run(["git", "-C", REPO, "cat-file", "-e", f"{commit[0]}:{GI[0]}"], capture_output=True).returncode == 0:
+            subprocess.run(["tar", "-x", "-C", work], input=subprocess.run(  # beside `copy`, where the `../` rows of `targets` look
+                ["git", "-C", REPO, "archive", commit[0], *git("ls-tree", "--name-only", commit[0], "--", *GI).split()], capture_output=True, check=True).stdout, check=True)
+        # the shapes: the new Hermes code must still give what its readers were tested on
+        os.mkdir(f"{work}/whole")
+        subprocess.run(["tar", "-x", "-C", f"{work}/whole"], input=subprocess.run(
+            ["git", "-C", REPO, "archive", "HEAD"], capture_output=True, check=True).stdout, check=True)
+        run_tests(f"{work}/whole", only=("test_homes.py", "test_seams.py", "test_shapes.py"))
+        rows, own = targets(f"{work}/copy"), gi_user()
+        parts = [(HERMES, [r for r in rows if not (own and is_gi(r))])]
+        if own:  # first, so a stop there leaves hermes's files as they were
+            parts.insert(0, (GI_USER, [r for r in rows if is_gi(r)]))
+        parts = [(to, rows, release(rows, f"{work}/copy", commit)) for to, rows in parts]
+    for to, rows, data in parts:
+        n = send(to, rows, data)  # hermes's is last: its number is the one tagged
+    if f"hermes-{n}" not in git("tag", "--list", "hermes-*", repo=REPO).split():
+        git("tag", f"hermes-{n}", commit[0], repo=REPO)
+    if own:
+        ssh(".local/bin/gi status", to=GI_USER)
+    check_hermes()
+
+
+def gi_user():
+    """Has `gi` a user of its own there?"""
+    return ssh("getent passwd gi || true", capture=True) != ""
+
+
+def is_gi(row):
+    return row[0].split("-")[0] == "gi"
+
+
+def send(to, rows, data):
+    """Store a number in that user's home and make it live. Its number there."""
+    with open(f"{ROOT}/tools/hermes-apply", "rb") as f:
+        tool = f.read()
+    ssh(f"mkdir -p .hermes/releases && cat > {APPLY}.new && chmod 755 {APPLY}.new && mv -f {APPLY}.new {APPLY}", tool, to=to)
+    ssh(f"{APPLY} snapshot", "".join(f"{mode} {path}\n" for _, _, path, mode in rows).encode(), to=to)
+    n = int(ssh(f"{APPLY} receive", data, capture=True, to=to))
+    ssh(f"{APPLY} {n}", to=to)
+    return n
+
+
+def undo_hermes():
+    if gi_user():  # its first number stays: before it, `gi` had no user of its own
+        ssh(f"cd .hermes/releases && if [ \"$(cat $(cat current)/before)\" = 0 ]; then echo 'gi keeps its number: there is none before it.'; else ./apply undo; fi", to=GI_USER)
+    ssh(f"{APPLY} undo")
+    check_hermes()
+
+
+def versions():
+    print("Mac")
+    now = live()
+    print(f"{'*' if now == 0 else ' '} 0  the links as they were before the first install")
+    try:
+        rows = {n: git("log", "-1", "--format=%h %cs %s", tag) for n, tag in tags().items()}
+        for d in os.listdir(VERSIONS) if os.path.isdir(VERSIONS) else []:
+            if d.isdigit() and int(d) and int(d) not in rows:  # from before the repo was started anew
+                rows[int(d)] = (noted(int(d)) or {}).get("line", "no record of its commit")
+        for n, line in sorted(rows.items()):
+            print(f"{'*' if now == n else ' '} {n}  {line}")
+    except settings.Missing as e:  # the numbers' commits are in the repo
+        print(f"  {e}")
+    print("Hermes")
+    try:
+        ssh(f"{APPLY} versions")
+    except Stop:
+        print("  not reachable, or nothing installed yet")
+    except settings.Missing as e:
+        print(f"  {e}")
+
+
+# Made up, all of it: nothing real is ever copied into practice.
+MADE_UP = {
+    ".claude/settings.json": json.dumps({"model": "haiku"}) + "\n",
+    ".claude/projects/-practice/11111111-1111-1111-1111-111111111111.jsonl": json.dumps(
+        {"type": "user", "cwd": "/practice", "timestamp": "2030-01-01T12:00:00Z",
+         "message": {"role": "user", "content": "Which green for the made-up shed?"}}) + "\n",
+    f".config/{at_home.DESK}/soul.md": "You are the practice front desk. Everything here is made up.\n",
+    ".config/gi/settings.json": json.dumps({"me": at_home.ME, "vault": "~/notes", "repos_folder": "~/src",
+        "server": {"hosts": ["practice@127.0.0.1"], "scripts": ".hermes/scripts"},
+        "dashboard": f"http://127.0.0.1:{practice_hermes.DASH}", "page": "https://practice.invalid:8444",
+        "unusual_weeks": "none"}) + "\n",
+    "notes/areas/home/shed/Paint the shed.md":
+        "---\ntype: project\narea: home\nstatus: active\n---\n\n# Paint the shed\n\nMade up, for practice.\n",
+}
+STAND_INS = {"claude": 0, "herdr-app": 0}  # name: exit code; `ssh` runs on the practice Hermes (practice_hermes.py)
+
+
+def practice_home():
+    """Make what is missing from the practice folder; what is there is left alone."""
+    home = os.path.realpath(PRACTICE)
+    repo = json.loads(MADE_UP[".config/gi/settings.json"]) | {"repo": str(REPO)}  # practice runs this repo's own `global-inbox`
+    for path, text in (MADE_UP | {".config/gi/settings.json": json.dumps(repo) + "\n"}).items():
+        if not os.path.exists(f"{home}/{path}"):
+            os.makedirs(os.path.dirname(f"{home}/{path}"), exist_ok=True)
+            with open(f"{home}/{path}", "w") as f:
+                f.write(text)
+    for folder in (".local/bin", ".claude/sessions", ".claude/skills/project/bin", "tmp"):
+        os.makedirs(f"{home}/{folder}", exist_ok=True)
+    for name, code in STAND_INS.items():  # each writes down what it was asked, in asked.log
+        with open(f"{home}/.local/bin/{name}", "w") as f:
+            f.write(f'#!/bin/sh\necho "{name} $*" >> "$HOME/asked.log"\n'
+                    f'echo "practice: {name} is a stand-in" >&2\nexit {code}\n')
+        os.chmod(f.name, 0o755)
+    if not all(os.path.exists(f"{home}/hermes/.hermes/{name}") for name in (".env", "state/private.json")):
+        practice_hermes.build(f"{home}/hermes", practice_hermes.PORT, practice_hermes.DASH)
+    practice_hermes.stand_in_ssh(f"{home}/.local/bin/ssh", f"{home}/hermes")
+    links = {f".local/bin/{n}": f"{REPO}/bin/{n}" for n in ("task-session", "front-desk-hook", "session-start-hook", "global-inbox", "gi", "job", "items")}
+    links[f".local/bin/{at_home.DESK}"] = f"{REPO}/bin/front-desk"
+    links[".claude/skills/project/bin/launch"] = f"{HOME}/.claude/skills/project/bin/launch"
+    links[".local/bin/python3"] = os.path.realpath(sys.executable)
+    for name in ("hc", "node"):
+        real = shutil.which(name, path=f"{BIN}:{os.environ.get('PATH', os.defpath)}")
+        if real:
+            links[f".local/bin/{name}"] = os.path.realpath(real)
+    for path, target in links.items():
+        point(f"{home}/{path}", target)
+    return home
+
+
+def practice(argv):
+    if practice_lock.locked():
+        raise Stop("already in practice.")
+    home = practice_home()
+    env = {"HOME": home, "PATH": f"{home}/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": f"{home}/tmp",
+           "HC_SESSION": "p",  # its own `hc`; a short name, as socket paths have a length limit
+           "PYTHONDONTWRITEBYTECODE": "1", "LANG": os.environ.get("LANG", "en_US.UTF-8"),
+           "TERM": os.environ.get("TERM", "xterm-256color"), practice_lock.MARK: "1"}
+    sys.stdout.flush()
+    locked = practice_lock.command(argv, [home])
+    os.execve(locked[0], locked, env)
+
+
+def main(argv):
+    command = {("install", "mac"): install, ("install", "mac", "--new-values"): lambda: install(True), ("undo", "mac"): undo, ("install", "hermes"): install_hermes,
+               ("undo", "hermes"): undo_hermes, ("versions",): versions, ("check",): lambda: check(compare=True), ("test",): test,
+               ("test", "--tell"): test_and_tell,
+               ("check", "--report"): lambda: check(report=True, compare=True),
+               ("timer", "on"): lambda: timer(True), ("timer", "off"): lambda: timer(False)}.get(tuple(argv))
+    if argv[:1] == ["install"] and sorted(argv[1:]) == ["hermes", "mac"]:
+        command = lambda: install_both(*argv[1:])
+    if argv[:1] == ["test-watch"] and len(argv) == 3:  # these two are how `test --tell` starts its own run
+        command = lambda: watch(argv[1], int(argv[2]))
+    if argv[:1] == ["test-at"] and len(argv) == 2:
+        command = lambda: test(argv[1])
+    if argv[:2] == ["practice", "run"] and argv[2:]:
+        command = lambda: practice(argv[2:])
+    if not command:
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        command()
+    except Stop as e:
+        print(f"global-inbox: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

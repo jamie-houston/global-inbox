@@ -1,0 +1,29 @@
+[
+ {
+  "key": "t9102:64eec6",
+  "task": "t9102",
+  "project": null,
+  "text": "Which colour?",
+  "kind": "choose",
+  "choices": [
+   "red",
+   "blue"
+  ],
+  "recommended": null,
+  "title": "Order the paint",
+  "session": true,
+  "thread": []
+ },
+ {
+  "key": "t9102:c1bd46",
+  "task": "t9102",
+  "project": null,
+  "text": "Is the quote enough?",
+  "kind": "yesno",
+  "choices": [],
+  "recommended": null,
+  "title": "Order the paint",
+  "session": true,
+  "thread": []
+ }
+]

@@ -1,0 +1,42 @@
+{
+ "main": null,
+ "in_main": [],
+ "later": {
+  "*": "2030-01-02"
+ },
+ "answers": {
+  "*": [
+   "Q: a question\nA: an answer"
+  ]
+ },
+ "handover": {
+  "from": "t1",
+  "to": "t2",
+  "took": true
+ },
+ "snoozed": {
+  "*": 1797900000000
+ },
+ "threads": {
+  "*": [
+   {
+    "who": "jordy",
+    "text": "written before lines had a time"
+   },
+   {
+    "who": "jordy",
+    "text": "a word",
+    "at": 1797900000.5
+   }
+  ]
+ },
+ "said_moved": true,
+ "wrapped": true,
+ "begun": {
+  "*": "11111111-2222-3333-4444-555555555555"
+ },
+ "panel_snoozed": [
+  "t1"
+ ],
+ "detail": "pa1b2c3"
+}

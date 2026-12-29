@@ -1,0 +1,107 @@
+{
+ "backlog": [
+  "hermes/cleanup-propose.py",
+  "hermes/reviewlib.py",
+  "hermes/todoist-ops.py",
+  "hermes/tasklines.py",
+  "hermes/rank-mirror.py",
+  "hermes/what-now.py",
+  "hermes/dashboard-build.py",
+  "hermes/dashboard-server.py"
+ ],
+ "important": [
+  "hermes/rank-restore.py",
+  "hermes/todoist-ops.py",
+  "hermes/rank-mirror.py",
+  "hermes/what-now.py"
+ ],
+ "pin": [
+  "hermes/rank-restore.py",
+  "hermes/todoist-ops.py",
+  "hermes/rank-mirror.py",
+  "hermes/what-now.py"
+ ],
+ "waiting": [
+  "hermes/weekly-facts.py",
+  "hermes/todoist-ops.py",
+  "hermes/tasklines.py",
+  "hermes/rank-mirror.py",
+  "hermes/what-now.py",
+  "hermes/dashboard-build.py",
+  "hermes/dashboard-server.py",
+  "hermes/now-push.py",
+  "bin/task-session",
+  "screens/tasks/lib.js",
+  "screens/tasks/main.js"
+ ],
+ "capture": [
+  "hermes/cleanup-propose.py",
+  "hermes/todoist-ops.py",
+  "hermes/rank-mirror.py",
+  "hermes/what-now.py",
+  "hermes/dashboard-build.py",
+  "hermes/dashboard-server.py",
+  "hermes/capture-fast.py"
+ ],
+ "question": [
+  "hermes/cleanup-propose.py",
+  "hermes/task-completion-sweep.py",
+  "hermes/answer-question.py",
+  "hermes/rank-mirror.py",
+  "hermes/what-now.py",
+  "hermes/dashboard-build.py",
+  "hermes/dashboard-server.py",
+  "hermes/capture-fast.py",
+  "screens/questions/parse.js"
+ ],
+ "needs-triage": [
+  "hermes/task-completion-sweep.py",
+  "hermes/weekly-facts.py",
+  "hermes/todoist-ops.py",
+  "hermes/what-now.py",
+  "hermes/dashboard-build.py",
+  "hermes/dashboard-server.py",
+  "bin/task-session"
+ ],
+ "dropped": [
+  "hermes/task-completion-sweep.py",
+  "hermes/reviewlib.py",
+  "hermes/family-requests.py",
+  "hermes/todoist-ops.py"
+ ],
+ "health": [
+  "hermes/dashboard-server.py",
+  "hermes/capture-fast.py"
+ ],
+ "via-family": [
+  "hermes/task-completion-sweep.py",
+  "hermes/weekly-facts.py",
+  "hermes/todoist-ops.py",
+  "hermes/what-now.py",
+  "hermes/dashboard-build.py"
+ ],
+ "via-dashboard": [
+  "hermes/dashboard-server.py"
+ ],
+ "via-page": [
+  "hermes/dashboard-server.py",
+  "hermes/capture-fast.py",
+  "adapters/store_todoist.py"
+ ],
+ "moved-to-backlog": [
+  "hermes/cleanup-propose.py",
+  "hermes/task-completion-sweep.py",
+  "hermes/todoist-ops.py",
+  "hermes/what-now.py"
+ ],
+ "doing": [
+  "hermes/todoist-ops.py",
+  "hermes/what-now.py",
+  "hermes/dashboard-build.py",
+  "hermes/dashboard-server.py",
+  "bin/task-session"
+ ],
+ "agent": [
+  "adapters/store_todoist.py"
+ ]
+}

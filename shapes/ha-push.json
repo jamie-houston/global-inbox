@@ -1,0 +1,25 @@
+{
+ "calls": {
+  "alert": [
+   "A check failed",
+   "The made-up check.",
+   "http://hermes.example/alerts.html#history",
+   "Hermes",
+   "normal"
+  ],
+  "answer": [
+   "\ud83d\udcac Is it on?",
+   "It is on.",
+   "http://hermes.example/index.html#answers",
+   "Hermes",
+   "high"
+  ]
+ },
+ "sent": {
+  "title": "A check failed",
+  "message": "The made-up check.",
+  "url": "http://hermes.example/alerts.html#history",
+  "channel": "Hermes",
+  "priority": "normal"
+ }
+}

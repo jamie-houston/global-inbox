@@ -1,0 +1,23 @@
+# The tests, for a pull request. It runs a stranger's code, so: `pull_request` only (never `pull_request_target`),
+# read-only rights, no secrets, actions pinned to a full commit, and a machine that is thrown away.
+name: check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # some tests run an older version
+          persist-credentials: false
+      - name: The lock works here
+        run: |
+          if ! /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true; then
+            echo "::error::The tests only run locked, and macOS's sandbox-exec doesn't work on this machine, so none ran."
+            exit 1
+          fi
+      - name: The tests, each locked
+        run: /usr/bin/python3 bin/global-inbox test

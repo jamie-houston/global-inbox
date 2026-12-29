@@ -1,0 +1,55 @@
+#!/bin/bash
+# Made by tools/room (global-inbox story 73). The walls round container 201, "room", on the Proxmox host. The container's own settings run this before each
+# start (lxc.hook.pre-start), and it doesn't start if this fails. Only packets from and to the room's own network card are looked at.
+#   room-wall          the walls, shut
+#   room-wall open     for 20 minutes the room may also fetch from the internet, never from the home network: only for installing. It shuts by itself
+#   room-wall gone     no walls (room-undo, once the container is gone)
+# What the room may do: answer ssh from Hermes, ask 1.1.1.1 for a name, and talk to Anthropic's own addresses (platform.claude.com/docs/en/api/ip-addresses).
+# Nothing at home, no other site, no IPv6. The router's outside address is shut with the rest; a rule for home addresses alone would have missed that one.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+ROOM=%ROOM% HERMES=%HERMES% ROUTER=%ROUTER% MAC=%MAC% CARD=veth201i0
+
+case ${1:-} in
+  gone) nft add table bridge room; nft delete table bridge room; exit 0 ;;
+  open) nft add element bridge room door "{ $ROOM timeout 20m }"; exit 0 ;;
+esac
+# All of it or nothing, in one step: `add` and `delete` first, so that it works with and without an older one.
+nft -f - <<END
+add table bridge room
+delete table bridge room
+table bridge room {
+  set claude { type ipv4_addr; flags interval; elements = { 160.79.104.0/23, 153.61.224.0/22 } }
+  set home { type ipv4_addr; flags interval; elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } }
+  set door { type ipv4_addr; flags timeout; }
+  chain leaves {
+    type filter hook prerouting priority -300; policy accept;
+    iifname != "$CARD" accept
+    ether saddr != $MAC drop
+    ether type arp arp saddr ip $ROOM arp daddr ip { $HERMES, $ROUTER } accept
+    ip saddr != $ROOM drop
+    ip daddr $HERMES tcp sport 22 tcp flags & (syn | ack) != syn accept
+    ip daddr $ROUTER icmp type echo-reply accept
+    ip daddr 1.1.1.1 udp dport 53 accept
+    ip daddr 1.1.1.1 tcp dport 53 accept
+    ip daddr @claude tcp dport 443 accept
+    ip saddr @door ip daddr != @home tcp dport { 80, 443 } accept
+    drop
+  }
+  chain arrives {
+    type filter hook postrouting priority 300; policy accept;
+    oifname != "$CARD" accept
+    ether type arp accept
+    ip daddr != $ROOM drop
+    ip saddr $HERMES tcp dport 22 accept
+    ip saddr $ROUTER icmp type echo-request accept
+    icmp type destination-unreachable accept
+    ip saddr 1.1.1.1 udp sport 53 accept
+    ip saddr 1.1.1.1 tcp sport 53 accept
+    ip saddr @claude tcp sport 443 accept
+    ip daddr @door ip saddr != @home tcp sport { 80, 443 } accept
+    drop
+  }
+}
+END

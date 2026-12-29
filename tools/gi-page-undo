@@ -1,0 +1,52 @@
+#!/bin/bash
+# Takes back what gi-page did on Hermes: the page's address goes, the page stops. Needs root. Safe to run again. From the Mac:
+#   ssh root@<proxmox> "pct exec 200 -- bash -s" < tools/gi-page-undo
+# Answers already given stay. The code and page.json stay too, and do nothing.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+
+PORT=8444
+stop() { echo "STOPPED: $*" >&2; exit 1; }
+as() { local who=$1; shift; runuser -u "$who" -- "$@" </dev/null; }
+
+# `serving ours`: what is at our port, or nothing. `serving rest`: everything else, to compare.
+serving() {
+  tailscale serve status --json </dev/null | python3 -I -c '
+import json, sys
+what, port = sys.argv[1:]
+ours, rest = {}, {}
+for key, value in (json.load(sys.stdin) or {}).items():
+    for name, v in (value.items() if isinstance(value, dict) else [("", value)]):
+        (ours if name.split(":")[-1] == port else rest).setdefault(key, {})[name] = v
+print(json.dumps(ours if what == "ours" else rest, sort_keys=True) if what == "rest" or ours else "")' "$1" "$PORT"
+}
+
+main() {
+  local uid run ours before
+  [ "$(id -u)" = 0 ] || stop "this needs root. Nothing was changed."
+
+  # The address first: from then on nothing gets to the page.
+  ours=$(serving ours) before=$(serving rest)
+  if [ -z "$ours" ]; then echo "Port $PORT had no address."
+  else
+    [[ $ours == *'/gi-page.sock"'* ]] || stop "port $PORT is used for something else: $ours. Nothing was changed."
+    tailscale serve --https=$PORT off </dev/null >/dev/null
+    [ -z "$(serving ours)" ] || stop "the address is still there. See \`tailscale serve status\`."
+    [ "$(serving rest)" = "$before" ] || stop "another address changed meanwhile. Before, it was: $before. See \`tailscale serve status\`."
+    echo "The address is gone. The others are as they were."
+  fi
+
+  # The page, and gi's services with nobody signed in.
+  if uid=$(id -u gi 2>/dev/null); then
+    run=/run/user/$uid
+    if [ -S "$run/systemd/private" ]; then as gi env XDG_RUNTIME_DIR="$run" systemctl --user stop gi-page 2>/dev/null || true; fi
+    as gi rm -f /home/gi/.config/systemd/user/default.target.wants/gi-page.service "$run/gi-page.sock"
+    loginctl disable-linger gi
+    if pgrep -u gi -f 'gi page --socket' >/dev/null; then stop "the page still runs: $(pgrep -u gi -f 'gi page --socket' | tr '\n' ' '). It has no address."; fi
+  fi
+  echo "DONE. The page is off. gi itself goes on as before: gi@ and \`gi sync\` still work."
+}
+
+main "$@"

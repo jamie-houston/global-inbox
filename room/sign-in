@@ -1,0 +1,21 @@
+#!/bin/bash
+# Made by tools/room (global-inbox). Saves the sign-in that `claude setup-token` printed on the Mac. From the Mac, in a terminal:
+#   ssh -t root@<proxmox> "pct exec 201 -- /usr/local/sbin/room-sign-in"
+# It shows nothing of what is pasted. Only the user that runs Claude here can read it. Run it again to put a newer one in its place.
+set -euo pipefail
+umask 077
+[ "$(id -u)" = 0 ] && [ -t 0 ] || { echo "STOPPED: this needs root and a terminal (ssh -t). Nothing was changed." >&2; exit 1; }
+printf 'Paste the sign-in (it stays invisible), then press Enter: '
+IFS= read -rs token
+while IFS= read -rs -t 0.5 more; do token+=$more; done  # a narrow window copies it as two lines
+echo
+token=${token//[[:space:]]/}
+[[ $token =~ ^sk-ant-oat[0-9]+-[A-Za-z0-9_-]{80,}$ ]] || { echo "STOPPED: that isn't a whole sign-in from \`claude setup-token\` (it begins with sk-ant-oat). Nothing was changed." >&2; exit 1; }
+printf '%s\n' "$token" >/etc/room/sign-in.new
+chown root:asker /etc/room/sign-in.new
+chmod 640 /etc/room/sign-in.new
+mv /etc/room/sign-in.new /etc/room/sign-in
+date +%F >/etc/room-signed-in.new  # only the day: Hermes gets it with the notes, for the alert before the year is over
+chmod 644 /etc/room-signed-in.new
+mv /etc/room-signed-in.new /etc/room-signed-in
+echo "Saved. A sign-in made today is good until about $(date -d '+365 days' '+%B %-d, %Y'). Whether it works, tools/room tries next."

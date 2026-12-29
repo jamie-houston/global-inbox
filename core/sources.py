@@ -5,7 +5,7 @@
 its own name here. The name is the front of every id, so it stays as it is once used.
 
 The calls, each a start of the program that prints JSON:
-  about          {"kinds": […], "can": {…}, "every": minutes, "level": a stricter one}: the last two only if it wants them
+  about          {"kinds": […], "can": {…}, "every": minutes, "level": a stricter one, "needs": [programs it runs]}: the last three only if it wants them
   list           {"complete": true, "items": […]}: all that is in the list now, as shapes/items.json has them. `complete` false: there is more, or part didn't come
   read REF…      a list with one item for each, in that order, also when it is done, or `gone`: no longer there, or not visible to you. Only here with `text`
   ref-of URL     the id for this address, or null
@@ -16,6 +16,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import signal
 import stat
 import subprocess
@@ -30,6 +31,8 @@ PATIENCE, MOST = 30, 5_000_000  # seconds and bytes one call may take
 EVERY = 5
 SHOWN = 24 * 3600  # seconds that one which left the list is still said
 AT_ONCE = 50  # items asked for in one `read`
+USUAL = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")  # looked in after PATH: a panel has a shorter PATH than a terminal
+HUNG = 30 * 86400  # seconds that an item on a topic stays in its copy without being asked for
 ENDS = {3: "not reachable", 4: "not signed in"}
 SERVER = "here"  # the `hub` setting of the machine that is the hub
 
@@ -146,12 +149,16 @@ def refused(path):
     return None if stat.S_ISREG(found[-1][1].st_mode) and os.access(path, os.X_OK) else "its program can't be run: it isn't a file with chmod +x"
 
 
+def paths():
+    return ":".join([*filter(None, os.environ.get("PATH", "").split(":")), *map(os.path.expanduser, USUAL)])
+
+
 def ask(source, call, *args, aloud=False):
     """What the program says to this call, read as JSON, or Failed. `aloud`: its stderr goes to ours."""
     why = refused(source.run)
     if why:
         raise Failed(why)
-    env = {k: os.environ[k] for k in ("HOME", "PATH", "LANG", *source.env) if k in os.environ}
+    env = {**{k: os.environ[k] for k in ("HOME", "LANG", *source.env) if k in os.environ}, "PATH": paths()}
     try:
         p = subprocess.Popen([source.run, call, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=None if aloud else subprocess.DEVNULL, cwd="/",
                              env={**env, "SOURCE": source.name}, start_new_session=True)
@@ -195,6 +202,12 @@ def about(source, **k):
     if not (isinstance(got, dict) and isinstance(got.get("kinds"), list) and set(map(str, got["kinds"])) <= set(items.KINDS) and isinstance(got.get("can"), dict)
             and all(re.fullmatch("[a-z_]{1,20}", k) for k in got["can"]) and (got.get("every") is None or type(got["every"]) in (int, float) and got["every"] >= 0)):
         raise Failed("broken: what `about` gave isn't as the contract has it")
+    needs = got.get("needs") or []
+    if not isinstance(needs, list) or not all(isinstance(n, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}", n) for n in needs):
+        raise Failed("broken: `needs` in what `about` gave isn't a list of programs")
+    for n in needs:
+        if not shutil.which(n, path=paths()):
+            raise Failed(f"the program `{n}` wasn't found. Install it, or if you have it, put a link to it in ~/.local/bin")
     return {**got, "level": items.strictest(source.level, *([got["level"]] if got.get("level") is not None else []))}
 
 
@@ -236,6 +249,14 @@ def read(source, level, refs, text=True, **k):
     return out
 
 
+def ref_of(source, url):
+    """The id of what is at this address, or None if it is none of this source's."""
+    ref = ask(source, "ref-of", url)
+    if ref is not None and not (items.ref(ref) and ref.startswith(f"{source.name}:")):
+        raise Failed("broken: what `ref-of` gave is no id of its own")
+    return ref
+
+
 def folder():
     return os.path.expanduser("~/.cache/gi")
 
@@ -257,9 +278,22 @@ def copy_of(source):
         return None
 
 
-def drop(source):
+def drop(source, name=None):
     with contextlib.suppress(FileNotFoundError):
-        os.remove(f"{folder()}/{source.name}.json")
+        os.remove(f"{folder()}/{name or source.name}.json")
+
+
+@contextlib.contextmanager
+def writing(source):
+    """One that writes at a time. Gives whether its settings are still what they were when it was asked: it may be private now."""
+    os.makedirs(folder(), mode=0o700, exist_ok=True)
+    os.chmod(folder(), 0o700)
+    lock = os.open(folder(), os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield vars(source) in [vars(s) for s in configured()[0]]
+    finally:
+        os.close(lock)
 
 
 def save(r):
@@ -268,27 +302,21 @@ def save(r):
     if r.level == "private" or r.level == "personal" and not source.keep:
         return drop(source)
     kept, left = ([(i.out("copy", keep=source.keep), at) for i, at in some] for some in (r.seen, r.gone))
-    os.makedirs(folder(), mode=0o700, exist_ok=True)
-    os.chmod(folder(), 0o700)
-    lock = os.open(folder(), os.O_RDONLY)  # one that writes at a time
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if vars(source) not in [vars(s) for s in configured()[0]]:  # its settings changed while it was asked: it may be private now
+    with writing(source) as same:
+        if not same:
             return drop(source)
         there = copy_of(source)
         if not there or not r.at < there.at <= time.time():  # another reading began later and was done sooner: that one stays
             put(source, {"run": source.run, "level": r.level, "at": r.at, "every": r.every, "complete": r.complete, "left_out": sum(i is None for i, _ in kept),
                          "items": [{"at": at, "item": i} for i, at in kept if i], "left": [{"at": at, "item": i} for i, at in left if i]})
-    finally:
-        os.close(lock)
 
 
-def put(source, what):
-    new = f"{folder()}/{source.name}.{secrets.token_hex(4)}.new"
+def put(source, what, name=None):
+    new = f"{folder()}/{name or source.name}.{secrets.token_hex(4)}.new"
     try:
         with open(new, "x", encoding="utf-8", opener=lambda path, flags: os.open(path, flags, 0o600)) as f:
             json.dump(what, f)
-        os.replace(new, f"{folder()}/{source.name}.json")
+        os.replace(new, f"{folder()}/{name or source.name}.json")
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.remove(new)
@@ -303,9 +331,13 @@ def reading(source, now=None):
     elif 0 <= now - old.at < 60 * next(e for e in (source.every, old.every, EVERY) if e is not None):
         return old
     level = source.level
+    with contextlib.suppress(OSError):
+        hung_save(source, level, None, {})  # made stricter in the settings, so its other copy is too
     try:
         says = about(source)
         level = says["level"]
+        with contextlib.suppress(OSError):
+            hung_save(source, level, None, {})
         if old and items.strictest(old.level, level) != old.level:
             old.stricter(level)
             with contextlib.suppress(OSError):
@@ -336,3 +368,80 @@ def reading(source, now=None):
     except OSError:
         r.problem = r.problem or "its copy couldn't be written"
     return r
+
+
+# --- items that hang on a topic: each is asked for by its id, as most are in no list of yours, or not any more ---
+
+def hung_copy(source):
+    """(level, how often it likes to be asked, {the id asked for: (item, when)}) from their file. An item that may be in no copy now counts for all, as in `copy_of`."""
+    try:
+        with open(f"{folder()}/{source.name}.topics.json", encoding="utf-8") as f:  # no source can have a dot in its name
+            kept = json.load(f)
+        level, every = items.strictest(kept["level"], source.level), kept["every"] if type(kept["every"]) in (int, float) else None
+        found = {e["ref"]: (items.take(e["item"], source.name, level), float(e["at"])) for e in kept["items"]}
+        if kept["run"] == source.run and all(i.out("copy", keep=source.keep) for i, _ in found.values()):
+            return level, every, found
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, items.NotAnItem):
+        pass
+    return source.level, None, {}
+
+
+def hung(source, refs, now=None, fresh=False):
+    """(level, why there is nothing newer or None, {ref: (item, when the source last said so)}) of these ids. From the copy what is younger than `every`; the rest is
+    asked anew, and if that fails it is as it was. One that nothing is known of is left out. A repo that was renamed gives the item with its new id, under the old one."""
+    now = now or time.time()  # `fresh`: all of it is asked anew
+    level, likes, old = hung_copy(source)
+    young = 60 * next(e for e in (source.every, likes, EVERY) if e is not None)
+    due = [r for r in dict.fromkeys(refs) if fresh or r not in old or not 0 <= now - old[r][1] < young]
+    problem, new = None, {}
+    if due:
+        try:
+            says = about(source)
+            level, likes = says["level"], says.get("every")
+            learned(source, level)
+            for i, _ in old.values():
+                i.level = items.strictest(i.level, level)
+            new = {r: (i, now) for r, i in zip(due, read(source, level, due, text=False))}
+        except Failed as e:
+            problem = str(e)
+        try:
+            hung_save(source, level, likes, new)
+        except OSError:
+            problem = problem or "its copy couldn't be written"
+    found = {**old, **new}
+    return level, problem, {r: found[r] for r in refs if r in found}
+
+
+def learned(source, level):
+    """How strict the source is by now counts for both its copies at once, whichever of them was being read."""
+    with contextlib.suppress(OSError):
+        hung_save(source, level, None, {})
+        old = copy_of(source)
+        if old and items.strictest(old.level, level) != old.level:
+            old.stricter(level)
+            save(old)
+        elif not old:
+            drop(source)
+
+
+def hung_save(source, level, every, new):
+    """Put what was just read beside what others read meanwhile, the newest of each. With nothing new: only see to it that the file is as strict as `level` and holds nothing too old."""
+    name = f"{source.name}.topics"
+    if level == "private" or level == "personal" and not source.keep:
+        return drop(source, name)
+    if not new and not os.path.exists(f"{folder()}/{name}.json"):
+        return None
+    with writing(source) as same:
+        if not same:
+            return drop(source, name)
+        was, liked, found = hung_copy(source)
+        if not new and items.strictest(was, level) == was and all(time.time() - at < HUNG for _, at in found.values()):
+            return None
+        every = every if new else liked
+        for i, _ in found.values():
+            i.level = items.strictest(i.level, level)
+        there = {r: v for r, v in found.items() if 0 <= time.time() - v[1] < HUNG}  # by the clock now: another reading may have begun after this one
+        there.update({r: v for r, v in new.items() if r not in there or there[r][1] <= v[1]})
+        kept = [(r, i.out("copy", keep=source.keep), at) for r, (i, at) in there.items()]
+        put(source, {"run": source.run, "level": level, "every": every, "items": [{"ref": r, "at": at, "item": i} for r, i, at in kept if i]}, name)
+    return None

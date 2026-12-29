@@ -1,0 +1,804 @@
+{
+ "front_desk": {
+  "id": "front-desk",
+  "kind": "front-desk",
+  "name": "Front desk",
+  "needs": 3,
+  "unfiled": 1,
+  "snoozed": 0,
+  "chips": {
+   "question": 2,
+   "task": 1
+  }
+ },
+ "projects": [
+  {
+   "id": "t9102",
+   "kind": "one-off",
+   "name": "Order the paint",
+   "area": "home",
+   "last": "",
+   "left_off": "picked the colour",
+   "label": null,
+   "folder": null,
+   "sessions": [],
+   "needs": 2,
+   "snoozed": 0,
+   "chips": {
+    "question": 2
+   },
+   "last_line": "picked the colour",
+   "group": "blocked"
+  }
+ ],
+ "items": [
+  {
+   "id": "q:t9102:64eec6",
+   "kind": "question",
+   "project": "t9102",
+   "group": "needs",
+   "needs": true,
+   "waits_for_reply": false,
+   "replied": false,
+   "title": "Order the paint",
+   "text": "Which colour?",
+   "actions": [
+    "answer",
+    "talk",
+    "snooze",
+    "go"
+   ],
+   "key": "t9102:64eec6",
+   "ask": "choose",
+   "choices": [
+    "red",
+    "blue"
+   ],
+   "recommended": null,
+   "thread": [],
+   "at": "2026-12-22T12:00:00-06:00",
+   "buttons": {
+    "show": [
+     {
+      "id": "answer",
+      "label": "red",
+      "value": "red"
+     },
+     {
+      "id": "answer",
+      "label": "blue",
+      "value": "blue"
+     },
+     {
+      "box": "Or type an answer"
+     },
+     {
+      "id": "send",
+      "label": "Send"
+     },
+     {
+      "id": "discuss",
+      "label": "Discuss"
+     },
+     {
+      "id": "off",
+      "label": "Put off",
+      "ask": [
+       [
+        "1 hour",
+        "hour"
+       ],
+       [
+        "Tomorrow",
+        "day"
+       ],
+       [
+        "1 week",
+        "week"
+       ],
+       [
+        "1 month",
+        "month"
+       ]
+      ]
+     },
+     {
+      "id": "go",
+      "label": "Go to session",
+      "mac": true
+     }
+    ],
+    "more": [],
+    "say": ""
+   },
+   "short": "Which colour?",
+   "size": {
+    "secs": 10,
+    "words": "pick one, 10 sec"
+   }
+  },
+  {
+   "id": "q:t9102:c1bd46",
+   "kind": "question",
+   "project": "t9102",
+   "group": "needs",
+   "needs": true,
+   "waits_for_reply": false,
+   "replied": false,
+   "title": "Order the paint",
+   "text": "Is the quote enough?",
+   "actions": [
+    "answer",
+    "talk",
+    "snooze",
+    "go"
+   ],
+   "key": "t9102:c1bd46",
+   "ask": "yesno",
+   "choices": [],
+   "recommended": null,
+   "thread": [],
+   "at": "2026-12-22T12:00:00-06:00",
+   "buttons": {
+    "show": [
+     {
+      "id": "answer",
+      "label": "Yes",
+      "value": "yes"
+     },
+     {
+      "id": "answer",
+      "label": "No",
+      "value": "no"
+     },
+     {
+      "box": "Or type an answer"
+     },
+     {
+      "id": "send",
+      "label": "Send"
+     },
+     {
+      "id": "discuss",
+      "label": "Discuss"
+     },
+     {
+      "id": "off",
+      "label": "Put off",
+      "ask": [
+       [
+        "1 hour",
+        "hour"
+       ],
+       [
+        "Tomorrow",
+        "day"
+       ],
+       [
+        "1 week",
+        "week"
+       ],
+       [
+        "1 month",
+        "month"
+       ]
+      ]
+     },
+     {
+      "id": "go",
+      "label": "Go to session",
+      "mac": true
+     }
+    ],
+    "more": [],
+    "say": ""
+   },
+   "short": "Is the quote enough?",
+   "size": {
+    "secs": 10,
+    "words": "yes or no, 10 sec"
+   }
+  },
+  {
+   "id": "q:demo:asked",
+   "kind": "plan",
+   "project": "t9102",
+   "group": "needs",
+   "needs": true,
+   "waits_for_reply": false,
+   "replied": false,
+   "title": "Order the paint",
+   "text": "Build 07-asked?",
+   "actions": [
+    "approve",
+    "change",
+    "discuss",
+    "snooze"
+   ],
+   "key": "demo:asked",
+   "ask": "plan",
+   "at": "2026-12-22T12:00:00-06:00",
+   "choices": [],
+   "recommended": null,
+   "thread": [],
+   "summary": [
+    "One thing"
+   ],
+   "file": "07-asked",
+   "record": "e71a3891b8aa",
+   "asked_by": "11111111-2222-3333-4444-555555555555",
+   "buttons": {
+    "show": [
+     {
+      "id": "approve",
+      "label": "Approve all",
+      "main": true
+     },
+     {
+      "box": "What should be different?"
+     },
+     {
+      "id": "change",
+      "label": "Change"
+     },
+     {
+      "id": "discuss",
+      "label": "Discuss"
+     },
+     {
+      "id": "off",
+      "label": "Put off",
+      "ask": [
+       [
+        "1 hour",
+        "hour"
+       ],
+       [
+        "Tomorrow",
+        "day"
+       ],
+       [
+        "1 week",
+        "week"
+       ],
+       [
+        "1 month",
+        "month"
+       ]
+      ]
+     },
+     {
+      "id": "go",
+      "label": "Go to session",
+      "mac": true
+     }
+    ],
+    "more": [],
+    "say": ""
+   },
+   "short": "Build 07-asked?",
+   "size": {
+    "secs": 10,
+    "words": "plan, 10 sec"
+   }
+  },
+  {
+   "id": "q:demo:nobody",
+   "kind": "plan",
+   "project": "t9102",
+   "group": "needs",
+   "needs": true,
+   "waits_for_reply": false,
+   "replied": false,
+   "title": "Order the paint",
+   "text": "Build 08-nobody?",
+   "actions": [
+    "approve",
+    "change",
+    "discuss",
+    "snooze"
+   ],
+   "key": "demo:nobody",
+   "ask": "plan",
+   "at": "2026-12-22T12:00:00-06:00",
+   "choices": [],
+   "recommended": null,
+   "thread": [],
+   "summary": [
+    "One thing"
+   ],
+   "file": "08-nobody",
+   "record": "faa775ba700e",
+   "under": "made-up",
+   "buttons": {
+    "show": [
+     {
+      "id": "approve",
+      "label": "Approve all",
+      "main": true
+     },
+     {
+      "box": "What should be different?"
+     },
+     {
+      "id": "change",
+      "label": "Change"
+     },
+     {
+      "id": "discuss",
+      "label": "Discuss"
+     },
+     {
+      "id": "off",
+      "label": "Put off",
+      "ask": [
+       [
+        "1 hour",
+        "hour"
+       ],
+       [
+        "Tomorrow",
+        "day"
+       ],
+       [
+        "1 week",
+        "week"
+       ],
+       [
+        "1 month",
+        "month"
+       ]
+      ]
+     }
+    ],
+    "more": [],
+    "say": ""
+   },
+   "short": "Build 08-nobody?",
+   "size": {
+    "secs": 10,
+    "words": "plan, 10 sec"
+   }
+  },
+  {
+   "id": "t:t9101",
+   "kind": "task",
+   "project": null,
+   "group": "needs",
+   "needs": true,
+   "waits_for_reply": false,
+   "replied": false,
+   "title": "Call the plumber",
+   "text": null,
+   "actions": [
+    "done",
+    "discuss",
+    "snooze",
+    "start",
+    "alone"
+   ],
+   "task": "t9101",
+   "due": "2000-01-01",
+   "deadline": null,
+   "thread": [],
+   "buttons": {
+    "show": [
+     {
+      "id": "done",
+      "label": "Done",
+      "main": true
+     },
+     {
+      "id": "doing",
+      "label": "I'm on it"
+     },
+     {
+      "id": "snooze",
+      "label": "Put off",
+      "ask": [
+       [
+        "1 hour",
+        "hour"
+       ],
+       [
+        "Tomorrow",
+        "day"
+       ],
+       [
+        "1 week",
+        "week"
+       ],
+       [
+        "1 month",
+        "month"
+       ]
+      ]
+     },
+     {
+      "id": "start",
+      "label": "Start a session",
+      "mac": true
+     }
+    ],
+    "more": [
+     {
+      "id": "wait",
+      "label": "Wait until"
+     },
+     {
+      "id": "due",
+      "label": "Date"
+     },
+     {
+      "id": "context",
+      "label": "Place"
+     },
+     {
+      "id": "desk",
+      "label": "Hand to the front desk",
+      "mac": true
+     },
+     {
+      "id": "unattended",
+      "label": "Run unattended",
+      "mac": true
+     },
+     {
+      "id": "discuss",
+      "label": "Discuss",
+      "mac": true
+     },
+     {
+      "id": "store",
+      "label": "Open the task itself"
+     }
+    ],
+    "say": ""
+   }
+  },
+  {
+   "id": "t:t9102",
+   "kind": "task",
+   "project": "t9102",
+   "group": "running",
+   "needs": false,
+   "waits_for_reply": false,
+   "replied": false,
+   "title": "Order the paint",
+   "text": null,
+   "actions": [
+    "done",
+    "discuss",
+    "snooze",
+    "go"
+   ],
+   "task": "t9102",
+   "due": null,
+   "deadline": null,
+   "thread": [],
+   "buttons": {
+    "show": [
+     {
+      "id": "done",
+      "label": "Done",
+      "main": true
+     },
+     {
+      "id": "doing",
+      "label": "I'm on it"
+     },
+     {
+      "id": "snooze",
+      "label": "Put off",
+      "ask": [
+       [
+        "1 hour",
+        "hour"
+       ],
+       [
+        "Tomorrow",
+        "day"
+       ],
+       [
+        "1 week",
+        "week"
+       ],
+       [
+        "1 month",
+        "month"
+       ]
+      ]
+     },
+     {
+      "id": "start",
+      "label": "Start a session",
+      "mac": true
+     }
+    ],
+    "more": [
+     {
+      "id": "backlog",
+      "label": "Move to backlog"
+     },
+     {
+      "id": "wait",
+      "label": "Wait until"
+     },
+     {
+      "id": "due",
+      "label": "Date"
+     },
+     {
+      "id": "context",
+      "label": "Place"
+     },
+     {
+      "id": "desk",
+      "label": "Hand to the front desk",
+      "mac": true
+     },
+     {
+      "id": "unattended",
+      "label": "Run unattended",
+      "mac": true
+     },
+     {
+      "id": "discuss",
+      "label": "Discuss",
+      "mac": true
+     },
+     {
+      "id": "store",
+      "label": "Open the task itself"
+     }
+    ],
+    "say": ""
+   }
+  },
+  {
+   "id": "t:t9105",
+   "kind": "task",
+   "project": null,
+   "group": "other",
+   "needs": false,
+   "waits_for_reply": false,
+   "replied": false,
+   "title": "Paint the shed",
+   "text": null,
+   "actions": [
+    "done",
+    "discuss",
+    "snooze",
+    "start",
+    "alone",
+    "backlog"
+   ],
+   "task": "t9105",
+   "due": null,
+   "deadline": "2000-02-01",
+   "thread": [],
+   "buttons": {
+    "show": [
+     {
+      "id": "done",
+      "label": "Done",
+      "main": true
+     },
+     {
+      "id": "doing",
+      "label": "I'm on it"
+     },
+     {
+      "id": "snooze",
+      "label": "Put off",
+      "ask": [
+       [
+        "1 hour",
+        "hour"
+       ],
+       [
+        "Tomorrow",
+        "day"
+       ],
+       [
+        "1 week",
+        "week"
+       ],
+       [
+        "1 month",
+        "month"
+       ]
+      ]
+     },
+     {
+      "id": "start",
+      "label": "Start a session",
+      "mac": true
+     }
+    ],
+    "more": [
+     {
+      "id": "backlog",
+      "label": "Move to backlog"
+     },
+     {
+      "id": "wait",
+      "label": "Wait until"
+     },
+     {
+      "id": "due",
+      "label": "Date"
+     },
+     {
+      "id": "context",
+      "label": "Place"
+     },
+     {
+      "id": "desk",
+      "label": "Hand to the front desk",
+      "mac": true
+     },
+     {
+      "id": "unattended",
+      "label": "Run unattended",
+      "mac": true
+     },
+     {
+      "id": "discuss",
+      "label": "Discuss",
+      "mac": true
+     },
+     {
+      "id": "store",
+      "label": "Open the task itself"
+     }
+    ],
+    "say": ""
+   }
+  }
+ ],
+ "groups": {
+  "blocked": [
+   "t9102"
+  ],
+  "running": [],
+  "touched": [],
+  "history": []
+ },
+ "snoozed": [
+  {
+   "id": "q:demo:later",
+   "kind": "plan",
+   "project": "t9102",
+   "title": "Order the paint",
+   "until": 1798027200000,
+   "text": "Build 09-later?",
+   "summary": [
+    "One thing"
+   ],
+   "record": "17bd07271ad8",
+   "buttons": {
+    "show": [
+     {
+      "id": "back",
+      "label": "Bring it back",
+      "main": true,
+      "mac": true
+     }
+    ],
+    "more": [],
+    "say": ""
+   },
+   "at": "2026-12-20T15:00:00+00:00"
+  },
+  {
+   "id": "q:demo:paint",
+   "kind": "question",
+   "project": "t9102",
+   "title": "Order the paint",
+   "until": 1798027200000,
+   "text": "Paint it later?",
+   "buttons": {
+    "show": [
+     {
+      "id": "back",
+      "label": "Bring it back",
+      "main": true,
+      "mac": true
+     }
+    ],
+    "more": [],
+    "say": ""
+   },
+   "at": "2026-12-20T15:00:00+00:00"
+  },
+  {
+   "id": "t:t9105",
+   "kind": "task",
+   "project": null,
+   "title": "Paint the shed",
+   "until": 1798027200000,
+   "under": "made-up",
+   "buttons": {
+    "show": [
+     {
+      "id": "done",
+      "label": "Done",
+      "main": true
+     },
+     {
+      "id": "doing",
+      "label": "I'm on it"
+     },
+     {
+      "id": "snooze",
+      "label": "Put off",
+      "ask": [
+       [
+        "1 hour",
+        "hour"
+       ],
+       [
+        "Tomorrow",
+        "day"
+       ],
+       [
+        "1 week",
+        "week"
+       ],
+       [
+        "1 month",
+        "month"
+       ]
+      ]
+     },
+     {
+      "id": "start",
+      "label": "Start a session",
+      "mac": true
+     }
+    ],
+    "more": [
+     {
+      "id": "backlog",
+      "label": "Move to backlog"
+     },
+     {
+      "id": "wait",
+      "label": "Wait until"
+     },
+     {
+      "id": "due",
+      "label": "Date"
+     },
+     {
+      "id": "context",
+      "label": "Place"
+     },
+     {
+      "id": "desk",
+      "label": "Hand to the front desk",
+      "mac": true
+     },
+     {
+      "id": "unattended",
+      "label": "Run unattended",
+      "mac": true
+     },
+     {
+      "id": "discuss",
+      "label": "Discuss",
+      "mac": true
+     },
+     {
+      "id": "store",
+      "label": "Open the task itself"
+     }
+    ],
+    "say": ""
+   }
+  }
+ ],
+ "unsent": 0,
+ "tasks_as_of": null
+}

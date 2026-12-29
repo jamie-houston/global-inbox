@@ -5,9 +5,15 @@
 // Herdr keeps with the view.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, ScrollHandle } from "gpui-base";
+import { EVERY, itemsView, kept } from "./items.js";
 import { exec, theme } from "herdr";
 import * as lib from "./lib.js";
 import { bubble, freshLine, note } from "./talks.js";
+
+const LIT = 2000; // ms that the new thing gone to stands out
+
+/** What is drawn into a list of its own first: a thing's place in it is what Herdr scrolls to. */
+export const kidsOf = () => ({ kids: [], child(x) { this.kids.push(x); return this; } });
 
 const idsOf = (entries) => entries.filter((x) => x.row).map((x) => x.row.id);
 
@@ -36,10 +42,12 @@ export class Topics {
     this.reading = null; // {key, text} of the note that is open under its line
     this.decided = new Map(); // a Decisions page's name -> {raw, got, error}: what was read of the project's decisions.md
     this.reads = new Set(); // the pages whose file is being read
+    this.items = new Map(); // a topic's name -> {ids, at, got, error}: what was read of the issues and pull requests on it
     this.page = ScrollHandle.new(); // where the right side is scrolled to
     this.deep = ScrollHandle.new(); // narrow: a topic's own, so its project's page keeps its place under it
     this.sideScroll = ScrollHandle.new(); // and the left side's, for when a page takes its place
     this.inside = false; // narrow: the page is showing, not the list of projects
+    this.lit = null; // {name, key}: the new thing on a topic's page that was just gone to
     this.found = null; // the opened card's place in the list, {at, last}, until it has been brought into the window
   }
 
@@ -182,6 +190,7 @@ export class Topics {
     this.look(name, cx);
     if (name && name !== lib.JOBS) this.view.sayBox(name); else if (!name) this.lookOn(proj, cx);
     this.readDecided(cx);
+    this.readItems(cx);
     this.proj = proj;
     this.view.projectBox(proj);
     this.view.pick = null;
@@ -387,6 +396,7 @@ export class Topics {
   }
 
   head(box, words) {
+    this.headAt = box.kids?.length;
     return box.child(div().px(10).pt(10).pb(2).text_size(11.5).font_semibold().text_color(theme().dim).child(words));
   }
 
@@ -444,7 +454,7 @@ export class Topics {
     const opened = this.opened, key = this.key(side);
     // a card a link opened leads the list
     const lead = view.lead && view.lead.id === view.pick && !this.opened && key === null ? view.lead : null;
-    const list = { kids: [], child(x) { this.kids.push(x); return this; } }; // the card's place in it is what Herdr scrolls to
+    const list = kidsOf();
     const all = !opened && key === null, tasks = all && this.mode === "tasks";
     if (all) out.child(view.halves());
     else if (view.views.here) out.child(view.views.pageRow());
@@ -479,7 +489,7 @@ export class Topics {
     const list = lib.newsList(this.data, (p) => view.shows(p), opened, key);
     if (!list.length && (!opened || opened.startsWith("card:") || opened.startsWith(lib.DEC))) return;
     const bar = h_flex().gap(8).items_center().px(10).py(4).border_b(1).border_color(t.border).child(div().flex_1());
-    if (!list.length) return out.child(bar.child(div().text_size(12).text_color(t.dim).child("Nothing new")));
+    if (!list.length) return out.child(bar.child(div().text_size(12).text_color(t.dim).child(lib.topicOf(this.data, opened) ? "Nothing new on other topics" : "Nothing new")));
     bar.child(view.button("news-list", `${list.length} with news`, (cx) => { this.news = !this.news; cx.notify(); }, this.news))
       .child(view.button("news-next", "Next new ›", (cx) => this.show(list[0].name, cx, list[0].key), true));
     out.child(bar);
@@ -494,6 +504,28 @@ export class Topics {
     this.found = this.view.reveal = null;
     this.scroll.scroll_to_item(found.last);
     cx.timer.after(50, (cx) => { this.scroll.scroll_to_item(found.at); cx.notify(); });
+  }
+
+  /** To the first new thing on a topic's page, by the same two steps, and it stands out for a moment: also when it was in sight already.
+   *  Herdr takes only the last thing asked for before a frame, so the second step waits until the page has moved: else it stops at the
+   *  window's lower edge. `first`: {key, at}, the place among `kids` of its heading, or its own. */
+  toNew(name, first, kids, scroll, cx) {
+    if (!first) return;
+    this.lit = { name, key: first.key };
+    this.unlight?.cancel();
+    this.unlight = cx.timer.after(LIT, (cx) => { this.lit = null; cx.notify(); });
+    if (kids) {
+      const from = scroll.offset().y;
+      const back = (tries) => (cx) => {
+        const y = scroll.offset().y, moved = y !== from || y + scroll.viewport_size().height >= scroll.content_size().height - 24; // the list's own foot isn't scrolled to
+        if (!moved && tries) return void cx.timer.after(50, back(tries - 1));
+        scroll.scroll_to_item(first.at);
+        cx.notify();
+      };
+      scroll.scroll_to_item(kids.length - 1);
+      cx.timer.after(50, back(20));
+    }
+    cx.notify();
   }
 
   /** A picked card that no line of the list stands for: answered with words still in its box, or one that isn't due. */
@@ -634,12 +666,13 @@ export class Topics {
   talkLines(box, key, name, mark) {
     const t = theme(), view = this.view, p = this.data.projects.find((p) => (p.project ?? "") === (key ?? ""));
     const all = lib.footTalks(this.data, key, name, Date.now(), name ? (this.was?.name === name ? this.was.since : undefined) : this.wasOn?.key === key ? this.wasOn.since : undefined);
-    const fold = `talks:${name ?? key}`, older = all.length - 10 + (name ? 0 : p?.older_quick ?? 0);
-    const shown = all.slice(0, this.folds.has(fold) ? lib.ROWS_MOST : 10);
+    const most = name ? Math.min(lib.ROWS_MOST, Math.max(10, all.findLastIndex((x) => x.fresh) + 1)) : 10; // on a topic nothing new is left out
+    const fold = `talks:${name ?? key}`, older = all.length - most + (name ? 0 : p?.older_quick ?? 0);
+    const shown = all.slice(0, this.folds.has(fold) ? lib.ROWS_MOST : most);
     for (const x of shown) {
-      if (x.fresh) mark?.();
+      if (x.fresh) mark?.(`talk:${x.id}`);
       this.talkAt.set(x.id, box.kids?.length ?? 0);
-      box.child(h_flex().id(`talk-${x.id}`).w_full().min_w(0).gap(8).px(10).py(3).cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => this.showTalk(x.id, key, cx))
+      box.child(this.light(name, `talk:${x.id}`, h_flex().id(`talk-${x.id}`)).w_full().min_w(0).gap(8).px(10).py(3).cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => this.showTalk(x.id, key, cx))
         .child(div().flex_none().w(8).h(8).mt(5).rounded(4).border(1).border_color(x.fresh ? t.accent : t.border).bg(x.fresh ? t.accent : t.background))
         .child(v_flex().flex_1().min_w(0).child(div().w_full().min_w(0).truncate().text_size(view.big(13)).font_semibold().child(x.title))
           .child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child([x.under, x.on, x.newest].filter(Boolean).join(" · "))))
@@ -764,10 +797,10 @@ export class Topics {
   }
 
   /** An answer the search found, at the right: in its topic, else by itself with the way to its project. */
-  answer(box, id) {
+  answer(box, id, scroll) {
     const t = theme(), a = this.data?.answers?.find((x) => x.id === id);
     if (!a) return box.child(div().px(10).text_size(12.5).text_color(t.dim).child("That one is gone from the list."));
-    if (a.topic) return this.one(box, a.topic, false, new Set(["answers"]));
+    if (a.topic) return this.one(box, a.topic, false, new Set(["answers"]), scroll);
     const key = a.project ?? "", words = (x, size = 13, color = t.foreground) => div().px(10).w_full().min_w(0).text_size(size).text_color(color).child(x);
     box.child(words("Your answer, on no topic", 16));
     if (a.about) box.child(words(a.about, 13, t.muted));
@@ -871,6 +904,44 @@ export class Topics {
     });
   }
 
+  /** What hangs on the topic whose page shows, also one the search found: when it opens, with Refresh (`force`), and every few minutes. */
+  readItems(cx, force = false) {
+    const pick = this.view.sought ? this.view.pick : null, name = pick?.startsWith("p:") ? pick.slice(2) : this.open;
+    const ids = JSON.stringify((lib.topicOf(this.data, name)?.items ?? []).map((i) => i.ref)), was = this.items.get(name), key = `items:${name}`;
+    if (ids === "[]" || this.reads.has(key) || (!force && was?.ids === ids && Date.now() - was.at < EVERY)) return;
+    this.reads.add(key);
+    const at = Date.now();
+    cx.spawn(async (cx) => {
+      let next;
+      try {
+        const r = await this.view.session(["topic-items", ...(force ? ["--now"] : []), "--", name], 100000); // a source has 30 s for each of its two answers
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `task-session topic-items exited ${r.code}`);
+        next = { ids, at, got: kept(JSON.parse(r.stdout), was?.got) };
+      } catch (e) {
+        next = { ids, at, got: was?.got, error: lib.plain(e?.message ?? e) };
+      }
+      this.reads.delete(key);
+      this.items.set(name, next);
+      cx.notify();
+    });
+  }
+
+  /** One line each: what it is called, how it is, whose turn. A press opens it where it lives. */
+  itemLines(box, name) {
+    const t = theme(), v = itemsView(lib.topicOf(this.data, name)?.items, this.items.get(name));
+    if (!v) return;
+    box.child(h_flex().items_center().w_full().px(10).pt(10).pb(2).text_size(11.5).text_color(t.dim).child(div().flex_1().min_w(0).font_semibold().child("Issues and pull requests"))
+      .child(div().flex_none().child(v.when)));
+    for (const x of v.notes) box.child(div().px(10).w_full().min_w(0).text_size(12).text_color(t.muted).child(x));
+    for (const x of v.rows) {
+      const line = h_flex().id(`item-${x.ref}`).w_full().min_w(0).flex_wrap().items_center().gap(8).px(10).py(3).child(this.view.dot(x.dot))
+        .child(div().flex_1().min_w(180).text_size(this.view.big(13)).font_semibold().child(x.title));
+      if (x.says) line.child(div().min_w(0).text_size(this.view.big(12.5)).text_color(t.muted).child(x.says));
+      if (x.id || x.when) line.child(div().min_w(0).text_size(12).text_color(t.dim).child([x.id, x.when].filter(Boolean).join(" · ")));
+      box.child(x.url ? line.cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => cx.spawn(async () => { await exec("open", [x.url]); })) : line);
+    }
+  }
+
   openNote(got, cx) {
     cx.spawn(async (cx) => {
       const r = await exec("open", [lib.obsidianUrl(got)]);
@@ -939,8 +1010,8 @@ export class Topics {
   }
 
   /** One topic, into `box`: on top where it stands, then steps and tasks beside your answers, then what came out. `back`: with the way
-   *  back to its project, which a search result doesn't have. `whole`: the lists shown whole from the start. */
-  one(box, name, back = true, whole = new Set()) {
+   *  back to its project, which a search result doesn't have. `whole`: the lists shown whole from the start. `scroll`: what `box` follows. */
+  one(box, name, back = true, whole = new Set(), scroll = this.scroll) {
     if (name.startsWith(lib.DEC)) return this.decisions(box, name, back);
     if (name.startsWith(lib.TALKPAGE)) return this.talkPage(box, name.slice(lib.TALKPAGE.length), back);
     const t = theme(), all = new Set([...whole, ...["answers", "came"].filter((k) => this.folds.has(`${k}:${name}`))]);
@@ -957,16 +1028,22 @@ export class Topics {
     if (this.told) box.child(text(this.told, t.working, 12));
     if (c.description) box.child(text(c.description));
     for (const x of c.strip) box.child(text(x));
-    let jump = null; // where the first new thing stands, once it is drawn
-    if (c.news) box.child(h_flex().px(10).pt(2).child(this.view.button("new-here", `${c.news} new since you looked, ${c.looked} ↓`, () => jump !== null && this.scroll.scroll_to_item(jump))));
+    let first = null; // the first new thing, once it is drawn
+    if (c.news) box.child(h_flex().px(10).pt(2).child(this.view.button("new-here", `${c.news} new since you looked, ${c.looked} ↓`, (cx) => this.toNew(c.name, first, box.kids, scroll, cx))));
     if (c.about && !c.description) box.child(text(c.about, t.muted));
-    const mark = () => { if (jump === null) jump = box.kids ? box.kids.length : null; }; // the first of them counts
-    if (c.asked) mark();
-    for (const x of c.cards) this.card(box, x);
+    this.headAt = undefined;
+    const mark = (key) => { const at = box.kids?.length; first ??= { key, at: this.headAt === at - 1 ? at - 1 : at }; }; // with its heading, if that is right above
+    c.cards.forEach((x, i) => {
+      if (i === c.asked) mark(`card:${x.id}`);
+      const drawn = kidsOf();
+      this.card(drawn, x);
+      for (const el of drawn.kids) box.child(this.light(c.name, `card:${x.id}`, el));
+    });
     if (c.close) {
       box.child(h_flex().flex_wrap().gap(8).items_center().px(10).py(3).child(div().flex_1().min_w(160).text_size(this.view.big(13)).child(c.close.words))
         .child(this.view.button(`close-task-${c.name}`, c.close.button, (cx) => this.run(c.close.args, cx))));
     }
+    this.itemLines(box, c.name);
     const column = () => v_flex().flex_1().min_w(260);
     const facts = h_flex().flex_wrap().items_start().w_full();
     const steps = column(), answers = column();
@@ -982,12 +1059,10 @@ export class Topics {
       }
       facts.child(steps);
     }
-    if (c.answers.list.length) {
-      this.head(answers, "Your answers");
-      this.earlier(answers, "answers", name, c.answers.more);
-      for (const a of c.answers.list) {
-        if (a.fresh) mark();
-        answers.child(v_flex().px(10).py(2).w_full()
+    const answered = (answers, list) => {
+      for (const a of list) {
+        if (a.fresh) mark(`answer:${a.id}`);
+        answers.child(this.light(c.name, `answer:${a.id}`, v_flex()).px(10).py(2).w_full()
           .child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(a.about))
           .child(h_flex().gap(8).w_full().child(div().flex_1().min_w(0).text_size(this.view.big(13)).font_semibold().child(a.text))
             .child(div().flex_none().text_size(12).text_color(a.fresh ? t.accent : t.dim).child(a.fresh ? `new · ${a.when}` : a.when))
@@ -999,9 +1074,19 @@ export class Topics {
           .child(this.view.holds.has(`change:${a.id}`) ? this.view.button("change-undo", "Undo (sending in a moment)", (cx) => this.view.unhold(`change:${a.id}`, cx), true)
             : this.view.button("change-send", "Send", (cx) => this.change(a.id, cx), true)));
       }
+    };
+    const known = c.answers.list.filter((a) => !a.fresh), fresh = c.answers.list.filter((a) => a.fresh);
+    if (known.length || c.answers.more) {
+      this.head(answers, "Your answers");
+      this.earlier(answers, "answers", name, c.answers.more);
+      answered(answers, known);
       facts.child(answers);
     }
-    if (c.answers.list.length || c.steps.length || c.tasks.length) box.child(facts);
+    if (known.length || c.answers.more || c.steps.length || c.tasks.length) box.child(facts);
+    if (fresh.length) { // on the page itself: Herdr scrolls to no single line of the columns
+      this.head(box, "Your answers, new since you looked");
+      answered(box, fresh);
+    }
     if (c.decided.length) {
       this.head(box, "What you decided on");
       for (const x of c.decided) this.decision(box, name, x);
@@ -1011,12 +1096,12 @@ export class Topics {
       this.earlier(box, "came", name, c.came.more);
       let divided = false;
       for (const x of c.came.list) {
+        if (x.fresh || x.thread?.some((m) => m.fresh)) mark(`came:${x.id}`);
         if (x.fresh && !divided) {
           divided = true;
-          mark();
           box.child(div().px(10).pt(4).text_size(11.5).font_semibold().text_color(t.accent).child("New since you looked"));
         }
-        const row = v_flex().px(10).py(2).w_full().child(h_flex().gap(10).w_full()
+        const row = this.light(c.name, `came:${x.id}`, v_flex()).px(10).py(2).w_full().child(h_flex().gap(10).w_full()
           .child(x.note ? div().flex_1().min_w(0).text_size(this.view.big(13)).id(x.id).cursor_pointer().hover((s) => s.text_color(t.accent)).child(x.text).on_click((_e, cx) => this.read(name, x.note, cx))
             : div().flex_1().min_w(0).text_size(this.view.big(13)).child(x.text))
           .child(div().flex_none().text_size(12).text_color(t.dim).child(x.when)));
@@ -1050,6 +1135,9 @@ export class Topics {
     if (off) box.child(off.ask.reduce((list, b) => list.child(press(b)), row().pt(6)));
     return box;
   }
+
+  /** `el`, with a ground of its own while it is the new thing just gone to. */
+  light(name, key, el) { return this.lit?.key === key && this.lit.name === name ? el.bg(theme().selected) : el; }
 
   moreButton(id, key) {
     const open = this.more === key;

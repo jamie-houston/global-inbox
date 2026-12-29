@@ -1,0 +1,271 @@
+"""Hermes's jobs as one list (global-inbox), for `GET /api/jobs`, and the one rule for a job that isn't well, which the alert
+module `hermes-jobs` uses too. Also `POST /api/jobs`: Run now, Pause and Turn on again (`press`). Read when asked; no copy is kept. The words are `jobs.about.json`, their only home: time, state, model and
+last run come from Hermes's own list, systemd and the usage file."""
+import json
+import os
+import re
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CRON = Path("/home/hermes/.hermes/cron")
+STATE = Path("/home/hermes/.hermes/state/model-prices.json")
+TIMERS = ("hermes-backup", "hermes-update-check")  # systemd user timers: jobs too, but not in Hermes's list
+LATE = timedelta(minutes=20)
+DAY = 86400
+HERMES = "/home/hermes/.local/bin/hermes"
+WAIT = 15  # seconds Run now waits for Hermes to say how it went; a job that asks an AI takes minutes
+TWICE = 60  # seconds a Run now is remembered, so that pressed twice counts once
+NOT_A_BUTTON = "That job has no such button. Nothing was done."
+NOT_DONE, NOT_ASKED = "Not done. Hermes didn't take it.", "Not done. Hermes couldn't be asked."
+PRESSING, PRESSED, RUNNING = threading.Lock(), {}, {}  # one press at a time; name -> (when, answer); name -> the run still going
+
+
+def trouble(job, now):
+    """What is wrong with a job that is on: [(kind, mark, words)], kind `err`, `deliv` or `behind`. `mark` tells one time from the next."""
+    out = []
+    status, lost = job.get("last_status"), job.get("last_delivery_error")
+    ran_well = status in (None, "ok") or status == "delivery_failed" and lost  # that one is said below
+    stopped = job.get("state") == "error" or not job.get("next_run_at") and (job.get("schedule") or {}).get("kind") in ("cron", "interval")
+    if not ran_well or stopped:
+        said = job.get("last_error") or (status if not ran_well else "no next run is planned")
+        out.append(("err", job.get("last_run_at"), " ".join(said.split())))
+    if lost:
+        out.append(("deliv", job.get("last_run_at"), " ".join(lost.split())))
+    due = job.get("next_run_at")
+    if due and datetime.fromisoformat(due) < now - LATE:
+        out.append(("behind", due, ""))
+    return out
+
+
+def moment(words):
+    return int(datetime.fromisoformat(words).timestamp()) if words else None
+
+
+def cost(rows, prices, now):
+    """{run, month} in dollars at list price, or None. It leaves out cheaper cached input and dearer long calls: about, not exactly."""
+    if not rows or any(r.get("model") not in prices for r in rows):
+        return None
+    spent = sum(r["prompt_tokens"] * prices[r["model"]][0] + r["completion_tokens"] * prices[r["model"]][1] for r in rows)
+    return {"run": spent / len(rows), "month": spent}
+
+
+def buttons(about, on):
+    """What may be pressed on a job now. `press` in its words is the whole list of what it allows; one that is off can only go on again."""
+    may = about.get("press", [])
+    if on:
+        return [do for do in ("run", "pause") if do in may]
+    return ["resume"] if "pause" in may else []
+
+
+def listing(jobs, words, audit, prices, timers, now):
+    """One dict a job that is on, or is off and has words. Only these fields leave here. An error is whole: who shows it checks it first,
+    and cuts it after (`adapters/jobs_dashboard.py`)."""
+    since = min((datetime.fromisoformat(r["ts"].replace("Z", "+00:00")) for r in audit), default=now)
+    days = max((now - since) / timedelta(days=1), 1)
+    out = []
+
+    def add(ident, about, when, last, status, error="", ai=False, price=None, press=()):
+        out.append({"id": ident, "name": about.get("name") or ident, "group": about.get("group") or "do", "what": about.get("what") or "no description yet",
+                    "result": about.get("result", ""), "link": about.get("link", ""), "when": when, "last": last, "status": status, "error": error,
+                    "ai": ai, "cost": price, "press": list(press)})
+
+    for j in jobs:
+        about, on = words.get(j["name"], {}), j.get("enabled", True)
+        if not on and not about:
+            continue
+        found = {kind: said for kind, _, said in trouble(j, now)} if on else {}
+        status = ("off" if not on else "failed" if "err" in found else "undelivered" if "deliv" in found else
+                  "behind" if "behind" in found else "ok" if j.get("last_run_at") else "new")
+        price = cost([r for r in audit if r.get("job_id") == j.get("id")], prices, now)
+        add(j["name"], about, j.get("schedule_display", ""), moment(j.get("last_run_at")), status, found.get("err") or found.get("deliv") or "",
+            bool(not j.get("no_agent") or about.get("ai")), price and {"run": price["run"], "month": price["month"] * 30 / days}, buttons(about, on))
+    for t in timers:
+        about = words.get(t["name"], {})
+        # nobody pauses these: one that is off has stopped
+        error = "its timer is off, or can't be asked" if not t["on"] else "its last run failed" if not t["ok"] else ""
+        add(t["name"], about, t["when"], t["last"], "failed" if error else "ok" if t["last"] else "new", error)
+    return out
+
+
+# --- what is read ---
+
+WEEKDAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+
+
+def calendar(words):
+    """An `OnCalendar` of one day a week or every day, as a cron line; anything else as it is."""
+    m = re.fullmatch(r"(?:(\w{3}) )?\*-\*-\* (\d\d):(\d\d):\d\d", words)
+    if not m or m[1] and m[1] not in WEEKDAYS:
+        return words
+    return f"{int(m[3])} {int(m[2])} * * {WEEKDAYS.index(m[1]) if m[1] else '*'}"
+
+
+def timers_said(show, names):
+    """What `systemctl show` said of each timer and its service."""
+    units = {}
+    for block in show.split("\n\n"):
+        unit = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        units[unit.get("Id")] = unit
+    out = []
+    for name in names:
+        timer, service = units.get(f"{name}.timer", {}), units.get(f"{name}.service", {})  # not there: said as off, not left out
+        when = re.search(r"OnCalendar=(.*?) ;", timer.get("TimersCalendar", ""))
+        ran = re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", timer.get("LastTriggerUSec", ""))
+        out.append({"name": name, "on": timer.get("ActiveState") == "active", "when": calendar(when[1]) if when else "",
+                    "ok": service.get("Result", "success") == "success",
+                    "last": int(datetime.strptime(ran[0], "%Y-%m-%d %H:%M:%S").timestamp()) if ran else None})
+    return out
+
+
+def fetch_prices():
+    with urllib.request.urlopen("https://openrouter.ai/api/v1/models", timeout=10) as r:  # public, and nothing of ours is sent
+        return {m["id"]: [float(m["pricing"]["prompt"]), float(m["pricing"]["completion"])] for m in json.load(r)["data"]}
+
+
+def prices(file, fetch, now):
+    """{model: [a token in, a token out]}, asked for at most once a day; the last ones stay when asking fails."""
+    try:
+        kept = json.loads(file.read_text())
+    except (OSError, ValueError):
+        kept = {"asked": 0, "prices": {}}
+    if now - kept["asked"] >= DAY:
+        kept["asked"] = now
+        try:
+            kept["prices"] = fetch()
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print(f"model prices weren't read: {type(e).__name__}")
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.with_suffix(".new").write_text(json.dumps(kept))
+            os.replace(file.with_suffix(".new"), file)
+        except OSError as e:  # two at once, or no room: the list goes on without
+            print(f"model prices weren't kept: {type(e).__name__}")
+    return kept["prices"]
+
+
+def words():
+    return json.loads((HERE / "jobs.about.json").read_text())
+
+
+def jobs():
+    return json.loads((CRON / "jobs.json").read_text())["jobs"]
+
+
+def read():
+    now = datetime.now().astimezone()
+    audit = []
+    try:
+        for line in (CRON / "usage_audit.jsonl").read_text().splitlines():
+            try:
+                row = json.loads(line)
+                if isinstance(row.get("prompt_tokens"), int) and isinstance(row.get("completion_tokens"), int) and row.get("ts"):
+                    audit.append(row)
+            except ValueError:
+                pass  # a line half written
+    except OSError:
+        pass
+    units = [f"{n}.{kind}" for n in TIMERS for kind in ("timer", "service")]
+    try:
+        show = subprocess.run(["systemctl", "--user", "show", *units, "-p", "Id", "-p", "ActiveState", "-p", "LastTriggerUSec", "-p", "TimersCalendar", "-p", "Result"],
+                              capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        show = ""
+    return {"at": int(now.timestamp()), "jobs": listing(jobs(), words(), audit, prices(STATE, fetch_prices, now.timestamp()), timers_said(show, TIMERS), now)}
+
+
+# --- what is pressed ---
+
+def job_named(name):
+    return next((j for j in jobs() if j["name"] == name), None)
+
+
+def press(name, do):
+    """(HTTP code, what to say) for one press. Only what the job's words allow, whatever a screen sent; what is said is what Hermes said or
+    what its own list shows after."""
+    if not (isinstance(name, str) and isinstance(do, str)):
+        return 403, NOT_A_BUTTON
+    may = words().get(name, {}).get("press", [])
+    if do not in ("run", "pause", "resume") or ("run" if do == "run" else "pause") not in may:
+        return 403, NOT_A_BUTTON
+    with PRESSING:
+        try:
+            job = job_named(name)
+            if not job:
+                return 403, NOT_A_BUTTON
+            return run(name, job) if do == "run" else switch(name, job, do)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as e:
+            print(f"a job's button wasn't taken: {type(e).__name__}", flush=True)
+            return 502, NOT_ASKED
+
+
+def run(name, job):
+    """`hermes cron run` runs the job itself and ends when the job does, so it is left to go on. It leaves the next planned time alone."""
+    before = PRESSED.get(name)
+    if before and time.monotonic() - before[0] < TWICE:
+        return before[1]
+    if name in RUNNING and RUNNING[name].poll() is None:
+        return 409, "It is still running, so it wasn't started again."
+    if not job.get("enabled", True):  # `cron run` would turn it on
+        return 409, "It is paused. Turn it on first."
+    with tempfile.TemporaryFile("w+") as out:
+        going = subprocess.Popen([HERMES, "cron", "run", job["id"]], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = going.wait(WAIT)
+        except subprocess.TimeoutExpired:
+            RUNNING[name] = going
+            threading.Thread(target=going.wait, daemon=True).start()  # so it leaves no dead process behind
+            claimed = (job_named(name) or {}).get("fire_claim")
+            answer = 200, ("Hermes has started it. Its last run will say how it ends." if claimed else
+                           "Hermes hasn't said yet that it started. Look at its last run in a minute.")
+        else:
+            out.seek(0)
+            answer = ran(code, out.read())
+    PRESSED[name] = time.monotonic(), answer
+    return answer
+
+
+def ran(code, out):
+    """What `hermes cron run` said, in our words: none of its own go to a screen."""
+    for said, answer in (("Ran now: succeeded", (200, "It ran, and Hermes says it went well.")),
+                         ("Ran now: failed", (200, "It ran, and Hermes says it failed.")),
+                         ("Ran now: cancelled", (200, "Hermes says the run was cancelled.")),
+                         ("already", (409, "It is already running, so it wasn't started again.")),
+                         ("Running in background", (200, "Hermes has started it. Its last run will say how it ends.")),
+                         ("next scheduler tick", (200, "Hermes will start it within a minute."))):
+        if said in out:
+            return answer
+    print(f"a run wasn't taken: exit {code}", flush=True)
+    return 502, NOT_DONE
+
+
+def switch(name, job, do):
+    """Pause, or on again. Hermes's list is read after: that says whether it was done."""
+    PRESSED.pop(name, None)
+    on = do == "resume"
+    if job.get("enabled", True) != on:
+        r = subprocess.run([HERMES, "cron", do, job["id"]], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        job = job_named(name)
+        if r.returncode or not job or job.get("enabled", True) != on:
+            print(f"a job wasn't switched: exit {r.returncode}", flush=True)
+            return 502, NOT_DONE
+        if on and job.get("next_run_at") and datetime.fromisoformat(job["next_run_at"]) <= datetime.now().astimezone() and job["schedule"].get("expr"):
+            # a run missed while paused is still due, and would go at once; the same schedule set again plans the next one
+            subprocess.run([HERMES, "cron", "edit", job["id"], "--schedule", job["schedule"]["expr"]], stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            job = job_named(name) or job
+            if job.get("fire_claim"):  # Hermes was quicker
+                return 200, "On again. A run was missed while it was paused, and Hermes has started it."
+    if not on:
+        return 200, "Paused."
+    due = job.get("next_run_at")
+    if not due:
+        return 200, "On again. Hermes has no next run for it."
+    due = datetime.fromisoformat(due)
+    if due <= datetime.now().astimezone():
+        return 200, "On again. A run was missed while it was paused, so Hermes may run it once now."
+    return 200, f"On again. Its next run is {due:%A} at {due.hour % 12 or 12}:{due:%M} {'am' if due.hour < 12 else 'pm'}."

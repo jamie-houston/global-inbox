@@ -1,0 +1,513 @@
+{
+ "columns": {
+  "backlog": [
+   {
+    "id": "t9104",
+    "source": "backlog",
+    "title": "Someday: reseal the deck",
+    "context": null,
+    "minutes": null,
+    "priority": 4,
+    "due": null,
+    "target": null,
+    "deadline": null,
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "home",
+    "note": null,
+    "project": null,
+    "topics": [],
+    "description": "",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {},
+    "recurring": false,
+    "folder": null,
+    "n": 4,
+    "actions": [
+     "start",
+     "alone"
+    ],
+    "under": null,
+    "asleep": null,
+    "buttons": {
+     "show": [
+      {
+       "id": "back",
+       "label": "Bring it back",
+       "main": true
+      },
+      {
+       "id": "done",
+       "label": "Done"
+      }
+     ],
+     "more": [
+      {
+       "id": "context",
+       "label": "Place"
+      },
+      {
+       "id": "start",
+       "label": "Start a session",
+       "mac": true
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss",
+       "mac": true
+      },
+      {
+       "id": "store",
+       "label": "Open the task itself"
+      }
+     ],
+     "say": ""
+    }
+   }
+  ],
+  "todo": [
+   {
+    "id": "t9105",
+    "source": "todoist",
+    "title": "Paint the shed",
+    "context": "errands",
+    "minutes": null,
+    "priority": 3,
+    "due": null,
+    "target": null,
+    "deadline": "2000-02-01",
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "work",
+    "note": null,
+    "project": null,
+    "topics": [],
+    "description": "",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {},
+    "recurring": false,
+    "folder": null,
+    "n": 0,
+    "actions": [
+     "start",
+     "alone"
+    ],
+    "under": null,
+    "asleep": null,
+    "buttons": {
+     "show": [
+      {
+       "id": "done",
+       "label": "Done",
+       "main": true
+      },
+      {
+       "id": "doing",
+       "label": "I'm on it"
+      },
+      {
+       "id": "snooze",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      },
+      {
+       "id": "start",
+       "label": "Start a session",
+       "mac": true
+      }
+     ],
+     "more": [
+      {
+       "id": "backlog",
+       "label": "Move to backlog"
+      },
+      {
+       "id": "wait",
+       "label": "Wait until"
+      },
+      {
+       "id": "due",
+       "label": "Date"
+      },
+      {
+       "id": "context",
+       "label": "Place"
+      },
+      {
+       "id": "desk",
+       "label": "Hand to the front desk",
+       "mac": true
+      },
+      {
+       "id": "unattended",
+       "label": "Run unattended",
+       "mac": true
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss",
+       "mac": true
+      },
+      {
+       "id": "store",
+       "label": "Open the task itself"
+      }
+     ],
+     "say": ""
+    }
+   },
+   {
+    "id": "t9101",
+    "source": "todoist",
+    "title": "Call the plumber",
+    "context": "phone",
+    "minutes": 10,
+    "priority": 1,
+    "due": "2000-01-01",
+    "target": null,
+    "deadline": null,
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "home",
+    "note": null,
+    "project": null,
+    "topics": [
+     "bandroom-remodel"
+    ],
+    "description": "",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {},
+    "recurring": false,
+    "folder": null,
+    "n": 1,
+    "actions": [
+     "start",
+     "alone"
+    ],
+    "under": null,
+    "asleep": null,
+    "buttons": {
+     "show": [
+      {
+       "id": "done",
+       "label": "Done",
+       "main": true
+      },
+      {
+       "id": "doing",
+       "label": "I'm on it"
+      },
+      {
+       "id": "snooze",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      },
+      {
+       "id": "start",
+       "label": "Start a session",
+       "mac": true
+      }
+     ],
+     "more": [
+      {
+       "id": "wait",
+       "label": "Wait until"
+      },
+      {
+       "id": "due",
+       "label": "Date"
+      },
+      {
+       "id": "context",
+       "label": "Place"
+      },
+      {
+       "id": "desk",
+       "label": "Hand to the front desk",
+       "mac": true
+      },
+      {
+       "id": "unattended",
+       "label": "Run unattended",
+       "mac": true
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss",
+       "mac": true
+      },
+      {
+       "id": "store",
+       "label": "Open the task itself"
+      }
+     ],
+     "say": ""
+    }
+   }
+  ],
+  "doing": [
+   {
+    "id": "t9102",
+    "source": "todoist",
+    "title": "Order the paint",
+    "context": "computer",
+    "minutes": 30,
+    "priority": 2,
+    "due": null,
+    "target": null,
+    "deadline": null,
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "home",
+    "note": null,
+    "project": null,
+    "topics": [
+     "doing"
+    ],
+    "description": "Continue: mac 11111111-2222-3333-4444-555555555555 /tmp/x\nLeft off: picked the colour\nQuestion: Which colour? [choose: red | blue]\nQuestion: Is the quote enough? [yes/no]",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {
+     "continue": "mac 11111111-2222-3333-4444-555555555555 /tmp/x",
+     "left off": "picked the colour",
+     "question": "Is the quote enough? [yes/no]"
+    },
+    "recurring": false,
+    "folder": null,
+    "n": 3,
+    "questions": 2,
+    "why": "you're on it",
+    "actions": [
+     "go",
+     "off"
+    ],
+    "under": null,
+    "asleep": null,
+    "buttons": {
+     "show": [
+      {
+       "id": "done",
+       "label": "Done",
+       "main": true
+      },
+      {
+       "id": "off",
+       "label": "Not on it"
+      },
+      {
+       "id": "snooze",
+       "label": "Put off",
+       "ask": [
+        [
+         "1 hour",
+         "hour"
+        ],
+        [
+         "Tomorrow",
+         "day"
+        ],
+        [
+         "1 week",
+         "week"
+        ],
+        [
+         "1 month",
+         "month"
+        ]
+       ]
+      },
+      {
+       "id": "start",
+       "label": "Start a session",
+       "mac": true
+      }
+     ],
+     "more": [
+      {
+       "id": "wait",
+       "label": "Wait until"
+      },
+      {
+       "id": "due",
+       "label": "Date"
+      },
+      {
+       "id": "context",
+       "label": "Place"
+      },
+      {
+       "id": "desk",
+       "label": "Hand to the front desk",
+       "mac": true
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss",
+       "mac": true
+      },
+      {
+       "id": "store",
+       "label": "Open the task itself"
+      }
+     ],
+     "say": ""
+    }
+   }
+  ],
+  "waiting": [
+   {
+    "id": "t9103",
+    "source": "todoist",
+    "title": "Wait for the quote",
+    "context": "waiting",
+    "minutes": null,
+    "priority": 4,
+    "due": "2000-01-02",
+    "target": null,
+    "deadline": null,
+    "pinned": false,
+    "important": false,
+    "step": false,
+    "status": "active",
+    "area": "home",
+    "note": null,
+    "project": null,
+    "topics": [],
+    "description": "",
+    "labels": [
+     "made-up"
+    ],
+    "fields": {},
+    "recurring": true,
+    "folder": null,
+    "n": 2,
+    "actions": [
+     "start",
+     "alone"
+    ],
+    "under": "made-up",
+    "asleep": 1797900000000,
+    "buttons": {
+     "show": [
+      {
+       "id": "done",
+       "label": "Done",
+       "main": true
+      },
+      {
+       "id": "back",
+       "label": "Bring it back"
+      }
+     ],
+     "more": [
+      {
+       "id": "context",
+       "label": "Place"
+      },
+      {
+       "id": "discuss",
+       "label": "Discuss",
+       "mac": true
+      },
+      {
+       "id": "store",
+       "label": "Open the task itself"
+      }
+     ],
+     "say": ""
+    }
+   }
+  ],
+  "done": [
+   {
+    "id": "t9106",
+    "source": "todoist",
+    "title": "Finished already",
+    "context": "home",
+    "minutes": null,
+    "priority": 4,
+    "due": null,
+    "note": null,
+    "project": null,
+    "area": "home",
+    "topics": [
+     "home"
+    ],
+    "done": "2030-01-01T12:00:00.000000Z"
+   }
+  ]
+ },
+ "facets": {
+  "areas": [
+   "home",
+   "work"
+  ],
+  "projects": [],
+  "topics": [
+   "bandroom-remodel"
+  ],
+  "contexts": [
+   "errands",
+   "phone",
+   "computer"
+  ]
+ },
+ "today": "2030-01-01",
+ "notes": {
+  "*": true
+ },
+ "areas": {
+  "*": "home"
+ },
+ "questions_total": 2,
+ "in_main": []
+}

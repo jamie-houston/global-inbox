@@ -21,28 +21,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path[1:1] = [ROOT]
 from adapters import person
 from core import items, sources
+from core.on_topics import ago
 
 
-OTHERS = ("CODEX_THREAD_ID", "CURSOR_AGENT", "ANTIGRAVITY_CONVERSATION_ID", "GI_JOB")  # what other agents set for the commands they run, and a run of `gi`
 HIDDEN = "That source isn't shown to you, so you can't try it either"
-
-
-def asker():
-    """The way out this command's words take. Who can't be told apart counts as another agent, but for one with a whole terminal of its own that names itself nowhere."""
-    if any(os.environ.get(k) for k in OTHERS) or person.barred():
-        return "agent"
-    if person.inside() or os.environ.get("CLAUDE_CODE_SESSION_ID"):
-        return "session"
-    return "screen" if person.typed() and sys.stdout.isatty() else "agent"
-
-
-def ago(at, now):
-    n = int(max(0, now - at) // 60)
-    for size, word in ((1440, "day"), (60, "hour"), (1, "minute")):
-        if n >= size:
-            n //= size
-            return f"{n} {word}{'s' * (n != 1)} ago"
-    return "just now"
 
 
 def line(got):
@@ -255,7 +237,7 @@ def main():
     if sources.on_server():
         sys.exit("items: this machine is the server, and sources run only on your own")
     found, wrong = sources.configured()
-    told = Told(asker(), wrong)
+    told = Told(person.place(), wrong)
     if not found and not wrong and a.do != "try":
         if getattr(a, "json", False):
             as_json(told, **({"sources": []} if a.do == "list" else {"items": []}))

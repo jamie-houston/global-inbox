@@ -1,0 +1,37 @@
+#!/bin/sh
+# Start the owner's front-desk session. Model, effort and cache time: the `desk` row of launch.
+desk=$(basename "$0")  # the name it was started by: its own link says what the front desk is called
+code=$(dirname "$(realpath "$0")")/..
+vault=$(python3 -B "$code/core/settings.py" vault) || exit 1  # the notes folder; what is missing says its name
+cd "$vault" || exit 1
+# `--from OLD` takes over from the front desk in terminal OLD (`task-session handover` runs it).
+# It labels nothing here: a labelled terminal makes itself the main session as it starts.
+from=
+if [ "$1" = --from ]; then
+  case $2 in t[0-9a-z]*) from=$2 ;; *) echo "$desk: --from needs a terminal address" >&2; exit 1 ;; esac
+  shift $#
+fi
+[ -z "$from" ] && [ -n "$HC_TERMINAL_ID" ] && hc label "$HC_TERMINAL_ID" role=boss >/dev/null
+# The Stop hook warns when context is large and checks front-desk.md. Only here.
+hooks='{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"python3 \"$HOME/.local/bin/front-desk-hook\" || true","timeout":30}]}]}}'
+# `[SESSION_ID [MESSAGE]]`: task-session passes both when a task needs a fresh front desk
+prompt="/orchestrator global-inbox"
+[ -n "$2" ] && prompt="$prompt
+
+$2"
+[ -z "$from" ] || owner=$(python3 -B -c 'import sys; sys.path[:0] = sys.argv[1:3]; from core import settings; import at_home; print(settings.owner(known=at_home.ME))' "$code" "$code/tools") || exit 1
+[ -n "$from" ] && prompt="$prompt
+
+You are taking over from the front desk in $from, which is still in charge. Until \`task-session handover --take\`
+succeeds, start, close and label nothing, dispatch nothing, ask $owner nothing and delete no saved reports.
+1. Read front-desk.md and \`hc ls\`.
+2. Tell the old one with \`hc send $from \"<a few lines>\"\`: the sessions you will be managing, what is queued and
+   what $owner was last asked. Then end your turn and wait for its answer.
+3. When it answers, read front-desk.md again and run \`task-session handover --take\`. Do what it prints, then tell
+   $owner \"I've got it\", with any open question last. If it fails, say why; $from stays the front desk."
+exec "$HOME/.claude/skills/project/bin/launch" desk --project none \
+  ${1:+--session-id "$1"} \
+  --settings "$hooks" \
+  --append-system-prompt "$(cat "$HOME/.config/$desk/soul.md")" \
+  -n "$desk" \
+  "$prompt"

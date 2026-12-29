@@ -1,0 +1,90 @@
+[
+ {
+  "id": "a000000000000001",
+  "threadId": "a000000000000001",
+  "from": "Paint Club <offers@paintclub.example.com>",
+  "subject": "Your Paint Club coupon ends 12/31/2026: Brushes",
+  "date": "Thu, 3 Dec 2026 09:00:00 -0600",
+  "snippet": "Use this coupon in the shop. Spend $80 or more on brushes, get $15 off. Ends 12/31/2026."
+ },
+ {
+  "id": "a000000000000002",
+  "threadId": "a000000000000002",
+  "from": "Example Bank <alerts@bank.example.com>",
+  "subject": "The December statement for your card is here",
+  "date": "Fri, 4 Dec 2026 09:00:00 -0600",
+  "snippet": "Your statement is ready. Payment due Dec 28, 2026. Autopay is on for this account."
+ },
+ {
+  "id": "a000000000000003",
+  "threadId": "a000000000000003",
+  "from": "Example Boat Insurance <noreply@boats.example.com>",
+  "subject": "Boat policy: payment due",
+  "date": "Wed, 9 Dec 2026 08:00:00 -0600",
+  "snippet": "Your boat policy payment of $96.00 is due Dec 18, 2026. You are not enrolled in autopay. Pay online to avoid a late fee."
+ },
+ {
+  "id": "a000000000000004",
+  "threadId": "a000000000000004",
+  "from": "Example Domains <renewals@domains.example.com>",
+  "subject": "Your domain name will expire in 30 days",
+  "date": "Wed, 9 Dec 2026 10:00:00 -0600",
+  "snippet": "Log in by Jan 8, 2027 to keep your domain name."
+ },
+ {
+  "id": "a000000000000005",
+  "threadId": "t000000000000005",
+  "from": "Club <steve@example.com>",
+  "subject": "Re: Practice 12/15",
+  "date": "Mon, 7 Dec 2026 12:00:00 -0600",
+  "snippet": "Are you coming to practice Tuesday 12/15? Please reply with attendance."
+ },
+ {
+  "id": "a000000000000006",
+  "threadId": "t000000000000005",
+  "from": "Alex <alex@example.com>",
+  "subject": "Re: Practice 12/15",
+  "date": "Mon, 7 Dec 2026 12:30:00 -0600",
+  "snippet": "I'll be there Tuesday 12/15."
+ },
+ {
+  "id": "a000000000000007",
+  "threadId": "t000000000000005",
+  "from": "Steve <steve2@example.com>",
+  "subject": "Re: Practice 12/15",
+  "date": "Mon, 7 Dec 2026 12:45:00 -0600",
+  "snippet": "Count me in for practice 12/15."
+ },
+ {
+  "id": "a000000000000008",
+  "threadId": "a000000000000008",
+  "from": "Example Swim Club <office@swim.example.org>",
+  "subject": "Change for tonight: open lanes",
+  "date": "Wed, 25 Nov 2026 14:00:00 -0600",
+  "snippet": "The open lanes are moved to 6pm tonight in the small pool. No action needed."
+ },
+ {
+  "id": "a000000000000009",
+  "threadId": "a000000000000009",
+  "from": "Example Pay <pay@pay.example.com>",
+  "subject": "You paid Pat Example $250.00",
+  "date": "Sun, 6 Dec 2026 10:00:00 -0600",
+  "snippet": "You paid Pat Example $250.00 for Pottery class. Class starts Jan 12, 2027."
+ },
+ {
+  "id": "a00000000000000a",
+  "threadId": "a00000000000000a",
+  "from": "Example Bank <alerts@bank.example.com>",
+  "subject": "We locked your online access",
+  "date": "Wed, 9 Dec 2026 11:00:00 -0600",
+  "snippet": "We noticed unusual activity and locked your online access. Sign in or call us to verify your identity and unlock your account."
+ },
+ {
+  "id": "a00000000000000b",
+  "threadId": "a00000000000000b",
+  "from": "Example Library <notices@library.example.org>",
+  "subject": "Three books are overdue",
+  "date": "Wed, 9 Dec 2026 15:00:00 -0600",
+  "snippet": "Your family has 3 overdue books. Please look for them and return them to the desk."
+ }
+]

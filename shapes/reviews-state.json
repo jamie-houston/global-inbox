@@ -1,0 +1,126 @@
+{
+ "*": {
+  "items": [
+   {
+    "added": "2026-12-20T15:55:48",
+    "detail": "Hardware store",
+    "group": "archived",
+    "id": "m1",
+    "link": "https://mail.google.com/mail/u/0/#all/th1",
+    "meta": {
+     "addr": "orders@hardware.example",
+     "area": "home",
+     "ctx": "errands",
+     "deadline": null,
+     "item": "",
+     "level": "routine",
+     "rec": "archive",
+     "sender": "Hardware store",
+     "sent": "2000-01-01T10:00:00+00:00",
+     "summary": "A receipt.",
+     "type": "receipt",
+     "unsub": {
+      "kind": "oneclick",
+      "url": "https://hardware.example/u/1"
+     },
+     "why": "Nothing to do."
+    },
+    "status": "open",
+    "title": "Your receipt from the hardware store"
+   },
+   {
+    "added": "2026-12-20T15:55:48",
+    "detail": "Hardware store",
+    "group": "archived",
+    "id": "m2",
+    "link": "https://mail.google.com/mail/u/0/#all/th2",
+    "meta": {
+     "addr": "orders@hardware.example",
+     "area": "home",
+     "ctx": "errands",
+     "deadline": null,
+     "item": "",
+     "level": "routine",
+     "rec": "archive",
+     "sender": "Hardware store",
+     "sent": "2000-01-02T10:00:00+00:00",
+     "summary": "Another receipt.",
+     "type": "receipt",
+     "unsub": {
+      "kind": "none"
+     },
+     "why": "Nothing to do."
+    },
+    "status": "open",
+    "title": "Your other receipt"
+   },
+   {
+    "added": "2026-12-20T15:55:48",
+    "detail": "The plumber \u00b7 invoice",
+    "group": "followup",
+    "id": "m3",
+    "link": "https://mail.google.com/mail/u/0/#all/th3",
+    "meta": {
+     "addr": "plumber@example.test",
+     "area": "home",
+     "ctx": "computer",
+     "deadline": "2000-02-01",
+     "item": "invoice",
+     "level": "now",
+     "rec": "task",
+     "sender": "The plumber",
+     "sent": "2000-01-03T10:00:00+00:00",
+     "summary": "An invoice.",
+     "type": "bill",
+     "unsub": {
+      "kind": "mail",
+      "url": "mailto:stop@plumber.example"
+     },
+     "why": "It has a date."
+    },
+    "status": "open",
+    "title": "Pay the invoice by 2000-02-01"
+   },
+   {
+    "added": "2026-12-20T15:55:48",
+    "detail": "The plumber \u00b7 due 2000-01-29, by 2000-02-01",
+    "group": "dated",
+    "id": "dated:m3",
+    "link": "https://mail.google.com/mail/u/0/#all/th3",
+    "meta": {
+     "addr": "plumber@example.test",
+     "area": "home",
+     "ctx": "computer",
+     "deadline": "2000-02-01",
+     "item": "invoice",
+     "level": "now",
+     "made_task": "9103",
+     "rec": "made",
+     "sender": "The plumber",
+     "sent": "2000-01-03T10:00:00+00:00",
+     "summary": "An invoice.",
+     "type": "bill",
+     "unsub": {
+      "kind": "mail",
+      "url": "mailto:stop@plumber.example"
+     },
+     "why": "It has a date."
+    },
+    "status": "open",
+    "title": "Pay the invoice by 2000-02-01"
+   },
+   {
+    "added": "2026-12-20T15:55:48",
+    "detail": "hardware.example",
+    "group": "sender",
+    "id": "hardware.example",
+    "link": "https://hardware.example/u/1",
+    "meta": {},
+    "status": "open",
+    "title": "Hardware store"
+   }
+  ],
+  "task": null,
+  "title": ""
+ }
+}

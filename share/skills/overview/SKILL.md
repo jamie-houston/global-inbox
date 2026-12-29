@@ -21,6 +21,8 @@ When only the person can decide, ask on a card, one thing per card, then end you
 - `--yesno` for yes or no, `--todo` for something they must do or try, none of these for an answer in words.
 - A plan: write it as a note under `areas/` or `resources/`, its parts headed `## Chunk 1: words`, then
   `task-session ask PROJECT "What it is" --plan --summary "First line" --file "Note name"`. Its chunks become the topic's steps.
+  To let them change or ask part by part, the note also has `## Parts` (a `### one plain line` and its text for each) and, if they have to pick,
+  `## Choices` (a `### question?` and two or more `-` answers, the recommended one first). Without `## Parts` it is shown whole.
 
 PROJECT is the project's label. The answer is typed to you as a message. If they answer in the chat instead, save it first:
 `task-session answer KEY "their words"`. A question that no longer matters: `task-session settle KEY "why"`.

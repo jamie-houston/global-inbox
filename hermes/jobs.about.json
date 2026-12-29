@@ -1,0 +1,22 @@
+{
+ "morning-briefing": {"name": "Morning briefing", "group": "tell", "what": "Your calendar, what is due, and the weather.", "result": "Discord, the briefing channel"},
+ "now-push": {"name": "Morning push", "group": "tell", "what": "One push with what starts today and what was held back overnight.", "result": "Your phone"},
+ "dinner-checkin": {"name": "Dinner question", "group": "tell", "what": "Asks what was for dinner and keeps the list. The Sunday dinner card is tried in its place.", "result": "Discord, meals, and the note Meals log", "press": ["pause"]},
+ "sunday-dinners": {"name": "Dinners for the week", "group": "tell", "what": "Picks five dinners and files a card for you to answer.", "result": "A card under Needs you"},
+ "weekly-checkin": {"name": "Weekly check-in", "group": "tell", "what": "Is the whole system working, what isn't, and what should change.", "result": "The note of that day, Discord and your phone", "press": ["run", "pause"]},
+ "gmail-audit": {"name": "Second look at mail sorting", "group": "tell", "what": "Checks a week of mail sorting for mistakes and suggests rules.", "result": "The note of that day, and Discord", "press": ["pause"]},
+ "capture-fast": {"name": "File what you say", "group": "do", "what": "Puts a spoken or typed line where it belongs.", "result": "Todoist"},
+ "capture-drain": {"name": "File what was left over", "group": "do", "what": "A second try for lines the first couldn't place.", "result": "Todoist, or a question to you"},
+ "gmail-triage": {"name": "Sort the mail", "group": "do", "what": "Archives, flags, and lists what you decide.", "result": "Mail in Overview", "ai": true, "press": ["run"]},
+ "calendar-enrich": {"name": "Places for appointments", "group": "do", "what": "Fills in an address, or asks you on a card.", "result": "Your calendar, or a card", "press": ["run"]},
+ "family-requests": {"name": "Requests from the family", "group": "do", "what": "Brings the house list to your tasks and ticks it when you are done.", "result": "Your tasks"},
+ "rank-mirror": {"name": "Order of your tasks", "group": "do", "what": "Sets the priorities, and asks about old and double tasks.", "result": "Todoist, and cards"},
+ "task-completion-sweep": {"name": "Write down what got done", "group": "do", "what": "Each finished task gets a line in its project's note.", "result": "The project's note", "ai": true},
+ "alert-runner": {"name": "Alert checks", "group": "keep", "what": "Runs the checks. Their switches are on the Alerts page.", "result": "The Alerts page"},
+ "ha-heartbeat": {"name": "Sign of life", "group": "keep", "what": "Without it the house tells your phone that Hermes is down.", "result": ""},
+ "dashboard-build": {"name": "Old dashboard's pages", "group": "keep", "what": "Rebuilds the old dashboard. It goes with those pages.", "result": "The old dashboard"},
+ "room-notes": {"name": "Notes for the closed-off room", "group": "keep", "what": "Sends changed project notes there. Does nothing until the room is switched on.", "result": ""},
+ "log-archive": {"name": "Old log lines away", "group": "keep", "what": "Lines older than four weeks go to the archive.", "result": ""},
+ "hermes-backup": {"name": "Backup", "group": "keep", "what": "A copy of Hermes, kept elsewhere.", "result": "The backup folder"},
+ "hermes-update-check": {"name": "Is there a new Hermes?", "group": "keep", "what": "Only says so; it never updates by itself.", "result": "Discord"}
+}

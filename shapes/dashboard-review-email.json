@@ -1,0 +1,128 @@
+{
+ "name": "Email",
+ "title": "",
+ "groups": [
+  {
+   "group": "followup",
+   "label": "follow-ups",
+   "actions": [
+    "done",
+    "task",
+    "skip"
+   ],
+   "items": [
+    {
+     "id": "m3",
+     "title": "Pay the invoice by 2000-02-01",
+     "detail": "The plumber \u00b7 invoice",
+     "link": "https://mail.google.com/mail/u/0/#all/th3",
+     "added": "2026-12-20T15:55:46",
+     "rec": "task",
+     "level": "now",
+     "summary": "An invoice.",
+     "why": "It has a date.",
+     "addr": "plumber@example.test",
+     "sender": "The plumber",
+     "sent": "2000-01-03T10:00:00+00:00",
+     "type": "bill",
+     "labels": [],
+     "unsub": {
+      "kind": "mail",
+      "url": "mailto:stop@plumber.example",
+      "done": false
+     }
+    }
+   ]
+  },
+  {
+   "group": "delete",
+   "label": "to delete",
+   "actions": [
+    "trash",
+    "keep"
+   ],
+   "items": []
+  },
+  {
+   "group": "archived",
+   "label": "archived",
+   "actions": [
+    "ok",
+    "restore"
+   ],
+   "items": [
+    {
+     "id": "m1",
+     "title": "Your receipt from the hardware store",
+     "detail": "Hardware store",
+     "link": "https://mail.google.com/mail/u/0/#all/th1",
+     "added": "2026-12-20T15:55:46",
+     "rec": "archive",
+     "level": "routine",
+     "summary": "A receipt.",
+     "why": "Nothing to do.",
+     "addr": "orders@hardware.example",
+     "sender": "Hardware store",
+     "sent": "2000-01-01T10:00:00+00:00",
+     "type": "receipt",
+     "labels": [],
+     "unsub": {
+      "kind": "oneclick",
+      "url": "https://hardware.example/u/1",
+      "done": false
+     }
+    },
+    {
+     "id": "m2",
+     "title": "Your other receipt",
+     "detail": "Hardware store",
+     "link": "https://mail.google.com/mail/u/0/#all/th2",
+     "added": "2026-12-20T15:55:46",
+     "rec": "archive",
+     "level": "routine",
+     "summary": "Another receipt.",
+     "why": "Nothing to do.",
+     "addr": "orders@hardware.example",
+     "sender": "Hardware store",
+     "sent": "2000-01-02T10:00:00+00:00",
+     "type": "receipt",
+     "labels": [],
+     "unsub": {
+      "kind": "none",
+      "done": false
+     }
+    }
+   ]
+  },
+  {
+   "group": "dated",
+   "label": "dated",
+   "actions": [
+    "ok"
+   ],
+   "items": [
+    {
+     "id": "dated:m3",
+     "title": "Pay the invoice by 2000-02-01",
+     "detail": "The plumber \u00b7 due 2000-01-29, by 2000-02-01",
+     "link": "https://mail.google.com/mail/u/0/#all/th3",
+     "added": "2026-12-20T15:55:46",
+     "rec": "made",
+     "level": "now",
+     "summary": "An invoice.",
+     "why": "It has a date.",
+     "addr": "plumber@example.test",
+     "sender": "The plumber",
+     "sent": "2000-01-03T10:00:00+00:00",
+     "type": "bill",
+     "labels": [],
+     "unsub": {
+      "kind": "mail",
+      "url": "mailto:stop@plumber.example",
+      "done": false
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,164 @@
+{
+ "topics": [
+  {
+   "name": "phone-page",
+   "title": "Phone page",
+   "about": "What it is",
+   "project": "demo-label",
+   "state": "yours",
+   "line": "Try it on the phone.",
+   "word": "",
+   "at": "2026-12-21T15:28:03-06:00",
+   "cards": [
+    {
+     "id": "q:demo:try",
+     "kind": "question",
+     "text": "Try it on the phone.",
+     "needs": true,
+     "waits_for_reply": false,
+     "at": "2026-12-20T15:00:00+00:00"
+    }
+   ],
+   "left": [
+    "A test with a trick page.",
+    "Paint the shed"
+   ],
+   "notes": [
+    "49-answers"
+   ],
+   "tasks": [
+    "t9105"
+   ],
+   "sessions": [
+    {
+     "id": "11111111-1111-1111-1111-111111111111",
+     "name": "impl",
+     "open": false,
+     "status": null
+    }
+   ],
+   "came": [
+    {
+     "text": "The page is on.",
+     "at": "2026-12-21T15:28:03-06:00",
+     "by": ""
+    }
+   ],
+   "said": [
+    {
+     "text": "The left one",
+     "about": "Which one?",
+     "at": "2026-12-21T15:28:03-06:00",
+     "waits": false
+    }
+   ]
+  },
+  {
+   "name": "broken-one",
+   "title": "Broken one",
+   "about": "What it is",
+   "project": "demo-label",
+   "state": "stopped",
+   "line": "Its session ended without a report, a moment ago.",
+   "word": "",
+   "at": "2026-12-21T15:28:03-06:00",
+   "cards": [],
+   "left": [],
+   "notes": [],
+   "tasks": [],
+   "sessions": [
+    {
+     "id": "33333333-1111-1111-1111-111111111111",
+     "name": "impl",
+     "open": false,
+     "status": null
+    }
+   ],
+   "came": [],
+   "said": []
+  },
+  {
+   "name": "worker-repairs",
+   "title": "Worker repairs",
+   "about": "What it is",
+   "project": "demo-label",
+   "state": "theirs",
+   "line": "What it is",
+   "word": "working",
+   "at": "2026-12-21T15:28:03-06:00",
+   "cards": [],
+   "left": [],
+   "notes": [],
+   "tasks": [],
+   "sessions": [
+    {
+     "id": "22222222-1111-1111-1111-111111111111",
+     "name": "impl",
+     "open": true,
+     "status": "working"
+    }
+   ],
+   "came": [],
+   "said": []
+  },
+  {
+   "name": "video-review",
+   "title": "Video review",
+   "about": "What it is",
+   "project": "demo-label",
+   "state": "result",
+   "line": "The page is on.",
+   "word": "",
+   "at": "2026-12-21T15:28:03-06:00",
+   "cards": [],
+   "left": [
+    "A test with a trick page."
+   ],
+   "notes": [],
+   "tasks": [],
+   "sessions": [
+    {
+     "id": "44444444-1111-1111-1111-111111111111",
+     "name": "impl",
+     "open": false,
+     "status": null
+    }
+   ],
+   "came": [
+    {
+     "text": "The page is on.",
+     "at": "2026-12-21T15:28:03-06:00",
+     "by": ""
+    }
+   ],
+   "said": []
+  },
+  {
+   "name": "old-dashboard",
+   "title": "Old dashboard",
+   "about": "What it is",
+   "project": "demo-label",
+   "state": "new",
+   "line": "What it is",
+   "word": "",
+   "at": null,
+   "cards": [],
+   "left": [],
+   "notes": [],
+   "tasks": [],
+   "sessions": [],
+   "came": [],
+   "said": []
+  }
+ ],
+ "loose": [
+  {
+   "key": "demo:loose",
+   "about": "Leave it?",
+   "text": "yes",
+   "at": "2026-12-21T14:28:03-06:00",
+   "project": "demo-label"
+  }
+ ],
+ "tasks_as_of": null
+}

@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""monthly-review now | tonight [HH:MM] | off: start global-inbox's monthly review by hand, or call off the one planned.
+monthly-review card NOTE LINE...: the review's own last step. Its card, with these summary lines; a note with nothing under `## Parts` gives none.
+
+now       starts it and returns; it runs on its own, for 10 dollars at most
+tonight   at HH:MM, 22:00 if left out; an hour that has passed means tomorrow. Asked again: the one plan moves.
+          A sleeping Mac runs it when it wakes. A restart before the hour drops it: ask again
+off       takes a planned one back, and stops one that runs
+The monthly date is not touched. What the review does: ../references/monthly-review.md."""
+import datetime as dt
+import glob
+import fcntl
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(1, os.path.join(HERE, "../../.."))
+from core import settings
+
+HOME = os.path.expanduser("~")
+STATE = f"{HOME}/.local/state"
+LOG = f"{STATE}/global-inbox-monthly-review.log"
+RUNNING, PLANNED = f"{STATE}/global-inbox-monthly-review.lock", f"{STATE}/global-inbox-monthly-review.planned"  # locked, with its pid, by the one that runs or waits
+LAUNCH = f"{HOME}/.claude/skills/project/bin/launch"
+GUIDE = f"{HOME}/.claude/skills/orchestrator/references/monthly-review.md"
+LIMIT = "10"  # dollars at list price; `--print` makes the limit a real one
+PROMPT = f"You are this month's monthly review of global-inbox. Read {GUIDE} and follow it. Nobody answers you here."
+SHUT = "Workflow,Bash(git push:*),Bash(git * push *),Bash(*global-inbox install*),Bash(*global-inbox undo*),Bash(ssh *)"  # against a slip; `launch` shuts Agent
+OF_THE_CALLER = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "HC_TERMINAL_ID", "GI_JOB", "GI_PRIVATE", "GI_TOPIC", "GI_STEP", "GI_ROLE", "GI_PROJECT")
+
+
+def lock(path):
+    """The lock file, held by this process until it ends or closes it, or None while another one holds it."""
+    os.makedirs(STATE, exist_ok=True)
+    f = open(path, "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        return None
+    f.truncate(0)
+    f.write(str(os.getpid()))
+    f.flush()
+    return f
+
+
+def holder(path):
+    """The pid of the one that holds this lock, or None."""
+    f = lock(path)
+    if f:
+        f.close()
+        return None
+    with open(path) as f:
+        return int(f.read() or 0) or None
+
+
+def stop(path):
+    """Stop the one that holds this lock, with what it started. Was there one?"""
+    pid = holder(path)
+    if not pid:
+        return False
+    os.killpg(pid, signal.SIGTERM)  # `begin` made it the head of its own group
+    for _ in range(100):
+        if not holder(path):
+            return True
+        time.sleep(0.05)
+    sys.exit(f"monthly-review: process {pid} doesn't stop.")
+
+
+def begin(path, *at):
+    """Start `run` apart from this process, and return once it holds its lock. Not over launchd: macOS keeps its jobs out of a vault in the Documents folder."""
+    os.makedirs(STATE, exist_ok=True)
+    with open(LOG, "a") as log:
+        p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "run", *at], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    for _ in range(200):
+        if p.poll() is not None:
+            break
+        if os.path.exists(path) and open(path).read() == str(p.pid):
+            return
+        time.sleep(0.05)
+    if p.poll() != 0:
+        sys.exit(f"monthly-review: it didn't start. Log: {LOG}")
+
+
+def run(at=None):
+    waiting = None
+    if at:
+        waiting = lock(PLANNED)
+        if not waiting:
+            sys.exit("monthly-review: one is planned already.")
+        while dt.datetime.now() < dt.datetime.fromisoformat(at):  # by the clock on the wall: a long sleep() stands still while the Mac sleeps
+            time.sleep(min(20, max(0.05, (dt.datetime.fromisoformat(at) - dt.datetime.now()).total_seconds())))
+    held = lock(RUNNING)
+    if not held:
+        sys.exit("monthly-review: one is running already.")
+    if waiting:
+        waiting.close()
+    env = {k: v for k, v in os.environ.items() if k not in OF_THE_CALLER}
+    print(f"monthly review: started {dt.datetime.now():%Y-%m-%d %H:%M}", flush=True)
+    try:
+        areas = settings.under("vault", "areas")
+        folder = next((p for p in sorted(glob.glob(f"{areas}/**/global-inbox", recursive=True)) if os.path.isdir(p)), f"{areas}/global-inbox")
+        repo = settings.under("repos_folder", "global-inbox")
+        code = subprocess.run([LAUNCH, "docs", "--model", "opus", "--effort", "medium", "--project", "global-inbox", "--topic", "Monthly review", "--dispatched",
+                               "--print", "--max-budget-usd", LIMIT, "--permission-mode", "auto", f"--disallowedTools={SHUT}", f"--add-dir={repo}", "--", PROMPT],
+                              cwd=folder, env=env, stdin=subprocess.DEVNULL).returncode
+        why = f"claude ended with {code}"
+    except OSError as e:
+        code, why = 1, str(e)
+    if code:  # `tell`, not `report`: without a session a report counts as private, and the desk gets no words
+        subprocess.run([f"{HOME}/.local/bin/task-session", "tell", f"The monthly review stopped before its end ({why}). What it found by then is in "
+                        f"foundation/proposals.md. Log: {LOG}"], env=env)
+    print(f"monthly review: ended, {code}", flush=True)
+    return 1 if code else 0
+
+
+def tonight(hour):
+    try:
+        at = dt.datetime.strptime(hour, "%H:%M").time()
+    except ValueError:
+        sys.exit(f"monthly-review: {hour!r} is no hour like 22:00.")
+    now = dt.datetime.fromisoformat(os.environ["GI_NOW"]) if os.environ.get("GI_NOW") else dt.datetime.now()
+    when = dt.datetime.combine(now.date(), at)
+    if when <= now:
+        when += dt.timedelta(days=1)
+    stop(PLANNED)
+    begin(PLANNED, when.isoformat())
+    print(f"planned for {when:%Y-%m-%d %H:%M}. A restart of the Mac before then drops it. To call it off: {__file__} off")
+
+
+def card(note, summary):
+    with open(note, encoding="utf-8") as f:
+        parts = re.search(r"(?ms)^## Parts[ \t]*$(.*?)(?=^## |\Z)", f.read())
+    if not parts or not re.search(r"(?m)^### \S", parts[1]):
+        print("nothing under `## Parts`: no card. Say so in one sentence in your report.")
+        return 0
+    name = os.path.splitext(os.path.basename(note))[0]
+    record = f"{STATE}/gi/record.jsonl"
+    for line in open(record, encoding="utf-8") if os.path.exists(record) else ():
+        if '"card"' in line and name in line:
+            e = json.loads(line)
+            if e.get("ev") == "card" and e.get("note") == name:
+                sys.exit(f"monthly-review: this note has its card already, {e['key']}. No second one.")
+    lines = [word for line in summary for word in ("--summary", line)]
+    return subprocess.run([f"{HOME}/.local/bin/task-session", "ask", "global-inbox", "The monthly review has something for you", "--plan", *lines,
+                           "--file", name, "--topic", "Monthly review"]).returncode
+
+
+def main(argv):
+    if argv == ["now"]:
+        if holder(RUNNING):
+            sys.exit("monthly-review: one is running already.")
+        begin(RUNNING)
+        print(f"started. It ends by itself, at {LIMIT} dollars at the latest. Log: {LOG}")
+        if holder(PLANNED):
+            print(f"One is also planned for later, for {LIMIT} dollars more; `off` now would stop both.")
+    elif argv[:1] == ["tonight"] and len(argv) <= 2:
+        tonight(argv[1] if len(argv) == 2 else "22:00")
+    elif argv[:1] == ["card"] and len(argv) >= 3:
+        sys.exit(card(argv[1], argv[2:]))
+    elif argv == ["off"]:
+        done = [words for path, words in ((PLANNED, "the planned one is called off"), (RUNNING, "the one that ran is stopped; what it found is in the list")) if stop(path)]
+        print("; ".join(done) or "nothing was planned or running.")
+    elif argv[:1] == ["run"] and len(argv) <= 2:
+        sys.exit(run(*argv[1:]))
+    else:
+        sys.exit("usage: monthly-review now | tonight [HH:MM] | off | card NOTE LINE...")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

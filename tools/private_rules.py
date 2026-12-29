@@ -16,7 +16,8 @@ from core import settings  # noqa: E402
 try:
     import at_home
 except ImportError:  # the copy others get; the owner's has bin/global-inbox beside it, and without this file it would guard nothing
-    if os.path.lexists(f"{os.path.dirname(os.path.dirname(os.path.realpath(__file__)))}/bin/global-inbox"):
+    _tools = os.path.dirname(os.path.realpath(__file__))  # `at_home.py` there and refusing to import: a Mac without an owner
+    if os.path.lexists(f"{_tools}/../bin/global-inbox") and not os.path.lexists(f"{_tools}/at_home.py"):
         raise ImportError("tools/at_home.py is missing, so which notes are private can't be told") from None
     at_home = None
 

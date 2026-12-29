@@ -1,0 +1,150 @@
+#!/bin/bash
+# Makes the room on the Proxmox host: container 201, "room", in which Claude answers questions while the Mac is shut. Needs
+# root there. Safe to run again, and meant to be: that brings it up to date and tries everything anew. Way back: room-undo. From the Mac, where this only
+# prints what is to be sent (the files in room/ and itself):
+#   tools/room ROOM HERMES HOME-ASSISTANT "$(ssh <Hermes's login> 'python3 ~/.hermes/scripts/room-notes.py key')" | ssh root@<proxmox> bash -s
+# ROOM is a free address of the home network, the other two are where those are. It stops at the first surprise and says what there is by then.
+# What it does: 1 looks, 2 puts the walls up, 3 makes the container, which can't start without them, 4 sets it up inside, 5 tries the walls from the inside,
+# 6 once you signed in: looks for keys and asks Claude one question. It changes no other container, and nothing of Proxmox's own settings.
+set -euo pipefail
+umask 022
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin LC_ALL=C
+
+ID=201 WALL=/usr/local/sbin/room-wall MAC=02:73:00:00:02:01
+MARK="Made by tools/room (global-inbox story 73)" TEMPLATE=local:vztmpl/ubuntu-22.04-standard_22.04-1_amd64.tar.zst
+stop() { echo "STOPPED: $*" >&2; exit 1; }
+address() { [[ $1 =~ ^(10|172|192)(\.(0|[1-9][0-9]{0,2})){3}$ ]]; }
+
+pack() {  # on the Mac. All of it or nothing
+  local here name out=""
+  [ $# = 4 ] && address "$1" && address "$2" && address "$3" || stop "give it four things: the room's address, Hermes's, Home Assistant's, and Hermes's key. Nothing was sent."
+  [[ $4 =~ ^ssh-ed25519\ [A-Za-z0-9+/=]{60,}\ room-notes$ ]] || stop "the fourth isn't the key that room-notes.py on Hermes prints. Nothing was sent."
+  here=$(cd "$(dirname "$0")/.." && pwd)
+  [ -z "$(git -C "$here" status --porcelain -- room tools/room || echo no git)" ] || stop "room/ or tools/room in $here isn't as it is in git. Nothing was sent."
+  out="ROOM=$1 HERMES=$2 ASSISTANT=$3 KEY='$4' MAC_LAN=$(ipconfig getifaddr en0 2>/dev/null || true)"$'\n'
+  for name in WALL:wall INSIDE:inside NOTES_IN:notes_in.py SIGN_IN:sign-in CHECK:check.py; do
+    out+="F_${name%%:*}=$(base64 <"$here/room/${name#*:}" | tr -d '\n')"$'\n'
+  done
+  printf '%s' "$out"
+  cat "$here/tools/room"
+}
+
+config() { pct config "$ID" </dev/null; }
+inside() { pct exec "$ID" -- "$@" </dev/null; }
+others() { pct list </dev/null | awk -v id="$ID" 'NR > 1 && $1 != id {print $1, $2}'; find /etc/pve/lxc/ -name '*.conf' ! -name "$ID.conf" -exec sha256sum {} + | sort; }
+
+# However it ends: the room may fetch from nowhere but Anthropic again. With a wall open the room is off, and stays off after a restart.
+CHANGED="" OPEN=""
+ending() {
+  local code=$?
+  trap '' HUP INT TERM PIPE
+  set +e
+  if [ -z "$CHANGED" ]; then exit "$code"; fi
+  if [ -n "$OPEN" ] || ! "$WALL"; then
+    pct set "$ID" --onboot 0 </dev/null
+    pct stop "$ID" </dev/null
+    echo "A wall didn't hold, so the room is switched off: $(pct status "$ID" </dev/null 2>&1)." >&2
+  fi
+  echo "It didn't get to the end. What there is by now: the walls ($WALL)$(pct status "$ID" >/dev/null 2>&1 </dev/null && echo ", container $ID"). Nothing else was changed. Run it again, or take it back with room-undo." >&2
+  exit 1
+}
+
+main() {
+  local host router size before made="" targets door doors got
+  if [ -z "${F_CHECK:-}" ]; then pack "$@"; return; fi
+
+  # 1. Looks. Nothing is changed before all of these are right.
+  [ "$(id -u)" = 0 ] || stop "this needs root. Nothing was changed."
+  for got in pct qm nft ip python3 flock; do command -v "$got" >/dev/null || stop "there is no $got here: is this the Proxmox host? Nothing was changed."; done
+  exec 9>/run/room.lock
+  flock -n 9 || stop "tools/room or its undo is at work already. Nothing was changed."
+  router=$(ip -4 route show default | awk '$4 == "dev" && $5 == "vmbr0" {print $3; exit}')
+  read -r host size < <(ip -4 -o addr show dev vmbr0 | awk '{split($4, a, "/"); print a[1], a[2]; exit}') || true
+  address "${router:-none}" && address "${host:-none}" || stop "vmbr0 has no address or no router. Nothing was changed."
+  [[ $ROOM != "$HERMES" && $ROOM != "$ASSISTANT" && $ROOM != "$router" && $ROOM != "$host" ]] || stop "$ROOM is somebody else's address. Nothing was changed."
+  python3 -I -c 'import ipaddress as i, sys; n = i.ip_interface(sys.argv[1]).network; a = [i.ip_address(x) for x in sys.argv[2:]]; sys.exit(not all(x in n for x in a) or a[0] in (n[0], n[-1]))' \
+    "$host/$size" "$ROOM" "$HERMES" "$ASSISTANT" || stop "$ROOM, $HERMES or $ASSISTANT isn't an address in this network ($host/$size). Nothing was changed."
+  [ ! -e "$WALL" ] || grep -qF "$MARK" "$WALL" || stop "$WALL is there and isn't the room's. Nothing was changed."
+  if [ -n "$(find /etc/pve/nodes/ -name "$ID.conf")" ]; then
+    got=$(config 2>/dev/null) || stop "$ID is taken, and not by a container of this machine. Nothing was changed."
+    [[ $'\n'$got == *$'\n'"description: $MARK"* && $'\n'$got == *$'\n'"hostname: room"$'\n'* ]] || stop "there is a container $ID that this script didn't make. Nothing was changed."
+    [[ $got == *"ip=$ROOM/$size"* && $got == *"hwaddr=$MAC"* ]] || stop "the room has another address or card already. Take it back with room-undo first. Nothing was changed."
+    [[ $got != *$'\n'"lock: "* ]] || stop "the room is locked: $(grep ^lock: <<<"$got"). Something else works on it. Nothing was changed."
+    made=yes
+  else
+    ping -c 1 -W 1 "$ROOM" >/dev/null 2>&1 </dev/null || true  # who is there says so to the ARP question before it, also when it answers no ping
+    [ -z "$(ip -4 neigh show "$ROOM" dev vmbr0 | grep -i lladdr || true)" ] || stop "$ROOM is in use by another device. Pick another address. Nothing was changed."
+    pveam list local </dev/null | grep -qF "$TEMPLATE" || stop "the template $TEMPLATE isn't here. Nothing was changed."
+    [ "$(pvesm status --storage local-lvm </dev/null | awk 'NR == 2 {print ($3 == "active" && $6 > 20000000)}')" = 1 ] || stop "local-lvm has less than 20 GB free. Nothing was changed."
+    [ "$(awk '$1 == "MemAvailable:" {print ($2 > 4000000)}' /proc/meminfo)" = 1 ] || stop "this machine has less than 4 GB of memory free. Nothing was changed."
+  fi
+  before=$(others)
+  echo "All is as expected. The room: $ROOM, container $ID$([ -z "$made" ] || echo ", there already")."
+
+  # 2. The walls, before there is anything behind them.
+  CHANGED=yes
+  trap ending EXIT
+  base64 -d <<<"$F_WALL" | sed "s/%ROOM%/$ROOM/; s/%HERMES%/$HERMES/; s/%ROUTER%/$router/; s/%MAC%/$MAC/" >"$WALL.new"
+  chmod 755 "$WALL.new"
+  mv "$WALL.new" "$WALL"
+  "$WALL"
+  echo "The walls are up ($WALL)."
+
+  # 3. The container. The mark goes in as it is made. It starts by itself after a restart only once its walls were tried (5).
+  if [ -z "$made" ]; then
+    pct create "$ID" "$TEMPLATE" --hostname room --description "$MARK" --unprivileged 1 --features nesting=1 --cores 2 --memory 2048 --swap 512 \
+      --rootfs local-lvm:8 --net0 "name=eth0,bridge=vmbr0,hwaddr=$MAC,ip=$ROOM/$size,gw=$router,type=veth" --nameserver 1.1.1.1 --searchdomain local --onboot 0 </dev/null >/dev/null
+    echo "Made container $ID."
+  fi
+  if ! config | grep -qF "$WALL"; then
+    ! grep -q '^\[' "/etc/pve/lxc/$ID.conf" || stop "the room has a snapshot and doesn't start its walls. Take it back with room-undo."
+    echo "lxc.hook.pre-start: $WALL" >>"/etc/pve/lxc/$ID.conf"
+    if [[ $(pct status "$ID" </dev/null) == *running* ]]; then pct stop "$ID" </dev/null; fi  # it ran without having been held to them
+  fi
+  config | grep -qF "$WALL" || stop "Proxmox didn't take the line that starts the walls."
+  [[ $(pct status "$ID" </dev/null) == *running* ]] || pct start "$ID" </dev/null
+  for _ in $(seq 60); do [[ $(inside systemctl is-system-running 2>/dev/null || true) =~ running|degraded ]] && break; sleep 1; done
+  inside test -d /run/systemd/system || stop "the container doesn't start as it should. See: pct enter $ID"
+
+  # 4. Inside. For this, and for 20 minutes at most, it may fetch from the internet. Not from home.
+  echo "Setting it up inside. This takes a few minutes."
+  "$WALL" open
+  { printf "KEY='%s' NOTES_IN=%s SIGN_IN=%s CHECK=%s\n" "$KEY" "$F_NOTES_IN" "$F_SIGN_IN" "$F_CHECK"; base64 -d <<<"$F_INSIDE"; } | pct exec "$ID" -- bash -s
+  "$WALL"
+
+  # 5. The walls, from the inside. Only a door that answers Proxmox shows anything when it doesn't answer the room.
+  doors=()
+  for got in "$HERMES" "$router" "$ASSISTANT" "$host" ${MAC_LAN:-}; do
+    targets=""
+    for door in 0 22 53 80 443 5000 7000 8006 8123 8443 22000; do
+      if [ "$door" = 0 ]; then ping -c 1 -W 1 "$got" >/dev/null 2>&1 </dev/null || continue
+      else timeout 1 bash -c ": </dev/tcp/$got/$door" 2>/dev/null </dev/null || continue; fi
+      targets+=" $got:$door"
+    done
+    [ -n "$targets" ] || echo "note  $got answers Proxmox on no door that is tried here, so nothing is shown for it."
+    doors+=($targets)
+  done
+  OPEN=yes
+  inside /usr/local/sbin/room-check walls "${doors[@]}" || stop "a wall is open (above)."
+  OPEN=""
+  pct set "$ID" --onboot 1 </dev/null
+  inside systemctl is-active -q ssh || stop "ssh doesn't run in the room."
+  [ "$(others)" = "$before" ] || stop "another container changed meanwhile; this script touched none. See: pct list"
+  echo "ALL SHUT. The room starts by itself with this machine. The other containers are as they were."
+
+  # 6. What only shows once you signed in and the notes are there.
+  got=""
+  inside test -e /srv/notes/now || got="the notes"
+  inside test -e /etc/room/sign-in || got="${got:+$got and }the sign-in"
+  if [ -n "$got" ]; then
+    echo "DONE so far. Still missing: $got. Then run this again, for the last looks."
+  else
+    inside /usr/local/sbin/room-check search || stop "something is in the room that doesn't belong there (above)."
+    inside /usr/local/sbin/room-check try || stop "the question to Claude didn't go as it should (above). A sign-in that doesn't work: make a new one (/usr/local/sbin/room-sign-in in the room)."
+    echo "DONE. The room is ready."
+  fi
+  echo "ROOM $ROOM $(inside cat /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f1,2)"
+  CHANGED=""
+}
+
+main "$@"  # last line: a script that arrives cut off does nothing

@@ -7,7 +7,7 @@ import * as lib from "./lib.js";
 import { Mail, TODOIST } from "./mail.js";
 import { TASKS, keeps } from "./list-shape.js";
 import { Views } from "./list-views.js";
-import { Topics } from "./topics.js";
+import { kidsOf, Topics } from "./topics.js";
 import { bubble, note } from "./talks.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
@@ -38,6 +38,7 @@ export default class NeedsMe extends View {
     if (!checking() && this.oneOverview(cx)) return;
     this.listScroll = ScrollHandle.new(); // Messages' lines and the search's results: kept while a card takes their place
     this.foundScroll = ScrollHandle.new();
+    this.cardScroll = ScrollHandle.new(); // of a topic the search found
     this.lookedAt = 0;
     this.word = "topics";
     this.pick = null;
@@ -138,7 +139,7 @@ export default class NeedsMe extends View {
       if (Date.now() - this.checkedAt >= 10000) this.checkAdded(cx);
     });
     // a session stopped at a question shows within 15 s, and goes once answered; an open Decisions page shows a change to its file
-    cx.timer.every(5000, (cx) => { this.watchSessions(cx); if (window()?.visible) this.topics.readDecided(cx); });
+    cx.timer.every(5000, (cx) => { this.watchSessions(cx); if (window()?.visible) { this.topics.readDecided(cx); this.topics.readItems(cx); } });
     this.refresh(cx);
     this.mail.refresh(cx);
     this.takeLink(cx); // a link that opened this tab
@@ -574,7 +575,7 @@ export default class NeedsMe extends View {
     });
     this.refreshSaid(cx);
     this.jobs.read(cx, force);
-    if (force) this.topics.readDecided(cx);
+    if (force) { this.topics.readDecided(cx); this.topics.readItems(cx, true); }
     if (force || !this.boardTried || Date.now() - this.boardTried >= 55000) this.refreshBoard(cx); // once a minute, as the Tasks panel does
   }
 
@@ -1468,9 +1469,12 @@ export default class NeedsMe extends View {
       return one ? el.flex_1().min_w(0) : el.w(400).flex_none();
     };
     const side = framed(v_flex().id("card").h_full().min_h(0).overflow_y_scrollbar().gap(8).p(12));
-    const page = () => framed(v_flex().id("card").h_full().min_h(0).overflow_y_scrollbar().gap(4).pb(12));
-    if (this.sought && this.pick?.startsWith("p:")) return this.topics.one(page(), this.pick.slice(2), false);
-    if (this.sought && this.pick?.startsWith("a:")) return this.topics.answer(page(), this.pick.slice(2));
+    if (this.sought && /^[pa]:/.test(this.pick ?? "")) {
+      const list = kidsOf(), id = this.pick.slice(2);
+      if (this.pick.startsWith("p:")) this.topics.one(list, id, false, undefined, this.cardScroll);
+      else this.topics.answer(list, id, this.cardScroll);
+      return framed(v_flex().id("card").h_full().min_h(0).overflow_y_scrollbar().track_scroll(this.cardScroll).gap(4).pb(12)).children(list.kids);
+    }
     const c = this.pick && lib.card(this.data, this.pick, this.thread);
     const hidden = c && !this.sought && this.word === "messages" && !this.messages().some((l) => l.id === this.pick);
     if (!this.pick || hidden) return side.child(div().text_size(12.5).text_color(t.dim).child("Pick a line to see it here."));

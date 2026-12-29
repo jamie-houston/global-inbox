@@ -1,0 +1,29 @@
+{
+ "address": "t1",
+ "argv": [
+  "claude",
+  "--resume",
+  "11111111-2222-3333-4444-555555555555"
+ ],
+ "created_ms": 946684800000,
+ "die_with_parent": false,
+ "foreground": {
+  "argv": [
+   "claude",
+   "--resume",
+   "11111111-2222-3333-4444-555555555555"
+  ],
+  "pid": 4242
+ },
+ "labels": {
+  "project": "made-up",
+  "role": "main",
+  "desk": "front"
+ },
+ "name": "made-up",
+ "parent": null,
+ "state": "live",
+ "status": {
+  "state": "working"
+ }
+}

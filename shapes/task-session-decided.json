@@ -1,0 +1,47 @@
+{
+ "project": "demo-label",
+ "file": "/home/sam/vault/areas/work/demo/decisions.md",
+ "vault": "vault",
+ "note": "areas/work/demo/decisions",
+ "total": 2,
+ "subjects": [
+  {
+   "name": "",
+   "items": [
+    {
+     "text": "Dates are 2026 unless said."
+    }
+   ],
+   "n": 0
+  },
+  {
+   "name": "Paint",
+   "items": [
+    {
+     "smaller": "Outside"
+    },
+    {
+     "words": "The door is red.",
+     "src": "Jordy, 12-20, chat.",
+     "was": "blue"
+    },
+    {
+     "head": [
+      "What",
+      "Now"
+     ],
+     "rows": [
+      [
+       "Paint",
+       "$40"
+      ]
+     ]
+    }
+   ],
+   "n": 2
+  }
+ ],
+ "conflicts": [
+  "decisions.sync-conflict-20261227-120000-MADEUP.md"
+ ]
+}

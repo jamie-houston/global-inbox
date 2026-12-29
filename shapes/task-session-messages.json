@@ -1,0 +1,398 @@
+{
+ "me": "jordy",
+ "messages": [
+  {
+   "id": "35bd78a6bc5a",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "discuss",
+   "from": {
+    "name": "jordy",
+    "kind": "person"
+   },
+   "to": {
+    "name": "session",
+    "kind": "agent"
+   },
+   "text": "Not right: it leaks",
+   "about": "",
+   "key": null,
+   "task": null,
+   "project": "made-up",
+   "state": "answered",
+   "says": "The session answered.",
+   "over": false,
+   "session": null,
+   "came": {
+    "text": "It gets a new seal.",
+    "at": "2026-12-26T05:10:24-06:00"
+   },
+   "buttons": {
+    "show": [],
+    "more": [],
+    "say": ""
+   }
+  },
+  {
+   "id": "046a6acb1010",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "report",
+   "from": {
+    "name": "session",
+    "kind": "agent"
+   },
+   "to": {
+    "name": "session",
+    "kind": "agent"
+   },
+   "text": "It is done.",
+   "about": "",
+   "key": null,
+   "task": null,
+   "project": "made-up",
+   "state": "",
+   "says": "",
+   "over": false,
+   "session": {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "title": "",
+    "alive": false
+   },
+   "came": null,
+   "result": "Done",
+   "left": "nothing",
+   "thread": [
+    {
+     "who": "jordy",
+     "text": "it leaks",
+     "at": 1798283424.521158
+    },
+    {
+     "who": "claude",
+     "text": "It gets a new seal.",
+     "at": 1798283424.521442
+    }
+   ],
+   "replied": true,
+   "waits": "",
+   "buttons": {
+    "show": [
+     {
+      "box": "What is wrong?"
+     },
+     {
+      "id": "not-right",
+      "label": "Not right"
+     },
+     {
+      "id": "reopen-session",
+      "label": "Reopen session",
+      "mac": true
+     }
+    ],
+    "more": [],
+    "say": ""
+   }
+  },
+  {
+   "id": "da426826005b",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "answer",
+   "from": {
+    "name": "jordy",
+    "kind": "person"
+   },
+   "to": {
+    "name": "session",
+    "kind": "agent"
+   },
+   "text": "yes",
+   "about": "Ship it?",
+   "key": "made-up:a",
+   "task": null,
+   "project": "made-up",
+   "state": "saved",
+   "says": "Saved. No session has it yet: the next one on this reads it.",
+   "over": false,
+   "session": null,
+   "came": null,
+   "buttons": {
+    "show": [],
+    "more": [],
+    "say": ""
+   }
+  },
+  {
+   "id": "10f362e9b727",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "answer",
+   "from": {
+    "name": "jordy",
+    "kind": "person"
+   },
+   "to": {
+    "name": "session",
+    "kind": "agent"
+   },
+   "text": "red",
+   "about": "Which colour?",
+   "key": "t1:abc",
+   "task": "t1",
+   "project": "made-up",
+   "state": "answered",
+   "says": "The session answered.",
+   "over": false,
+   "session": {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "title": "",
+    "alive": false
+   },
+   "came": {
+    "text": "Painted.",
+    "at": "2026-12-26T05:10:24-06:00"
+   },
+   "buttons": {
+    "show": [
+     {
+      "id": "reopen-session",
+      "label": "Reopen session",
+      "mac": true
+     }
+    ],
+    "more": [],
+    "say": ""
+   }
+  },
+  {
+   "id": "a9da82359319",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "say",
+   "from": {
+    "name": "jordy",
+    "kind": "person"
+   },
+   "to": {
+    "name": "answering run",
+    "kind": "agent"
+   },
+   "text": "Is it red?",
+   "about": "",
+   "key": null,
+   "task": null,
+   "project": "made-up",
+   "state": "none",
+   "says": "No answer came. The run broke off.",
+   "over": false,
+   "session": null,
+   "came": null,
+   "asked": {
+    "card": null,
+    "topic": null
+   },
+   "buttons": {
+    "show": [],
+    "more": [],
+    "say": ""
+   }
+  },
+  {
+   "id": "c4f97dda6372",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "say",
+   "from": {
+    "name": "jordy",
+    "kind": "person"
+   },
+   "to": {
+    "name": "answering run",
+    "kind": "agent"
+   },
+   "text": "Is it dry?",
+   "about": "",
+   "key": null,
+   "task": null,
+   "project": "made-up",
+   "state": "way",
+   "says": "On its way.",
+   "over": false,
+   "session": null,
+   "came": null,
+   "asked": {
+    "card": null,
+    "topic": "shed"
+   },
+   "buttons": {
+    "show": [],
+    "more": [],
+    "say": ""
+   }
+  },
+  {
+   "id": "f21a9d2bb470",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "say",
+   "from": {
+    "name": "jordy",
+    "kind": "person"
+   },
+   "to": {
+    "name": "answering run",
+    "kind": "agent"
+   },
+   "text": "On the project?",
+   "about": "",
+   "key": null,
+   "task": null,
+   "project": "made-up",
+   "state": "answered",
+   "says": "",
+   "over": false,
+   "session": null,
+   "came": {
+    "text": "Yes.",
+    "at": "2026-12-26T05:10:24-06:00"
+   },
+   "asked": {
+    "card": null,
+    "topic": null
+   },
+   "buttons": {
+    "show": [],
+    "more": [],
+    "say": ""
+   }
+  },
+  {
+   "id": "72131afe3db8",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "say",
+   "from": {
+    "name": "jordy",
+    "kind": "person"
+   },
+   "to": {
+    "name": "answering run",
+    "kind": "agent"
+   },
+   "text": "On the topic?",
+   "about": "",
+   "key": null,
+   "task": null,
+   "project": "made-up",
+   "state": "answered",
+   "says": "",
+   "over": false,
+   "session": null,
+   "came": {
+    "text": "Yes.",
+    "at": "2026-12-26T05:10:24-06:00"
+   },
+   "asked": {
+    "card": null,
+    "topic": "shed"
+   },
+   "buttons": {
+    "show": [],
+    "more": [],
+    "say": ""
+   }
+  },
+  {
+   "id": "c88b2dab2a93",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "say",
+   "from": {
+    "name": "jordy",
+    "kind": "person"
+   },
+   "to": {
+    "name": "answering run",
+    "kind": "agent"
+   },
+   "text": "On the plan?",
+   "about": "Is this plan right?",
+   "key": "made-up:plan",
+   "task": null,
+   "project": "made-up",
+   "state": "answered",
+   "says": "",
+   "over": false,
+   "session": null,
+   "came": {
+    "text": "Yes.",
+    "at": "2026-12-26T05:10:24-06:00"
+   },
+   "asked": {
+    "card": "made-up:plan",
+    "topic": "shed"
+   },
+   "buttons": {
+    "show": [],
+    "more": [],
+    "say": ""
+   }
+  }
+ ],
+ "finished": [
+  {
+   "id": "046a6acb1010",
+   "at": "2026-12-26T05:10:24-06:00",
+   "kind": "report",
+   "from": {
+    "name": "session",
+    "kind": "agent"
+   },
+   "to": {
+    "name": "session",
+    "kind": "agent"
+   },
+   "text": "It is done.",
+   "about": "",
+   "key": null,
+   "task": null,
+   "project": "made-up",
+   "state": "",
+   "says": "",
+   "over": false,
+   "session": {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "title": "",
+    "alive": false
+   },
+   "came": null,
+   "result": "Done",
+   "left": "nothing",
+   "thread": [
+    {
+     "who": "jordy",
+     "text": "it leaks",
+     "at": 1798283424.521158
+    },
+    {
+     "who": "claude",
+     "text": "It gets a new seal.",
+     "at": 1798283424.521442
+    }
+   ],
+   "replied": true,
+   "waits": "",
+   "buttons": {
+    "show": [
+     {
+      "box": "What is wrong?"
+     },
+     {
+      "id": "not-right",
+      "label": "Not right"
+     },
+     {
+      "id": "reopen-session",
+      "label": "Reopen session",
+      "mac": true
+     }
+    ],
+    "more": [],
+    "say": ""
+   }
+  }
+ ]
+}

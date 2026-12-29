@@ -1,0 +1,165 @@
+{
+ "create": {
+  "op": "create",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "labels": [
+   "errands",
+   "m.30",
+   "via-claude"
+  ]
+ },
+ "step": {
+  "op": "step",
+  "task_id": "101",
+  "parent_id": "100",
+  "title": "Buy a brush"
+ },
+ "file": {
+  "op": "file",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "labels": [
+   "errands",
+   "m.30",
+   "via-claude",
+   "filed-hermes"
+  ],
+  "due": "2030-01-01T15:00:00",
+  "reminder": "2030-01-01T15:00:00"
+ },
+ "reminder": {
+  "op": "reminder",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "at": "2030-01-01T15:00:00"
+ },
+ "area": {
+  "op": "area",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "area": "work"
+ },
+ "due": {
+  "op": "due",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "due": "2030-02-01"
+ },
+ "priority": {
+  "op": "priority",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "priority": "p1"
+ },
+ "edit": {
+  "op": "edit",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "changed": [
+   "description"
+  ]
+ },
+ "label": {
+  "op": "label",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "labels": [
+   "errands",
+   "m.30",
+   "via-claude",
+   "filed-hermes",
+   "fence"
+  ]
+ },
+ "label-dry-run": {
+  "op": "label",
+  "dry_run": true,
+  "task_id": "100",
+  "labels": [
+   "errands",
+   "m.30",
+   "via-claude",
+   "filed-hermes",
+   "fence",
+   "gate"
+  ]
+ },
+ "move": {
+  "op": "label",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "labels": [
+   "errands",
+   "m.30",
+   "via-claude",
+   "filed-hermes",
+   "fence",
+   "doing"
+  ]
+ },
+ "deadline": {
+  "op": "deadline",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "deadline": "2030-03-01",
+  "due": "2030-02-26"
+ },
+ "pin": {
+  "op": "pin",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "pin_until": "2030-01-04"
+ },
+ "unpin": {
+  "op": "unpin",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "pin_until": null
+ },
+ "demote": {
+  "op": "demote",
+  "task_id": "100",
+  "title": "Paint the gate"
+ },
+ "promote": {
+  "op": "promote",
+  "task_id": "100",
+  "title": "Paint the gate",
+  "labels": [
+   "errands",
+   "m.30",
+   "via-claude",
+   "filed-hermes",
+   "fence"
+  ]
+ },
+ "close": {
+  "op": "close",
+  "task_id": "101"
+ },
+ "reopen": {
+  "op": "reopen",
+  "task_id": "101"
+ },
+ "request": {
+  "op": "request",
+  "action": "do-it",
+  "task_id": "100"
+ },
+ "labels": {
+  "op": "labels",
+  "labels": [
+   "fence"
+  ]
+ },
+ "error": {
+  "op": "due",
+  "error": "HTTP Error 404: Not Found"
+ },
+ "snooze": {
+  "op": "snooze",
+  "task_id": "9101",
+  "until": 4102444800000
+ }
+}

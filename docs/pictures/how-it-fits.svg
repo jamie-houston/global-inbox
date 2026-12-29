@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="15" fill="#22272e">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5b6675"/></marker></defs>
+  <rect width="960" height="500" fill="#fbfbf9"/>
+  <g fill="none" stroke="#c9ced6" stroke-width="1.5"><rect x="24" y="24" width="440" height="456" rx="14"/><rect x="560" y="24" width="376" height="300" rx="14"/></g>
+  <g font-weight="600" fill="#5b6675"><text x="44" y="54">Your Mac</text><text x="580" y="54">Hermes, the server at home</text></g>
+  <g stroke-width="1.5">
+    <g fill="#e6f0fb" stroke="#7fa8d6"><rect x="124" y="76" width="240" height="64" rx="10"/><rect x="580" y="400" width="156" height="64" rx="10"/></g>
+    <rect x="124" y="222" width="240" height="72" rx="10" fill="#fdf1d6" stroke="#d9b25c"/>
+    <g fill="#e8f4e8" stroke="#86b586"><rect x="44" y="392" width="190" height="72" rx="10"/><rect x="254" y="392" width="190" height="72" rx="10"/></g>
+    <g fill="#f0ecf8" stroke="#a894cf"><rect x="580" y="222" width="156" height="72" rx="10"/><rect x="760" y="76" width="156" height="72" rx="10"/><rect x="760" y="222" width="156" height="72" rx="10"/></g>
+    <rect x="760" y="400" width="156" height="64" rx="10" fill="#fbe9e7" stroke="#d99a92"/>
+  </g>
+  <g text-anchor="middle">
+    <g font-weight="600"><text x="244" y="104">Overview</text><text x="244" y="253">The record</text><text x="139" y="423">Claude sessions</text><text x="349" y="423">The worker</text>
+      <text x="658" y="253">The hub</text><text x="838" y="107">Mail, voice</text><text x="838" y="253">Its jobs</text><text x="658" y="428">Your phone</text><text x="838" y="428">Todoist</text></g>
+    <g font-size="13" fill="#4b5563"><text x="244" y="124">what you see and press</text><text x="244" y="274">everything asked, said, done</text><text x="139" y="443">you can talk to them</text><text x="349" y="443">gives tasks to agents</text>
+      <text x="658" y="274">a copy of the record</text><text x="838" y="127">what comes in</text><text x="838" y="274">sort it, and warn you</text><text x="658" y="448">page, pushes</text><text x="838" y="448">all your tasks</text></g>
+  </g>
+  <g stroke="#5b6675" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <g marker-start="url(#a)"><path d="M244 144V218"/><path d="M160 388 206 298"/><path d="M328 388 282 298"/><path d="M368 258H576"/><path d="M658 298V396"/><path d="M838 298V396"/><path d="M368 108H700L784 218"/></g>
+    <path d="M838 152V218"/>
+  </g>
+  <g font-size="13" fill="#4b5563"><text x="472" y="248" text-anchor="middle">once a minute</text><text x="512" y="98" text-anchor="middle">tasks, mail</text></g>
+</svg>

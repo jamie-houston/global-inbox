@@ -1,0 +1,11 @@
+# The phone's page, as the user `gi`. Off until `tools/gi-page` was run as root.
+[Unit]
+Description=gi's page for the phone
+
+[Service]
+ExecStart=%h/.local/bin/gi page --socket %t/gi-page.sock
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

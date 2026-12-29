@@ -2,7 +2,7 @@
 
 `topic`    what is said of one topic, by its random id `topic`. `do`: new (its name, title, about, project), describe (`text`: what it is,
            two to four sentences; the newest counts), note, for (the task it is for),
-           made (a task it made for the person), done, reopen, words (plain words for a report made without them), steps (those of one `note`,
+           made (a task it made for the person), item (something of a source, such as a pull request, by its id `ref` and nothing else; `is` off: not any more), done, reopen, words (plain words for a report made without them), steps (those of one `note`,
            each with an id of its own; without a note it is Plan), step (a correction: this one `is` done or open), blocked (why, `on` which topic,
            `until` when; with none of them it no longer is; `is` over: an end it reached by itself, which holds), order (a number, the lowest first),
            queue (of no topic: this `project`'s queue is its topics' order from now on, not its index), unqueue (its index counts again),
@@ -15,7 +15,7 @@
 `session`  how one session stood when somebody looked, written on a change only. The newest line says it all, its topic's id included,
            and the step it is on and since when (`joined`).
 
-A private one's words (a topic's name, title, about and note names, a session's name) are in `private.jsonl`, not in the record.
+A private one's words (a topic's name, title, about and note names, a private item's id, a session's name) are in `private.jsonl`, not in the record.
 Whose turn it is, what is left and what came out are kept nowhere: `listed` works them out each time, and `glance` which steps are done and
 where each topic stands. Nothing here reads anything: the lines and whatever else is needed are handed in."""
 import datetime
@@ -55,7 +55,7 @@ def fold(lines):
                 by_id[ident] = {"id": ident, "name": name, "title": e.get("title") or title_of(name), "about": e.get("about") or "",
                                 "description": "", "project": e.get("project"), "tasks": [], "for": None, "notes": [], "done": 0, "at": at, "moved": False,
                                 "made": at, "reopened": 0, "plans": {}, "filed": 0, "fixes": {}, "blocked": None, "order": None, "room": None,
-                                "ok": 0, "result": None, "wrong": None, "pictures": {},
+                                "ok": 0, "result": None, "wrong": None, "pictures": {}, "items": [],
                                 "private": bool(e.get("private")), "by": e.get("by"), "from_before": bool(e.get("moved")), "hand": bool(e.get("hand"))}
             continue
         if do == "words":
@@ -69,6 +69,14 @@ def fold(lines):
             t["hush"] = bool(e.get("private")) and not e.get("moved")  # by a private session, on a topic that may be ordinary
         if do == "note" and e.get("note") and e["note"] not in t["notes"]:
             t["notes"].append(e["note"])
+        if do == "item" and e.get("ref"):
+            there = next((i for i in t["items"] if i["ref"] == e["ref"]), None)
+            if e.get("is") == "off":
+                t["items"] = [i for i in t["items"] if i is not there]
+            elif there:
+                there["private"] = there["private"] or bool(e.get("private"))
+            else:
+                t["items"].append({"ref": e["ref"], "private": bool(e.get("private"))})
         if do in ("for", "made") and e.get("todo"):
             if e["todo"] not in t["tasks"]:
                 t["tasks"].append(e["todo"])
@@ -239,11 +247,11 @@ def listed(now, kept, words, snapshots, items, snoozed, asked, spoken, answered,
     for i in items:
         if i.get("topic") and i["kind"] != "closed" and (i["needs"] or i["waits_for_reply"]):
             at(i["topic"])["cards"].append({"id": i["id"], "kind": i["kind"], "text": i["text"] if i["kind"] in ("question", "plan") else i["title"],
-                                            "needs": i["needs"], "waits_for_reply": i["waits_for_reply"]})
+                                            "needs": i["needs"], "waits_for_reply": i["waits_for_reply"], **({"at": i["at"]} if i.get("at") else {})})
     for i in snoozed:  # put off: open, but not the person's turn now
         name = i.get("topic") or links.get(i.get("task"))
         if name and not i["id"].startswith("t:"):
-            at(name)["cards"].append({"id": i["id"], "kind": "question", "text": asked.get(i["id"], i["title"]), "needs": False, "waits_for_reply": False, "until": i.get("until")})
+            at(name)["cards"].append({"id": i["id"], "kind": "question", "text": asked.get(i["id"], i["title"]), "needs": False, "waits_for_reply": False, "until": i.get("until"), **({"at": i["at"]} if i.get("at") else {})})
     for m in reversed(spoken):  # newest first
         if m["kind"] == "report" and named(m):
             plain = words.get(m["id"]) or m  # the plain words say the same as the report, but may be private where it isn't
@@ -644,10 +652,10 @@ def hearers(t, asking, now):
     return list(dict.fromkeys(e["sid"] for g in groups for e in sorted(g, key=since, reverse=True)))
 
 
-def brief(row, stands, notes, repo=None, owner="The user"):
+def brief(row, stands, notes, repo=None, owner="The user", items=()):
     """The facts of a topic as the answering run is told them, a few hundred words. `row`: the topic from `glance` with its page, everything
     that the run may not read covered already. `notes`: the paths of its notes. `repo`: the project's code, if it has some.
-    `owner`: what whoever wrote there is called."""
+    `owner`: what whoever wrote there is called. `items`: the lines of `core/on_topics.py` for a session."""
     p = row["page"]
     out = [f"Topic: {row['title']}", f"What it is: {row.get('description') or row['about'] or 'not said'}",
            f"Where it stands: {stands}. {row['line']}".strip(), f"Next: {p['next']}"]
@@ -655,6 +663,7 @@ def brief(row, stands, notes, repo=None, owner="The user"):
     out += ["Steps:", *(f"  [{'x' if s['done'] else ' '}] {s['name']}" for s in row["steps"])] if row["steps"] else []
     out += ["Notes about it, which you may read:", *(f"  {n}" for n in notes)] if notes else []
     out += [f"Its code: {repo}"] if repo else []
+    out += ["Issues and pull requests on it:", *(f"  {x}" for x in items)] if items else []
     said = [(a["at"], f"{owner} answered \"{one_line(a['about'])}\": {one_line(a['text'])}") for a in p["answers"]]
     said += [(x["at"], f"{ {'report': 'A session reported', 'step': 'Step done', 'you': f'{owner} wrote', 'reply': 'Reply'}[x['kind']]}: {one_line(x['text'])}"
                        + (f" (left: {one_line(x['left'])})" if x["left"] else "")) for x in p["came"]]
@@ -819,6 +828,9 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             "cards": [{"id": c["id"], "private": bool(c.get("private") or cover(c, "x") != "x"), **({"waits_for_reply": True} if c.get("owed") else {})} for c in t["cards"]],
             "sessions": [{"id": e["sid"], "name": seen(t, called(e), "a private session"), "role": e.get("role"), "state": e["state"],
                           "step": next((s["n"] for s in t["steps"] if s["id"] == e.get("step")), None)} for e in reversed(t["sessions"])]})
+        shown = [{k: v for k, v in i.items() if v} for i in t["items"] if cover({"private": t["private"] or i["private"]}, "x") == "x"]
+        if shown:  # their ids: whoever draws them asks for the rest on the person's own machine
+            project(label)["topics"][-1]["items"] = shown
         if state == "done":
             out_of = t["came_out"]
             words = cover(out_of, out_of.get("text") or "") if out_of else ""
@@ -941,6 +953,7 @@ def views(seen, boxes=(), less=()):
                             "steps": [{k: s[k] for k in ("n", "name", "done")} for s in t["steps"]], "cards": ids(t["cards"]),
                             "do": buttons.pressable({**t, "project": p["project"]}, less) if "page" in t else [], "sessions": [session(e) for e in [*live, *[e for e in t["sessions"] if e["state"] not in ALIVE][:EARLIER]]],
                             **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("ended", "signed", "came_out", "waiting") if k in t},
+                            **({"items": [{"ref": i["ref"]} for i in t["items"] if not i.get("private")]} if t.get("items") else {}),
                             "decided": [{k: v for k, v in d.items() if k != "private"} for d in t.get("decided", ()) if not d["private"]],
                             **({"page": paged(t["page"]), "buttons": buttons.for_phone(buttons.of("topic", {**t, "project": p["project"]}), less)} if "page" in t else {}), **({"wait": "took" if t["wait"].get("took") else True} if t.get("wait") else {})}
         named = [session(e) for e in p["sessions"] if e["name"] != PRIVATE_SESSION]

@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""cost-facts [--end YYYY-MM-DD] [--days 7] [--out DIR] [--no-write]: what Claude sessions on this Mac cost in a week.
+
+No model. Reads ~/.claude/projects (the transcripts), sessions.json (who each session is: kind, project; written by `launch` and the
+SessionStart hook) and the token-audit skill's analyze.py (parsing helpers and the price list, not a second copy).
+A session with no record is `hand`. Writes OUT/YYYY-MM-DD.md and appends one line to OUT/trend.jsonl (default
+the vault's _hermes/logs/cost); a week already in trend.jsonl is replaced, so a re-run is safe.
+Jobs on OpenRouter are not here: the key lives on Hermes, so `weekly-facts.py` adds that spend.
+On the Mac that builds global-inbox it also writes speed-YYYY-MM-DD.md beside it (`speed-facts`): where the building time went.
+All dollar figures are list price. Pro figures are estimates."""
+import argparse
+import collections
+import datetime as dt
+import glob
+import importlib.util
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+
+HOME = os.path.expanduser("~")
+HERE = os.path.dirname(os.path.realpath(__file__))
+# the copy beside this script (the same number, as installed), else the live skill
+ANALYZE = next((p for p in (f"{HERE}/../skills/token-audit/scripts/analyze.py", f"{HOME}/.claude/skills/token-audit/scripts/analyze.py")
+                if os.path.exists(p)), "")
+SESSIONS = (os.environ.get("TASK_SESSION_STATE") or f"{HOME}/.local/state/task-session") + "/sessions.json"
+sys.path.insert(1, os.path.dirname(HERE))
+from core import settings
+
+OUT = settings.under("vault", "_hermes/logs/cost")
+HERMES, HERMES_OUT = (settings.get("server.hosts") or [settings.Unset("server.hosts")])[0], "vault/_hermes/logs/cost"  # the same folder in Hermes's synced copy of the vault
+PRO_WEEK = 125.0  # a Pro week at list price, estimated from Max's percentages and put at today's prices
+CHARS_PER_TOKEN = 3.5
+UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def load_analyze(path=ANALYZE):
+    spec = importlib.util.spec_from_file_location("token_audit_analyze", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def records(path):
+    for line in open(path, errors="ignore"):
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue
+
+
+def tok(chars):
+    return round(chars / CHARS_PER_TOKEN)
+
+
+def prefix_parts(recs):
+    """What made up the first call, in tokens, from the attachments before the first reply. Chars ÷ 3.5: a measure to compare
+    week with week, not an exact count."""
+    parts = collections.Counter()
+    for r in recs:
+        if r.get("type") == "assistant":
+            break
+        a = r.get("attachment") if r.get("type") == "attachment" else None
+        if not a:
+            continue
+        kind = a.get("type")
+        if kind == "account_memory_recall":
+            parts["memory"] += len(a.get("content") or "")
+        elif kind == "instructions":
+            for f in a.get("files") or []:
+                parts["CLAUDE.md " + os.path.basename(os.path.dirname(f.get("path", "")) or "?")] += len(f.get("content") or "")
+        elif kind == "skill_listing":
+            parts["skill list"] += len(a.get("content") or "")
+        elif kind == "deferred_tools_delta":
+            for name in a.get("addedNames") or []:
+                m = re.match(r"mcp__(.+?)__", name)
+                parts["tools: " + (m[1] if m else "built-in")] += len(name) + 2
+        elif kind == "mcp_instructions_delta":
+            parts["MCP instructions"] += sum(len(b) for b in a.get("addedBlocks") or [])
+        elif kind == "agent_listing_delta":
+            parts["agent list"] += sum(len(line) for line in a.get("addedLines") or [])
+    return {k: tok(v) for k, v in parts.items()}
+
+
+def sprint(week_start):
+    """Is this a week that is never a yardstick? `unusual_weeks` in the settings: "FROM..TO" (two days, YYYY-MM-DD), or "none"."""
+    weeks = settings.get("unusual_weeks")
+    if not weeks:
+        raise settings.Missing(settings.says("unusual_weeks"))
+    if weeks == "none":
+        return False
+    first, last = (dt.date.fromisoformat(d) for d in weeks.split(".."))
+    return first <= week_start <= last
+
+
+def read_sessions(projects_dir, since, until, an):
+    """{session id: facts} for every session with a reply in [since, until). Subagent files are added to their parent."""
+    found = {}
+    for path in sorted(glob.glob(f"{projects_dir}/**/*.jsonl", recursive=True)):
+        rel = os.path.relpath(path, projects_dir).split(os.sep)
+        sid = next((p for p in rel[1:] if UUID.match(p)), None) or os.path.basename(path)[:-6]
+        main = len(rel) == 2
+        recs = list(records(path))
+        seen, calls = set(), []
+        for r in recs:
+            if r.get("type") != "assistant" or not isinstance(r.get("message"), dict):
+                continue
+            rid = r.get("requestId")
+            if rid in seen:
+                continue
+            seen.add(rid)
+            ts = an.parse_ts(r.get("timestamp"))
+            if ts and since <= ts < until:
+                calls.append((ts, r["message"]))
+        if not calls:
+            continue
+        s = found.setdefault(sid, {"project_dir": rel[0], "calls": 0, "cost": 0.0, "out": 0, "read": 0, "write": 0, "peak": 0,
+                                   "models": collections.Counter(), "rewrites": 0, "rewrite_tokens": 0, "events": [], "first": None,
+                                   "parts": {}, "start": None})
+        prev = None
+        for ts, msg in calls:
+            t = an.tokens(msg.get("usage") or {})
+            size = t["read"] + t["w1h"] + t["w5m"] + t["in"]
+            model = msg.get("model") or ""
+            pin, pout = an.price_for(model, size)
+            cost = (t["in"] * pin + t["w5m"] * an.W5M * pin + t["w1h"] * an.W1H * pin + t["read"] * an.read_for(model) * pin + t["out"] * pout) / 1e6
+            s["calls"] += 1
+            s["cost"] += cost
+            s["out"] += t["out"]
+            s["read"] += t["read"]
+            s["write"] += t["w1h"] + t["w5m"]
+            s["peak"] = max(s["peak"], size)
+            s["models"][msg.get("model") or "?"] += cost
+            s["events"].append((ts, cost))
+            if prev and (ts - prev).total_seconds() >= 300 and t["w1h"] + t["w5m"] >= 10_000:
+                s["rewrites"] += 1  # the cache had expired and the prefix was written again
+                s["rewrite_tokens"] += t["w1h"] + t["w5m"]
+            prev = ts
+            if main and s["first"] is None and size:
+                s["first"] = size
+                s["start"] = ts
+        if main:
+            s["parts"] = prefix_parts(recs)
+            if s["first"]:  # the system prompt and tool schemas are not attachments: what is left of the first call
+                s["parts"]["system prompt + tool schemas (not itemised)"] = max(0, s["first"] - sum(s["parts"].values()))
+    return found
+
+
+def label(found, records_by_id):
+    """Kind and project per session: its record, else `hand` and the project's folder name."""
+    for sid, s in found.items():
+        rec = records_by_id.get(sid) or {}
+        s["kind"] = rec.get("role") or "hand"
+        s["project"] = rec.get("project") or "none"
+        s["model"] = (s["models"].most_common(1) or [("?", 0)])[0][0]
+        s["recorded"] = sid in records_by_id
+
+
+def busiest_window(found, hours=5):
+    """The most list-price spend inside any `hours`-hour stretch, and when it started."""
+    events = sorted(e for s in found.values() for e in s["events"])
+    best, start, lo, running = 0.0, None, 0, 0.0
+    for hi, (ts, cost) in enumerate(events):
+        running += cost
+        while ts - events[lo][0] >= dt.timedelta(hours=hours):
+            running -= events[lo][1]
+            lo += 1
+        if running > best:
+            best, start = running, events[lo][0]
+    return best, start
+
+
+def summarize(found, week_start, week_end):
+    total = sum(s["cost"] for s in found.values())
+    group = lambda key: {k: round(v, 2) for k, v in sorted(  # noqa: E731
+        collections.Counter({k: sum(s["cost"] for s in found.values() if key(s) == k) for k in {key(s) for s in found.values()}}).items(),
+        key=lambda kv: -kv[1])}
+    by_kind = {}
+    for kind in {s["kind"] for s in found.values()}:
+        rows = [s for s in found.values() if s["kind"] == kind]
+        firsts = [s["first"] for s in rows if s["first"]]
+        parts = collections.defaultdict(list)
+        for s in rows:
+            for k, v in s["parts"].items():
+                parts[k].append(v)
+        by_kind[kind] = {"sessions": len(rows), "calls": sum(s["calls"] for s in rows), "cost": round(sum(s["cost"] for s in rows), 2),
+                         "first_median": int(statistics.median(firsts)) if firsts else None, "first_max": max(firsts) if firsts else None,
+                         "parts": {k: int(statistics.median(v)) for k, v in parts.items()}}
+    window, started = busiest_window(found)
+    return {"week_start": week_start.isoformat(), "week_end": week_end.isoformat(), "sprint": sprint(week_start),
+            "total": round(total, 2), "sessions": len(found), "calls": sum(s["calls"] for s in found.values()),
+            "by_model": group(lambda s: s["model"]), "by_project": group(lambda s: s["project"]), "by_kind_cost": group(lambda s: s["kind"]),
+            "by_kind": by_kind, "over_200k": sorted(sid for sid, s in found.items() if s["peak"] > 200_000),
+            "rewrites": sum(s["rewrites"] for s in found.values()), "rewrite_tokens": sum(s["rewrite_tokens"] for s in found.values()),
+            "busiest_5h": round(window, 2), "busiest_5h_start": started.astimezone().strftime("%a %H:%M") if started else None,
+            "pro_week": PRO_WEEK, "hand_of_launched": sum(1 for s in found.values() if s["kind"] == "hand" and s["recorded"]
+                                                          and s.get("from") == "launch")}
+
+
+def growth(parts_now, parts_before):
+    """Parts that are new, or grew more than 10% since the last week on record (kind -> list of text)."""
+    out = []
+    for kind, now in parts_now.items():
+        if kind not in parts_before:
+            continue  # a kind with no week before it has nothing to grow from
+        before = (parts_before.get(kind) or {}).get("parts", {})
+        for name, size in sorted(now["parts"].items()):
+            old = before.get(name)
+            if old is None and before:
+                out.append(f"{kind}: new part {name} ({size:,} tok)")
+            elif old and size > old * 1.10 and size - old >= 100:
+                out.append(f"{kind}: {name} {old:,} -> {size:,} tok (+{round((size / old - 1) * 100)}%)")
+    return out
+
+
+def render(sm, found, flags):
+    tag = " — **unusual week** (never the yardstick for a plan or limit proposal)" if sm["sprint"] else ""
+    L = [f"# Cost facts — {sm['week_start']} → {sm['week_end']}{tag}", "",
+         f"List price **${sm['total']:,.2f}** over {sm['sessions']} sessions, {sm['calls']:,} calls. "
+         f"Estimated Pro week: ~${sm['pro_week']:.0f} at list price (an estimate from Max's percentages). "
+         f"Busiest five hours: ${sm['busiest_5h']:,.2f} starting {sm['busiest_5h_start']} (estimate: Pro's own five-hour limit isn't published as dollars).", ""]
+    for title, key in (("By model", "by_model"), ("By project", "by_project"), ("By kind of session", "by_kind_cost")):
+        L += [f"## {title}", "", "| | $ |", "|---|---|"] + [f"| {k} | {v:,.2f} |" for k, v in sm[key].items()] + [""]
+    L += ["## First call (tokens) by kind", "", "| kind | sessions | calls | $ | first call, median | max |", "|---|---|---|---|---|---|"]
+    for kind, k in sorted(sm["by_kind"].items(), key=lambda kv: -kv[1]["cost"]):
+        L.append(f"| {kind} | {k['sessions']} | {k['calls']:,} | {k['cost']:,.2f} | {k['first_median'] or '—':,} | {k['first_max'] or '—':,} |"
+                 if k["first_median"] else f"| {kind} | {k['sessions']} | {k['calls']:,} | {k['cost']:,.2f} | — | — |")
+    L += ["", "## Start-up make-up (median tokens, by kind)", ""]
+    for kind, k in sorted(sm["by_kind"].items(), key=lambda kv: -kv[1]["cost"]):
+        if k["parts"]:
+            L.append(f"- **{kind}**: " + ", ".join(f"{n} {v:,}" for n, v in sorted(k["parts"].items(), key=lambda kv: -kv[1])[:8]))
+    L += ["", "## Flags", ""]
+    L += [f"- {f}" for f in flags] or ["- no start-up part grew more than 10% or is new"]
+    L.append(f"- {len(sm['over_200k'])} session(s) passed 200k of context" + (": " + ", ".join(s[:8] for s in sm["over_200k"]) if sm["over_200k"] else ""))
+    L.append(f"- {sm['rewrites']} cache re-write(s) after idle, {sm['rewrite_tokens']:,} tokens written again")
+    top = sorted(found.items(), key=lambda kv: -kv[1]["cost"])[:5]
+    L += ["", "## Five dearest sessions", "", "| session | kind | project | calls | $ | peak context |", "|---|---|---|---|---|---|"]
+    L += [f"| {sid[:8]} | {s['kind']} | {s['project']} | {s['calls']:,} | {s['cost']:,.2f} | {s['peak']:,} |" for sid, s in top]
+    return "\n".join(L) + "\n"
+
+
+def last_trend(path, before):
+    """The newest trend line for a week that ended before `before`."""
+    best = None
+    try:
+        for line in open(path):
+            row = json.loads(line)
+            if row["week_end"] < before:
+                best = row
+    except (OSError, ValueError):
+        pass
+    return best
+
+
+def speed(end, days):
+    """The week's note of `speed-facts`, or None. It never stops the cost numbers."""
+    path = f"{HERE}/../skills/orchestrator/bin/speed-facts"
+    if not os.path.exists(path):
+        return None
+    try:
+        from importlib.machinery import SourceFileLoader
+        spec = importlib.util.spec_from_loader("speed_facts", SourceFileLoader("speed_facts", path))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.report(end, days)
+    except Exception as e:  # a count that fails is said in the log; the cost week is written all the same
+        print(f"cost-facts: speed-facts failed: {type(e).__name__}: {e}", file=sys.stderr)
+
+
+def blocked(folder):
+    """macOS keeps a launchd job out of the Documents folder: the folder shows, listing it is refused."""
+    try:
+        os.listdir(folder)
+    except PermissionError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def hermes(command, data=b""):
+    r = subprocess.run(["ssh", HERMES, command], input=data, capture_output=True)
+    if r.returncode:
+        raise SystemExit(f"cost-facts: macOS keeps this job out of the vault, and Hermes didn't answer `{command}`: "
+                         f"{r.stderr.decode(errors='replace').strip()}")
+    return r.stdout
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--end", help="last day of the week, YYYY-MM-DD (default today)")
+    ap.add_argument("--days", type=int, default=7)
+    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--projects-dir", default=f"{HOME}/.claude/projects")
+    ap.add_argument("--no-write", action="store_true", help="print the report, write nothing")
+    a = ap.parse_args(argv)
+    end = dt.date.fromisoformat(a.end) if a.end else dt.date.today()
+    start = end - dt.timedelta(days=a.days - 1)
+    tz = dt.datetime.now().astimezone().tzinfo
+    since = dt.datetime.combine(start, dt.time(), tz)
+    until = dt.datetime.combine(end + dt.timedelta(days=1), dt.time(), tz)
+    an = load_analyze()
+    try:
+        recs = json.load(open(SESSIONS))
+    except (OSError, ValueError):
+        recs = {}
+    found = read_sessions(a.projects_dir, since, until, an)
+    label(found, recs)
+    for sid, s in found.items():
+        s["from"] = (recs.get(sid) or {}).get("from")
+    sm = summarize(found, start, end)
+    away = a.out == OUT and not a.no_write and blocked(OUT)
+    if away:  # work on Hermes's trend in a spare folder, then put both files in its copy; Syncthing brings them here
+        spare = tempfile.TemporaryDirectory()
+        a.out = spare.name
+        with open(f"{a.out}/trend.jsonl", "wb") as f:  # no answer stops it here: never write a trend without its earlier weeks
+            f.write(hermes(f"cat {HERMES_OUT}/trend.jsonl"))
+    trend = f"{a.out}/trend.jsonl"
+    before = last_trend(trend, start.isoformat())
+    flags = growth(sm["by_kind"], (before or {}).get("by_kind", {}))
+    text = render(sm, found, flags)
+    if a.no_write:
+        print(text)
+        return
+    os.makedirs(a.out, exist_ok=True)
+    with open(f"{a.out}/{end.isoformat()}.md", "w") as f:
+        f.write(text)
+    names = [f"{end.isoformat()}.md", "trend.jsonl"]
+    took = speed(end, a.days) if a.projects_dir == ap.get_default("projects_dir") else None  # another folder: not this Mac's weeks
+    if took:
+        names.append(f"speed-{end.isoformat()}.md")
+        with open(f"{a.out}/{names[-1]}", "w") as f:
+            f.write(took)
+    rows = []
+    try:
+        rows = [json.loads(line) for line in open(trend) if line.strip()]
+    except (OSError, ValueError):
+        pass
+    rows = [r for r in rows if r["week_end"] != sm["week_end"]] + [sm]
+    with open(trend, "w") as f:
+        f.write("".join(json.dumps(r, sort_keys=True) + "\n" for r in sorted(rows, key=lambda r: r["week_end"])))
+    if away:
+        for name in names:
+            with open(f"{a.out}/{name}", "rb") as f:
+                hermes(f"cat > {HERMES_OUT}/.{name}.new && mv {HERMES_OUT}/.{name}.new {HERMES_OUT}/{name}", f.read())
+        a.out = f"macOS keeps this job out of the vault here; written on Hermes: {HERMES_OUT}"
+    print(f"{a.out}/{end.isoformat()}.md: ${sm['total']:,.2f} list price, {sm['sessions']} sessions" + (" (unusual week)" if sm["sprint"] else ""))
+
+
+if __name__ == "__main__":
+    main()
