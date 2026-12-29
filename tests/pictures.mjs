@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Makes the pictures in docs/pictures again, from the real screens on made-up data (pictures_world.mjs). Run it by hand after a change to a screen:
-//   node tests/pictures.mjs [NAME...]        no name: all of them
+//   node tests/pictures.mjs [NAME...]        no name: all of them but the try-…, which go to a folder of their own in /tmp and never into the docs
 // The Mac's: a Herdr of its own (own home, own core, no commands run) shows Overview's real files with a made-up state. ITS WINDOW OPENS ON THE
 // SCREEN for about a minute and closes by itself; yours is never touched. The phone's: the page's own files in a headless browser, nothing opens.
 // Then look at each new one before it is committed, and put its new print into share/fine.txt (docs/install.md).
@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 
 import { browser, goesWithMe, myTurn } from "./browser.mjs";
-import { mac, overOnes, phone, picking, views } from "./pictures_world.mjs";
+import { mac, macBox, overOnes, phone, phoneBox, picking, views } from "./pictures_world.mjs";
 
 const code = new URL("..", import.meta.url).pathname, OUT = `${code}docs/pictures`, MOST = 200_000, TALL = 900; // bytes, window px
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), run = promisify(execFile);
@@ -38,12 +38,16 @@ const PHONE = { // name: what is pressed to get there, one after the other
   "phone-projects": [], "phone-all": ["All projects"], "phone-question": ["All projects", "Should the search"], "phone-plan": ["All projects", "The plan for Dark"],
   "phone-project": ["Recipe site"], "phone-topic": ["Recipe site", "Should the search", "Topic: Search box"], "phone-tasks": ["All projects", "By phone", "Filter"], "phone-messages": ["#Messages"],
 };
+// to look at before a release, not for the docs
+const TRY = "try-", TRIES = "/tmp/gi-pictures";
+MAC["try-messages-narrow"] = [340, 700, "task-list", macBox];
+for (const n of ["try-phone-messages", "try-phone-asleep"]) PHONE[n] = ["#Messages"];
 
 const PAGES = { "home-dashboard": 700, "home-one-person": 760 }; // the other two pages a phone opens: name: height
 
 /** A small PNG that holds nothing but the picture. */
 function save(name, from, width, keep = "100%") { // `keep`: how much of its height, from the top
-  const to = `${OUT}/${name}.png`;
+  const to = `${name.startsWith(TRY) ? TRIES : OUT}/${name}.png`;
   execFileSync("magick", [from, "-crop", `100%x${keep}+0+0`, "+repage", "-resize", `${width}x>`, "-alpha", "off", "-strip", "-dither", "None", "-colors", "96", "-define", "png:exclude-chunks=all", "-define", "png:include-chunks=tRNS", `PNG8:${to}`]);
   const size = statSync(to).size;
   console.log(`${size < MOST ? "ok  " : "BIG "} ${name}  ${Math.round(size / 1000)} KB`);
@@ -114,12 +118,13 @@ async function phones(names) {
   const done = await myTurn(), folder = mkdtempSync(`${tmpdir()}/pictures-`);
   goesWithMe(folder);
   const FILES = { "/": ["page.html", "text/html"], "/delta.js": ["delta.js", "text/javascript"], "/plan.js": ["plan.js", "text/javascript"], "/view.js": ["view.js", "text/javascript"], "/page.views.js": ["page.views.js", "text/javascript"], "/page.js": ["page.js", "text/javascript"], "/page.css": ["page.css", "text/css"] };
+  let showing = "";
   const server = createServer((req, res) => {
     const reply = (body, type = "application/json") => { res.writeHead(200, { "Content-Type": `${type}; charset=utf-8` }); res.end(body); };
     if (FILES[req.url]) return reply(readFileSync(`${code}core/${FILES[req.url][0]}`), FILES[req.url][1]);
     if (req.url === "/dashboard") return reply(dashboard, "text/html");
     if (req.url === "/sent") return reply(q(phone.sent));
-    if (req.url === "/waiting") return reply(q(phone.waiting()));
+    if (req.url === "/waiting") return reply(q(showing.startsWith("try-phone-") ? phoneBox(showing === "try-phone-asleep") : phone.waiting()));
     if (req.url.startsWith("/plan/")) return reply(q({ plan: phone.plans[req.url.slice(6)] }));
     reply(q({ ok: true, text: "" }));
   });
@@ -158,6 +163,7 @@ async function phones(names) {
     }
     await size(760);
     for (const name of names.filter((n) => PHONE[n])) {
+      showing = name;
       await call("Page.navigate", { url: "about:blank" });
       await sleep(100);
       await call("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
@@ -188,8 +194,8 @@ async function phones(names) {
 const asked = process.argv.slice(2), all = [...Object.keys(MAC), ...Object.keys(PHONE), ...Object.keys(PAGES)];
 const unknown = asked.filter((n) => !all.includes(n));
 if (unknown.length) { console.error(`no picture ${unknown.join(", ")}. There is: ${all.join(", ")}`); process.exit(2); }
-const wanted = (of) => Object.keys(of).filter((n) => !asked.length || asked.includes(n));
-mkdirSync(OUT, { recursive: true });
+const wanted = (of) => Object.keys(of).filter((n) => (asked.length ? asked.includes(n) : !n.startsWith(TRY)));
+for (const folder of [OUT, TRIES]) mkdirSync(folder, { recursive: true });
 const small = [...wanted(PHONE), ...wanted(PAGES)];
 if (small.length) await phones(small);
 if (wanted(MAC).length) { console.log("A Herdr window opens now, and closes by itself."); await macs(wanted(MAC)); }

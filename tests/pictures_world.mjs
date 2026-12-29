@@ -135,6 +135,18 @@ export const mac = {
     mail: { data: mail, at: Date.now(), fresh: true, archivedToday: 6 }, ...more }),
 };
 
+// --- questions from the box on top of Messages: on its way, answered and not opened, failed ---
+const BOXED = [["q1", 0, "Which paint did we pick for the shed?", { state: "way" }], ["q2", 6, "How many cups are in a liter?", { state: "answered", reply: "A little over 4 (4.2 US cups).\n\nI know this one; I didn't look it up." }],
+  ["q3", 14, "Is there a recipe with lentils?", { state: "none", why: "It took longer than 2 minutes." }]];
+const UNREAD = "1970-01-01T00:00:01+00:00";
+/** Overview in a narrow place, on Messages. */
+export const macBox = () => {
+  const state = mac.full({ word: "messages", column: true }), rows = BOXED.map(([id, min, text, { reply, ...x }]) => msg(id, min, { kind: "say", to: { name: "answering run", kind: "agent" }, project: null, text, talk: id, box: true, read: UNREAD,
+    asked: { card: null, topic: null, talk: id }, ...x, ...(reply && { came: { text: reply, at: ago(min - 1) } }) }));
+  const { said } = state.data;
+  return { ...state, data: { ...state.data, said: { ...said, mine: { ...said.mine, messages: [...rows, ...said.mine.messages] } } } };
+};
+
 // --- the two tries, and the views ------------------------------------------------------
 const view = (name, more) => ({ name, what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "", agent: null, filters: [], ...more });
 export const views = { list: [view("Waiting on me", { status: "needs" }), view("Due today", { due: "today" }), view("Plans to approve", { status: "needs", step: "plan" })], on: "Plans to approve" };
@@ -166,4 +178,11 @@ export const phone = {
   sent: { agent: "Helper", sent: [
     { id: "w1", words: "Buy lamp oil", at: Date.now() / 1000 - 3000, state: "done", reply: "On your list: Home, due tomorrow", link: null },
     { id: "w2", words: "When does the library close?", at: Date.now() / 1000 - 9000, state: "answered", reply: "At six, and at one on Saturday.", link: null }] },
+};
+/** The phone's list with the same questions; `asleep`: the Mac is shut, and one more waits for it. */
+export const phoneBox = (asleep) => {
+  const list = phone.waiting(), rows = BOXED.map(([id, min, text, { reply, state, ...x }]) => ({ id, at: ago(min), kind: "discuss", private: false, project: null, text, came: reply ?? null, card: null, about: null, talk: id, box: true, read: UNREAD,
+    asked: { card: null, topic: null, talk: id }, state: reply ? "done" : state, reply: reply ?? "", needs: "", ...(reply && { reply_at: ago(min - 1) }), ...x }));
+  return { ...list, msgs: [...rows, ...list.msgs], ask: { id: "box", quick: rows.map(({ talk, ...x }) => ({ ...x, of: talk })), pressed: asleep ? [{ id: "p1", do: "box", text: "When does the library close?", at: ago(2), state: "waiting", why: null }] : [] },
+    ...(asleep && { machines: [{ name: "mac", at: ago(40), saved: 0 }] }) };
 };
