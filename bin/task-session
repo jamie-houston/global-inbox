@@ -97,7 +97,8 @@
     task-session discuss EMAIL_ID…     take an email from the email Review to the main session [--comment=TEXT]
     task-session mail                  the emails snoozed here and how many Hermes archived today, as JSON
     task-session settle KEY WHY        close a question without an answer; no session is told
-    task-session main                  make the session you are in the main one (a SessionStart hook does it too)
+    task-session main                  make the session you are in the main one (a SessionStart hook does it too); refused in a `--dispatched` one
+    task-session main --who            which terminal the front desk is in; changes nothing
     task-session release               the main session lets go of its tasks; closed now, the next Start is fresh
     task-session report TEXT [--result "…"] [--left "…"] [--unfinished]   a worker's report to the front desk, saved for later if none
                                        takes it; the two lines are for the user, in plain words: what came out, and what is left. It ticks
@@ -701,6 +702,15 @@ def make_main(sid, terminal, hook=False):
         if t["address"] != terminal and t.get("labels", {}).get(ROLE) in ("main", "boss"):
             app.label(t["address"], f"{ROLE}=")
     return "this is the main session"
+
+
+def who_is_desk():
+    """The front desk's terminal, for who has something to tell it. Only reads."""
+    sid = state()["main"]
+    term = app.running(sid)[1] if sid else None
+    if not term:
+        return "no front desk is open"
+    return f"the front desk is {term['address']}" + (" (this session)" if term["address"] == app.own_terminal() else "")
 
 
 def no_topic():
@@ -7951,7 +7961,9 @@ def main(argv):
     hp = sub.add_parser("handover").add_mutually_exclusive_group()
     hp.add_argument("--take", action="store_true")
     hp.add_argument("--close", action="store_true")
-    sub.add_parser("main").add_argument("--hook", action="store_true")
+    mp = sub.add_parser("main")
+    mp.add_argument("--hook", action="store_true")
+    mp.add_argument("--who", action="store_true")
     st = sub.add_parser("settle")
     st.add_argument("key")
     st.add_argument("why")
@@ -8233,6 +8245,13 @@ def main(argv):
         if a.cmd == "reports":  # no lock: it only adds
             print(reports(a.ids, a.taken))
             return 0
+        if a.cmd == "main" and a.who:  # no lock: it only reads
+            print(who_is_desk())
+            return 0
+        if a.cmd == "main" and os.environ.get("GI_DISPATCHED"):  # a worker that only wanted to know took the desk; `handover --take` is another way in
+            if a.hook:
+                return 0
+            raise Stop("a dispatched session can't take the front desk (`handover --take` does). To ask who it is: task-session main --who")
         if a.cmd == "main" and a.hook:
             # quiet, and cheap for the many terminals that are neither: its output would join the session
             terminal = app.own_terminal()
