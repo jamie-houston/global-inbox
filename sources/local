@@ -133,7 +133,7 @@ def save(data):
     try:  # the change itself is made by now, so nothing here may make it look as if it weren't
         put(f"{FOLDER}/tasks.{today}.json", data)
         for path in copies():
-            if COPY.fullmatch(os.path.basename(path))[1] <= str(today - datetime.timedelta(DAYS)):
+            if not str(today - datetime.timedelta(DAYS)) < COPY.fullmatch(os.path.basename(path))[1] <= str(today):  # one of a day to come is from a clock that was ahead
                 os.remove(path)
     except OSError as e:
         print(f"{SOURCE}: the change is made, but today's copy couldn't be written ({type(e).__name__})", file=sys.stderr)
@@ -272,7 +272,9 @@ def restore(path):
     except No as e:
         return {"outcome": "not possible", "why": f"a task in it can't be saved. {e}"}
     put(FILE, data)
-    return {"outcome": "done", "why": f"{len(data['tasks'])} tasks are back, finished ones too"}
+    today = f"{FOLDER}/tasks.{datetime.date.today()}.json"
+    newer = path in copies() and path != today and good(today)
+    return {"outcome": "done", "why": f"{len(data['tasks'])} tasks are back, finished ones too" + (f". Today's copy is newer, and the next change writes over it. For what is in it, first copy it out of that folder: {today}" if newer else "")}
 
 
 # --- the calls

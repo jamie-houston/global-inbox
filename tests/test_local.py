@@ -30,7 +30,22 @@ class Local(Home):
         super().setUp()
         self.folder = f"{self.home}/.local/state/gi/local"
         self.file = f"{self.folder}/tasks.json"
+        self.env["TASK_SESSION_STATE"] = f"{self.home}/sessions"
+        os.mkdir(f"{self.home}/sessions")
+        self.session()
         self.on()
+
+    def session(self, **more):
+        """What is written down of the session that asks: guarded from its start, unless `more` says otherwise."""
+        with open(f"{self.home}/sessions/sessions.json", "w") as f:
+            json.dump({"s1": {"guard": True, "started": "2026-01-01T00:00:00+0000", **more}}, f)
+
+    def settings(self, **more):
+        super().settings(private=True, **more)
+
+    def items(self, *args, who="agent", **k):
+        with mock.patch.dict(self.env, {"CLAUDE_CODE_SESSION_ID": "s1"} if who == "session" else {}):
+            return super().items(*args, who=who, **k)
 
     def on(self, **more):
         self.set["local"] = {"run": "sources/local", "level": "personal", "sessions": ["add", "done"], **more}
@@ -192,6 +207,26 @@ class Keeping(Local):
         self.ask("list")
         self.assertEqual([os.stat(p).st_mtime_ns for p in self.copies()], before)
 
+    def test_a_copy_from_a_day_to_come_is_not_the_newest_for_good(self):
+        """The clock was ahead once."""
+        self.add("Old")
+        ahead = self.copy_from(-400)
+        self.add("New")
+        self.assertFalse(os.path.exists(ahead))
+        os.remove(self.file)
+        self.assertIn(self.copies()[-1], self.ask("list", code=5))
+        self.assertIn("New", self.bytes(self.copies()[-1]).decode())
+
+    def test_putting_an_older_copy_back_says_that_a_newer_one_goes(self):
+        self.add("Old")
+        older = self.copy_from(1)
+        self.add("New")
+        newer = self.copies()[-1]
+        os.remove(self.file)
+        self.assertRegex(self.person("restore", older), f"Today's copy is newer, and the next change writes over it.*{re.escape(newer)}")
+        os.remove(self.file)
+        self.assertNotIn("newer", self.person("restore", newer))
+
     def test_a_file_that_does_not_read_or_is_gone_stops_all_and_names_the_newest_good_copy(self):
         ref = self.add()
         older = self.copy_from(2)
@@ -342,6 +377,19 @@ class Who(Local):
         self.env["GI_PRIVATE"] = "1"  # what it knows may be in no list that others read
         self.items("add", "x", who="session", code=1)
         self.assertEqual(self.bytes(), before)
+
+    def test_a_session_that_turned_private_after_its_start_changes_nothing(self):
+        ref = self.add("Mine")
+        before = self.bytes()
+        for more in ({"private": True, "private_since": "2026-01-02T00:00:00+0000"}, {"guard": False}):
+            self.session(**more)
+            for args in (["add", "x"], ["done", ref]):
+                with self.subTest(more=more, args=args[0]):
+                    self.assertIn("The user does this", self.items(*args, who="session", code=1, both=True))
+        self.assertEqual(self.bytes(), before)
+        self.assertIn("Mine", self.items("list", who="session"))
+        self.session()
+        self.items("done", ref, who="session")
 
     def test_a_session_is_refused_by_the_program_itself_too(self):
         ref = self.add()
