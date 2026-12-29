@@ -190,6 +190,23 @@ class Guard(unittest.TestCase):
         for given in allowed:
             self.assertIsNone(self.before("Grep", {**asked, **given}), given)
 
+    def test_a_glob_counts_only_as_ripgrep_reads_it(self):
+        """ripgrep takes a pattern with a `/` in it from the folder it runs in, not from `path`, and minds capitals."""
+        v, areas, name, asked = self.v, f"{self.v}/areas", os.path.basename(self.v), {"pattern": "hall", "output_mode": "content"}
+        docs = os.path.dirname(v)
+        self.put(f"{v}/.stversions/private/a.md", "hall\n")
+        self.addCleanup(shutil.rmtree, f"{v}/.stversions")
+        refused = [(areas, {"path": v, "glob": "!private/**"}), (docs, {"path": docs, "glob": "!private/**"}), (docs, {"path": v, "glob": f"{name}/**"}), (self.home, {"path": v, "glob": "Documents/**"}),
+                   (v, {"path": v, "glob": "!PRIVATE"}), (v, {"path": v, "glob": "!*/private/**"}), (v, {"path": v, "glob": f"!{v}/private/**"}), (v, {"path": v, "glob": "!./private/**"}),
+                   (v, {"path": v, "glob": "areas/[{],private/**"}), (v, {"path": v, "glob": "areas/**\ufeffprivate/**"}), (v, {"path": v, "glob": "!private\x1cx"}),
+                   (v, {"path": f"{v}/.stversions"}), (v, {"path": f" {v}/private"}), (self.home, {"path": self.home, "glob": "!private"})]
+        for cwd, given in refused:
+            self.assertTrue(self.before("Grep", {**asked, **given}, cwd=cwd), (cwd, given))
+        self.assertTrue(self.before("Read", {"file_path": f" {v}/private/Diary/a.md"}))
+        for cwd, given in [(areas, {"path": v, "glob": "!private"}), (areas, {"path": v, "glob": "!**/private/**"}), (docs, {"path": docs, "glob": "!private"}), (v, {"glob": "!private/** !*.png"}),
+                           (areas, {"path": v, "glob": "areas/**"}), (areas, {"path": areas, "glob": "work/**"})]:
+            self.assertIsNone(self.before("Grep", {**asked, **given}, cwd=cwd), (cwd, given))
+
     def test_an_odd_mark_counts_as_one(self):
         for odd in ("", "0", "no"):
             self.assertTrue(self.before("Glob", {"pattern": "**/*.md", "path": self.v}, env={"GI_READS_ONLY": odd}), odd)

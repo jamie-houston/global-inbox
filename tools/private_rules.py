@@ -5,6 +5,7 @@ It judges what a call opens, not whether the word "private" is in it: a shell co
 variables, pipes and here-documents."""
 import datetime
 import functools
+import glob
 import json
 import os
 import re
@@ -144,6 +145,7 @@ def is_private(path):
 def private_places(near):
     """The private places there are; the ones outside the vault only if they exist and `near`, a full path, could hold them."""
     out = [f"{vault}/private" for vault in vaults()]
+    out += [p for vault in vaults() for kept in (".stversions", ".trash", ".claude/worktrees/*") for p in glob.glob(f"{glob.escape(vault)}/{kept}/private")]
     if f"{TRANSCRIPTS}/".startswith(near.rstrip("/") + "/") or near.startswith(TRANSCRIPTS):
         try:
             out += [p for p in (f"{TRANSCRIPTS}/{n}" for n in os.listdir(TRANSCRIPTS)) if is_private(p)]
@@ -1096,9 +1098,11 @@ OWN_TOOLS = {"Read", "Edit", "Write", "MultiEdit", "NotebookEdit"}
 PATH_WORD = re.compile(r"(?i)path|file|folder|dir|uri|url|root|source|src|note$|notes$")
 
 
-def as_grep_takes(glob):
-    """Grep's `glob` as the patterns it hands on: split at spaces, and at commas in a word without braces."""
-    return [p for word in glob.split() for p in ([word] if "{" in word else word.split(","))]
+def as_grep_takes(given):
+    """Grep's `glob` as the patterns it hands on: split at spaces, and at commas in a word without a pair of braces."""
+    if re.search(r"[^\S ]|\ufeff", given):  # not split there by everyone
+        raise Refused("Refused: this `glob` has a tab, a new line or another odd space in it, so what it takes in can't be told.\nInstead: ordinary spaces.")
+    return [p for word in given.split() for p in ([word] if "{" in word and "}" in word else word.split(","))]
 
 
 def reached(judge, where, part):
@@ -1117,17 +1121,29 @@ def goes_up(rest):
     return re.search(r"(^|[/{,])\.\.([/},]|$)", rest)
 
 
-def stays_out(judge, where, glob):
+def stays_out(judge, where, given, cwd):
     """Does this `glob` keep an ordinary Grep out of private/, in a folder that holds it? Either every pattern that takes files in starts
-    with a folder that has no private/ under it, or there is none and private/ is left out."""
-    parts = as_grep_takes(glob)
+    with a folder that has no private/ under it, or there is none and private/ is left out. ripgrep takes a pattern with a `/` in it from the
+    folder it runs in, which may be any above `where`, and minds capitals."""
+    parts, folder = as_grep_takes(given), judge.full(where)
     wanted = [p for p in parts if not p.startswith("!")]
     if not wanted:
-        return any(map(leaves_out, parts))
-    for part in wanted:
-        base, seen, rest = reached(judge, where, part)
-        if not re.match(r"(?!private\b)\w[\w.-]*/", part) or any(map(is_private, seen)) or judge.holds(base) or goes_up(rest):
+        at_root = folder == os.path.normpath(cwd) and folder.lower() in {v.lower() for v in vaults()}
+        if not any(re.fullmatch(r"!(\*\*/)?private/?|!\*\*/private/\*\*?", p) or at_root and re.fullmatch(r"!/?private(/\*{0,2})?", p) for p in parts):
             return False
+        judge.left_out([where])
+        return True
+    above = [where, folder]
+    while folder != os.path.dirname(folder):
+        folder = os.path.dirname(folder)
+        above.append(folder)
+    for part in wanted:
+        if not re.match(r"(?!private\b)\w[\w.-]*/", part):
+            return False
+        for start in above:
+            base, seen, rest = reached(judge, start, part)
+            if any(map(is_private, seen)) or judge.holds(base) or goes_up(rest):
+                return False
     return True
 
 
@@ -1151,6 +1167,7 @@ def names_refused(judge, tool, given):
 def refusal(tool, given, cwd):
     """Why this call is refused, or None."""
     judge = Judge(cwd)
+    given = {k: v.strip() if k in PATH_KEYS and isinstance(v, str) else v for k, v in given.items()}  # as Claude's tools take a path
     try:
         if "GI_READS_ONLY" in os.environ and tool in ("Read", "Grep", "Glob"):
             names_refused(judge, tool, given)
@@ -1166,8 +1183,8 @@ def refusal(tool, given, cwd):
             judge.go(judge.full(where))
             if not pattern.startswith("!"):
                 judge.check(pattern.translate(LIVE), names=True)
-            if tool == "Grep" and (holds(judge.cwd) or judge.holds(raw)) and not stays_out(judge, raw, pattern):
-                raise whole_refused("set `path` to a folder like areas, or `glob` to `!private/**`")
+            if tool == "Grep" and (holds(judge.cwd) or judge.holds(raw)) and not stays_out(judge, raw, pattern, cwd):
+                raise whole_refused("set `path` to a folder like areas, or `glob` to `!private`")
         elif tool == "WebFetch":
             judge.address(given.get("url") or "")
         elif tool not in PROSE_TOOLS:
