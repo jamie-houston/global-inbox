@@ -3,11 +3,20 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: step 3 came, thank you. Next: plan "Local pages", with a mock-up
+## Newest: step 3 is in. Two jobs, in this order: the plan for "Local pages", then step 4
 
-**Step 3, the source `local`,** is being reviewed here. Nothing for you to do on it; what was changed comes in this file. Don't begin step 4 before that.
+**Step 3, the source `local`,** was read, reviewed and tested, and taken as it was. `git pull` brings it. Added on top:
 
-**Now a plan and a mock-up, and no code yet.** On a computer without a server, plans and cards are only in Overview. The owner misses the web pages: the look, a plan
+- **Which session counts as private** is said in one place now: `why_private` in `tools/private_rules.py`. `task-session` and `items` both ask it, so a session that
+  turned private after its start changes nothing either. `tests/test_local.py` therefore writes down a session first (`session()`), as one without a record counts as
+  private where the owner's rules are in use.
+- **`restore` says when today's copy is newer** than the one put back, as the next change writes over it.
+- **A copy with a date still to come** no longer counts as the newest for good: the next change removes it.
+- **The four test files that fail there pass here,** so it is something on that computer. Tell us what it is if you find it.
+
+### Job 1: Local pages, a plan and a mock-up
+
+**No code yet.** On a computer without a server, plans and cards are only in Overview. The owner misses the web pages: the look, a plan
 part by part, the buttons. Wanted: **the same pages on that computer, served by itself and reachable from nowhere else.**
 
 Look at first, and say in the plan what you found:
@@ -27,6 +36,17 @@ Look at first, and say in the plan what you found:
 **Send back two files:** the plan, in the form of a plan card (`## Parts`, each part short, and `## Choices` with at most three real choices, each with the one you
 recommend; then chunks, each with "Done when" and its way back), and one HTML file as the mock-up: a list of cards, one card with choices, one plan open. Made-up words only.
 The owner looks at the mock-up there first and says what to change. **Then stop:** it is read here, the owner says yes, and then you build it.
+
+### Job 2: step 4 of your plan, "Own tasks in Overview, on a machine without a server"
+
+Begin when the two files of job 1 are sent back; it doesn't wait for the answer on them.
+
+- **First, small: the newest older copy always stays,** also when it is older than 7 days. The owner decided that. Else the first change after a quiet week removes every
+  older copy. `forget` must reach that one too. With a test.
+- **Then step 4 as planned,** from the newest `main`, on a new branch. Its "done when" and its way back are in your plan.
+- **The board's shape is `shapes/task-session-board.json`,** with made-up tasks; `tests/test_shapes.py` checks it. Fill that shape and don't change it.
+- **With a server, or with a `store`, the setting is refused,** and nothing else changes there.
+- **The owner looks at it in Overview there** before you send it: one patch from `main` and a short note. **Then stop.**
 
 ## Before that: job D is in
 
@@ -66,7 +86,7 @@ likes the look. Added on top, so look at these before you go on:
 - **A session may add a task and finish one, when the owner asked for it,** and nothing else. The daily copies stay 7 days. Both are the owner's choices.
 - **Send back** as before: one patch from `main`, and a short note. No real names, titles or addresses in either. **Then stop.**
 
-**Still to come from here:** the board's shape, for step 4 of the plan, and how mail is filtered.
+**Still to come from here:** how mail is filtered.
 
 ## 1. How to update
 
@@ -112,7 +132,7 @@ Search. Try it in Overview itself, not only in a test. Do B1 first: this gives a
 **E. Use it for a few days and write down what annoys you.** What was missing, in the way, wrong or hard to find, and what you did instead. The owner's own words
 where possible, newest first. No need to mend any of it.
 
-A to D are done, thank you. The order now: the plan for Local pages (at the top). E goes on beside it.
+A to D are done, thank you. The order now: the plan for Local pages, then step 4 (both at the top). E goes on beside it.
 
 ## 4. What to send back
 
