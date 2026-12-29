@@ -48,6 +48,7 @@ docs/pictures/overview-topic.png | 6874715e58db | looked at: Overview with made-
 tools/check-private.py | 1::2 | every second one of a list, in Python
 hermes/answer-question.py | Home Assistant | a home automation program
 hermes/answer-question.py | Telegram | a chat service
+hermes/answer-question.py | openrouter | a model service Hermes calls
 hermes/capture-fast.py | OpenRouter | a model service Hermes calls
 hermes/capture-fast.py | openrouter | a model service Hermes calls
 hermes/capture-fast.py | https://openrouter.ai/api/alpha/decisions | OpenRouter's public address
