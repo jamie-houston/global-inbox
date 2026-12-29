@@ -22,6 +22,7 @@ CROSSES = {
     "adapters/fence_mac.py": ["import practice_lock"],
     "adapters/fences.py": ["import practice_lock"],
     "bin/gi": ["/tools"],  # where the lock is
+    "bin/items": ["/tools", "import private_rules"],  # which session counts as private is said in one place; that file is on the list as well
 }
 
 

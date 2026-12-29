@@ -97,6 +97,8 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
 - `me`: the owner's name, as it stands in the record. With a capital it is what messages call them; without it they say "the user".
 - `sources`: programs that say what is in your lists elsewhere, such as pull requests, for the command `items`; `core/sources.py` has how one is written, and
   `items try NAME` tries it. Without it nothing is asked anywhere. Not on the server.
+- `sources/local` is one of them: your own tasks in a file on this computer, for whoever has no task app. The top of that file has the lines for the settings, and
+  `items --help` the commands. It needs no `keep`, as its file is on this disk already.
 - `project_folders`: a list of folders in `vault` where projects and plans are looked for, in place of `areas/` and `resources/`. Only for a Mac without a server:
   the server's scripts, `route` and the check of the inbox notes look in `areas/` whatever it says. One that can't be used stops every command that needs it.
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.

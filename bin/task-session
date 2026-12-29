@@ -4067,8 +4067,7 @@ def labelled():
 
 
 # why a card or a report is private, as `task-session private` counts them
-NOT_GUARDED, TURNED, NAMES_NOTE, UNTOLD = ("its session wasn't guarded from its start", "its session was private by then",
-                                           "its own words name a note", "it can't be told")
+NOT_GUARDED, TURNED, UNTOLD, NAMES_NOTE = private_rules.NOT_GUARDED, private_rules.TURNED, private_rules.UNTOLD, "its own words name a note"
 PRIVATE_REPORT = f"reported, and its words are private: {OWNER} reads them in Overview, under Messages"  # all that another session is told of a private one's report
 
 
@@ -4078,28 +4077,8 @@ def own_id():
 
 
 def why_private(sid, at):
-    """Why this session counts as private at that time (in seconds), or None if it was ordinary: guarded from its start, with nothing from
-    private/ come back by then. Whatever can't be told is a reason. What a session heard from another one is not."""
-    if private_rules.none():
-        return None
-    seconds = lambda stamp: datetime.datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S%z").timestamp()
-    try:
-        records = json.loads(read(os.path.join(STATE, "sessions.json")))
-        if not sid or not at:
-            return UNTOLD
-        if sid not in records:
-            return NOT_GUARDED
-        record = records[sid]
-        if record.get("private") and at >= seconds(record["private_since"]):
-            return TURNED
-        if record.get("guard") is not True:
-            return NOT_GUARDED
-        started, off = seconds(record["started"]), os.path.join(STATE, "guard-off")  # its date: the last call that no guard looked at
-        if os.path.lexists(off) and started <= os.stat(off).st_mtime:
-            return NOT_GUARDED
-        return None if at >= started else UNTOLD
-    except Exception:
-        return UNTOLD
+    """Why this session counts as private at that time, or None: `private_rules` says it, by the sessions written down here."""
+    return private_rules.why_private(sid, at, STATE)
 
 
 def put_record(sid, project="none", how="put-in"):
