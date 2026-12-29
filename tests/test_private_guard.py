@@ -137,6 +137,23 @@ class Guard(unittest.TestCase):
             self.assertIsNone(self.bash(f'python3 -c "from pathlib import Path; {code}"', cwd=f"{self.home}/src/x"), code)
         self.assertIsNone(self.bash("python3 -c \"from pathlib import Path; print((Path('') / 'areas' / 'a.md').read_text())\""))
 
+    def test_a_run_that_only_reads_gets_no_names_from_the_vaults_root(self):
+        v, only, areas = self.v, {"env": {"GI_READS_ONLY": "1"}}, f"{self.v}/areas"
+        refused = [("Glob", {"pattern": "**/*.md", "path": v}), ("Glob", {"pattern": "*.md", "path": v}), ("Glob", {"pattern": "*/*.md", "path": v}),
+                   ("Glob", {"pattern": f"{v}/**/*.md"}), ("Glob", {"pattern": "**/*", "path": os.path.dirname(v)}), ("Glob", {"pattern": "../**/*.md", "path": areas}),
+                   ("Glob", {"pattern": "{areas,x}/../**", "path": v}), ("Glob", {"pattern": "areas/../**/*.md", "path": v}),
+                   ("Read", {"file_path": f"{v}/.git/index"}), ("Grep", {"pattern": "a", "path": f"{v}/.git"}), ("Grep", {"pattern": "a", "path": f"{v}/.git/index"}),
+                   ("Glob", {"pattern": ".git/*", "path": v}), ("Glob", {"pattern": "../.git/*", "path": areas}), ("Read", {"file_path": f"{areas}/../.GIT/index"})]
+        for tool, given in refused:
+            self.assertTrue(self.before(tool, given, cwd=areas, **only), (tool, given))
+        allowed = [("Glob", {"pattern": "**/*.md"}), ("Glob", {"pattern": "*.md", "path": areas}), ("Glob", {"pattern": "areas/**/*.md", "path": v}),
+                   ("Glob", {"pattern": f"{areas}/**/*.md"}), ("Glob", {"pattern": "**/*.py", "path": f"{self.home}/src/x"}),
+                   ("Read", {"file_path": f"{areas}/a.md"}), ("Grep", {"pattern": "hall", "path": areas})]
+        for tool, given in allowed:
+            self.assertIsNone(self.before(tool, given, cwd=areas, **only), (tool, given))
+        for tool, given in (("Glob", {"pattern": "**/*.md", "path": v}), ("Read", {"file_path": f"{v}/.git/index"})):  # other sessions as before
+            self.assertIsNone(self.before(tool, given), (tool, given))
+
     # --- criterion 2
 
     def test_ordinary_work_goes_through(self):
