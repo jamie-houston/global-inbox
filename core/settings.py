@@ -71,6 +71,36 @@ def owner(start=False, known=None):
     return f"{name[0].upper()}{name[1:]}" if name and name != "me" else "The user" if start else "the user"
 
 
+def project_folders():
+    """The folders of the notes in which projects and plans are looked for, as `project_folders` lists them, or None without that setting. One that
+    can't be used ends the command: with the usual folders in its place, projects would be gone and nothing would say why."""
+    try:
+        with open(file(), encoding="utf-8") as f:
+            given = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(given, dict) or "project_folders" not in given:
+        return None
+    named, out = given["project_folders"], []
+    if not isinstance(named, list) or not named:
+        raise Missing(f"`project_folders` in {file()} has to be a list of folders in your notes folder, like [\"projects\", \"plans\"]")
+    for name in named:
+        parts = os.path.normpath(name).split(os.sep) if isinstance(name, str) and name else [""]
+        if not parts[0] or parts[0] == "~" or parts[0].lower() == "private" or any(p.startswith(".") for p in parts):  # the notes' top holds private/ too
+            raise Missing(f"`project_folders` in {file()} names {name!r}: give folders inside your notes folder, not the whole of it, a hidden one or private/")
+        out.append("/".join(parts))
+    notes = get("vault")
+    if notes and os.access(notes, os.R_OK):  # notes that can't be read now say nothing about the setting
+        for name in out:
+            path = os.path.join(os.path.realpath(notes), name)
+            if os.path.realpath(path) != path:  # it could lead to private/, or out of the notes
+                raise Missing(f"`project_folders` in {file()} names {name!r}, which is a link or in one: give the folder itself")
+            if not os.path.isdir(path):
+                raise Missing(f"`project_folders` in {file()} names {name!r}, which isn't a folder in {notes}: put the right name there, or make it")
+    inside = lambda a, b: f"{a}/".lower().startswith(f"{b}/".lower())
+    return [a for i, a in enumerate(out) if not any(inside(a, b) and (not inside(b, a) or j < i) for j, b in enumerate(out) if j != i)]  # no note is found twice
+
+
 def says(name):
     return f"no `{name}` in {file()} (or it doesn't read)"
 

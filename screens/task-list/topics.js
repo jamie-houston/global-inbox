@@ -427,7 +427,7 @@ export class Topics {
       side.areas.forEach(line);
     }
     view.jobs.line(list, jobs);
-    if (view.alone && !side.states.length) list.child(div().px(10).py(6).w_full().min_w(0).text_size(12).text_color(t.dim).child("No project yet. A project is a note under areas/ in your notes folder that begins with `type: project`. Ask Claude to make one: its skill `overview` says how."));
+    if (view.alone && !side.states.length) list.child(div().px(10).py(6).w_full().min_w(0).text_size(12).text_color(t.dim).child("No project yet. A project is a note under areas/ in your notes folder (or where `project_folders` in your settings says) that begins with `type: project`. Ask Claude to make one: its skill `overview` says how."));
     return column();
   }
 

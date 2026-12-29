@@ -42,7 +42,7 @@ You need a Mac with an Apple chip, and a Claude account that includes Claude Cod
 
 ## What it touches on your Mac
 
-- **Reads:** your notes folder (`areas/` and `resources/` in it), and what Claude Code itself keeps of every session on this Mac (`~/.claude/sessions` and
+- **Reads:** your notes folder (`areas/` and `resources/` in it, or the folders you [name yourself](#your-own-work)), and what Claude Code itself keeps of every session on this Mac (`~/.claude/sessions` and
   `~/.claude/projects`), also of those you started elsewhere. That is how it knows how a session is doing.
 - **Sends:** Overview itself sends nothing. Claude sends what it reads to Anthropic, under your account.
 - **Costs:** what your sessions use of your Claude plan. No session starts by itself: you press a button, and it waits for your `go`. An answer you press makes
@@ -167,10 +167,14 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 - **A project:** ask Claude, in any session: `Use the overview skill and make a project for the billing app`. It is one note in a folder of its own,
   like the first one.
 - **Its code:** sessions start in a folder in `~/src` that has the same name as the project's folder, if it is a git clone. Deeper folders aren't searched.
+  Another place or name? Add a line `repo: billing-service` at the top of the project's note, under `type: project`: a folder in `~/src`.
+  Is it somewhere else? Put a link to it in `~/src` and give the name of the link.
 - **Your own skills:** if you have skills that plan, ask or keep lists, give Claude [your-own-skills.md](your-own-skills.md). It says which lines to add so that
   they work together with Overview, and changes nothing before your yes.
 - **Other folders:** change them in `~/.config/gi/settings.json`. `vault` is your notes folder (projects are under `areas/` in it), `repos_folder` where
   your repos are. Add `"me": "sam"` and sessions call you Sam.
+- **Notes in folders of another name:** add `"project_folders": ["projects", "plans"]` there. Projects and plans are then looked for in those folders of your
+  notes folder, and no longer in `areas/` and `resources/`.
 - **Your own launcher:** `"launcher"` in that file is the full path of a program of yours that starts sessions in place of `skills/project/bin/launch`, called the same way.
 
 ## If something goes wrong

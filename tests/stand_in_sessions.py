@@ -191,11 +191,11 @@ def _turns(path, start=0):
         return list(records(f.read()))
 
 
-def scan(path, start, vault):
+def scan(path, start, vault, tops=("areas",)):
     return False, set(), {"own"}
 
 
-def read_session(path, vault, owner, old=None):
+def read_session(path, vault, owner, old=None, tops=("areas",)):
     turns = _turns(path)
     return {"sid": session_of(path), "cwd": turns[0]["folder"] or "", "size": os.path.getsize(path), "title": turns[0]["words"][:80], "custom": None,
             "last": datetime.datetime.fromtimestamp(turns[-1]["at"]).isoformat()[:16], "private": False, "edited": [], "typed": ["own"], "empty": False, "command": None, "arg": "",
