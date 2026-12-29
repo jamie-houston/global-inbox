@@ -206,6 +206,8 @@
     if (m.state === "none") return m.read && Date.parse(m.read) > Date.parse(m.at) ? null : { words: sayWords(m), again: true };
     return unread(m) ? { reply: m.reply ?? m.came?.text ?? m.came ?? "", words: needsWords(m) } : null;
   };
+  /** The time of the newest question from the box in this talk that got no answer, if nobody has opened the talk since, or "": opening it is reading that. */
+  const toRead = (rows) => rows.filter((x) => boxUnder(x)?.again).map((x) => x.at).sort().at(-1) ?? "";
   /** The number beside Messages: the talks from that box with a reply that wasn't opened. */
   const boxNew = (rows) => new Set((rows ?? []).filter((m) => m.box && unread(m)).map((m) => m.talk ?? m.of ?? m.id)).size;
   /** Messages' lines, newest first, as talks: of the lines of one talk (`talk`, core/talks.py) only the newest, with what the talk began with (`began`),
@@ -441,5 +443,5 @@
     };
   }
 
-  globalThis.viewRules = { jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

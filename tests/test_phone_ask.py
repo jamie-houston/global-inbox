@@ -59,6 +59,13 @@ class Asked(Base):
         self.minute()
         self.assertEqual(len(ts.topics_kept()[0]), before + 1)
 
+    def test_a_press_cut_off_after_its_words_were_saved_asks_once(self):
+        self.ask("How many cups in a liter?")
+        press = next(e for c in hub.copies(ts.book().record) for e in c.events if e.get("ev") == "press" and e["do"] == "box")
+        later = {"runs": []}
+        self.assertIsNone(ts.page_press(press, True, later))
+        self.assertEqual((len(self.said()), later["runs"], self.said()[0]["over"]), (1, [], False))
+
     def test_it_waits_while_the_mac_sleeps(self):
         self.assertIsNone(self.presses_on(self.shown()["id"], "box", "How many cups in a liter?"))
         self.later(60 * MIN)

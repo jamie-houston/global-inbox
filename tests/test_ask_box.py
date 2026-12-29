@@ -101,6 +101,19 @@ class Box(test_talks.Base):
         row = self.row()
         self.assertGreaterEqual(row["read"], row["came"]["at"])
 
+    def test_a_failed_one_is_read_once_its_talk_was_opened_also_after_an_answer(self):
+        mid = self.box("How many cups in a liter?")["id"]
+        self.answered()
+        self.later(MIN)
+        ts.talk_seen(mid)
+        self.later(MIN)
+        self.more(mid, "And in two?")
+        ts.note_passed(ts.book().log()[-1]["id"], "failed", why="It took too long.")
+        self.later(MIN)
+        ts.talk_seen(mid)
+        row = max((m for m in ts.messages()["messages"] if m["kind"] == "say"), key=lambda m: m["at"])
+        self.assertGreater(row["read"], row["at"])
+
     def test_not_this_project_takes_the_talk_and_what_went_on_it_off_its_project(self):
         first = self.box("Which colour for proj?")["id"]
         self.answered()

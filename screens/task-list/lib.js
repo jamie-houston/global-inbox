@@ -1516,7 +1516,7 @@ export const dayWords = (ms) => new Date(ms).toLocaleDateString("en-US", { weekd
 function talkRow(x, when) {
   const rules = globalThis.viewRules, talk = x.talk ?? x.of ?? x.id;
   return { id: x.id, talk, ...(x.read && { read: x.read }), ...(x.about && { on: { card: x.card, words: clip(x.about, 60) } }), text: x.text, when: when(x.at), reply: x.reply, replied: when(x.reply_at),
-    words: rules.sayWords(x), again: x.state === "none" ? ["topic", "--", "more", talk, x.text] : null, needs: rules.needsWords(x),
+    words: rules.sayWords(x), again: x.state === "none" ? ["topic", "--", "more", talk, x.text] : null, ...(rules.toRead([x]) && { failed: true }), needs: rules.needsWords(x),
     ...(x.did && { did: x.did }), newestDid: rules.didWords(x), ...(x.nothing && { nothing: x.nothing }), send: x.send ? ["topic", "--", "desk", talk] : null };
 }
 

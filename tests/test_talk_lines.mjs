@@ -60,6 +60,14 @@ test("a question from the box: what stands under it until it is opened, and the 
   assert.equal(rules.boxUnder({ ...done, box: undefined }), null); // asked somewhere else
   assert.deepEqual(rules.boxUnder({ ...way, state: "none", why: "It took too long.", read: at(1) }), { words: "No answer came. It took too long.", again: true });
   assert.equal(rules.boxUnder({ ...way, state: "none", read: at(11) }), null);
+  // opening a talk is said once for what is new in it: a reply, or that none came
+  const failed = { ...way, state: "none", read: at(1) };
+  assert.equal(rules.toRead([failed]), failed.at);
+  assert.equal(rules.toRead([{ ...failed, read: at(11) }]), "");
+  assert.equal(rules.toRead([way]), "");
+  const row = (x) => lib.talkView({ projects: [{ project: "proj", quick: [x], topics: [] }] }, "a").rows[0].failed;
+  assert.deepEqual([row(failed), row({ ...failed, read: at(11) }), row(way)], [true, undefined, undefined]);
+  assert.equal(rules.toRead([{ ...failed, box: undefined }]), "");
   assert.match(rules.boxUnder({ ...done, needs: "paint it" }).words, /^This needs work done: paint it/);
   assert.equal(rules.boxNew([way, done, { ...done, id: "c" }, { ...done, id: "d", talk: "d" }, { ...done, talk: "e", box: false }]), 2);
 });

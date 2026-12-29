@@ -692,7 +692,7 @@ export class Topics {
   readTalk(id, cx) {
     this.readNew = null;
     const c = lib.talkView(this.data, id);
-    if (c && (c.fresh || !c.rows.some((x) => x.read))) this.sawIt(`talk:${id}`, c.read, cx);
+    if (c && (c.fresh || c.rows.some((x) => x.failed) || !c.rows.some((x) => x.read))) this.sawIt(`talk:${id}`, c.read, cx);
   }
 
   /** A talk's page: the chat, oldest on top, and the box. */

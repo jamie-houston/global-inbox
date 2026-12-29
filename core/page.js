@@ -1651,7 +1651,7 @@ function talkPage(id) {
   const t = talkAt(id), pressed = (data.talked ?? []).filter((p) => p.card === id && going_(p)), key = `say:${id}`;
   if (!t) return [empty("That one is gone from the list.")];
   if (readNew?.id !== id) readNew = { id, from: t.rows.find((x) => viewRules.unread(x, t.since))?.at };
-  const first = t.rows.findIndex((x) => x.at === readNew.from), read = t.rows.find((x) => x.read)?.read, newest = newestReply(t.rows);
+  const first = t.rows.findIndex((x) => x.at === readNew.from), read = t.rows.find((x) => x.read)?.read, newest = [newestReply(t.rows), viewRules.toRead(t.rows)].sort().at(-1);
   if (!read || Date.parse(newest) > Date.parse(read)) markSeen({ id }, { since: read, new: 1, new_at: newest }); // opening a talk is reading it
   const out = [t.topic ? fixed(`talk-topic:${id}`, t.topic.title, () => put(el("div", undefined, "more"), link(`Topic: ${t.topic.title} ›`, () => level(t.key, t.topic.id)))) : null];
   t.rows.forEach((x, i) => out.push(i === first ? fixed(`new:${id}`, "", () => el("div", "new", "newline")) : null,
