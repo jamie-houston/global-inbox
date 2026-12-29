@@ -64,8 +64,7 @@ FILES = {
     "answers.json": "home: what was answered on Dana's page, until `gi` takes it in",
     # Hermes
     "answer-question.log": "log: the answering job",
-    "answers.jsonl": "home: Hermes's answers to questions, shown on the dashboard",
-    "answers-done.json": "home: which of those were marked Done",
+    "answers.jsonl": "home: Hermes's answers to questions",
     "asks.json": "home: what Hermes asked and what it did about it",
     "behind-since.json": "home: alert, since when the vault copy is behind",
     "owed.json": "home: alert, behind copies still to be told as caught up",

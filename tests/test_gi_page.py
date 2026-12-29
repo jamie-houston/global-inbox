@@ -670,7 +670,7 @@ class Page(unittest.TestCase):
         ask, secret, long = self.sent()[1]["sent"]
         self.assertEqual((ask["state"], ask["reply"], ask["link"]["words"]), ("asks", "Answer it, or keep it as a task?", "Open it in Todoist"))
         self.assertTrue(ask["link"]["url"].endswith("/task/9101"), ask["link"])  # the practice copy has a made-up address for Todoist
-        self.assertEqual((secret["state"], secret["reply"]), ("answered", "There is a reply. Read it on the dashboard."))
+        self.assertEqual((secret["state"], secret["reply"]), ("answered", "There is a reply. Read it in Todoist."))
         self.assertEqual(len(long["reply"]), 1200)
         self.assertNotIn(number, json.dumps(self.sent()[1]) + self.said_so_far())
 

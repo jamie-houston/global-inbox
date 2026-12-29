@@ -80,7 +80,7 @@ class CaptureStatus(unittest.TestCase):
             self.assertEqual(server.capture_status(t, log, TODAY, PROJECTS)["asks"], asks)
             self.assertEqual(said({**t, "checked": True}, log), "Done")  # closed in Todoist
         q = server.capture_status(task(["question"], done=True), "", TODAY, PROJECTS)
-        self.assertEqual((q["text"], q["answering"]), ("A question: the answer goes to your phone and the dashboard", True))
+        self.assertEqual((q["text"], q["answering"]), ("A question: the answer goes to your phone and to its task", True))
         q = server.capture_status(task(["question"], done=True), "", TODAY, PROJECTS, "About an hour.")
         self.assertEqual((q["answer"], "answering" in q), ("About an hour.", False))
 

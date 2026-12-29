@@ -3,38 +3,23 @@
 # tier: nudge
 # area: home
 # description: One push, "1 question waits", when a question has waited 5 minutes and you haven't touched the Mac for 5; a tap opens the phone's page (global-inbox). At most one a day and none from 21:00; it counts in the two nudges a day, makes no task, and its switch here turns it off. The class picked here changes nothing.
-# It reads the list `gi`'s page service writes (`write_push_list` in bin/gi): ids and times, no words. It prints nothing for the runner to
+# It reads the list `gi`'s page service writes (`alertlib.gi_waits`): ids and times, no words. It prints nothing for the runner to
 # deliver, as that would make a task: the push goes through `alertlib.nudge` from here.
-import json, os, pwd, stat
+import os
 from pathlib import Path
 
 import alertlib
 
-PATH = os.environ.get("GI_WAITS") or "/tmp/gi-waits.json"
-OWNER = os.environ.get("GI_WAITS_OWNER") or "gi"  # /tmp is everyone's: only a list this user wrote counts
 TOLD = Path(os.environ["ALERT_STATE"]) / "told.json"  # `ids`: the cards a push has already covered; `tried`: when one failed, or 0; `day`: when one last went
 WAIT = 300  # seconds a card has waited, and the Mac has been left alone
 AGAIN = 3600  # seconds after a push that failed: it may have arrived all the same, so not at every look
-OLD = 600  # a list older than this is from a page that is off: the push would open nothing
 NIGHT = 21  # the hour from which none goes; before 08:00 `nudge` sends none either
-
-
-def read(now):
-    try:
-        fd = os.open(PATH, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd) as f:
-            info = os.fstat(f.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != pwd.getpwnam(OWNER).pw_uid or now - info.st_mtime > OLD:
-                return None
-            return json.load(f)
-    except (OSError, ValueError, KeyError):
-        return None
 
 
 def main():
     clock = alertlib.now()
     now, today = clock.timestamp(), clock.date().isoformat()
-    got = read(now)
+    got = alertlib.gi_waits(now)
     if got is None:
         return print("#status no list from the phone's page")
     cards = [ident for ident, since, until in got["cards"] if now - since >= WAIT and until <= now]

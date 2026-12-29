@@ -39,7 +39,7 @@ const PHONE = { // name: what is pressed to get there, one after the other
   "phone-project": ["Recipe site"], "phone-topic": ["Recipe site", "Should the search", "Topic: Search box"], "phone-tasks": ["All projects", "By phone", "Filter"], "phone-messages": ["#Messages"],
 };
 
-const PAGES = { "home-dashboard": 700, "home-one-person": 760 }; // the other two pages a phone opens: name: height
+const PAGES = { "home-one-person": 760 }; // the other page a phone opens: name: height
 
 /** A small PNG that holds nothing but the picture. */
 function save(name, from, width, keep = "100%") { // `keep`: how much of its height, from the top
@@ -117,14 +117,12 @@ async function phones(names) {
   const server = createServer((req, res) => {
     const reply = (body, type = "application/json") => { res.writeHead(200, { "Content-Type": `${type}; charset=utf-8` }); res.end(body); };
     if (FILES[req.url]) return reply(readFileSync(`${code}core/${FILES[req.url][0]}`), FILES[req.url][1]);
-    if (req.url === "/dashboard") return reply(dashboard, "text/html");
     if (req.url === "/sent") return reply(q(phone.sent));
     if (req.url === "/waiting") return reply(q(phone.waiting()));
     if (req.url.startsWith("/plan/")) return reply(q({ plan: phone.plans[req.url.slice(6)] }));
     reply(q({ ok: true, text: "" }));
   });
-  // the dashboard is one page of the server's builder; the page for one person has a server of its own, with questions of its own
-  const dashboard = names.includes("home-dashboard") ? execFileSync("python3", [`${code}tools/locked.py`, "python3", "tests/pictures_dashboard.py"], { cwd: code }) : "";
+  // the page for one person has a server of its own, with questions of its own
   const ask = names.includes("home-one-person") ? spawn("python3", ["-u", `${code}ask/made_up_page.py`, `${folder}/ask`, "47615"], { stdio: ["ignore", "pipe", "ignore"] }) : null;
   const link = ask && String((await once(ask.stdout, "data"))[0]).trim();
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -152,7 +150,7 @@ async function phones(names) {
     };
     for (const name of names.filter((n) => PAGES[n])) {
       await size(PAGES[name]);
-      await call("Page.navigate", { url: name === "home-one-person" ? link : `http://127.0.0.1:${server.address().port}/dashboard` });
+      await call("Page.navigate", { url: link });
       await sleep(1500);
       await shoot(name);
     }

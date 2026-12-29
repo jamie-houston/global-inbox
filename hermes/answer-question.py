@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Answer a question the owner captured ("question …" by voice, or "?" / "question" in the dashboard box).
+"""Answer a question the owner captured ("question …" by voice, or "?" / "question" in a capture box).
 
 Started detached by capture-fast.py with the Todoist task id. Asks the Hermes agent (read-only by
 instruction), then delivers the answer three ways: a comment on the task (which is then completed),
-~/.hermes/answers.jsonl (shown on the dashboard), and a phone push that opens the dashboard.
+~/.hermes/answers.jsonl, and a phone push that opens the phone's page if it was asked there, else the task.
 Spec: resources/task-system/02-capture.md#Questions.
 
     answer-question.py <todoist-task-id>
@@ -18,11 +18,12 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import private_settings  # noqa: E402
-from taskstore import TODOIST, http, key  # noqa: E402
+sys.path.insert(0, "/home/hermes/.hermes/alerts")
+import alertlib  # noqa: E402
+from taskstore import LINK, TODOIST, http, key  # noqa: E402
 
 HOME = Path("/home/hermes")
 ANSWERS = HOME / ".hermes/answers.jsonl"
-URL = f"{private_settings.need('dashboard_url')}/index.html#answers"
 private_settings.require("home_assistant_url")  # the answer is pushed to the phone
 PREFIX = re.compile(r"^\s*(question\b[\s:,.\-—]*|\?\s*)", re.I)
 PROMPT = """{owner} asked a question about their personal task system (Hermes, Todoist, phone capture, alerts,
@@ -73,10 +74,9 @@ def main():
     http(f"{TODOIST}/comments", token, {"task_id": tid, "content": "💬 Hermes: " + answer})
     if ok:
         http(f"{TODOIST}/tasks/{tid}/close", token, {})
+    url = (alertlib.phone_page() if via == "via-page" else "") or LINK + tid
     short = answer if len(answer) <= 220 else answer[:217].rsplit(" ", 1)[0] + "…"
-    subprocess.run([str(HOME / ".local/bin/ha-push"), "💬 " + question[:60], short, URL, "Hermes", "high"], timeout=30)
-    subprocess.run([str(HOME / ".hermes/hermes-agent/venv/bin/python"), str(HOME / ".hermes/scripts/dashboard-build.py")],
-                   capture_output=True, timeout=120)
+    subprocess.run([str(HOME / ".local/bin/ha-push"), "💬 " + question[:60], short, url, "Hermes", "high"], timeout=30)
 
 
 if __name__ == "__main__":

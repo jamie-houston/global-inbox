@@ -21,8 +21,9 @@ capture-due:capture-due.sh:/home/hermes/.hermes/bin/capture-due:755
 capture-check:capture-check.sh:/home/hermes/.hermes/scripts/capture-check.sh:755
 capture-fast:capture-fast.py:/home/hermes/.hermes/scripts/capture-fast.py:755
 task-completion-sweep:task-completion-sweep.py:/home/hermes/.hermes/scripts/task-completion-sweep.py:755
-dashboard-build:dashboard-build.py:/home/hermes/.hermes/scripts/dashboard-build.py:755
 dashboard-server:dashboard-server.py:/home/hermes/.hermes/scripts/dashboard-server.py:755
+dashboard-alerts:alerts.html:/home/hermes/.hermes/scripts/alerts.html:644
+dashboard-review:review.html:/home/hermes/.hermes/scripts/review.html:644
 jobslist:jobslist.py:/home/hermes/.hermes/scripts/jobslist.py:644
 jobs-about:jobs.about.json:/home/hermes/.hermes/scripts/jobs.about.json:644
 keep-picture:keep-picture.py:/home/hermes/.hermes/scripts/keep-picture.py:755

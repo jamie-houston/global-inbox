@@ -169,7 +169,7 @@ class Capture:
             text = "Not sorted yet: still in the Inbox"
         text = str(text or "")
         if unsaved.told(text):  # the whole of it, before it is shortened
-            text = "There is a reply. Read it on the dashboard."
+            text, link = "There is a reply. Read it in Todoist.", opened(number) if number else None
         return {"id": number or f"n{n}", "words": m["words"], "at": m["at"], "state": state, "reply": text[:LONGEST], "link": link}
 
 

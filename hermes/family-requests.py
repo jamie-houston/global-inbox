@@ -16,7 +16,6 @@ import importlib.util
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 import unicodedata
@@ -26,11 +25,11 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(HERE)
 import private_settings  # noqa: E402
+from taskstore import LINK  # noqa: E402
 
 HA = f"{private_settings.need('home_assistant_url')}/api/services/todo"
 LISTS = private_settings.need("family_lists")  # list → sender. A label, not proof.
 PER_HOUR = 10  # new tasks per list; the rest wait on the list
-DASHBOARD = f"{private_settings.need('dashboard_url')}/"
 STATE = os.environ.get("FAMILY_STATE", "/home/hermes/.hermes/state/family-requests.json")
 private_settings.require("me")  # the family reads it, and a mark with another name wouldn't be known again
 OWNER = private_settings.owner()
@@ -134,7 +133,7 @@ def push(sender, task_id, title):
     """A Nudge: capped at 2 a day with every other one, queued before 08:00, held when over."""
     sys.path.insert(0, "/home/hermes/.hermes/alerts")
     import alertlib
-    alertlib.nudge(f"family|{task_id}", f"📬 From {sender}", title, url=DASHBOARD)
+    alertlib.nudge(f"family|{task_id}", f"📬 From {sender}", title, url=alertlib.phone_page() or LINK + task_id)
 
 
 def run_list(entity, sender, token, state, now):
@@ -189,17 +188,14 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 0  # the last run is still going
-        state, token, created, failed = load_state(), wn.key(), False, 0
+        state, token, failed = load_state(), wn.key(), 0
         for entity, sender in LISTS.items():
             try:
-                created |= run_list(entity, sender, token, state, time.time())
+                run_list(entity, sender, token, state, time.time())
             except Exception as e:  # nothing is marked, so the next run tries again
                 print(f"family-requests: {entity} failed ({e})")
                 failed = 1
         save_state(state)
-        if created:  # show it now rather than at the next 10-minute build
-            subprocess.run([sys.executable, os.path.join(HERE, "dashboard-build.py")],
-                           capture_output=True, timeout=120)
     return failed
 
 

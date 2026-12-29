@@ -11,7 +11,7 @@ rules and prompts for Hermes, the code about money and the house, and their note
 3. [Mail](#mail)
 4. [Say it to your phone](#say-it-to-your-phone)
 5. [Alerts](#alerts)
-6. [The dashboard](#the-dashboard)
+6. [The web pages](#the-web-pages)
 7. [The front desk](#the-front-desk)
 8. [When there is room](#when-there-is-room)
 9. [Questions for one other person](#questions-for-one-other-person)
@@ -69,15 +69,10 @@ One nudge is about questions: **1 question waits**. It comes if you have left th
 
 *Every alert is described in the owner's own notes, which aren't in this repo.*
 
-## The dashboard
+## The web pages
 
-<img src="pictures/home-dashboard.png" width="300" alt="The dashboard's first page">
-
-An older web page for the phone and the Mac. It is still there, and it is planned to go: first all but its **Alerts** and **Review** (mail) pages, then Review too, once
-[the phone's page](phone.md) has mail. **Alerts** stays. Until then use it for **Alerts**,
-**Activity** (what Hermes did) and **System** (is everything running).
-
-*Each page is described in the owner's own notes, which aren't in this repo.*
+Two pages of the server's own, for the phone and the Mac: **Alerts** (each check's switch, what was sent, what to review) and **Email** (mail to decide, until
+[the phone's page](phone.md) has mail). What else stood on the old web dashboard is in Overview and on the phone's page.
 
 ## The front desk
 

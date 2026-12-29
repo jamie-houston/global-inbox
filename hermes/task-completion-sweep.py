@@ -31,8 +31,7 @@ line (a line starting "- 20"; the ticked task line itself doesn't count). Create
 never touches Todoist (read-only).
 
 Every decision is appended to `_hermes/logs/task-sweep-audit.md` (one line per
-completed task: logged where, or why it was skipped) so it can be reviewed on the
-dashboard (Activity -> Task audit) or by an agent.
+completed task: logged where, or why it was skipped) so it can be reviewed by an agent.
 
 Silent on success. Prints one line only for something the owner should know about
 (a completed task whose area or note could not be found, or an API failure).

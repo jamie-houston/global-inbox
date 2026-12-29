@@ -1,4 +1,5 @@
-# Dashboard server — serves the pages dashboard-build.py writes, plus a tiny JSON API:
+# Dashboard server — serves the Alerts and Review pages (plain files beside this one) and the mock-ups and kept pictures, plus a
+# tiny JSON API. The address alone, and the names of the pages that are gone, lead to Alerts.
 #   GET  /api/jobs                   every job and timer: words, when, how the last run went, what its AI costs (jobslist.py)
 #   POST /api/jobs                   {"name","do": run|pause|resume}: only what the job's words allow → {"ok","said"} (jobslist.press)
 #   GET  /api/alerts                 every alert module + its config and last result + alert history
@@ -17,16 +18,11 @@
 #   GET  /api/labels?ids=a,b         the owner's Gmail labels and which are on those Review emails (reviewlib.labels)
 #   POST /api/labels                 {"ids","label","on": bool} → add or remove one existing label
 #   POST /api/triage-now             runs gmail-triage.sh now (the Email panel's "Check now"); returns when the run ends
-#   POST /api/answers/done           {"ts": "<answer timestamp>"} → hides that answer on the Tasks page (answers-done.json), rebuilds
 #   GET  /api/capture?id=            what became of a captured line: {"sorted": bool, "text": "..."}
 #   POST /api/capture                {"text": "..."} → Todoist Inbox, labels capture + via-dashboard (Tasker contract); "from": "page" → via-page, the phone's page
-#   GET  /api/now?minutes=N&device=D what-now.py --json (the Tasks page's "What now?" — same list as /now)
-#            &area=&project=&topic=&context=   the filters; a value failing its pattern is dropped, not an error
 #   POST /api/tasks/snooze|back|not-now|waiting|close|set   the phone's page's task buttons, each todoist-ops.py's own:
 #                                    {"id": "t…"} + "when": hour|day|week|month · "date" · "was" · "what": due|context + "value"
-#   POST /api/tasks/done             {"id": "t…|b…"} → what-now.py done <id> (Todoist close, or strike backlog line + log), rebuilds
-#   POST /api/projects/archive       {"path": "areas/….md"} → that project note's status: done + a dated Activity-log line, rebuilds
-#                                    (its open Todoist tasks are reported, not closed)
+#   POST /api/tasks/done             {"id": "t…|b…"} → what-now.py done <id> (Todoist close, or strike backlog line + log)
 # Bound to this machine only; reachable only through `tailscale serve` (tailnet-only). Writes require
 # Content-Type: application/json + X-Dash: 1, which a cross-site page can't send without a preflight
 # this server refuses. systemd user unit: task-dashboard.
@@ -50,12 +46,12 @@ ZONE = ZoneInfo(private_settings.need("timezone"))
 EMPLOYER = private_settings.need("employer").lower()
 PAGES = Path("/home/hermes/dashboard")
 VAULT = Path("/home/hermes/vault")
-ANSWERS_DONE = Path("/home/hermes/.hermes/answers-done.json")
 ANSWERS = Path("/home/hermes/.hermes/answers.jsonl")
-BUILD = "/home/hermes/.hermes/scripts/dashboard-build.py"
 WHAT_NOW = "/home/hermes/.hermes/scripts/what-now.py"
 TRIAGE = "/home/hermes/.hermes/scripts/gmail-triage.sh"  # the cron wrapper: flock'd, so a run already going makes this one a no-op
-NOW_FILTERS = {  # /api/now param -> allowed value (anything else is dropped)
+PLAIN = ("alerts.html", "review.html")  # installed beside this file
+GONE = ("index.html", "tasks.html", "board.html", "projects.html", "activity.html", "system.html")  # old links lead to Alerts
+BOARD_FILTERS = {  # /api/board param -> allowed value (anything else is dropped)
     "area": r"home|work|personal|family|financial",
     "context": r"home|errands|phone|computer|driving|online",
     "project": r"\w[\w .-]{0,79}",  # a todoist-label, or a note name (may hold spaces)
@@ -157,7 +153,7 @@ def capture_status(task, log, today, projects, answer=None):
     if "question" in labels:
         if task.get("is_deleted") and not answer:
             return closed("Deleted")
-        return {**done("A question: the answer goes to your phone and the dashboard"), **({"answer": answer} if answer else {"answering": True})}
+        return {**done("A question: the answer goes to your phone and to its task"), **({"answer": answer} if answer else {"answering": True})}
     if not (task.get("checked") or task.get("is_deleted")):
         if "capture" in labels or "health" in labels:
             return {"sorted": False, "text": ""}
@@ -192,54 +188,6 @@ def captured(tid):
         return {"sorted": False, "text": "", "closed": "Deleted"}
     log = DRAIN_LOG.read_text(encoding="utf-8") if DRAIN_LOG.exists() else ""
     return capture_status(task, log, datetime.now(ZONE).date(), project_names(), answer_to(tid))
-
-
-def rebuild():  # so every device sees the change
-    subprocess.Popen([sys.executable, BUILD], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-
-
-def mark_answer_done(ts):
-    done = json.loads(ANSWERS_DONE.read_text()) if ANSWERS_DONE.exists() else []
-    if ts not in done:
-        ANSWERS_DONE.write_text(json.dumps((done + [ts])[-200:]))
-    rebuild()
-
-
-def archive_project(rel):
-    """Set a project note's frontmatter `status:` to done and log it — only those two lines change (Syncthing).
-    Returns (message, error); the path must be a `type: project` note under areas/, never in private/."""
-    from datetime import date
-    if not re.fullmatch(r"areas/[^\0]{1,300}\.md", rel) or ".." in rel.split("/") or "private" in rel.split("/"):
-        return None, "bad path"
-    f = VAULT / rel
-    if not f.is_file() or not f.resolve().is_relative_to((VAULT / "areas").resolve()):
-        return None, "no such note"
-    lines = f.read_text(encoding="utf-8").split("\n")
-    end = lines.index("---", 1) if lines[0] == "---" and "---" in lines[1:] else 0
-    fm = {l.split(":", 1)[0].strip(): l.split(":", 1)[1].split("#")[0].strip() for l in lines[1:end] if ":" in l}
-    if fm.get("type") != "project":
-        return None, "not a project note"
-    st = next((i for i in range(1, end) if lines[i].startswith("status:")), None)
-    if st is None:
-        return None, "no status line"
-    lines[st] = "status: done"
-    log = f"- {date.today().isoformat()} — Archived from dashboard: status → done."
-    if "## Activity log" in lines:
-        lines.insert(lines.index("## Activity log") + 1, log)
-    else:
-        lines += (["", "## Activity log", log] if lines[-1] else ["## Activity log", log, ""])
-    f.write_text("\n".join(lines), encoding="utf-8")
-    rebuild()
-    msg, label = f"Archived {f.stem}.", fm.get("todoist-label")
-    if label:
-        try:
-            q = urllib.parse.urlencode({"label": label, "limit": 200})
-            n = len(taskstore.http(f"{taskstore.TODOIST}/tasks?{q}", taskstore.key(), timeout=20)["results"])
-            if n:
-                msg += f" {n} open task{'s' if n != 1 else ''} still in Todoist (@{label})."
-        except Exception:
-            msg += " (couldn't check Todoist for open tasks.)"
-    return msg, None
 
 
 def what_now(*args):
@@ -344,28 +292,31 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, reviewlib.labels(ids))
             except Exception as e:
                 return self._send(400, {"error": str(e)})
-        if path in ("/api/now", "/api/board"):
+        if path == "/api/board":
             q = urllib.parse.parse_qs(self.path.partition("?")[2])
-            args = ["--json"] if path == "/api/now" else ["board"]
+            args = ["board"]
             if re.fullmatch(r"\d{1,4}", (m := q.get("minutes", [""])[0])):
                 args += ["--minutes", m]
             if (d := q.get("device", [""])[0]) in ("laptop", "phone", "out"):
                 args += ["--device", d]
-            for k, pat in NOW_FILTERS.items():
+            for k, pat in BOARD_FILTERS.items():
                 if re.fullmatch(pat, v := q.get(k, [""])[0]):
                     args += ["--" + k, v]
             r = what_now(*args)
             if r.returncode:
                 return self._send(502, {"error": (r.stdout + r.stderr).strip()[-300:]})
-            if path == "/api/now":
-                return self._send(200, r.stdout.encode())
             got = json.loads(r.stdout)
             got.pop("put_off", None)  # the Mac's, with mail ids in it; the page has each task's `asleep`
             return self._send(200, got)
-        name = "index.html" if path == "/" else path.lstrip("/")
-        f = PAGES / name
+        name = path.lstrip("/")
+        if not name or name in GONE:
+            self.send_response(302)
+            self.send_header("Location", "/alerts.html")
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        f = (Path(__file__).parent if name in PLAIN else PAGES) / name
         if re.fullmatch(r"[a-z0-9-]+\.html", name) and f.exists():
-            return self._send(200, f.read_bytes(), "text/html; charset=utf-8", apart=name.startswith(("mockup-", "kept-")))
+            return self._send(200, f.read_bytes().replace(b"@TASK@", taskstore.LINK.encode()), "text/html; charset=utf-8", apart=name.startswith(("mockup-", "kept-")))
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -389,7 +340,6 @@ class H(BaseHTTPRequestHandler):
             if decision == "snooze" and not 1 <= days <= 90:
                 return self._send(400, {"error": "days 1-90"})
             alertlib.review(body["id"], key, str(body.get("msg") or ""), decision, note, days)
-            rebuild()  # the Activity page lists reviews
             try:
                 reviewlib.sync("alerts")  # the "Alerts: N to review" Todoist task follows the page
             except Exception:
@@ -439,12 +389,6 @@ class H(BaseHTTPRequestHandler):
             if r.returncode:
                 return self._send(502, {"error": (r.stdout + r.stderr).strip()[-300:] or f"exit {r.returncode}"})
             return self._send(200, {"ok": True})
-        if self.path == "/api/answers/done":
-            ts = body.get("ts") or ""
-            if not re.fullmatch(r"[0-9T:.+\-Z]{10,40}", ts):
-                return self._send(400, {"error": "bad ts"})
-            mark_answer_done(ts)
-            return self._send(200, {"ok": True})
         if self.path == "/api/tasks/done":
             iid = body.get("id") or ""
             if not re.fullmatch(r"[tb][A-Za-z0-9]{1,40}", iid):
@@ -452,7 +396,6 @@ class H(BaseHTTPRequestHandler):
             r = what_now("done", iid)
             if r.returncode:
                 return self._send(502, {"error": (r.stdout + r.stderr).strip()[-300:]})
-            rebuild()
             return self._send(200, {"ok": True, "msg": r.stdout.strip()})
         if self.path in ("/api/tasks/snooze", "/api/tasks/back", "/api/tasks/not-now", "/api/tasks/waiting", "/api/tasks/close", "/api/tasks/set"):
             args = task_change(self.path, body)
@@ -461,7 +404,6 @@ class H(BaseHTTPRequestHandler):
             r = subprocess.run([sys.executable, OPS, *args, "--via", "dashboard"], capture_output=True, text=True, timeout=60)
             if r.returncode:
                 return self._send(502, {"error": (r.stdout + r.stderr).strip()[-300:]})
-            rebuild()
             return self._send(200, {"ok": True})
         if self.path == "/api/request":  # a family request's four buttons
             tid, action = str(body.get("id", "")), body.get("action")
@@ -472,7 +414,6 @@ class H(BaseHTTPRequestHandler):
                                capture_output=True, text=True, timeout=60)
             if r.returncode:
                 return self._send(500, {"error": (r.stdout or r.stderr).strip()[:300]})
-            rebuild()
             return self._send(200, {"ok": True})
         if self.path == "/api/tasks/move":
             iid, to = str(body.get("id") or ""), body.get("to")
@@ -482,13 +423,7 @@ class H(BaseHTTPRequestHandler):
                                 "move", iid, to, "--via", "dashboard"], capture_output=True, text=True, timeout=60)
             if r.returncode:
                 return self._send(502, {"error": (r.stdout + r.stderr).strip()[-300:]})
-            rebuild()
             return self._send(200, {"ok": True})
-        if self.path == "/api/projects/archive":
-            msg, err = archive_project(str(body.get("path") or ""))
-            if err:
-                return self._send(400, {"error": err})
-            return self._send(200, {"ok": True, "msg": msg})
         if self.path == "/api/capture":
             text = (body.get("text") or "").strip()
             if not text or len(text) > 500:

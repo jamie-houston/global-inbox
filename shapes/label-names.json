@@ -6,7 +6,6 @@
   "hermes/tasklines.py",
   "hermes/rank-mirror.py",
   "hermes/what-now.py",
-  "hermes/dashboard-build.py",
   "hermes/dashboard-server.py"
  ],
  "important": [
@@ -27,7 +26,6 @@
   "hermes/tasklines.py",
   "hermes/rank-mirror.py",
   "hermes/what-now.py",
-  "hermes/dashboard-build.py",
   "hermes/dashboard-server.py",
   "hermes/now-push.py",
   "bin/task-session",
@@ -39,7 +37,6 @@
   "hermes/todoist-ops.py",
   "hermes/rank-mirror.py",
   "hermes/what-now.py",
-  "hermes/dashboard-build.py",
   "hermes/dashboard-server.py",
   "hermes/capture-fast.py"
  ],
@@ -49,7 +46,6 @@
   "hermes/answer-question.py",
   "hermes/rank-mirror.py",
   "hermes/what-now.py",
-  "hermes/dashboard-build.py",
   "hermes/dashboard-server.py",
   "hermes/capture-fast.py",
   "screens/questions/parse.js"
@@ -59,7 +55,6 @@
   "hermes/weekly-facts.py",
   "hermes/todoist-ops.py",
   "hermes/what-now.py",
-  "hermes/dashboard-build.py",
   "hermes/dashboard-server.py",
   "bin/task-session"
  ],
@@ -77,11 +72,7 @@
   "hermes/task-completion-sweep.py",
   "hermes/weekly-facts.py",
   "hermes/todoist-ops.py",
-  "hermes/what-now.py",
-  "hermes/dashboard-build.py"
- ],
- "via-dashboard": [
-  "hermes/dashboard-server.py"
+  "hermes/what-now.py"
  ],
  "via-page": [
   "hermes/dashboard-server.py",
@@ -97,11 +88,7 @@
  "doing": [
   "hermes/todoist-ops.py",
   "hermes/what-now.py",
-  "hermes/dashboard-build.py",
   "hermes/dashboard-server.py",
   "bin/task-session"
- ],
- "agent": [
-  "adapters/store_todoist.py"
  ]
 }
