@@ -179,6 +179,8 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   name and words. A Todoist label is `topic` in commands and views but "label" on screen, so the two can't be mixed up.
 - A task's deadline is beside its date and can be filtered, grouped and sorted by, but not changed: `task-session set` has no word for it.
 - On a Mac with no server Overview leaves out what needs one: Mail, the add boxes, and the task list, so All tasks is the agents' own.
+  With `"tasks": "local"` in the settings the task list and the box for a task are there, from `sources/local` through `adapters/own_tasks.py`. No session is started from
+  such a task yet, so it has no buttons for that.
   That is a settings file that reads and names no `server`, `dashboard`, `page`, `hub` or `store` (`alone` in `lib.js` and `core/settings.py`: one
   rule, held together by `test_alone.mjs`). A file that is gone, doesn't read or names part of it is a broken setup, and says so. Except a lost `hub` or `store`
   beside the rest: `gi status` says "No hub.", Overview doesn't yet.

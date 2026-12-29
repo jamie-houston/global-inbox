@@ -89,6 +89,7 @@ export default class NeedsMe extends View {
     this.last = null; // the last good task list: {board, at}
     this.checkedAt = 0;
     this.alone = false; // no server in this Mac's settings: read before each reading of the lists
+    this.own = false; // or does it have a task list of its own (`"tasks": "local"`)
     this.page = null; // the phone page's address, which a copied link is made of: read with `alone`; none, no Copy link
     this.linkAt = 0; // the last clicked link taken from link.js, by its time
     this.wanted = null; // the linked card waiting for a read that has it: {id, after}
@@ -261,6 +262,7 @@ export default class NeedsMe extends View {
   apply(s) {
     this.word = lib.wordOf(s.word);
     this.alone = s.alone ?? false;
+    lib.nameList(this.own = s.own ?? false);
     if (this.alone && this.word === "mail") this.word = "topics";
     this.column = s.column ?? false;
     this.narrow = s.narrow ?? this.column;
@@ -370,7 +372,7 @@ export default class NeedsMe extends View {
 
   /** The box on a project's page. An area's line and the topics without a project have none. */
   projectBox(key) {
-    if (key && !key.startsWith("area:")) this.box(`box:${key}`, this.alone ? "A question or a new topic" : "A question, a task or a new topic", (cx) => this.topics.boxPress(key, "ask", cx));
+    if (key && !key.startsWith("area:")) this.box(`box:${key}`, this.alone && !this.own ? "A question or a new topic" : "A question, a task or a new topic", (cx) => this.topics.boxPress(key, "ask", cx));
   }
 
   /** A timer that also knows what it will do: closing the Details tab does it at once. */
@@ -503,6 +505,7 @@ export default class NeedsMe extends View {
   async lookAlone() {
     const text = await readTextFile(`${home()}/${lib.SETTINGS}`).catch(() => null);
     this.alone = lib.alone(text); // one that can't be read is trouble too: the lists go on
+    lib.nameList(this.own = lib.ownTasks(text));
     this.page = lib.setting(text, "page");
     if (this.alone && this.word === "mail") this.word = "topics"; // a view kept from before
     return this.alone;
@@ -623,7 +626,7 @@ export default class NeedsMe extends View {
   refreshBoard(cx) {
     this.boardTried = Date.now();
     cx.spawn(async (cx) => {
-      if (await this.lookAlone()) { this.last = this.boardError = null; return; } // no list to read: All tasks is the agents'
+      if (await this.lookAlone() && !this.own) { this.last = this.boardError = null; return; } // no list to read: All tasks is the agents'
       try {
         const board = await this.board();
         this.last = { board, at: Date.now() };
@@ -844,7 +847,7 @@ export default class NeedsMe extends View {
   /** Done on a Todoist task; Close on an agent's, which `gi` also ticks in Todoist (that tick can wait, so an old list doesn't stop it). */
   finish(c, cx, action = "done", value = "-") {
     if (Date.now() - this.movedAt < 500) return; // the second half of a click on the card before
-    if (c.board && !this.fresh) { this.notice = "Todoist can't be reached, so nothing is written to it. Refresh first."; return cx.notify(); }
+    if (c.board && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
     if (this.closing.has(c.closes) || this.sentThere(c)) return;
     const go = (cx) => {
       if (this.busy.has(this.keyOf(c))) return void this.closing.set(c.closes, this.later(cx, 500, go)); // another button of this card is still running
@@ -896,6 +899,7 @@ export default class NeedsMe extends View {
     this.added = [item, ...this.added].slice(0, lib.ADDED_SHOWN);
     box.set_value("");
     cx.notify();
+    if (this.own) return void this.addOwn(cx, item, project, box);
     cx.spawn(async (cx) => {
       let out = { said: lib.MAYBE, bad: true, done: true }; // unreachable or too slow: the post may still have landed
       let base = null;
@@ -914,6 +918,17 @@ export default class NeedsMe extends View {
         if (r.code !== 0) Object.assign(item, { said: `Saved. Hermes picks the project: ${lib.plain((r.stderr || r.stdout).trim(), false)}`, bad: true });
       }
       this.save();
+      cx.notify();
+    });
+  }
+
+  /** The same on this Mac's own list, which `items` writes. */
+  addOwn(cx, item, project, box) {
+    cx.spawn(async (cx) => {
+      Object.assign(item, lib.ownOutcome(await exec(`${home()}/.local/bin/items`, lib.ownAdd(item.text, project), { timeout: 60000 }).catch((e) => ({ stderr: String(e?.message ?? e) }))));
+      if (item.bad && !box.value()) box.set_value(item.text);
+      this.save();
+      this.refresh(cx, true);
       cx.notify();
     });
   }
@@ -1076,7 +1091,7 @@ export default class NeedsMe extends View {
     const key = this.keyOf(c), here = () => this.pick === c.pick; // the user may be on another card when this one's command ends
     if (this.busy.has(key) || this.holds.has(key) || this.sentThere(c)) return;
     this.looked(cx); // Enter in a box too
-    if (c.board && action !== "done" && !this.fresh) { this.notice = "Todoist can't be reached, so nothing is written to it. Refresh first."; return cx.notify(); }
+    if (c.board && action !== "done" && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
     const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(c.pick);
     const words = value ?? input?.value();
     const args = lib.command(action, c, words);
@@ -1328,7 +1343,7 @@ export default class NeedsMe extends View {
   }
 
   addRow() {
-    if (this.alone) return div();
+    if (this.alone && !this.own) return div();
     const t = theme();
     const box = v_flex().w_full().gap(4).px(10).py(6).border_t(1).border_color(t.border);
     for (const a of this.added) box.child(this.addedLine(a, " — "));

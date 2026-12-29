@@ -156,6 +156,7 @@ import private_rules  # what is private, and what counts as asking for it
 import room_change
 import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of its sessions are reached only through it
 from sessions import Stop, local_time, records, run
+from adapters import own_tasks
 from core import answers as record_answers
 from core import buttons
 from core import cards as record_cards
@@ -183,6 +184,8 @@ HOST, *AWAY = settings.get("server.hosts") or [settings.Unset("server.hosts")]
 AWAY = AWAY[0] if AWAY else None  # the same machine from outside the house
 SCRIPTS = settings.value("server.scripts")
 ALONE = settings.alone()  # no server and no task list belong to this Mac: nothing is asked of one, and nothing says it is missing
+OWN = own_tasks.wanted()  # or it has one of its own, in the source `local` (adapters/own_tasks.py)
+LISTLESS = ALONE and not OWN
 NO_LIST = "no task list on this Mac"
 NO_TASKS = json.dumps({"columns": {name: [] for name in ("backlog", "todo", "doing", "waiting", "done")},
                        "facets": {name: [] for name in ("areas", "projects", "topics", "contexts")}, "today": time.strftime("%Y-%m-%d"), "notes": {}, "areas": {}})
@@ -248,6 +251,9 @@ NEVER = ("mcp__claude_ai_Gmail__send_message", "mcp__claude_ai_Gmail__reply", "m
 # these are about a task on the list: where there is none they say so, and not that the task is closed
 NEEDS_LIST = ("start", "open", "continue", "pause", "link", "leftoff", "find", "doing", "done", "not-now", "bring-back", "set", "waiting", "unattended", "request",
               "captured", "talk-task", "discuss")
+# of these, what the user's own list can do, and what it is to the source: a session may only do what `sessions` in the settings allows
+ON_OWN = {"doing": "change", "done": "done", "not-now": "change", "bring-back": "change", "set": "change", "waiting": "change"}
+NOT_ON_OWN = "that can't be done with your own tasks yet"
 NEEDS_DESK = ("review", "main", "handover", "release", "not-right", "told")
 TOPIC_LINE = re.compile(r"(?m)^Topic:[ \t]*([a-z0-9][a-z0-9-]*)[ \t]*$")
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
@@ -272,6 +278,11 @@ def gist_of(e):
 
 def hermes(script, *args, given=None):
     """`given`: what the script reads as its input."""
+    if OWN:
+        try:
+            return own_tasks.answer(script, args, project_notes)
+        except own_tasks.No as e:
+            raise Stop(str(e))
     if ALONE:
         if args[:1] == ("board",) or args == ("--looked",):  # nothing to read, and nowhere to note it
             return NO_TASKS
@@ -293,6 +304,13 @@ def hermes(script, *args, given=None):
         return run([*ssh, "-o", f"HostKeyAlias={HOST.split('@')[1]}", AWAY, cmd], **more)
     except Stop as e:
         raise Stop(f"{lan}; {e}")
+
+
+def may_change_own(what):
+    try:
+        own_tasks.may_change(what, lambda: bool(os.environ.get("GI_PRIVATE") or why_private(own_id(), time.time())))
+    except own_tasks.No as e:
+        raise Stop(str(e))
 
 
 def task_id(raw):
@@ -422,6 +440,8 @@ def first_message(t, brief=None):
 def session_actions(t, in_main):
     """What a task's card offers about its session, on every list: go to it, or start one; "alone" only marks the task in progress, "off" takes that off."""
     marked = "doing" in t.get("topics", [])  # the user's "I'm on it": only their press puts it there or takes it off
+    if OWN:  # no session is started from one yet
+        return ["off" if marked else "alone"]
     if mac_session(t) or t["id"] in in_main or hermes_session(t):
         return ["go", "off"] if marked else ["go"]
     return ["start", "off" if marked else "alone"]
@@ -1165,7 +1185,7 @@ def press_put_off(says):
                 asleep.pop(key, None)
             else:
                 asleep[key] = until
-            if on_hermes(key) and not ALONE:
+            if on_hermes(key) and not LISTLESS:
                 put["unsent"][key] = [until, now]
 
 
@@ -1184,7 +1204,7 @@ def to_say(s, put):
 
 def send_put_offs():
     """Give Hermes what it hasn't got. What it can't be given now goes at the next look. -> why, if Hermes can't be reached."""
-    if ALONE:
+    if LISTLESS:
         return
     before = state(), put_notes()
     says = to_say(*before)
@@ -1194,6 +1214,8 @@ def send_put_offs():
         got = json.loads(hermes("todoist-ops.py", "snoozes", json.dumps([[k, *v] for k, v in says.items()]), "--via", "claude"))
         theirs = dict(got["list"])
     except (Stop, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as e:
+        if OWN:  # its file is on this computer: there is no later at which it would do better
+            raise
         if "invalid choice: 'snoozes'" in str(e):
             tell_older_hermes(says)
         return e if "ssh: connect to host" in str(e) else None
@@ -1259,7 +1281,7 @@ def read_board(*args):
     before = state(), put_notes()
     data = json.loads(hermes("what-now.py", "board", *args))
     theirs = data.pop("put_off", None)  # an older Hermes says nothing of it: the copy stays
-    if theirs is not None and not ALONE:
+    if theirs is not None and not LISTLESS:
         put_off_heard(theirs, before)
     for name in ("columns", "all"):
         if name in data:
@@ -7600,7 +7622,7 @@ def overview():
     lines = left_side(seen["projects"], every, read)  # before `add_loners`: those rows count as tasks already
     for line in lines:
         if line["project"]:
-            line["buttons"] = buttons.of("project", line, ALONE)
+            line["buttons"] = buttons.of("project", {**line, "own": OWN}, ALONE)
     add_loners(seen["projects"], every, door)
     notes = {p["label"] or p["name"]: p for p in project_notes()}
     for line in lines:
@@ -8165,8 +8187,12 @@ def main(argv):
                 print(f"task-session: what was pressed on the phone's topics isn't taken in yet: {type(e).__name__}", file=sys.stderr)
     HIDE = a.cmd in SHOWS_SAID and in_session()
     try:
-        if ALONE and a.cmd in (*NEEDS_LIST, *NEEDS_DESK):
-            raise Stop(NO_LIST if a.cmd in NEEDS_LIST else NO_DESK)
+        if ALONE and a.cmd in (*NEEDS_LIST, *NEEDS_DESK) and not (OWN and a.cmd in ON_OWN):
+            raise Stop(NO_DESK if a.cmd in NEEDS_DESK else NOT_ON_OWN if OWN else NO_LIST)
+        if OWN and (a.cmd in ON_OWN or a.cmd == "snoozes" or a.cmd in ("snooze", "unsnooze") and not re.match("[qea]:", a.item)):
+            may_change_own(ON_OWN.get(a.cmd, "change"))
+        if a.cmd == "board" and not ALONE and own_tasks.refused():
+            print(f"task-session: {own_tasks.refused()}", file=sys.stderr)
         if a.cmd == "look":  # it has looked
             try:
                 dead_test_runs()

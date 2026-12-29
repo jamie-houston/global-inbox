@@ -53,6 +53,16 @@ def alone(without=()):
     return isinstance(given, dict) and not any(name in given for name in (*AWAY, *without))
 
 
+def tasks():
+    """What `tasks` says, whatever it is, or None without it. Who follows it: adapters/own_tasks.py."""
+    try:
+        with open(file(), encoding="utf-8") as f:
+            given = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return given.get("tasks") if isinstance(given, dict) else None
+
+
 def no_private():
     """Does the file read and not ask, with `"private": true`, for the private folder of the notes to be guarded? None if that can't be told. Any
     other value there counts as asking."""

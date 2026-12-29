@@ -106,11 +106,11 @@ class Home(unittest.TestCase):
         self.assertEqual(wrong, [])
         return sources.reading(next(s for s in found if s.name == name), now)
 
-    def items(self, *args, code=0, who="agent", both=False):
-        """`items` as somebody runs it: a session, an agent of another kind, or the person at a terminal."""
+    def items(self, *args, code=0, who="agent", both=False, name="items"):
+        """`items`, or the command `name`, as somebody runs it: a session, an agent of another kind, or the person at a terminal."""
         env = dict(self.env, **{"session": {"CLAUDECODE": "1"}, "agent": {}, "person": {}, "caught": {}, "other": {"CLAUDECODE": "1", "CODEX_THREAD_ID": "x"}, "worker": {"GI_JOB": "1"},
                                 "cursor": {"CURSOR_AGENT": "1"}, "antigravity": {"ANTIGRAVITY_CONVERSATION_ID": "x"}}[who])
-        command, stdin = [sys.executable, f"{ROOT}/bin/items", *args], subprocess.DEVNULL
+        command, stdin = [sys.executable, f"{ROOT}/bin/{name}", *args], subprocess.DEVNULL
         if who not in ("session", "agent", "other"):  # at a terminal
             ours, stdin = os.openpty()
             self.addCleanup(os.close, ours)

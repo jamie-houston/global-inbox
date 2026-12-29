@@ -193,7 +193,8 @@ def session(e, alone):
 
 
 def project(p, alone):
-    return "any", lambda word: not alone or word not in ("task", "room")
+    """`own`: there is a task list on this computer itself (adapters/own_tasks.py)."""
+    return "any", lambda word: not alone or word == "task" and bool(p.get("own")) or word not in ("task", "room")
 
 
 def task(t, alone):
@@ -209,6 +210,8 @@ def task(t, alone):
            "go": session, "start": free and not session, "desk": free, "unattended": free and "needs-triage" not in (t.get("topics") or ()), "pause": bool(t.get("pause"))}
     if state == "session":
         can["off"] = yours
+    if alone:  # the user's own list on this computer: no session is started from it yet, and it has no page of its own to open
+        can.update({word: False for word in ("start", "go", "pause", "desk", "unattended", "discuss", "store")}, backlog=not t.get("due"))
     return state, lambda word: can.get(word, True)
 
 
