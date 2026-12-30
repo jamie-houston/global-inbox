@@ -11,6 +11,11 @@ Only for a source that keeps your own tasks, such as `sources/local`:
   items change REF FIELD=VALUE...      FIELD= with nothing behind it takes that away
   items forget REF                     out of the list and out of its daily copies, for good
   items restore FILE                   a daily copy back, only into an empty list
+
+For issues, such as at `sources/github`; never a pull request, and `"read_only": true` on the source turns it off:
+  items done REF                       the issue is closed (reason=not planned: as not planned)
+  items reopen REF                     a closed issue is open again
+
 You do these at a terminal. A Claude session can only add and finish, when you asked it to and `sessions` in the settings allows it; any other agent nothing.
 
 A source: core/sources.py says how one is named in the settings and what its program answers. Without `sources` there nothing runs.
