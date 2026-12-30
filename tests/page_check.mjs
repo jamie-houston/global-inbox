@@ -396,11 +396,12 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
   for (const at of WIDTHS) describe(`at ${at} px`, () => {
     before(() => { width = at; });
 
-    test("Move in the queue: every row and button fits, also with a very long title, and what it changes stands above Save", async () => {
+    test("Move in the queue: every row and button fits, also with a very long title, and what it changes stands above Save", async (t) => {
       const long = "A made-up topic with a title that goes on and on, and averyveryverylongwordwithoutanyspaceinitatall";
       const planned = (n, title) => topic(`${n}`.repeat(16), "planned", { title, place: n, time: { left: "", walk: [0, n, 1, 2] } });
       projects = [{ project: "Recipe site", queue: true, open: OPEN, done: 0, state: "planned", first: "", sessions: [], cards: [], topics: [planned(1, "Print the labels"), planned(2, long), planned(3, "Sort the spoons"), planned(4, "Paint the shelf"),
         topic("held", "blocked", { title: "Hang the door", waiting: { why: "", on: "Print the labels", until: null } })] }];
+      t.after(() => js("localStorage.removeItem('gi-view')").catch(() => {}));
       const own = width;
       for (width of at < 700 ? [320, at] : [at]) {
         await start();
