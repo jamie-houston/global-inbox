@@ -87,6 +87,11 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   a pressed one; "Put back" or "Clear" drops it. While it isn't kept, what waits for the owner or is due and isn't in it is one line on top, "Waits for you or is due, and isn't in
   this (N)": with what is in it, that is the number on Projects. "Edit views" renames (Enter or Done), moves and deletes. Every change is a `gi view` command
   (`list-shaping.js` draws and runs them, `list-shape.js` words them) and leaves an "Undo". `shape-*` in `tests/screens_check.mjs` draws it all.
+- Bigger cards: "Show as: Lines or Cards" in "Edit views", kept as `cards` in `needs-me.view`, only when on. What needs the owner, tasks and topics are then cards with
+  the buttons in sight of the opened thing (`cardThing`, `cardButtons` in `lib.js`, from `core/buttons.py`); a press runs what the opened thing runs, and isn't taken
+  in the half second after the list moved. A plan, a small change and words that don't fit whole in two rows get "Read it" and Put off only. Private, done and
+  folded things, messages and search results stay lines; sessions, issues and pull requests only get a border. At most 30 cards on a page (`CARDS_MOST`), the rest
+  are lines, as Herdr stops a draw that takes about 50 ms. `cards-*` in `tests/screens_check.mjs` draws the heaviest pages so.
 - A project's own page has the same buttons, for the views that can show one project (`inProject` in `core/view.js`, both screens): not a view of
   projects, nor one of another project or area. What is pressed there is kept nowhere; All projects' own stays. Its tasks are lines, on the Mac too (no table).
 - A view of tasks has a drop-down for priority and for label too (`picks` in `list-shape.js`), kept in its `filters`. Each filter there stands beside the words with a ✕, also one that has no

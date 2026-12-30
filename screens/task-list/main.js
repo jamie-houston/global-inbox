@@ -1716,10 +1716,10 @@ export default class NeedsMe extends View {
     const words = v_flex().flex_1().min_w(0).child(name);
     if (line) words.child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child(line));
     if (side) words.child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.dim).child(side));
-    const card = v_flex().mx(6).my(3).border(1).border_color(on ? t.accent : t.border).rounded(8).bg(on ? t.selected : t.background)
+    const card = v_flex().mx(6).my(3).border(1).border_color(on ? t.accent : t.border).rounded(8).bg(on ? t.selected : t.surface)
       .child(h_flex().id(head).w_full().gap(8).items_start().px(8).py(6).cursor_pointer().hover((s) => s.bg(t.raised)).child(dot).child(words)
         .on_click((e, cx) => { if (!(e?.click_count > 1)) open(cx); }));
-    if (buttons.length) card.child(h_flex().flex_wrap().gap(6).items_center().px(8).pb(8).children(buttons));
+    if (buttons.length) card.child(h_flex().flex_wrap().gap(6).items_center().pl(24).pr(8).pb(8).children(buttons));
     return card;
   }
 

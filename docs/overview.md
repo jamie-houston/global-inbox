@@ -38,6 +38,8 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 2. Want it again tomorrow? Press **Save as a view** and give it a name. It becomes a button on top.
 3. Press that button to see it, press it again for everything. **Edit views** renames, moves and deletes them.
 
+**Rather press than open?** **Edit views** has **Show as: Lines or Cards**. A card has the thing's buttons on it. Where you couldn't see all of what you'd say yes to (a plan, a small change, a long question), it has **Read it** instead. Private things stay lines. It is for the Mac you press it on; **Lines** puts everything back.
+
 Six are there from the start:
 
 - **Waiting on me:** what needs an answer from you.
