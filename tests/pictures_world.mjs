@@ -158,6 +158,15 @@ export const cardsTried = (width, page = {}) => { // `page`: what is picked amon
     ["Print view", `Print ${WIDE}${WIDE}${WIDE}`], ["Order the shed's window", `Order the ${WIDE}${WIDE}${WIDE} for the shed`]]
     .reduce((all, [was, long]) => JSON.parse(JSON.stringify(all).replaceAll(JSON.stringify(was).slice(1, -1), long)), state);
 };
+/** "Sessions", its switch on: those of the topics, one on no topic, a private one, and one Herdr alone knows. `long`: names that don't fit. */
+export const sessionsShown = (long = "") => {
+  const state = mac.alone({ word: "sessions", sessions: true }), since = (min) => Date.now() / 1000 - min * 60;
+  const run = (id, name, how, project, min, at, more = {}) => ({ id, name: name + long, role: "impl", state: how, project, since: since(min), private: false, at, ...goes(id), ...more });
+  state.topics.data.running = [run("s-search", "Search box", "idle", "recipe-site", 190, "t1"), run("s-list", "Shopping list", "works", "recipe-site", 25, "t2"),
+    run("s-tidy", "Tidy the photos", "works", "photo-book", 70, "t3"), run("s-own", "a private session", "idle", "", 40, "t4", { private: true })];
+  state.data = { ...state.data, live: [["t1", "idle"], ["t2", "waits"], ["t3", "works"], ["t4", "idle"], ["t5", "idle"]].map(([address, how]) => ({ address, state: how, name: `Seed list${long}` })) };
+  return state;
+};
 export const views = { list: [view("Waiting on me", { status: "needs" }), view("Due today", { due: "today" }), view("Plans to approve", { status: "needs", step: "plan" })], on: "Plans to approve" };
 /** The topics that are done, in one list. */
 export const overOnes = { list: views.list, on: "", draft: view("", { what: "topic", status: "done" }) };

@@ -94,6 +94,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   folded things, messages and search results stay lines, and the table of tasks has no column names over its cards (the view's order sorts them); sessions, issues and pull requests only get a border. At most 20 cards on a page (`CARDS_MOST`), the rest
   are lines, as Herdr stops a draw that takes about 50 ms; a page of more than 150 lines has
   none, and one that was stopped is drawn again at once, as lines. `cards-*` in `tests/screens_check.mjs` draws the heaviest pages so.
+- All live sessions: a switch in "Edit views", kept as `sessions` in `needs-me.view`, only when on. Off, nothing of it is read. On, the word "Sessions" (`sessionList` in `lib.js`, `drawSessions` in `topics.js`) joins the glance's `running` (every open session of the record, named as on its project's page) with `terminals()` by window; Herdr's state wins, and the 5 s look moves the list. One Herdr alone knows has Herdr's name and no project. A press in the half second after the list moved does nothing.
 - A project's own page has the same buttons, for the views that can show one project (`inProject` in `core/view.js`, both screens): not a view of
   projects, nor one of another project or area. What is pressed there is kept nowhere; All projects' own stays. Its tasks are lines, on the Mac too (no table).
 - A view of tasks has a drop-down for priority and for label too (`picks` in `list-shape.js`), kept in its `filters`. Each filter there stands beside the words with a ✕, also one that has no

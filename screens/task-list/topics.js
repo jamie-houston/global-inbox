@@ -955,8 +955,8 @@ export class Topics {
           if (Date.now() - view.shiftedAt < 500) return;
           if (e.window) view.goWindow(e.at); else this.run(e.args, cx);
         });
-        const about = [e.project, e.topic ?? "on no topic", e.since && lib.ago(new Date(e.since).toISOString())].filter(Boolean).join(" · ");
-        box.child(row.child(div().w_full().min_w(0).pl(18).text_size(12).text_color(t.dim).child(about)));
+        const about = [e.project && lib.place(view.data ?? {}, e.project).project, e.topic ?? "on no topic", e.since && lib.ago(new Date(e.since).toISOString())].filter(Boolean).join(" · ");
+        box.child(row.gap_y(1).child(div().w_full().min_w(0).pl(18).text_size(12).text_color(t.dim).child(about)));
       }
     }
     return root.child(box);
