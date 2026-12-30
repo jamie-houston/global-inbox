@@ -17,6 +17,7 @@
   gi start [--agent NAME] [--mix NAME]   the same, beside you: it goes on when the terminal closes. Yours only, typed or clicked
   gi view                       your views: the buttons over All projects in Overview, each a filter with a name
   gi view NAME FIELD=VALUE ...  make one, or change only these fields of the one with that name. More: gi view --help
+  gi buttons                    the buttons at the left of Overview: which lists and views, in what order. gi buttons --help
   gi mixes                      the views of tasks as the Overview tab's filters: what to show, whose, filters, order, usual agent
   gi save NAME --mix JSON       save one of those, or change the one with that name. gi forget NAME deletes it
   gi stop                       stop the running task; it goes back in the queue
@@ -33,7 +34,7 @@
 With a `store` in the settings, `gi run` also takes tasks labelled `agent` (or `agent-NAME`) there: with a repo's label for its code, with no project's as a lookup. Your own
 close ticks the task there too (typed by you, or clicked in the tab); an agent's never does. One you tick there is closed here at the next look.
 With a `hub` in the settings, the record is copied to that machine, and what you answer there (`gi answer mac-1 WORDS`) comes back.
-queue, questions, show, messages, status, view and mixes take --json. Settings: ~/.config/gi/settings.json, views: views.json beside it. Record: ~/.local/state/gi/record.jsonl.
+queue, questions, show, messages, status, view, buttons and mixes take --json. Settings: ~/.config/gi/settings.json, views: views.json beside it. Record: ~/.local/state/gi/record.jsonl.
 GI_CONFIG and GI_STATE name other folders. An agent's changes stay on a branch of their own; nothing is merged or pushed."""
 import argparse
 import base64
@@ -57,7 +58,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # on Hermes
 sys.path[1:1] = [ROOT, f"{ROOT}/tools"]
 import adapters
 from adapters import ask_folder, person
-from core import areas, buttons, cards as asked_of, compare, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, unsaved, views as shaped
+from core import areas, buttons, cards as asked_of, compare, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, strip, unsaved, views as shaped
 from core.hub import SENT, Hub, as_sent, copies, ident, named, repaired, split, take as keep
 from core.record import CLOSE, NotTaken, Record, clean, clock, held as is_held, spoken
 from core.routes import Routes
@@ -68,6 +69,7 @@ STATE = os.path.expanduser(os.environ.get("GI_STATE") or "~/.local/state/gi")
 HERE = "here"  # the `hub` setting of the machine that is the hub
 CONFIG = os.path.expanduser(os.environ.get("GI_CONFIG") or "~/.config/gi")
 VIEWS = f"{CONFIG}/views.json"
+BUTTONS = f"{CONFIG}/buttons.json"
 MIXES = f"{CONFIG}/mixes.json"  # as it was before there were views: read once, to fill their list, and never written
 MESSAGES = 200  # as many as `gi messages` gives
 DEFAULTS = {"me": "me", "machine": "here", "agent": "claude", "routes": None, "hub": None, "store": None, "may_go": None, "cleared": [], "repos": {}}
@@ -190,10 +192,107 @@ def changing(record):
                 raise Refused("not saved: that is the view that was taken out, and Done shows the same. With another name it is kept")
             if json.dumps(there) != before:  # what was taken out goes last, so that a place counts what is shown; a new one of its name replaces it
                 shaped.write(VIEWS, there + [v for v in gone if place_of(there, v["name"]) is None])
+                follow_buttons([v["name"] for v in json.loads(before)], [v["name"] for v in there])
     except ValueError as e:
         raise Refused(f"not saved: {e}")
     except OSError as e:
         raise Refused(f"not saved: {VIEWS} can't be written ({e.strerror})")
+
+
+def follow_buttons(before, after):
+    try:
+        strip.follow(BUTTONS, before, after)
+    except OSError as e:  # the view is saved; only its button is as it was
+        print(f"gi: the buttons at the left weren't changed: {BUTTONS} can't be written ({e.strerror})", file=sys.stderr)
+
+
+def typed_row(row):
+    names = [strip.FIXED.get(e, e) for e in row]
+    return shlex.join(["gi", "buttons", *(["--"] if any(n.startswith("-") for n in names) else []), *names])
+
+
+def strip_buttons(a, s, record, routes):
+    """The buttons at the left of Overview: list them, or change the row."""
+    changes = [x for x in (a.row, a.add, a.take_off, a.reset) if x]
+    if len(changes) > 1 or a.place is not None and not a.add or a.json and changes:
+        raise Refused("one change at a time: the names of the whole row, --add NAME [--place N], --take-off NAME or --reset")
+    views = [v["name"] for v in shaped_views(record)]
+    if not changes:
+        row, why = strip.read(BUTTONS)
+        row = strip.shown(row, views)
+        if a.json:
+            return {"row": row, "why": why, "own": os.path.lexists(BUTTONS)}
+        if why:
+            print(why)
+        print("Buttons at the left:")
+        for n, e in enumerate(row, 1):
+            print(f"{n}. {strip.FIXED.get(e, e)}")
+        with_server = any(s.get(k) for k in ("server", "dashboard", "page", "hub", "store"))
+        offered = [f"{label}{' (shows when All live sessions is on)' if k == 'sessions' else ''}" for k, label in strip.FIXED.items() if k not in row and (k != "mail" or with_server)]
+        offered += [n for n in views if n not in row and not strip.key_of(n)]
+        print(f"To add (gi buttons --add NAME): {', '.join(offered) or 'nothing'}")
+        for n in views:
+            if strip.key_of(n):
+                print(f"The view “{n}” can't be a button: a fixed list has that name. To put it there, rename the view.")
+        return
+    try:
+        with record.alone():
+            views = [v["name"] for v in shaped.shown(shaped.read(VIEWS))]
+            change_buttons(a, views)
+    except OSError as e:
+        raise Refused(f"not saved: {BUTTONS} can't be written ({e.strerror})")
+    except ValueError as e:
+        raise Refused(f"not saved: {e}")
+
+
+def change_buttons(a, views):
+    """Inside the lock. Says what was done, with the line that takes it back."""
+    row, why = strip.read(BUTTONS)
+    own = os.path.lexists(BUTTONS)
+    if a.reset:
+        if why:
+            os.replace(BUTTONS, f"{BUTTONS}.before")
+            print(f"Back to the starting buttons. The file that didn't read is kept: {BUTTONS}.before")
+        elif own:
+            os.remove(BUTTONS)
+            print(f"Back to the starting buttons. Every view is still there. To have it as it was:\n  {typed_row(strip.shown(row, views))}")
+        else:
+            print("These are the starting buttons already.")
+        return
+    if why:
+        raise Refused(f"not saved: {BUTTONS} doesn't read. Mend it, or `gi buttons --reset`, which keeps it as buttons.json.before")
+    row = strip.shown(row, views)
+
+    def entry(name):
+        e = strip.key_of(name) or (name if name in views else None)
+        if e is None:
+            there = [*strip.FIXED.values(), *(n for n in views if not strip.key_of(n))]
+            raise Refused(f"there is no list or view called “{name}”. There is: {', '.join(there)}")
+        return e
+
+    if a.add:
+        e = entry(a.add)
+        if e in row and a.place is None:
+            print(f"{strip.FIXED.get(e, e)} is at the left already. --place N moves it.")
+            return
+        made = [x for x in row if x != e]
+        made.insert(len(made) if a.place is None else max(0, a.place - 1), e)
+    elif a.take_off:
+        e = entry(a.take_off)
+        if e == strip.HOME:
+            raise Refused("Overview stays")
+        made = [x for x in row if x != e]
+    else:
+        made = [entry(n) for n in a.row]
+        if len(set(made)) < len(made):
+            raise Refused("not saved: a name is there twice")
+        if strip.HOME not in made:
+            raise Refused("not saved: Overview stays, so name it too")
+    if made == row:
+        print("Nothing changed.")
+        return
+    strip.write(BUTTONS, made)
+    print(f"Buttons at the left: {', '.join(strip.FIXED.get(e, e) for e in made)}\nTo have it as it was: {typed_row(row) if own else 'gi buttons --reset'}")
 
 
 def place_of(there, name):
@@ -336,8 +435,12 @@ def change_views(a, record, screen):
         if a.new and at is not None:
             raise Refused(f"there is a view called “{a.name}” already")
         if a.remove:
+            row = strip.shown(strip.read(BUTTONS)[0], [v["name"] for v in there]) if os.path.lexists(BUTTONS) else []
             gone = there.pop(at)
             words = f"Removed: {a.name}. No task, question or topic changed. To have it again:\n  {said(shaped.typed(gone, at + 1))}"
+            if a.name in row and not strip.key_of(a.name):
+                add = [f"--add={a.name}"] if a.name.startswith("-") else ["--add", a.name]
+                words += f"\n  {shlex.join(['gi', 'buttons', *add, '--place', str(row.index(a.name) + 1)])}"
         else:
             name = shaped.name_of(a.name if a.rename is None else a.rename)
             if name != a.name and place_of(there, name) is not None:
@@ -1441,6 +1544,14 @@ def main():
     c.add_argument("--new", action="store_true", help="only make one: refused if there is one with that name")
     c.add_argument("--on", choices=("mac", "phone", "both"), help="which list. Left out: a new one goes on both, one that is there is changed where it is, and the Mac's are listed")
     c.add_argument("--json", action="store_true", help="the whole list")
+    c = sub.add_parser("buttons", usage="gi buttons [NAME ...] | --add NAME [--place N] | --take-off NAME | --reset", description="The buttons at the left of Overview. Each is a list that is always there or one of your views; this keeps only their order.")
+    c.add_argument("row", nargs="*", metavar="NAME", help="the whole row, in this order")
+    c.add_argument("--add", metavar="NAME", help="put a list or a view at the left")
+    c.add_argument("--place", type=int, metavar="N", help="where in the row, from 1")
+    c.add_argument("--take-off", metavar="NAME", help="take a button off; nothing is deleted")
+    c.add_argument("--reset", action="store_true", help="back to the starting buttons; every view stays")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(do="strip_buttons")
     c = sub.add_parser("answer")
     c.add_argument("--via", choices=["screen"], help="what pressed it, for the record (the Overview screen says screen)")
     c.add_argument("number")

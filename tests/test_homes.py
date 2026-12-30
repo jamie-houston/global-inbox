@@ -59,6 +59,7 @@ FILES = {
     # `gi`
     "mixes.json": "old: saved views before views.json, read once",
     "views.json": "home: the saved views",
+    "buttons.json": "home: the order of the buttons at the left of Overview (`core/strip.py`)",
     "ask.json": "settings: the folder shared with Dana's page",
     "page.json": "settings: the phone page's address and phones",
     "worker.log": "log: `gi`'s worker",

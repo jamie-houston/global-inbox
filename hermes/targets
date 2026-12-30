@@ -85,6 +85,7 @@ gi-jobs-dashboard:../adapters/jobs_dashboard.py:/home/hermes/.local/share/gi/ada
 gi-jobs-mac:../adapters/jobs_mac.py:/home/hermes/.local/share/gi/adapters/jobs_mac.py:644
 gi-answers:../core/answers.py:/home/hermes/.local/share/gi/core/answers.py:644
 gi-areas:../core/areas.py:/home/hermes/.local/share/gi/core/areas.py:644
+gi-strip:../core/strip.py:/home/hermes/.local/share/gi/core/strip.py:644
 gi-core:../core/__init__.py:/home/hermes/.local/share/gi/core/__init__.py:644
 gi-compare:../core/compare.py:/home/hermes/.local/share/gi/core/compare.py:644
 gi-buttons:../core/buttons.py:/home/hermes/.local/share/gi/core/buttons.py:644
