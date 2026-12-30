@@ -126,6 +126,27 @@ test("a private topic and session show the words of their project's page, never 
   assert.ok(list().includes("a private session") && !list().includes("Dentist"), "also once it asks");
 });
 
+test("a private session that isn't on its project's page is on no project here", async () => {
+  const glance = { ...GLANCE, running: [...GLANCE.running, known("s-hidden", "a private session", "a7", "kitchen", { private: true })] }, live = [...LIVE, term("a7", "blocked", "Dentist again")];
+  const has = async (view) => { const p = await tab({ views: [{ ...WORK, ...view }], glance, live }); p.ids(); return [p.view.placed.includes("s-hidden"), p.view.views.ready().byId.get("session:s-hidden").projectName]; };
+  assert.deepEqual(await has({}), [true, ""]);
+  assert.deepEqual(await has({ project: "kitchen" }), [false, ""]);
+  assert.deepEqual(await has({ area: "work" }), [false, ""]);
+});
+
+test("a topic that moves up counts as a move: a press just after it goes nowhere", async () => {
+  const p = await tab();
+  p.ids(); p.view.shiftedAt = 0;
+  p.ids();
+  assert.equal(p.view.shiftedAt, 0, "nothing moved");
+  globalThis.fake.terminals = LIVE.map((t) => (t.address === "a2" ? { ...t, status: "blocked" } : t));
+  p.cx.sessions();
+  await p.settle();
+  p.click("session-s-loose");
+  await p.settle();
+  assert.ok(!globalThis.fake.ran.some(([, a]) => a[0] === "resume"));
+});
+
 test("an area gives only that area, and says how many sessions have none", async () => {
   const p = await tab({ views: [{ ...WORK, area: "work" }] });
   const text = p.text();

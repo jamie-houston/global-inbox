@@ -72,7 +72,8 @@ export function thingsOf(data, now = Date.now(), kinds = Object.keys(KIND).filte
   for (const t of data.queue ?? []) if (!t.attrs?.ref && !asked.has(t.id)) tasks.push(thing(`gi:${t.id}`, "task", t.title, on(t.attrs?.project), { status: lib.taskStatus(t), rank: 1e9, pick: `t:${t.id}`, where: "Overview, in a view of tasks" }));
   tasks.sort((a, b) => a.rank - b.rank);
 
-  // for "work": each open topic has its open sessions (`core.what` "session" is asked for), and those on none are things of their own
+  // for "work": each open topic has its open sessions (`core.what` "session" is asked for), and those on none are things of their own. A private one
+  // that its project's page doesn't have is on no project here either
   const loose = [];
   if (wants("session")) {
     const holds = new Map();
@@ -80,7 +81,7 @@ export function thingsOf(data, now = Date.now(), kinds = Object.keys(KIND).filte
     const byTopic = new Map(topics.map((t) => [t.id, t]));
     for (const row of lib.sessionList(data.glance, data.live).groups.flatMap((g) => g.rows)) {
       const topic = byTopic.get(holds.get(row.id)), waits = row.state === "waits";
-      if (!topic) loose.push(thing(`session:${row.id}`, "session", row.name, on(row.project), { status: waits ? "needs" : "", session: row }));
+      if (!topic) loose.push(thing(`session:${row.id}`, "session", row.name, on(row.private && !row.onPage ? "" : row.project), { status: waits ? "needs" : "", session: row }));
       else { (topic.sessions ??= []).push(row); if (waits) topic.status = "needs"; }
     }
   }
