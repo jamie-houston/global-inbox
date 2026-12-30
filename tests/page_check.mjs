@@ -2108,6 +2108,32 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       msgs = [];
     });
 
+    test("a topic or card named in a message is a link there, a private one is none, and Back comes to the message where it was", async () => {
+      cards = [...madeCards(), card("named", { title: "Which roof do we use", text: "Which roof do we use?" }), card("hush", { private: true, title: "The quiet one here" })];
+      projects = madeUp();
+      Object.assign(projects[1].topics[0], { title: "Lay the new floor" });
+      msgs = [{ id: "n1", at: new Date().toISOString(), kind: "discuss", private: false, project: "Recipe site", card: null, about: null, came: null,
+        text: `${"A long line.\n".repeat(60)}Did we lay the new floor, and Which roof do we use? Not the quiet one here.` }];
+      const links = () => js(`[...document.querySelectorAll('#list .say a, #list .reply a')].map((a) => a.textContent)`);
+      for (const [name, there] of [["lay the new floor", /Lay the new floor/], ["Which roof do we use", /Which roof do we use\?/]]) {
+        await start();
+        await tap("#words button", "Messages");
+        await tap("#left .row", "A long line.");
+        await onLeft("Not the quiet one here.");
+        assert.deepEqual(await links(), ["lay the new floor", "Which roof do we use"]);
+        await js(`document.querySelector('#list .say a').scrollIntoView({ block: "center" })`);
+        const was = await js("[scrollY, document.getElementById('side').scrollTop]");
+        await sleep(800); // A tap right after the layout moved does nothing
+        await tap("#list .say a", name);
+        assert.match(await text("#list"), there, name);
+        assert.match(await text("#list"), /‹ /, name);
+        await js("history.back()");
+        await onLeft("Not the quiet one here.");
+        await until(`String([scrollY, document.getElementById('side').scrollTop]) === ${q(String(was))}`);
+      }
+      msgs = [];
+    });
+
     // The tasks. The board is made up, as the dashboard prints it; the server's own code reads it.
     const day = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString("sv-SE");
     const task = (id, state, more = {}) => ({ id, title: `Task ${id}`, under: "shed", area: "home", context: null, minutes: null, priority: 4, due: null, deadline: null, step: false, recurring: false, asleep: null, state, ...more });

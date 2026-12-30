@@ -98,6 +98,8 @@ const busy = [["s-a", "worker", "works"], ["s-b", long, "waits"], ["s-c", "a pri
 const line = (talk, n, more = {}) => ({ id: `${talk}${n}`, talk, text: `Which colour for the hall? ${n}`, at: new Date(now - (40 - n) * 6e4).toISOString(), state: "done", why: "", reply: `The warm white.\n${long.repeat(n ? 30 : 1)}`, reply_at: new Date(now - (40 - n) * 6e4 + 3e4).toISOString(), needs: "", ...more });
 const talked = { ...topics, projects: topics.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, older_quick: 2, since: new Date(now - 9e7).toISOString(), quick: [...Array.from({ length: 30 }, (_, n) => line("long", n, n === 29 ? { state: "slow", reply: "", reply_at: null } : {})),
   ...Array.from({ length: 12 }, (_, i) => line(`t${i}`, 0, i ? {} : { needs: "measure the hall", desk: true }))] })) };
+// Messages that name a topic and a card: those words are links
+const named = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, quick: [line("n0", 0, { text: "Is “paint” done? - and Which colour for the walls?", reply: "# The topic broken-one waits. [not a link](https://box.example) `code`" })] })) };
 const talksMany = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, quick: Array.from({ length: 200 }, (_, i) => line(`m${i}`, 0)) })) };
 const severalOpen = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "worker-repairs" ? { ...t, sessions: busy } : t)) })) };
 const topicStates = {
@@ -123,6 +125,7 @@ const deadlines = {
 const column = (more) => ({ column: true, data: withBoard, status, ...more });
 const columnStates = {
   "talk-lines": column({ topics: { data: talked, proj: "bandroom" } }), talk: column({ topics: { data: talked, proj: "bandroom", open: "talk:t0" } }), "talk-long": column({ topics: { data: talked, proj: "bandroom", open: "talk:long" } }),
+  "talk-names": column({ topics: { data: named, proj: "bandroom", open: "talk:n0" } }),
   projects: column({ topics: { data: topics } }), all: column({ inside: true, topics: { data: topics } }), project: column({ topics: { data: topics, proj: "bandroom" } }),
   topic: column({ topics: { data: topics, open: "paint" } }), card: column({ pick: "c:q:bandroom:colour" }), plan: column({ pick: "c:q:global-inbox:plan-49" }),
   tasks: column({ word: "tasks", topics: { data: topics } }), task: column({ word: "tasks", pick: "b:t1001" }), messages: column({ word: "messages", data: { ...withBoard, said } }),
@@ -312,7 +315,7 @@ const manyTalks = { ...pagedData, projects: pagedData.projects.map((p) => ({ ...
 const talking = (more) => topicked({ data: talkData, open: "paint", ...more });
 Object.assign(scenarios, { "page-full": paged({}, { open: "paint" }), "page-all": paged({}, { open: "paint", folds: ["answers:paint", "came:paint"] }),
   "page-news": paged({}, { open: "paint", news: true }),
-  "page-talk": talking({}), "page-many-talks": topicked({ data: manyTalks, open: "paint" }), "page-talk-sending": talking({ sending: { name: "paint", text: long } }), "page-note": talking({ reading: { key: "paint/long-note", text: `${long}\n\n`.repeat(150) } }), "page-off": paged({}, { proj: "bandroom", folds: ["off:bandroom"], putting: "x0" }),
+  "page-talk": talking({}), "page-talk-names": topicked({ data: named, open: "talk:n0", proj: "bandroom" }), "page-many-talks": topicked({ data: manyTalks, open: "paint" }), "page-talk-sending": talking({ sending: { name: "paint", text: long } }), "page-note": talking({ reading: { key: "paint/long-note", text: `${long}\n\n`.repeat(150) } }), "page-off": paged({}, { proj: "bandroom", folds: ["off:bandroom"], putting: "x0" }),
   "page-search": { ...paged(), word: "needs", search: "sand it", pick: "a:x1" }, "page-search-loose": { ...paged(), word: "needs", search: "sand it", pick: "a:x0" } });
 // The box on a project's page with its quick questions, "More" on a topic, a changed answer, a session put in a
 // project, an answer held back, and a plan's part with its old words

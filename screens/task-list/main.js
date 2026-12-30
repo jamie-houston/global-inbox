@@ -8,7 +8,7 @@ import { Mail, TODOIST } from "./mail.js";
 import { TASKS, keeps } from "./list-shape.js";
 import { Views } from "./list-views.js";
 import { kidsOf, Topics } from "./topics.js";
-import { bubble, note } from "./talks.js";
+import { bubble, messageLine, note } from "./talks.js";
 import * as ask from "./ask-box.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
@@ -1541,7 +1541,7 @@ export default class NeedsMe extends View {
     lines.slice(0, lib.LINES).forEach((l, i) => {
       if (l.gap) return box.child(div().h(6));
       const rich = open && /\*\*|`|(https?|file):\/\//.test(l.text);
-      let words = l.text;
+      let words = id === "w-text" && !rich && open?.message ? messageLine(this, `${id}-${i}`, l.text) : l.text;
       if (rich) {
         const markdown = lib.marked(l.text);
         words = TextView.markdown(`${id}-${i}`, markdown).raw_html(false)
@@ -1572,6 +1572,7 @@ export default class NeedsMe extends View {
     if (topic && topic.name !== this.topics.open) side.child(h_flex().child(this.button("card-topic", `Topic: ${lib.clip(topic.title, 60)} ›`, (cx) => this.topics.fromCard(topic, c, cx))));
     const theirs = c.item?.ask === "heard"; // the lines under it are the answers of the person outside: nothing in them is pressed
     const open = new Set(lib.addresses(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report));
+    open.message = c.pick.startsWith("m:"); // its words name topics and plans
     side.child(this.words("w-title", c.title, open).text_size(this.big(15)).font_semibold());
     if (c.chat) side.child(bubble(this, { ...c.chat, key: `${c.pick}-own` }));
     else if (c.text) side.child(this.words("w-text", c.text, open).text_size(this.big(13)));

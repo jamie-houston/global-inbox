@@ -102,9 +102,9 @@ function address(raw) {
 }
 
 /** `words` as text, with each address in them a link. The dot or bracket after one is the sentence's, not the address's. */
-function linked(parent, words) {
+function linked(parent, words, between = (bit) => [bit]) {
   String(words).split(ADDRESS).forEach((bit, i) => {
-    if (!(i % 2)) return parent.append(bit);
+    if (!(i % 2)) return parent.append(...between(bit));
     let cut = bit;
     while (".,;:!?'’‘…*~]}".includes(cut.at(-1)) || (cut.endsWith(")") && cut.split("(").length < cut.split(")").length)) cut = cut.slice(0, -1);
     parent.append(address(cut), bit.slice(cut.length));
@@ -646,7 +646,34 @@ const saidBy = (who, words) => linked(put(el("p", undefined, "words"), el("b", w
 /** `who`: "You" for the person's own words, which stand right. `at`: already in words, or "". */
 function bubble(who, words, at = "") {
   const mine = who === "You";
-  return put(el("div", undefined, mine ? "say" : "reply"), el("span", [who, at].filter(Boolean).join(" · "), "st who"), linked(el("p"), words));
+  return put(el("div", undefined, mine ? "say" : "reply"), el("span", [who, at].filter(Boolean).join(" · "), "st who"), linked(el("p"), words, named));
+}
+
+// --- a topic, plan or card named in a message is a link to it (`viewRules.namesIn`, as on the Mac) ---
+const namesOf = new WeakMap(); // by what was read
+function linkable() {
+  if (!data) return [];
+  if (!namesOf.has(data)) namesOf.set(data, viewRules.linkNames(
+    projects().filter((p) => p.project !== "Private").flatMap((p) => p.topics.map((t) => ({ title: t.title, name: t.name, private: t.private, to: ["topic", t.id] }))),
+    data.cards.map((c) => ({ title: c.title, short: c.short, private: c.private, to: ["card", c.id] }))));
+  return namesOf.get(data);
+}
+
+/** A message's words, the names in them pressable; the page that is open has no link to itself. */
+function named(words) {
+  return viewRules.namesIn(words, linkable()).map(([bit, to]) => {
+    if (!to || to[1] === (to[0] === "topic" ? topic : leaf?.id)) return bit;
+    const a = el("a", bit, "web");
+    a.href = "#";
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!linkable().some(([, x]) => x[0] === to[0] && x[1] === to[1])) return; // gone, or private, since it was drawn
+      if (to[0] === "topic") toTopic(to[1], leaf ?? { type: "list" }); // over it: from Messages too, the topic is what shows
+      else level(ALL, null, { id: to[1], type: "card" });
+    });
+    return a;
+  });
 }
 
 /** Under the person's last words: that the reply comes here, or that none does and the way to ask again. */

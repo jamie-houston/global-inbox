@@ -443,5 +443,44 @@
     };
   }
 
-  globalThis.viewRules = { jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  // --- a topic, plan or card named in a message is a link to it, the same on the Mac and the phone ---
+  /** [[name in small letters, where it leads]] of what has a name; `topics`: [{title, name, private, to}], `cards`: [{title, short, private, to}].
+   *  A private one is left out whole, so nothing says it is there. Of two with one name the first stays. */
+  function linkNames(topics, cards) {
+    const all = new Map();
+    for (const x of [...topics, ...cards]) {
+      if (x.private) continue;
+      for (const words of [x.title, x.name, x.short]) {
+        const name = String(words ?? "").replace(/^plan:\s*/i, "").trim().toLowerCase();
+        if (name.length > 2 && !all.has(name)) all.set(name, x.to);
+      }
+    }
+    return [...all];
+  }
+  /** `text` in pieces, [[words, where they lead or null]]. A name of one word is often an ordinary word ("Retro", "Locks"): it leads
+   *  only when quoted or called a topic or a plan. `names`: what `linkNames` gave. */
+  function namesIn(text, names) {
+    const low = text.toLowerCase(), found = [], JOINED = /[\p{L}\p{N}_/-]/u;
+    if (low.length !== text.length) return [[text, null]]; // a letter that grows when made small: the places wouldn't fit
+    for (const [name, to] of names) {
+      for (let at = low.indexOf(name); at >= 0; at = low.indexOf(name, at + 1)) {
+        const end = at + name.length, before = low.slice(Math.max(0, at - 7), at), after = low.slice(end, end + 7);
+        if (JOINED.test(before.slice(-1)) || JOINED.test(after.slice(0, 1))) continue;
+        if (!/\s/.test(name) && !(/["“'‘«]$/.test(before) && /^["”'’»]/.test(after)) && !/\b(topic|plan) $/.test(before) && !/^ (topic|plan)\b/.test(after)) continue;
+        found.push([at, end, to]);
+      }
+    }
+    const out = [];
+    let done = 0;
+    for (const [at, end, to] of found.sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+      if (at < done) continue;
+      if (at > done) out.push([text.slice(done, at), null]);
+      out.push([text.slice(at, end), to]);
+      done = end;
+    }
+    if (done < text.length || !out.length) out.push([text.slice(done), null]);
+    return out;
+  }
+
+  globalThis.viewRules = { linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();
