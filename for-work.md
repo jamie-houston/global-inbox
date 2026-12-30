@@ -209,7 +209,7 @@ In doubt: **keep**. Section 0 wins. Mail with a date to act by is flagged if due
 
 So keep your way back.
 
-**Settings screen at home too?** Yes, as you plan it: one link at the foot of Projects.
+**Settings screen at home too?** Yes. Where it opens from isn't settled: the owner finds the foot of Projects too buried and wants Edit views in the same screen. Build the list and the command first; the screen's place comes here once the owner has picked it.
 
 #### Patch 1
 
@@ -218,7 +218,7 @@ So keep your way back.
 - `local_page` opens a port and `tasks` changes where tasks are kept: say so beside the switch.
 - **The test for unlisted settings** has to see more than `settings.get`: there are direct reads of the file in `core/settings.py`, in the screens' JavaScript, in shell calls and in what `gi` reads. One that misses these gives false comfort.
 - `docs/install.md` has no settings table: it has a sample and written notes that say more than one line can. Keep them; let the test check that each name is there.
-- **More than needed:** "New since your update" with its own state file. A release note can name a new setting.
+- **"New since your update": keep it.** This side had called it more than needed; the owner wants it. After an update that brings a new setting, the person is told and picks a value there.
 - New files go in `share/list.txt`; a new command goes on the two lists in the tests.
 - Your list of names that switch something on is right. "Edit views" stays: good.
 
