@@ -1,16 +1,19 @@
-"""The page for the browsers on this Mac, for whoever has no server: what waits for the person, shown and no more. With `"local_page": true` in the
+"""The page for the browsers on this Mac, for whoever has no server: what waits for the person, and on it they answer a card or a plan, or put one off. With `"local_page": true` in the
 settings and no server there (`settings.local_page`); asked at every request, and it stops by itself once that is over. The phone's page
 (core/page.py) has a lock of its own and nothing to do with this one, but for the files a browser draws it with.
 
 A port of this Mac can be reached by every program here and by every web page that is open, so a request gets in only if all of this holds:
   - `Host` is `localhost` and our port, as a page that points a name of its own at this Mac can't send;
-  - for anything with words: the key of this browser, in a header no other page can add (nobody gets leave to: `OPTIONS` has no answer), and what the
+  - for anything with words, and for a press: the key of this browser, in a header no other page can add (nobody gets leave to: `OPTIONS` has no answer), and what the
     browser itself says of who asks, where it says it, is this page.
 The page's own files have no words of anybody's in them, so they need no key. A browser gets its key once, for a code: Overview makes one and opens the
 page with it after the `#`, which no browser sends. It is good for one browser and for a minute. On disk are only hashes of both.
 
 What it shows went through the whole filter of what may leave this Mac (`outgoing` in core/road.py, `looked_at` in core/hub.py), with a switch and a secret
-of its own: the record gets no line for it, and the ids here are no one else's. A private card is there without a word."""
+of its own: the record gets no line for it, and the ids here are no one else's. A private card is there without a word.
+
+A press is saved by `task-session local-page press`, as an answer of the person's own and never as a press from the phone: no line in the record says that
+this page wrote it, and none is trusted for that. What isn't shut out: a browser add-on, or a program of the same user, can press (docs/screens.md)."""
 import contextlib
 import fcntl
 import hashlib
@@ -20,19 +23,23 @@ import os
 import re
 import secrets
 import socketserver
+import subprocess
 import sys
 import threading
 import time
 import types
 from http.server import BaseHTTPRequestHandler
 
-from core import delta, feed, hub, page, road, snapshots, views
+from core import delta, feed, guest, hub, page, road, snapshots, views
 from core.record import State
 
 CODE_LASTS, BROWSERS = 60, 20  # seconds; how many browsers may have a key: the oldest goes
 IDLE, SURE = 600, 3  # seconds: unasked for this long it ends, and launchd keeps the port; and how long the settings must say no before all is taken away
 FRESH, OLD = 20, 180  # seconds: when the topics are read anew, and when that has to be waited for; from then the page says how old they are (`away` in core/page.js)
 TOKEN = re.compile(r"[\w-]{43}")
+PRESSES = ("answer", "snooze")  # an answer, also a plan's with its notes, and put off. Every other press is refused
+BESIDE = ("send", "change")  # the button beside a card's box, which sends what is typed
+NOT_SAVED, MAY_BE = "It wasn't saved. Answer it in Overview.", "No reply, so it may not be saved. Look again."
 FILES = {**page.FILES, "/page.local.js": ("page.local.js", "text/javascript")}
 
 
@@ -96,6 +103,22 @@ class Keys:
         with self.changed() as there:
             return there["secret"]
 
+    @contextlib.contextmanager
+    def pressing(self):
+        """The presses that were saved, {the page's name for one: [when, what it said]}, to look in and add to. On disk, as the page ends after a while and a press
+        may be sent again after that. One press is at work at a time, so one that is sent twice counts once. What is older than a week goes."""
+        with open(f"{self.folder}/presses.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                with open(f"{self.folder}/presses.json", encoding="utf-8") as f:
+                    there = {k: v for k, v in json.load(f).items() if v[0] > time.time() - road.WEEK}
+            except (OSError, ValueError, AttributeError, KeyError, TypeError, IndexError):
+                there = {}
+            yield there
+            with open(f"{self.folder}/presses.new", "w", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
+                json.dump(there, f)
+            os.replace(f"{self.folder}/presses.new", f"{self.folder}/presses.json")
+
 
 # --- what shows ----------------------------------------------------------------
 
@@ -114,13 +137,37 @@ def covered(folder):
         return set(), None
 
 
-def keep(folder, now, gone):
-    """What the look found: `now`, {what it is of: what shows}, and `gone`, the ids of all that turned private. That goes first: a look cut off here shows less, never more."""
+def unread(folder):
+    """The ids of the plans whose note the last look couldn't read."""
+    try:
+        with open(f"{folder}/covered.json", encoding="utf-8") as f:
+            return set(json.load(f)["unread"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+def keep(folder, now, gone, unread=()):
+    """What the look found: `now`, {what it is of: what shows}, and `gone`, the ids of all that turned private; `unread`: of the plans whose note it couldn't read. Those go first: a look cut off here shows less, never more."""
     was = snapshots.kept(beside(folder)) or {}
     with open(f"{folder}/covered.new", "w", encoding="utf-8") as f:
-        json.dump({"ids": sorted(gone), "at": time.time()}, f)
+        json.dump({"ids": sorted(gone), "unread": sorted(unread), "at": time.time()}, f)
     os.replace(f"{folder}/covered.new", f"{folder}/covered.json")
     snapshots.write(beside(folder), {of: was[of] if was.get(of, {}).get("what") == what else {"of": of, "at": time.time(), "what": what} for of, what in now.items() if what})
+
+
+def in_overview(card):
+    """Is this card (its line in the record) one that only the person presses, in Overview: to or from somebody outside, or a change to code?"""
+    return bool(card.get("change") or card.get("ask") in guest.KINDS)
+
+
+def pressable(buttons):
+    """Of a card's buttons (`core/buttons.py`) those for what may be pressed here: its answers, the box with the button beside it, and Put off."""
+    kept, boxed = [], False
+    for b in buttons["show"]:
+        if "box" in b or b.get("id") == "answer" or boxed and b.get("id") in BESIDE or b.get("id") == "off" and b.get("ask"):
+            kept.append(b)
+        boxed = "box" in b
+    return {"show": kept, "more": [], "say": ""}
 
 
 class Mirror:
@@ -132,6 +179,8 @@ class Mirror:
         mine = [e for e in record.refresh().events if e.get("ev") not in ("phone", "view", "cover")]
         last = mine[-1]["n"] if mine else 0
         now = lambda i, **more: {"n": last + i, "ts": hub.now(), "machine": record.machine, **more}
+        self.in_overview = {road.changed(secret, e["id"]) for e in mine if e.get("ev") == "card" and in_overview(e)}  # by the ids this page has
+        self.in_overview |= {road.changed(secret, i) for i in unread(folder)}
         covers = [now(i, ev="cover", of=ident, at=time.time()) for i, ident in enumerate(sorted(gone | road.covered(record.events)), 1)]
         self.events = hub.as_sent(record, [switch, *mine, *covers])[1:]
         self.stands = State(self.events)
@@ -144,14 +193,17 @@ class Mirror:
 
 
 def shows(mirror, views_file):
-    """The lists as the phone's page has them, with nothing to press. No presses go in (`[]`): nothing is sent from here."""
+    """The lists as the phone's page has them, with buttons on cards only, and only for what may be pressed here: never on a private one. No presses go in (`[]`):
+    none waits for anybody."""
     cards, asked = feed.own_cards(mirror.state(), mirror.machine)
     out = feed.show([], mirror)
     out["cards"] = [*cards, *out["cards"]]
     out["machines"] = [{"name": mirror.machine, "at": feed.iso(mirror.looked), "saved": 0}]
     for x in [*out["cards"], *out["fin"], *out["boxes"], *(t for p in out["projects"] for t in p["topics"])]:
-        x.pop("buttons", None)
         x.pop("do", None)
+        buttons = x.pop("buttons", None)
+        if buttons and x.get("rec") and not x["private"] and x["id"] not in mirror.in_overview and (kept := pressable(buttons))["show"]:
+            x["buttons"] = kept
     try:
         there = {"views": views.shown(views.read(views_file) if os.path.lexists(views_file) else views.first([])), "views_failed": None}
     except (OSError, ValueError) as e:
@@ -159,11 +211,24 @@ def shows(mirror, views_file):
     return {**out, **feed.first_level(out["projects"], out["cards"], asked=asked), **there}
 
 
-class Shown:
-    """What the page asks for. `record()`: this Mac's, new for each reading. `look()`: the topics read anew, into `keep`, by a program of its own."""
+def ask_command(command, given, run=subprocess.run):
+    """Run `task-session local-page press` with what was pressed. -> (was it saved, what to say): a refusal in the command's own words, and nothing else it printed."""
+    try:
+        done = run(command, input=json.dumps(given), capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return False, MAY_BE
+    if not done.returncode:
+        return True, "Saved."
+    why = next((line.removeprefix("task-session: ") for line in reversed(done.stderr.splitlines()) if line.startswith("task-session: ")), "")
+    return False, why[0].upper() + why[1:] if why else NOT_SAVED
 
-    def __init__(self, record, folder, secret, views_file, look):
-        self.record, self.folder, self.secret, self.views_file, self.look = record, folder, secret, views_file, look
+
+class Shown:
+    """What the page asks for. `record()`: this Mac's, new for each reading. `look()`: the topics read anew, into `keep`, by a program of its own.
+    `press(given)`: what was pressed, saved by a program of its own; -> (was it, what to say)."""
+
+    def __init__(self, record, folder, secret, views_file, look, press):
+        self.record, self.folder, self.secret, self.views_file, self.look, self.press = record, folder, secret, views_file, look, press
         self.lock, self.tried = threading.Lock(), 0
 
     def fresh(self):
@@ -267,8 +332,7 @@ def handler(port, shown, keys, wanted, asked):
                     return self.reply(200, drawn(), kind)
                 with open(f"{page.HERE}/{name}", "rb") as f:
                     return self.reply(200, f.read(), kind)
-            key = self.headers.get_all("X-Gi-Key") or []
-            if len(key) != 1 or not TOKEN.fullmatch(key[0]) or not keys.knows(key[0]):
+            if not self.known():
                 return self.reply(401, {"ok": False})
             asked()
             if self.path == "/waiting":
@@ -286,14 +350,40 @@ def handler(port, shown, keys, wanted, asked):
             else:
                 self.reply(404, b"Nothing here.\n", "text/plain")
 
+        def known(self):
+            """Has who asks the key of a browser?"""
+            key = self.headers.get_all("X-Gi-Key") or []
+            return len(key) == 1 and bool(TOKEN.fullmatch(key[0])) and keys.knows(key[0])
+
         def do_POST(self):
-            """The code for a key, and nothing else: this page changes nothing."""
+            """The code for a key, and a press on a card. Nothing else."""
             size = self.headers.get("Content-Length") or ""
-            body = self.rfile.read(min(int(size), 1000)) if size.isascii() and size.isdigit() and len(size) < 10 else b""
+            size = int(size) if size.isascii() and size.isdigit() and len(size) < 10 else 0
+            body = self.rfile.read(min(size, page.BODY))  # read first, or the caller may not get to see the reply
             if self.shut(False, sending=True):
                 return
-            if self.path != "/key":
+            if self.path == "/key":
+                return self.traded(body)
+            if self.path != "/answer":
                 return self.reply(405, b"No.\n", "text/plain")
+            if not self.known():
+                return self.reply(401, {"ok": False})
+            asked()
+            if size > page.BODY:
+                return self.reply(413, {"ok": False, "text": "Too long."})
+            try:
+                given = json.loads(body)
+                given = {k: given[k] for k in ("id", "words", "do", "press")}
+                if not (all(isinstance(v, str) for v in given.values()) and given["do"] in PRESSES and feed.NAME.fullmatch(given["press"]) and len(given["id"]) <= 40):
+                    raise ValueError
+            except (ValueError, KeyError, TypeError, RecursionError):
+                return self.reply(400, {"ok": False, "text": "That isn't an answer."})
+            if len(given["words"]) > page.WORDS:
+                return self.reply(413, {"ok": False, "text": f"Too long: {page.WORDS} characters at most."})
+            saved, text = shown.press(given)
+            self.reply(200 if saved else 409, {"ok": saved, "text": text})
+
+        def traded(self, body):
             try:
                 code = json.loads(body)["code"]
                 key = keys.trade(code) if isinstance(code, str) and TOKEN.fullmatch(code) else None

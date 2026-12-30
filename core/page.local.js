@@ -6,11 +6,11 @@
   const code = /^#open\/([\w-]{43})$/.exec(location.hash)?.[1];
   if (location.hash.startsWith("#open/")) history.replaceState(null, "", location.pathname);
 
-  // what page.js says and leaves out here: with this there, nothing can be pressed that sends
+  // what page.js says and leaves out here: with this there, only the buttons of a card send anything, and only those the server gave
   globalThis.giLocal = {
     now: "This Mac, just now. Only this computer can open this page.", since: (when) => `This Mac. What is shown is from ${when}: it can't be read anew now.`,
     lost: "Can't reach Overview's page now. What is shown may be old. Is it still on in the settings?",
-    only: "This page only shows. Answer it in Overview.", hidden: "Its words aren't on this page. Open Overview to read and answer it.",
+    only: "Answer this one in Overview.", saved: "Saved.", buttons: ["answer", "send", "change", "off"], hidden: "Its words aren't on this page. Open Overview to read and answer it.",
     gone: "It may be private, or gone. Overview says which.",
   };
 

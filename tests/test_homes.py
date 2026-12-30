@@ -43,6 +43,7 @@ FILES = {
     "phone-projects.json": "copy: the projects the phone may show, worked out by `task-session` from the notes",
     "keys.json": "home: which browsers of this Mac may see its page, as hashes, and that page's own secret (`core/local_page.py`)",
     "covered.json": "copy: what turned private, for that page, found again at its next look at the topics",
+    "presses.json": "home: which presses on that page were saved in the last week, by the name the page gave each, so one sent twice counts once",
     # `task-session`'s own, on the Mac
     "state.json": "home: the front desk's id, its tasks, put-offs (the Mac); the alert runner's own (Hermes)",
     "sessions.json": "home: who a session is, written by its start hook",

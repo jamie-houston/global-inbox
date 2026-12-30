@@ -7810,10 +7810,63 @@ def write_views():
     write_stands(since_then)
 
 
-def local_page(what):
+def local_press(keys, given):
+    """What was pressed on a card on this Mac's own page, saved as `task-session answer` or `snooze` would, as the person's own. `given`: {id: the card as
+    the page has it, words, do: answer or snooze, press: the page's name for this press}. Refused unless the page would show that button now."""
+    given = {k: str(given[k]) for k in ("id", "words", "do", "press")}
+    words = " ".join(clean(given["words"]).split())
+    refuse(unsaved.told(words), "local-page", words)
+    mark = hashlib.sha256(json.dumps([given["id"], given["do"], words]).encode()).hexdigest()
+    with keys.pressing() as saved:
+        if given["press"] in saved:
+            if saved[given["press"]][1] != mark:
+                raise Stop("that was pressed already, with something else. Look again")
+            return "Saved."
+        local_page("read")  # a look of its own: what turned private since the page was drawn counts
+        secret = keys.secret()
+        views_file = f"{os.path.dirname(settings.file())}/views.json"
+        row = next((c for c in local.shows(local.Mirror(book().record, keys.folder, secret), views_file)["cards"] if c["id"] == given["id"]), None)
+        with locked():
+            card = next((c for c in all_cards().values() if road.changed(secret, c["id"]) == given["id"]), None)
+            if card and card["end"]:
+                if card["end"]["how"] == "replaced":
+                    raise Stop("the card changed since it was shown, so nothing is saved. Look again")
+                raise Stop("it was already answered, or nobody needs an answer any more")
+            if not card or not row:
+                raise Stop("that card isn't there any more")
+            if row["private"]:
+                raise Stop("it is a private card, so nothing is saved. Answer it in Overview")
+            buttons = row.get("buttons", {}).get("show", ())
+            if given["do"] == "snooze" and words in record_cards.SNOOZE and any(b.get("id") == "off" for b in buttons):
+                put_off(card["id"], record_cards.snooze_end(words))
+            elif given["do"] == "answer" and any("box" in b for b in buttons) and not card.get("hermes"):  # one left from a server: that one is Overview's
+                if card.get("ask") == "plan":
+                    if not card.get("plan") and not re.match(r"(?i)(change|no)\b", words):
+                        raise Stop("read this one in Overview")
+                    still_that_plan(card)  # also before a "Change": it is about the plan that was shown
+                mid, gets, *_ = save_answer(card, words)
+                if gets is not None:
+                    tell_beside([mid])  # typing it can take minutes, and the page waits
+            else:
+                raise Stop("that can't be answered here. Answer it in Overview")
+        saved[given["press"]] = [time.time(), mark]
+    return "Saved."
+
+
+def local_page(what, given=None):
     """The page for this Mac's own browsers (`core/local_page.py`). `open`: in the browser, with a key for it. `forget`: no browser has one any more.
-    Both are the person's own, on the screen. `off`: take it away. `serve` and `read` are what launchd and that page run."""
+    Both are the person's own, on the screen. `off`: take it away. `serve`, `read` and `press` are what launchd and that page run; `press` reads
+    what was pressed from `given`, else from its input."""
     keys = lambda: local.Keys(f"{book().record.folder}/local-page")
+    if what == "press":
+        if any(os.environ.get(k) for k in SESSION_ENV):
+            raise Stop("only the page presses this way: a session answers with `task-session answer`")
+        if not settings.local_page():
+            raise Stop("the page isn't on")
+        try:
+            return local_press(keys(), json.load(sys.stdin) if given is None else given)
+        except (ValueError, KeyError, TypeError):
+            raise Stop("that isn't a press")
     if what in ("open", "forget"):
         if typist.place() != "screen":
             raise Stop("only you can do this, with the button in Overview or in a terminal of your own")
@@ -7834,7 +7887,9 @@ def local_page(what):
             folder = keys().folder  # once: `keys` makes it, and it may be taken away while this looks
             told = road.covered(book().record.events) | local.covered(folder)[0]
             now, _, gone, _ = shown_there(told, road.VERSION)
-            local.keep(folder, now, gone)
+            # macOS can keep a background program out of a notes folder: such a plan can't be compared with its note here, so it is answered in Overview
+            unread = [c["id"] for c in all_cards().values() if not c["end"] and c.get("ask") == "plan" and c.get("note") and not plan_fields(c["note"])]
+            local.keep(folder, now, gone, unread)
         return ""
     if what == "serve":
         try:
@@ -7843,7 +7898,8 @@ def local_page(what):
             raise Stop(str(e))
         look = lambda: subprocess.run([sys.executable, os.path.realpath(__file__), "local-page", "read"], stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
         folder, machine, mine = book().record.folder, book().record.machine, keys()
-        shown = local.Shown(lambda: record_file.Record(folder, machine), mine.folder, mine.secret(), f"{os.path.dirname(settings.file())}/views.json", look)
+        press = lambda given: local.ask_command([sys.executable, os.path.realpath(__file__), "local-page", "press"], given)
+        shown = local.Shown(lambda: record_file.Record(folder, machine), mine.folder, mine.secret(), f"{os.path.dirname(settings.file())}/views.json", look, press)
         if local.serve(sockets, settings.LOCAL_PORT, shown, mine, settings.local_page) == "idle":
             return ""
     keys().forget()
@@ -8430,7 +8486,7 @@ def main(argv):
     sub.add_parser("room-again").add_argument("card")
     sub.add_parser("room-see").add_argument("key")
     sub.add_parser("back").add_argument("what", choices=("said", "held", "cards", "topics"))
-    sub.add_parser("local-page").add_argument("what", choices=("open", "forget", "off", "serve", "read"))
+    sub.add_parser("local-page").add_argument("what", choices=("open", "forget", "off", "serve", "read", "press"))
     sub.add_parser("look").add_argument("--quick", action="store_true")  # the once-a-minute timer: write down what became of the sessions
     ap = sub.add_parser("answers")
     ap.add_argument("project", nargs="?")

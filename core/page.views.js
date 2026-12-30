@@ -1,7 +1,7 @@
 // The views of the phone's page: the buttons on All projects, Filter, Edit views, and what a pressed one shows. The list of them is the server's own
 // (`gi view` there; POST /view changes it); what fits one, its order and its words are view.js's, loaded before this. Here: what the page has, turned
 // into view.js's things, and the drawing. A view only shows. Loaded before page.js, whose helpers it uses once that is there.
-const LOCAL = globalThis.giLocal ?? null, ON_MAC = LOCAL ? "in Overview" : "on the Mac"; // LOCAL: the page for this Mac's own browsers, which only shows (page.local.js)
+const LOCAL = globalThis.giLocal ?? null, ON_MAC = LOCAL ? "in Overview" : "on the Mac"; // LOCAL: the page for this Mac's own browsers, where only a card's buttons send (page.local.js)
 const phoneViews = (() => {
   "use strict";
   const rules = globalThis.viewRules;

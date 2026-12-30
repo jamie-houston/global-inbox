@@ -215,21 +215,32 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 
 ## The page in this Mac's own browsers
 
-For a Mac without a server, once its settings have `"local_page": true`: what waits, in a browser on the same Mac. It only shows. The phone's own files draw it
-(`core/page.js`), with `core/page.local.js` before them; where that is loaded, `LOCAL` in them leaves out all that sends. The phone's page and its lock aren't touched by it.
+For a Mac without a server, once its settings have `"local_page": true`: what waits, in a browser on the same Mac, where you can answer it. The phone's own files draw it
+(`core/page.js`), with `core/page.local.js` before them; where that is loaded, `LOCAL` in them leaves out all that sends but a card's buttons. The phone's page and its lock aren't touched by it.
+
+- **Three presses, and no other:** an answer to a card, a plan's answers and notes, and Put off. Everything else says to do it in Overview: starting a session, changing a topic, a
+  message, a card to or from somebody outside, a change to code, and a private card, which has no button at all.
+- **A press is yours,** saved by `task-session local-page press` as `task-session answer` saves one. It is refused if the card was answered or turned private since it was shown, or
+  its plan changed. One that is sent twice counts once, also after the page was started again. What is typed gets the same check for passwords and card numbers.
+- **Notes in Documents:** macOS keeps the page's program out of them. It can't compare a plan with its note then, so such a plan has no buttons here and is answered in Overview.
+- **The ten seconds of Undo run in the browser.** Leaving the tab or closing it sends what waits at once.
 
 - **Overview has two buttons for it** at the foot of Projects: **Open in the browser** and **Forget all browsers** (`in-browser.js`). They run `task-session local-page open` and
   `forget`, which refuse a session. `task-session local-page off` takes all of it away, as does `install.sh --remove`.
 - **launchd holds the port,** 8737 on `127.0.0.1` and `::1` (`adapters/local_page_mac.py`), and starts the page when a browser asks; it ends after ten minutes in which none did. So no other
   program can stand in its place. macOS says once that something was added that runs in the background.
 - **Who gets in** is at the top of `core/local_page.py`. A browser gets its key for a code that is good once and for a minute; on disk (`~/.local/state/gi/local-page`) are hashes. It keeps out web pages and
-  other people's computers. It doesn't keep out a program that runs as you: that can read your files anyway.
+  other people's computers.
+- **What isn't shut out:** an add-on in your browser, or a program that runs as you, can press in your name. It can read the page's key or your files, and it can run
+  `task-session` itself. An answer from this page is no more proof of who gave it than one typed in a terminal. While nothing holds the port, such a program could also show a page of
+  its own there.
 - **What it shows** went through the filter of what may leave this Mac, as for a phone, and nothing is written in the record for it. A private card is there without a word. The topics are read anew at most every
   20 seconds while a browser asks (`task-session local-page read`); if that fails the page says from when they are.
 - **It goes by itself.** At every request it looks whether the settings still ask for it. Once they don't, launchd starts it for that change and it takes away its keys, its agent and the port.
 - **An agent's tests can't reach it** (`others` in `adapters/fence_mac.py`), nor take its port, whether it is on or not.
 - A card's link in a chat still opens Overview.
-- `tests/test_local_page.py` and `.mjs` try all but launchd and a real browser. Those by hand: with the setting on, press Open in the browser, reload, press Forget all browsers and reload again; then take the setting out, and
+- **Before going back to an older version, take `local_page` out** and wait a few seconds. An older version doesn't know the page, so its launchd entry would stay.
+- `tests/test_local_page.py` and `.mjs` try all but launchd and a real browser. Those by hand: with the setting on, press Open in the browser, answer a made-up card and a made-up plan and see both in Overview, press Undo on one, reload, press Forget all browsers and reload again; then take the setting out, and
   `nc -z localhost 8737` finds nobody.
 
 ## How Herdr loads a panel

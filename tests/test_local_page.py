@@ -64,8 +64,15 @@ class Base(test_phone_topic.Base):
         self.folder = f"{ts.book().record.folder}/local-page"
         self.keys = local.Keys(self.folder)
 
+    def press(self, given):
+        """What `task-session local-page press` does, in this process."""
+        try:
+            return True, ts.local_page("press", given)
+        except ts.Stop as e:
+            return False, str(e)
+
     def shown(self, look=None):
-        s = local.Shown(lambda: record.Record(ts.book().record.folder, "here"), self.folder, self.keys.secret(), f"{self.root}/no-views.json", look or (lambda: ts.local_page("read")))
+        s = local.Shown(lambda: record.Record(ts.book().record.folder, "here"), self.folder, self.keys.secret(), f"{self.root}/no-views.json", look or (lambda: ts.local_page("read")), self.press)
         self.addCleanup(s.lock.acquire)  # a look that still goes on beside the page ends before its folder does
         return s
 
@@ -147,7 +154,7 @@ class WhoGetsIn(Base):
         self.assertEqual(b.ask("/", headers={"Sec-Fetch-Site": "none"})[0], 200)  # opened from Overview, or typed
         for more in ({"Origin": None}, {"Content-Type": "text/plain"}, {"Content-Type": None}):
             self.assertIsNone(b.trade(self.keys.code(), headers=more))
-        for path in ("/answer", "/topic", "/task", "/add", "/view", "/job", "/waiting", "/"):
+        for path in ("/topic", "/task", "/add", "/view", "/job", "/waiting", "/", "/sent", "/discuss"):
             self.assertEqual(b.ask(path, "POST", {"id": "x", "words": "yes", "do": "answer"})[0], 405, path)
         for method in ("OPTIONS", "PUT", "DELETE", "PATCH", "HEAD", "TRACE", "EVIL"):
             self.assertEqual(b.ask("/waiting", method)[0], 405, method)
@@ -173,7 +180,7 @@ class WhoGetsIn(Base):
 
 
 class WhatShows(Base):
-    def test_all_that_the_phone_would_have_with_nothing_to_press(self):
+    def test_all_that_the_phone_would_have_with_buttons_for_answers_and_put_off_only(self):
         ts.book().record.write(road.line(True))
         self.answered("Which roof?", "A flat one")
         self.card("Which colour?")
@@ -191,8 +198,11 @@ class WhatShows(Base):
         for name in ("cards", "fin", "msgs", "projects", "boxes"):
             self.assertEqual(bare(here[name]), bare(there[name]), name)
         text = json.dumps(here)
-        self.assertNotIn('"buttons"', text)
         self.assertNotIn('"do"', text)
+        buttons = [b for c in here["cards"] for b in c.get("buttons", {}).get("show", ())]
+        self.assertEqual({b.get("id", "box") for b in buttons}, {"box", "answer", "send", "change", "off"} & {b.get("id", "box") for b in buttons})
+        self.assertTrue({"box", "off"} <= {b.get("id", "box") for b in buttons})
+        self.assertEqual(text.count('"buttons"'), sum("buttons" in c for c in here["cards"]))  # on cards and nowhere else
         for word in ("Which colour?", "Shed", "A flat one"):
             self.assertIn(word, text)
         plan = next(c for c in here["cards"] if c["plan"])
@@ -256,6 +266,175 @@ class WhatShows(Base):
         self.card("Which colour?")
         card = next(e["id"] for e in ts.book().record.refresh().events if e["ev"] == "card")
         self.assertEqual([c["id"] for c in self.lists()["cards"]], [road.changed(self.keys.secret(), card)])
+
+
+class Presses(Base):
+    def setUp(self):
+        super().setUp()
+        self.browser, _, _ = self.on()
+        self.browser.key = self.browser.trade(self.keys.code())
+
+    def rows(self):
+        ts.look()
+        return json.loads(self.browser.ask("/waiting")[1])["cards"]
+
+    def pressed(self, row, words, do="answer", name="a" * 24, **more):
+        status, data = self.browser.ask("/answer", "POST", {"id": row if isinstance(row, str) else row["id"], "words": words, "do": do, "press": name}, **more)
+        try:
+            reply = json.loads(data)
+        except ValueError:
+            reply = {}
+        return status, reply.get("text", "")
+
+    def events(self, *kinds):
+        return [e for e in ts.book().record.refresh().events if e["ev"] in kinds]
+
+    def answers(self):
+        return [m["text"] for m in ts.said_log() if m["kind"] == "answer"]
+
+    def test_an_answer_is_saved_as_the_persons_own_and_the_card_is_closed(self):
+        self.card("Which colour?")
+        self.assertEqual(self.pressed(self.rows()[0], "Blue, please"), (200, "Saved."))
+        self.assertEqual(self.answers(), ["Blue, please"])
+        self.assertTrue([m for m in ts.said_log() if m["kind"] == "answer"][0]["screen"])
+        self.assertEqual([e["how"] for e in self.events("card_end")], ["answered"])
+        self.assertEqual(self.events("press", "taken"), [])
+        self.assertEqual(self.rows(), [])
+
+    def test_a_plans_yes_and_its_notes_are_saved(self):
+        self.plan()
+        row = next(c for c in self.rows() if c["plan"])
+        self.assertEqual(self.pressed(row, "Change: 1. The wall: thicker")[0], 200)
+        self.assertEqual(self.answers(), ["Change: 1. The wall: thicker"])
+
+    def test_put_off(self):
+        self.card("Which colour?")
+        row = self.rows()[0]
+        self.assertEqual(self.pressed(row, "fortnight", "snooze")[0], 409)
+        self.assertEqual(self.events("snooze"), [])
+        self.assertEqual(self.pressed(row, "week", "snooze")[0], 200)
+        self.assertAlmostEqual(self.events("snooze")[0]["until"], time.time() + 7 * 86400, delta=600)
+        self.assertEqual(self.answers(), [])
+
+    def test_one_press_counts_once_also_after_the_page_was_started_again(self):
+        self.card("Which colour?")
+        row = self.rows()[0]
+        self.assertEqual(self.pressed(row, "Blue"), (200, "Saved."))
+        self.assertEqual(self.pressed(row, "Blue"), (200, "Saved."))
+        again, _, _ = self.on()
+        again.key, self.browser = self.browser.key, again
+        self.assertEqual(self.pressed(row, "Blue"), (200, "Saved."))
+        self.assertEqual(self.answers(), ["Blue"])
+        self.assertEqual(self.pressed(row, "Green")[0], 409)  # the same name for other words
+        status, why = self.pressed(row, "Green", name="b" * 24)
+        self.assertEqual(status, 409)
+        self.assertIn("already answered", why)
+        self.assertEqual(self.answers(), ["Blue"])
+
+    def test_without_the_key_or_from_elsewhere_nothing_is_saved(self):
+        self.card("Which colour?")
+        row = self.rows()[0]
+        key, code = self.browser.key, self.keys.code()
+        for wrong in (None, "x" * 43, code):
+            self.browser.key = wrong
+            self.assertEqual(self.pressed(row, "Blue")[0], 401)
+        self.browser.key = key
+        for more in ({"Origin": "https://evil.example"}, {"Origin": None}, {"Host": "evil.example"}, {"Content-Type": "text/plain"}, {"Sec-Fetch-Site": "cross-site"}):
+            self.assertEqual(self.pressed(row, "Blue", headers=more)[0], 403, more)
+        self.assertEqual(self.answers(), [])
+        self.assertEqual(self.browser.trade(code) is not None, True)  # and none of those used the code
+
+    def test_only_the_named_presses_and_nothing_that_is_no_press(self):
+        self.card("Which colour?")
+        row = self.rows()[0]
+        for do in ("discuss", "back", "seen", "start", ""):
+            self.assertEqual(self.pressed(row, "Blue", do)[0], 400, do)
+        for body in ([], {"id": row["id"], "words": "Blue", "do": "answer"}, {"id": row["id"], "words": 1, "do": "answer", "press": "a" * 24},
+                     {"id": row["id"], "words": "Blue", "do": "answer", "press": "../x"}):
+            self.assertEqual(self.browser.ask("/answer", "POST", body)[0], 400, body)
+        self.assertEqual(self.pressed(row, "x" * (page.WORDS + 1))[0], 413)
+        self.assertEqual(self.pressed(row, " ")[0], 409)
+        self.assertEqual(self.answers(), [])
+
+    def test_a_cards_real_name_is_not_taken_from_the_browser(self):
+        self.card("Which colour?")
+        self.rows()
+        card = self.events("card")[0]
+        for name in (card["id"], card["key"]):
+            self.assertEqual(self.pressed(name, "Blue")[0], 409)
+        self.assertEqual(self.answers(), [])
+
+    def test_a_card_that_turned_private_since_it_was_shown_is_refused(self):
+        self.card("Which colour?")
+        row = self.rows()[0]
+        card = self.events("card")[0]
+        local.keep(self.folder, {}, {card["id"]})
+        status, why = self.pressed(row, "Blue")
+        self.assertEqual(status, 409)
+        self.assertIn("private", why)
+        self.assertEqual(self.answers(), [])
+        self.assertEqual([c.get("buttons") for c in self.rows()], [None])
+
+    def test_a_plan_that_changed_since_it_was_shown_is_refused(self):
+        self.plan()
+        row = next(c for c in self.rows() if c["plan"])
+        real = ts.plan_fields
+        with mock.patch.object(ts, "plan_fields", lambda note: {**real(note), "plan_is": "another", "plan": "## Chunk 1: Other\n"}):
+            for words, name in (("Approved", "a" * 24), ("Change: no", "b" * 24)):
+                status, why = self.pressed(row, words, name=name)
+                self.assertEqual(status, 409, words)
+                self.assertIn("changed", why)
+        self.assertEqual(self.answers(), [])
+
+    def test_a_plan_whose_note_the_page_cant_read_is_answered_in_overview(self):
+        """As macOS does it to a background program with notes in Documents."""
+        self.plan()
+        row = next(c for c in self.rows() if c["plan"])
+        with mock.patch.object(ts, "plan_fields", lambda note: None):
+            ts.local_page("read")
+            self.assertEqual([c.get("buttons") for c in self.rows() if c["plan"]], [None])
+            status, why = self.pressed(row, "Approved")
+        self.assertEqual(status, 409)
+        self.assertIn("Overview", why)
+        self.assertEqual(self.answers(), [])
+        ts.local_page("read")
+        self.assertTrue(next(c for c in self.rows() if c["plan"])["buttons"])  # readable again
+
+    def test_a_card_that_only_overview_presses_has_no_buttons(self):
+        self.card("Which colour?")
+        row = self.rows()[0]
+        with mock.patch.object(local, "in_overview", lambda e: True):
+            self.assertEqual([c.get("buttons") for c in self.rows()], [None])
+            status, why = self.pressed(row, "Blue")
+        self.assertEqual(status, 409)
+        self.assertIn("Overview", why)
+        self.assertEqual(self.answers(), [])
+        for e in ({"change": {"branch": "x"}}, {"ask": "send"}, {"ask": "heard"}):
+            self.assertTrue(local.in_overview(e), e)
+        self.assertFalse(local.in_overview({"ask": "plan"}))
+
+    def test_a_password_or_card_number_is_not_saved(self):
+        self.card("Which colour?")
+        number = "80417" + "26395"
+        status, why = self.pressed(self.rows()[0], f"Use account {number}")
+        self.assertEqual(status, 409)
+        self.assertNotIn(number, why)
+        self.assertEqual(self.answers(), [])
+
+    def test_no_session_may_press(self):
+        for name in ts.SESSION_ENV:
+            with mock.patch.dict(os.environ, {name: "1"}), self.assertRaisesRegex(ts.Stop, "only the page"):
+                ts.local_page("press", {})
+
+    def test_what_the_page_runs_says_the_commands_own_words(self):
+        said = lambda code, out="", err="": local.ask_command(["x"], {}, run=lambda *a, **k: subprocess.CompletedProcess(a, code, out, err))
+        self.assertEqual(said(0, "Saved.\n"), (True, "Saved."))
+        self.assertEqual(said(1, err="noise\ntask-session: it was already answered\n"), (False, "It was already answered"))
+        self.assertEqual(said(1, err="Traceback: /secret/path"), (False, "It wasn't saved. Answer it in Overview."))
+
+        def slow(*a, **k):
+            raise subprocess.TimeoutExpired("x", 60)
+        self.assertEqual(local.ask_command(["x"], {}, run=slow), (False, "No reply, so it may not be saved. Look again."))
 
 
 class ItsPlaceOnThisMac(Base):
