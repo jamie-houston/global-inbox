@@ -3184,11 +3184,12 @@ def handed(mid, sid, before):
     note_passed(mid, "sent", sid=sid, start=before[1] if before[0] == sid else 0)
 
 
-def came_back(m, path, facts):
-    """Were these words seen in their session's transcript (`path`)? What it said after them is noted, once, and is in `came` from then on."""
-    if not (m["sent"] and not m["came"] and path):
+def came_back(m, paths, facts):
+    """Were these words seen in their session's transcript (`paths`: {session: its transcript})? What it said after them is noted, once, and is in `came` from then on."""
+    sid = (m["sent"] or {}).get("sid")
+    path = paths.get(sid)
+    if not path or m["came"]:
         return False
-    sid = m["sent"].get("sid")
     arrived, words, then = app.heard(path, m["sent"]["start"], m["mark"])
     if words:
         words = unsaved.cut(words)
@@ -3216,7 +3217,7 @@ def messages():
         persons = m["kind"] in ("answer", "discuss")
         sid, now, says = (m["sent"] or {}).get("sid") if persons else m["by"], "", ""
         if persons:
-            arrived = m["at"] > time.time() - SAID_DAYS * 86400 and came_back(m, paths.get(sid), facts)
+            arrived = m["at"] > time.time() - SAID_DAYS * 86400 and came_back(m, paths, facts)
             now, says = stands(m, live, arrived)
             if m.get("moved") and now == "saved" and m["kind"] == "answer" and not m["key"] and not m["task"]:  # from the older files, which didn't say of what: nobody gets it any more
                 now, says = "", ""
@@ -4114,7 +4115,7 @@ def mail_talks():
     if any(not m["came"] and recent(m) for m in log):
         facts, paths = {f["sid"]: f for f in load_cache()["sessions"].values()}, {app.session_of(p): p for p in app.histories()}
     for m in log:
-        arrived = recent(m) and came_back(m, paths.get((m["sent"] or {}).get("sid")), facts)
+        arrived = recent(m) and came_back(m, paths, facts)
         where = stands(m, live, arrived)[0]
         said = [{"who": ME, "text": m["text"] or NO_WORDS, "at": m["at"], **({"slow": True} if where == "arrived" else {"none": ""} if where == "ended" else {})},
                 *([{"who": "claude", "text": m["came"]["text"], "at": m["came"]["at"]}] if m["came"] else [])]
@@ -7849,7 +7850,7 @@ def write_stands(covered):
     for m in said_log():
         if m["kind"] != "answer" or m.get("private") or m["id"] in covered or m["at"] < time.time() - road.WEEK:
             continue
-        seen = not m["over"] and came_back(m, paths.get((m["sent"] or {}).get("sid")), facts)
+        seen = not m["over"] and came_back(m, paths, facts)
         word, says = stands(m, live, seen)
         says = unsaved.cut(says)  # as the record keeps it
         if ((m["stands"] or {}).get("is"), (m["stands"] or {}).get("text")) != (word, says):

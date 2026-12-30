@@ -184,7 +184,8 @@ class MailTalk(unittest.TestCase):
     def came(self, text):
         ts.app.heard = lambda path, start, mark: (True, text, 0)
         ts.app.scan = lambda *a: (False,)
-        ts.came_back(ts.said_log()[-1], "its transcript", {})
+        m = ts.said_log()[-1]
+        ts.came_back(m, {m["sent"].get("sid"): "its transcript"}, {})
 
     def test_the_card_gets_its_questions_and_the_replies_oldest_first(self):
         ts.discuss(["dated:abc"], "Is it paid?")
