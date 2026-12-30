@@ -48,7 +48,6 @@ docs/pictures/overview-projects.png | 6672dfe81c99 | looked at: Overview with ma
 docs/pictures/overview-rail.png | 9eb081cd6b59 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-sessions.png | 71ab05269d84 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-search.png | b549d28724ac | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-work.png | b09e3456e1c7 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-topic.png | 6874715e58db | looked at: Overview with made-up projects (tests/pictures.mjs)
 tools/check-private.py | 1::2 | every second one of a list, in Python
 hermes/answer-question.py | Home Assistant | a home automation program
@@ -675,3 +674,4 @@ tests/test_topic_items.mjs | https://name:word@example.com/x | a made-up address
 tests/test_topic_items.mjs | https://name@example.com/x | the same
 tests/page_check.mjs | https://github.com/example/${x} | an address of a made-up repo
 tests/test_links_and_reviews.py | https://github.com/owner/open/issues/1 | the same
+docs/pictures/overview-work.png | b09e3456e1c7 | looked at: Overview with made-up projects (tests/pictures.mjs)
