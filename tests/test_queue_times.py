@@ -184,6 +184,7 @@ class Glance(unittest.TestCase):
         got = self.sent(cover, [("a", "impl", 25, {"private": True})])
         self.assertIn("left", got["time"])
         self.assertNotIn("now", got["time"])
+        self.assertIsNone(got["time"]["walk"])  # and the screen is told that it can't know the days
 
     def test_a_topic_that_is_private_sends_no_word_number_or_moment(self):
         self.assertIn("at", self.sent()["time"])
@@ -206,10 +207,6 @@ class Phone(unittest.TestCase):
         self.assertIn("A private topic", repr(shown))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ForTheScreen(unittest.TestCase):
     """What the screens walk again when something is moved."""
 
@@ -226,3 +223,7 @@ class ForTheScreen(unittest.TestCase):
 
     def test_no_speed_no_rows(self):
         self.assertIsNone(pace.moving([row("a")], {**COUNTED, "pace": 0}, NOW))
+
+
+if __name__ == "__main__":
+    unittest.main()

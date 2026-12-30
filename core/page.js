@@ -18,7 +18,7 @@ const WHY_THERE = {
   moved: "the topic had changed by then. Look again", name: "a topic can't be made with that name. There may be one already", open: "a card of it is still open, or its session is working",
   full: "there is no room for it now", broke: "the Mac stopped halfway, so it may have started. Look there first", late: "the day it was put off to had passed", note: "the Mac can't show that plan here, so read it there", failed: "it went wrong on the Mac",
 };
-const notUsed = (p) => `Not used: ${p.do === "box-on" && p.why === "moved" ? "that task isn't open any more" : (p.do in PRESSED ? WHY_THERE : WHY)[p.why] ?? p.why}.`;
+const notUsed = (p) => `Not used: ${p.do === "order" && p.why === "moved" ? "the order had changed by then. Look again" : p.do === "box-on" && p.why === "moved" ? "that task isn't open any more" : (p.do in PRESSED ? WHY_THERE : WHY)[p.why] ?? p.why}.`;
 const SORTS = ["Newest first", "Oldest first", "By project"];
 const STANDS = { needs: "Needs you", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
 const SESSION = { works: "works", waits: "waits for you", idle: "is idle", ended: "ended", paused: "paused" };

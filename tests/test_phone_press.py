@@ -505,10 +505,6 @@ class Around(Base):
             self.carry()
         self.assertEqual((len(self.views()), self.box()["project"], [n["name"] for n in self.the_topic("Shed")["notes"]]), (lines, "proj", [test_phone_topic.NOTE]))
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class QueueOrder(Base):
     """Save of the queue's Move: one message with the whole order, and never written over one that changed meanwhile."""
 
@@ -560,3 +556,30 @@ class QueueOrder(Base):
 
     def test_words_that_are_no_order_are_not_a_button(self):
         self.assertEqual(self.does_press("order", "abc / 0", title="Shed"), "That isn't a button.")
+
+    def test_the_same_save_twice_and_one_cut_off_after_it_was_saved_count_as_saved(self):
+        self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+        self.assertEqual(self.minute(), 1)
+        ids = {t: self.the_topic(t)["id"] for t in ("Shed", "Roof", "Gate")}
+        self.forged(card=ids["Shed"], do="order", text=f"{ids['Gate']} {ids['Shed']} {ids['Roof']} / 2 0 1")  # its reply was lost, and it was sent once more
+        self.assertEqual((self.minute(), self.became()), (1, [("taken", None), ("taken", None)]))
+        self.assertEqual(self.order(), ["gate", "shed", "roof"])
+
+    def test_a_topic_that_is_not_planned_any_more_or_unknown_or_missing_moves_nothing(self):
+        ids = {t: self.the_topic(t)["id"] for t in ("Shed", "Roof", "Gate")}
+        for text in (f"{ids['Gate']} {ids['Shed']} / 1 0", f"{ids['Gate']} {ids['Shed']} {'f' * 16} / 2 0 1", "x", ""):
+            self.forged(card=ids["Shed"], do="order", text=text)
+            self.assertEqual((self.minute(), self.became()[-1]), (1, ("unused", "moved")), text)
+        for ends in (["done", "roof"], ["blocked", "roof", "the paint"]):
+            with self.subTest(ends[0]):
+                self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+                ts.main(["topic", *ends])
+                self.assertEqual((self.minute(), self.became()[-1]), (1, ("unused", "moved")))
+                self.assertEqual(self.order(), ["shed", "gate"])
+                ts.main(["topic", "reopen" if ends[0] == "done" else "unblock", "roof"])
+                ts.main(["topic", "order", "shed", "roof", "gate"])
+                self.carry()
+
+
+if __name__ == "__main__":
+    unittest.main()

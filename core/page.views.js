@@ -325,17 +325,24 @@ const phoneViews = (() => {
 
   // --- Move, in the queue: one order for all projects, what it changes before Save, and Save as one press -----------
 
-  let moving = null; // {was, ops, shown, saved}: kept by nobody, so it ends with the page
+  let moving = null; // {was, ops, shown, saved: {order, had} once it was sent}: kept by nobody, so it ends with the page
+  const refusals = () => (data.projects ?? []).flatMap((p) => p.topics.flatMap((t) => (t.pressed ?? []).filter((x) => x.do === "order" && x.state === "unused").map((x) => x.id)));
   const topicsOf = () => (data.projects ?? []).flatMap((p) => p.topics.map((t) => ({ id: t.id, title: t.title, state: t.state, place: t.place, walk: t.time?.walk, waiting: t.waiting, hidden: !!t.private, project: data.lines?.find((l) => l.project === p.project)?.name ?? p.project })));
   function moveList() {
     const topics = topicsOf(), of = new Map(topics.filter((t) => !t.hidden).map((t) => [t.id, t]));
     moving.was ??= topics.filter((t) => t.state === "planned" && !t.hidden).sort((a, b) => a.place - b.place).map((t) => t.id);
     const got = rules.moving(topics, moving, Date.now());
-    if (moving.saved === got.was.join()) moving = null; // the Mac has saved it
+    if (moving.saved?.order === got.was.join()) moving = null; // the Mac has saved it
     if (!moving) return null;
+    if (moving.saved && refusals().some((id) => !moving.saved.had.includes(id))) moving.saved = null; // why stands on top of the page
     const press = (id, how) => () => { moving.ops.push([id, how]); moving.saved = null; draw(); };
-    const save = () => { moving.saved = got.order.join(); act(got.order[0], "order", `${got.order.join(" ")} / ${got.order.map((id) => got.was.indexOf(id)).join(" ")}`); };
-    const words = [got.note, ...(got.changed ? (got.changes.length ? got.changes.map((c) => `${c.title}: ${c.day}, was ${c.was}`) : ["The order changes; every day stays the same."]) : ["Move a topic. Here you see what it changes."]), ...got.waits, moving.saved ? "Sent. The Mac takes it within a minute." : ""].filter(Boolean);
+    const save = async () => {
+      const mine = moving, presses = mine.ops.length, had = refusals();
+      if (!(await act(got.order[0], "order", `${got.order.join(" ")} / ${got.order.map((id) => got.was.indexOf(id)).join(" ")}`)) || moving !== mine || mine.ops.length !== presses) return;
+      mine.saved = { order: got.order.join(), had };
+      draw();
+    };
+    const words = [got.note, ...got.says, moving.saved && !got.note ? "Sent. The Mac takes it within a minute." : ""].filter(Boolean);
     const out = [fixed("move:bar", [words, got.changed, !!moving.saved], () => div("save", ...words.map((w) => el("p", w, "words")),
       got.note ? button("Show it with my moves", () => { moving.was = got.was; moving.saved = null; draw(); }, "main") : got.changed && !moving.saved ? button("Save this order", save, "main") : null,
       button(moving.saved ? "Close" : "Cancel", () => { moving = null; draw(); })))];

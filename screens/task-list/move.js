@@ -6,7 +6,7 @@ import { theme } from "herdr";
 import * as lines from "./lines.js";
 
 const { rules } = lines;
-const PAGE = 25, NAMED = 8; // a draw has a time limit
+const PAGE = 25; // a draw has a time limit
 
 const topicsOf = (glance) => (glance?.projects ?? []).flatMap((p) => p.topics.map((t) => ({ id: t.id, title: t.title, state: t.state, place: t.place, walk: t.time?.walk, waiting: t.waiting, project: p.name })));
 
@@ -21,11 +21,7 @@ export function drawMove(views, box) {
   const say = (words, color = t.dim) => div().w_full().min_w(0).px(10).py(2).text_size(12).text_color(color).child(words);
   const redraw = (change) => (cx) => { change(); cx.notify(); };
   if (got.note) box.child(say(got.note, t.blocked));
-  if (!got.changed) box.child(say("Move a topic. Here you see what it changes."));
-  else if (!got.changes.length) box.child(say("The order changes; every day stays the same."));
-  for (const c of got.changes.slice(0, NAMED)) box.child(say(`${c.title}: ${c.day}, was ${c.was}`, t.working));
-  if (got.changes.length > NAMED) box.child(say(`and ${got.changes.length - NAMED} more`));
-  for (const words of got.waits) box.child(say(words, t.working));
+  for (const words of got.says) box.child(say(words, got.changed ? t.working : t.dim));
   const bar = h_flex().gap(6).px(10).py(4);
   if (got.note) bar.child(view.button("move-again", "Show it with my moves", redraw(() => { move.was = got.was; }), true));
   else if (got.changed) bar.child(view.button("move-save", "Save this order", (cx) => view.topics.run(["topic", `--was=${got.was.join()}`, "--", "order", ...got.order], cx, () => { views.move = null; }), true));

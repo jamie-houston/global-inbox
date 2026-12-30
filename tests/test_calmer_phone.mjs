@@ -246,6 +246,31 @@ test("Move in the queue: what another order changes, then one press with the who
   p.press(flat(draw()).filter((n) => n.className === "ed" && n.textContent.includes("Fence")), "Top");
   const sent = [];
   p.of("globalThis").fetch = async (url, how) => { sent.push(JSON.parse(how.body)); throw new Error("no server"); };
+  assert.ok(flat(draw()).some((n) => n.textContent === "The order changes. The days come after Save."));
   p.press(draw(), "Save this order");
   assert.deepEqual([sent[0].id, sent[0].do, sent[0].words], ["b".repeat(16), "order", `${"b".repeat(16)} ${"a".repeat(16)} / 1 0`]);
+});
+
+test("Move in the queue: \"Sent\" is said only once it was, a refused Save says why, and the button is there again", async () => {
+  const list = copy(made.phone), planned = (id, title, place) => ({ id, title, state: "planned", place, cards: [], steps: [], sessions: [], time: { words: "", walk: [0, 1, 3, 2] } });
+  const [shed, fence] = ["a".repeat(16), "b".repeat(16)];
+  list.projects = [{ ...list.projects[0], topics: [planned(shed, "Shed", 1), planned(fence, "Fence", 2)] }];
+  const p = phone(list, { "gi-view": JSON.stringify({ on: "", draft: { what: "topic", group: "queue" } }) }), draw = () => p.page(p.of("all"));
+  const has = (words) => flat(draw()).some((n) => n.textContent.includes(words)), done = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  p.of("load = async () => {}");
+  p.press(draw(), "Move");
+  p.press(flat(draw()).filter((n) => n.className === "ed" && n.textContent.includes("Fence")), "Top");
+  p.press(draw(), "Save this order"); // no server
+  await done();
+  assert.ok(!has("Sent."));
+  assert.ok(has("Save this order"));
+  p.of("globalThis").fetch = async () => ({ json: async () => ({ ok: true }) });
+  p.press(draw(), "Save this order");
+  await done();
+  assert.ok(has("Sent. The Mac takes it within a minute."));
+  assert.ok(!has("Save this order"));
+  p.of("data").projects[0].topics[1].pressed = [{ id: "p1", do: "order", text: `${fence} ${shed} / 1 0`, at: new Date(Date.now() + 1000).toISOString(), state: "unused", why: "moved" }];
+  assert.ok(!has("Sent."));
+  assert.ok(has("Save this order"));
+  assert.match(p.of("notUsed({ do: 'order', why: 'moved' })"), /the order had changed by then/);
 });

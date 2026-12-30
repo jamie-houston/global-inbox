@@ -184,34 +184,39 @@
     return out;
   }
 
+  const AT_MOST = 8; // changes, and topics that wait, named before "and N more"
+
   /** Moving in the queue. `topics`: every topic, {id, title, state, place, walk?, waiting?, hidden?}; `walk` is [due, steps, pace, side] as
-   *  `times` in core/pace.py gives it. `hidden`: the screen doesn't have it (a private one on the phone); it has no line, counts as one build
-   *  if planned and keeps its place among the planned. `draft`: {was: the planned ids when Move was pressed, ops}. Now in ms. ->
-   *  {order, was, changed, note: what became of the order meanwhile or "", rows: [{id, nr, title, day, was, moved}], changes: the rows whose day
-   *   changes, waits: the sentences about what waits for one moved down}. */
+   *  `times` in core/pace.py gives it, null when it isn't told. `hidden`: the screen doesn't have it (a private one on the phone). With one of
+   *  those in progress or planned no day is said: it would be another one after Save. `draft`: {was: the planned ids when Move was pressed, ops}.
+   *  Now in ms. -> {order, was, changed, note: what became of the order meanwhile or "", rows: [{id, nr, title, day, was, moved}], changes: the
+   *   rows whose day changes, says: the sentences about what it changes and what waits for one moved down}. */
   function moving(topics, draft, now) {
-    const planned = topics.filter((t) => t.state === "planned").sort((a, b) => a.place - b.place), of = new Map(topics.map((t) => [t.id, t]));
-    const ids = planned.filter((t) => !t.hidden).map((t) => t.id), order = moved(ids, draft.ops);
+    const planned = topics.filter((t) => t.state === "planned" && !t.hidden).sort((a, b) => a.place - b.place), of = new Map(topics.map((t) => [t.id, t]));
+    const ids = planned.map((t) => t.id), order = moved(ids, draft.ops), changed = order.join() !== ids.join();
     const [, , pace, side] = topics.find((t) => t.walk)?.walk ?? [];
-    const row = (t) => (t.walk ? [[t.id, t.walk[0], t.walk[1]]] : t.hidden && t.state === "planned" ? [[t.id, 0, 1]] : []); // of a hidden one nothing is known: one build
+    const untold = topics.some((t) => (t.state === "works" || t.state === "planned") && (t.hidden || t.walk === null));
+    const row = (t) => (t.walk ? [[t.id, t.walk[0], t.walk[1]]] : []);
     const running = topics.filter((t) => t.state === "works").flatMap(row);
     const days = (list) => {
-      let i = 0;
-      const all = planned.map((t) => (t.hidden ? t : of.get(list[i++]))).flatMap(row);
-      const done = pace ? walkOf({ pace, side }, [...running, ...all], now / 1000) : {};
+      const done = pace && !untold ? walkOf({ pace, side }, [...running, ...list.map((id) => of.get(id)).flatMap(row)], now / 1000) : {};
       return (id) => (done[id] ? dayOfGuess(done[id], now) : "");
     };
     const is = days(order), was = days(ids);
-    const rows = order.map((id, i) => ({ id, nr: i + 1, title: of.get(id).title, day: is(id), was: was(id), moved: ids[i] !== id }));
+    const rows = order.map((id, i) => ({ id, nr: i + 1, title: of.get(id).title, day: is(id), was: was(id), moved: ids[i] !== id })), changes = rows.filter((r) => r.day !== r.was);
     const waits = order.filter((id, i) => i > ids.indexOf(id)).flatMap((id) => {
       const title = of.get(id).title;
       return topics.filter((t) => t.state === "blocked" && !t.hidden && (t.waiting?.on === title || t.waiting?.on?.startsWith(`${title}, `)))
         .map((t) => `${t.title} waits for ${title}, so it comes later too.`);
     });
+    const some = (all, rest) => [...all.slice(0, AT_MOST), ...(all.length > AT_MOST ? [`and ${all.length - AT_MOST} ${rest}`] : [])];
+    const says = !changed ? [`Move a topic. ${untold ? "The days come after Save." : "Here you see what it changes."}`]
+      : [...(!pace ? ["The order changes."] : untold ? ["The order changes. The days come after Save."] : changes.length ? some(changes.map((c) => `${c.title}: ${c.day}, was ${c.was}`), "more") : ["The order changes; every day stays the same."]),
+        ...some(waits, "more wait")];
     const gone = draft.was.filter((id) => !ids.includes(id)).map((id) => of.get(id)?.title ?? "a topic"), fresh = ids.filter((id) => !draft.was.includes(id)).map((id) => of.get(id).title);
-    const how = [gone.length && `${gone.join(", ")} ${gone.length === 1 ? "was" : "were"} started or ended`, fresh.length && `${fresh.join(", ")} ${fresh.length === 1 ? "is" : "are"} new`].filter(Boolean).join("; ")
+    const how = [gone.length && `${gone.join(", ")} ${gone.length === 1 ? "isn't" : "aren't"} planned any more`, fresh.length && `${fresh.join(", ")} ${fresh.length === 1 ? "is" : "are"} new`].filter(Boolean).join("; ")
       || (draft.was.join() !== ids.join() && "somebody moved topics");
-    return { order, was: ids, changed: order.join() !== ids.join(), note: how ? `The order changed meanwhile: ${how}.` : "", rows, changes: rows.filter((r) => r.day !== r.was), waits };
+    return { order, was: ids, changed, note: how ? `The order changed meanwhile: ${how}.` : "", rows, changes, says };
   }
 
   /** The topics that wait, in three groups: {date, after, open}. One that waits for another topic and for a date is there for the topic: it is

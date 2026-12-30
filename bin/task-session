@@ -5580,6 +5580,8 @@ def queue_save(was, new, page=False):
     seen = glance(lambda e, text: text, paged=True)["projects"]
     planned = sorted((t for p in seen for t in p["topics"] if t["state"] == "planned"), key=lambda t: t["place"])
     shown = [t["id"] for t in planned if not (page and t["private"])]
+    if list(new) == shown:
+        return "saved"  # sent twice, or cut off after its lines were written
     if list(was) != shown or sorted(new) != sorted(shown):
         raise Stop("not saved: the order changed meanwhile")
     place, after = {t["id"]: t["place"] for t in planned}, iter(new)
