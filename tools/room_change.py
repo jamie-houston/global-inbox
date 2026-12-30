@@ -183,7 +183,7 @@ def test(repo, commit, command, fence, reads=(), minutes=TEST_MINUTES):
             out.seek(max(0, out.seek(0, os.SEEK_END) - TESTS))
             said = clean(cut(out.read(TESTS).decode("utf-8", "replace"))[-4000:])
     if over:
-        return f"The tests ran over {minutes} minutes.\n{said}"
+        return f"Its tests didn't finish in {minutes} minutes.\n{said}"
     return (said or f"exit code {code}, nothing printed") if code else None
 
 

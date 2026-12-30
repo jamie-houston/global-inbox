@@ -6,6 +6,7 @@ MODEL = "script"
 OPEN_ONLY = "GI_PRETEND_OPEN_ONLY" in os.environ
 WAITS = os.environ.get("GI_PRETEND_WAITS")
 SHELL = True
+ASKS_TESTS = True
 LOOKS_UP = True
 CANT_ENFORCE = "everything"
 

@@ -136,6 +136,18 @@ class OwnFolder(unittest.TestCase):
                 self.assertIn("(deny file-write-unlink " + " ".join(f'(literal "{folder}/{n}")' for n in ("work", "job", "tmp")) + ")", rules[rules.index("-p") + 1].splitlines())
 
 
+    def test_a_path_the_run_can_change_is_read_as_named_and_not_as_where_it_leads(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            os.mkdir(f"{d}/notes")
+            os.symlink(f"{d}/notes", f"{d}/work")
+            with netstat(50000), mock.patch.object(socket.socket, "getsockname", lambda sock: ("127.0.0.1", 50000)), mock.patch.object(practice_lock, "locked", lambda: False):
+                rules = fence_mac.command(["/bin/x"], f"{d}/copy", own=[f"{d}/work"])
+        profile = rules[rules.index("-p") + 1]
+        self.assertIn(f'(subpath "{d}/work")', profile)
+        self.assertNotIn(f"{d}/notes", profile)
+
+
 class HiddenRepo(unittest.TestCase):
     def test_a_folder_that_can_be_entered_and_not_listed_hides_no_repo_of_the_run_s_own(self):
         with tempfile.TemporaryDirectory() as temp:
