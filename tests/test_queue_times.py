@@ -5,7 +5,7 @@ import unittest
 
 from paths import ROOT  # noqa: F401  (puts the repo on the path)
 
-from core import pace, topics
+from core import feed, pace, topics
 
 MIN, DAY = 60, 86400
 NOW = datetime.datetime(2026, 3, 10, 9, 0).timestamp()
@@ -159,6 +159,10 @@ class Phone(unittest.TestCase):
                  "steps": [{"n": 1, "name": "SECRET", "done": False, "work": "SECRET"}]}
         sent = topics.views({"projects": [{"project": "hidden", "queue": False, "topics": [shown], "cards": [], "sessions": []}], "open": []})
         self.assertNotIn("SECRET", repr(sent))
+        older = {"kind": "topic", "private": True, "state": "planned", "place": 1, "made": 1, "time": {"left": "SECRET"}, "cards": []}  # a Mac that sent it all the same
+        shown = feed.projects([{"ev": "view", "of": "t1", "what": older}], {}, set(), 0)
+        self.assertNotIn("SECRET", repr(shown))
+        self.assertIn("A private topic", repr(shown))
 
 
 if __name__ == "__main__":
