@@ -151,6 +151,25 @@ class Hooks(unittest.TestCase):
         self.commit("merged")
         self.push()
 
+    def test_public_takes_one_branch_beside_main_and_reads_every_commit_of_it(self):
+        self.push()  # what is out before the switch isn't read again
+        self.git("config", "user.email", "1+o@users.noreply.github.com")
+        self.git("config", "globalinbox.public", "true")
+        for name in ("side", "try-github-macs2", "try-github-mac", "x/try-github-macs", "check/try-github-macs"):
+            self.assertIn("only main", self.push(code=1, what=f"main:{name}"))
+        self.git("tag", "try-github-macs")
+        self.assertIn("only main", self.push(code=1, what="refs/tags/try-github-macs"))
+        self.git("tag", "-d", "try-github-macs")
+        self.write("a.txt", "one\n")
+        self.commit()
+        self.push(what="main:try-github-macs")
+        self.write("a.txt", f"{WORD}\n")
+        self.commit("adds it", 0, "--no-verify")
+        self.write("a.txt", "gone\n")
+        self.commit("takes it out")
+        self.assertIn(f"a.txt:1: word {WORD}", self.push(code=1, what="main:try-github-macs"))
+        self.git("push", "-q", "origin", ":try-github-macs")  # and it can be taken away
+
     def test_an_address_of_somebody_else_and_the_switch_for_public(self):
         self.write("a.txt", "one\n")
         self.commit("not mine", 0, "--author", f"x <{STRANGER}>")

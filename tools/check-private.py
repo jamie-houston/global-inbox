@@ -228,7 +228,7 @@ def pushed(remote, stops, fine):
         _, local, ref, there = line.split()
         if not local.strip("0"):
             continue  # takes a branch away: nothing goes out
-        if public and ref != "refs/heads/main":
+        if public and ref not in ("refs/heads/main", "refs/heads/try-github-macs"):  # the second: for one try on GitHub's Macs, then taken out
             said.append(f"{ref}: only main can be pushed")
         not_these = [f"^{there}"] if there.strip("0") else ["--not", f"--remotes={remote}"]
         for row in git("rev-list", "--reverse", "--timestamp", "--parents", local, *not_these).split("\n"):
