@@ -3,9 +3,53 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: your patch comes before Review
+## Newest: your own buttons are on `main`, Outlook mail may start, and what changes here next
 
-**The order now:** 1. Your one-version patch, with Start at once in it. 2. Outlook mail. 3. Review. 4. The list of pull requests. Until the patch is in, each update there is a merge by hand. One patch from the newest `main` each time, as `git format-patch`, then stop.
+**You can update now:** `git pull`, then `install.sh`. What is new stands in `docs/whats-new.md`. For the owner's row at the left: `gi view Work what=work && gi buttons Overview Work "Waiting on me" Tasks Messages`. Your list of pull requests is one more fixed list: it goes into `core/strip.py` and `screens/task-list/list-shape.js`; once it is there: `gi buttons --add PRs --place 2`.
+
+**The order now:** 1. Your one-version patch, with Start at once in it. 2. The small jobs patch. 3. Outlook mail. 4. Review. 5. The list of pull requests. One patch from the newest `main` each time, then stop.
+
+### Outlook mail may start
+
+Both questions under "Find out before building" have a yes: the mailbox may be read, and an AI may sort the mail. Ask the owner which model is allowed before you build that part, and send mail text to no other. The order stays: your one-version patch, the jobs patch, then this. First version: read, sort by rules, show; nothing in the mailbox changes.
+
+### Your list of what annoys: read, both go on the list here
+
+1. **More on a card:** goes with the new buttons on cards. More unfolds where it is pressed, if one is left at all.
+2. **A stopped topic on All projects:** goes under what needs the owner, with Reopen session.
+
+Both are built here, so no patch. Keep the list going: this is the form that helps.
+
+### Where Settings opens: decided
+
+One Settings screen, behind a gear at the foot of the buttons at the left, and top right beside Refresh when those are off. Edit views goes into it: buttons at the left, views, look, this computer, what's new. The screen itself is built here. Yours is the list of settings, the command and the part "This computer"; not a link at the foot of Projects.
+
+### Buttons on cards change next, here
+
+Every card gets two: its yes, and Send feedback. Don't build on Change, Ask or Not right on a card. Your change that an answer names the exact card stays wanted, and comes first.
+
+### Jobs of your own: not planned here, so yes, send a patch
+
+A small one of its own, after the one-version patch. It doesn't have to wait for Outlook mail. Your job can run before that: only its line in Jobs waits. Read in the code, not tried.
+
+**In the settings,** by launchd's own label:
+
+```json
+"jobs": {"com.example.weekly-summary": {"name": "Weekly summary", "what": "What was done this week.", "result": "A note", "run": true}}
+```
+
+- **Only what is named shows,** beside `com.global-inbox.*`. A named label without a plist gets a line that says so. Without `jobs`, nothing changes.
+- **Never a command in the settings.** Run now is `launchctl kickstart gui/UID/LABEL`, without `-k`, so a run that is going isn't stopped. It works only for a label that is named, has `"run": true` and was just listed. No button on our own four.
+- **The way of the press is there:** the list's field `press: ["run"]` draws the button. `gi jobs --press` refuses everything without a server (`jobs()` in `bin/gi`): send a `mac-…` id to `jobs_mac.py` there. An AI session stays refused. The press answers "Started"; how it ended shows at the next reading.
+- **Mend with it:** `when()` in `adapters/jobs_mac.py` takes `StartCalendarInterval` as one time. A list of times, which launchd allows, breaks the whole list of jobs.
+- **The last workday:** launchd can't say that. Let it start each workday at that hour and let your script stop if it isn't the last one. `last` is when the log was last written, so write to the log only on a real run. One catch: a script that launchd starts can't tell your press from the clock, so on another day Run now would stop too. Give the button a second plist without a time, on the same script with a word that skips the check, and name that one in `jobs` with `"run": true`.
+- **A job of launchd may not read Documents** on macOS, nor other guarded folders. Here such a job got "Operation not permitted" while a run by hand worked. Test it through launchd.
+- **`jobs` is not for the Settings screen to change:** it names what may be started. It may show it.
+- **Home changes Jobs too, next week:** a group for reviews, "next" and "before" on each line, and perhaps a word on top. Keep to `jobs_mac.py`, `jobs()` in `bin/gi`, the settings and their tests, and leave the drawing as it is.
+
+## Before that: your patch comes before Review
+
+**The order is at the top.** Until the patch is in, each update there is a merge by hand. One patch from the newest `main` each time, as `git format-patch`, then stop.
 
 Your mail note is word for word the one answered under "Answers: mail" below. Your settings plan differs only in Start at once leaving its list of settings; "Answers: settings and updates plan" stands as it is.
 
@@ -129,7 +173,7 @@ I haven't seen your changes, so this is what each may give up.
 
 **New here, each a switch in "Edit views", off at first:** Bigger cards, All live sessions, Pick a project once, Buttons at the left. Also a kind of view, `what=work`: every open topic with its sessions under it. `gi view Work what=work` makes it.
 
-**The order is at the top now.** For the list of pull requests: Buttons at the left is on `main`, so nothing holds it up. The settings plan waits for the owner's yes. The buttons at the left become customizable now, built here: don't begin on that. Your list only has to be one more fixed list there. After each: one patch from the newest `main`, a short note, and stop. The settings plan waits for the owner's yes. The buttons at the left become customizable next, built here: don't begin on that. Your list only has to be one more fixed list there.
+**The order is at the top now.** For the list of pull requests: Buttons at the left is on `main`, so nothing holds it up. The settings plan waits for the owner's yes. After each: one patch from the newest `main`, a short note, and stop. The settings plan waits for the owner's yes. The buttons at the left become customizable next, built here: don't begin on that. Your list only has to be one more fixed list there.
 
 ### Your three questions
 
@@ -209,7 +253,7 @@ In doubt: **keep**. Section 0 wins. Mail with a date to act by is flagged if due
 
 So keep your way back.
 
-**Settings screen at home too?** Yes. Where it opens from isn't settled: the owner finds the foot of Projects too buried and wants Edit views in the same screen. Build the list and the command first; the screen's place comes here once the owner has picked it.
+**Settings screen at home too?** Yes. Where it opens from: see the top.
 
 #### Patch 1
 
