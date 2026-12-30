@@ -73,18 +73,18 @@ export const TASKS = [
 
 // The story's table, word for word but for: "Done" on a topic, whose two rows are of the done list; and a task that is put off, which it doesn't name.
 const TABLE = `
-| Topic | No plan yet | **Make a plan** | When there is room · First · Put off · Done |
+| Topic | No plan yet | **Make a plan** | Start it here, in a tab (Mac) · When there is room · First · Put off · Done |
 | Topic | Plan waits for your yes | (Its buttons are on the plan) | none |
 | Topic | Plan waits, and has no card yet | **Show me the plan** | none |
-| Topic | A question waits | (Its buttons are on the question) | Start: step 1 |
+| Topic | A question waits | (Its buttons are on the question) | Start: step 1 · Start it here, in a tab (Mac) |
 | Topic | Its session asks in its own window | **Go to session** (Mac) | none |
-| Topic | Planned | **Start: step 1** | When there is room · First · Put off · Done |
-| Topic | Planned, when there is room | **Start it now** · Not any more | First · Put off · Done |
+| Topic | Planned | **Start: step 1** | Start it here, in a tab (Mac) · When there is room · First · Put off · Done |
+| Topic | Planned, when there is room | **Start it now** · Not any more | Start it here, in a tab (Mac) · First · Put off · Done |
 | Topic | In progress | **Go to session** (Mac) | none |
 | Topic | A reply to you is owed, and its session is gone | (Its buttons are on the question) | none |
 | Topic | Stopped, its session is still open | **Go to session** (Mac) | Put off · Done |
-| Topic | Stopped, its session has ended | **Start: step 1** | Reopen session (Mac) · When there is room · Put off · Done |
-| Topic | Blocked or put off | **Bring it back** | Start: step 1 · Done |
+| Topic | Stopped, its session has ended | **Start: step 1** | Start it here, in a tab (Mac) · Reopen session (Mac) · When there is room · Put off · Done |
+| Topic | Blocked or put off | **Bring it back** | Start: step 1 · Start it here, in a tab (Mac) · Done |
 | Topic | All steps done, not closed | **Done** | Put off |
 | Topic | Done | **OK** · Not right | none |
 | Topic | Done, signed off | Take the OK back | none |

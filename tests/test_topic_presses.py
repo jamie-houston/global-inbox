@@ -58,7 +58,7 @@ class EveryButton(test_phone_press.Base):
     def press(self, b, value=None):
         """As Overview's button does (`topicCommand` in lib.js)."""
         day = (ts.datetime.date.fromtimestamp(ts.time.time()) + ts.datetime.timedelta(days=int(value))).isoformat() if value else None
-        {"start": lambda: ts.topic_start("shed"), "done": lambda: ts.topic_done("shed"), "reopen": lambda: ts.topic_reopen("shed"), "unblock": lambda: ts.topic_unblock("shed"),
+        {"start": lambda: ts.topic_start("shed"), "start-here": lambda: ts.topic_start("shed", here=True), "done": lambda: ts.topic_done("shed"), "reopen": lambda: ts.topic_reopen("shed"), "unblock": lambda: ts.topic_unblock("shed"),
          "room": lambda: ts.topic_room("shed"), "room-now": lambda: ts.topic_room("shed", now=True), "room-off": lambda: ts.topic_room("shed", off=True),
          "first": lambda: ts.topic_order(["shed"]), "off": lambda: ts.topic_blocked("shed", "Put off", until=day),
          "show-plan": lambda: ts.ask_plan("proj", "Plan for: Shed", ["Read it"], "70-search", topic="shed"),
@@ -81,8 +81,8 @@ class EveryButton(test_phone_press.Base):
                             self.later(1)
                             self.press(b, value)
                             now = self.row()
-                            seen = lambda t: (t["state"], t["line"], t["place"], len(t["cards"]), t.get("signed"))
-                            self.assertTrue(self.opened if b["id"] == "start" else seen(was) != seen(now), (state, b, seen(was)))
+                            seen = lambda t: (t["state"], t["line"], t["place"], len(t["cards"]), t.get("signed"), t.get("handed"))
+                            self.assertTrue(self.opened if b["id"] == "start-here" else seen(was) != seen(now), (state, b, seen(was)))
 
     def test_done_is_not_offered_while_a_card_of_it_is_open(self):
         """`topic done` refuses then, so there is no button for it: also with the card put off, which asks nothing now."""

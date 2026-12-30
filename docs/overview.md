@@ -122,11 +122,13 @@ Press a topic. From the top:
 3. **What you decided on:** the plan you approved, word for word as it was then. Press it to read it.
 4. **What came out:** what the sessions reported. New things are marked.
 5. **Talks:** what was asked about it. Type in the box under them to ask something; the reply comes there.
-6. **Start,** at the bottom, opens a session for the next step. With no plan yet it says **Make a plan**.
+6. **Start,** at the bottom, hands the next step to the front desk, which runs it in the background. With no plan yet it says **Make a plan**. Without a front
+   desk it opens a session.
 
 In the picture the topic waits for an answer, so its buttons are on the question.
 
-You don't see **Start** while a session is open on it, or while its plan waits for your yes. **More** has the rest, such as First, Put off and Done.
+You don't see **Start** while a session is open on it, or while its plan waits for your yes. Handed over, the topic says so. **More** has the rest, such as
+**Start it here, in a tab**, First, Put off and Done.
 
 ## A topic that is done
 

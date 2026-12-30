@@ -116,7 +116,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - A topic's page (`topicView` in `lib.js`), from the top: where it stands, "Next" and "Waits for", how much is new since you looked (a press
   goes to it); its cards with the usual buttons; "Steps and tasks" beside "Your answers" (under each other when narrow); "What came out", with the talk on
   its cards, oldest first and a line "New since you looked"; of both lists the newest ten and "N more"; "Who worked on it"; its buttons by where it stands (`core/buttons.py`). Start is the next step, or
-  "Make a plan" (`topic start`): not while a session is open there (then Go to session), on a private topic, or while the plan waits for your yes (its card has the buttons, and the page says so). Under More, as far
+  "Make a plan" (`topic start`), which hands the topic to the front desk; the topic says "Handed over" until a session is on it, and More has "Start it here, in a tab" (`topic start-here`). Without a front desk Start opens the tab itself. Not while a session is open there (then Go to session), on a private topic, or while the plan waits for your yes (its card has the buttons, and the page says so). Under More, as far
   as the state has them: "When there is room" ([sessions.md](sessions.md#when-there-is-room)), First (`topic order`), Put off, which asks how long (`topic blocked … --until`), and Done. A blocked one has "Bring it back"
   (`topic unblock`), one that was handed over "Start it now" and "Not any more" in place of Start. Each old answer has "Change"
   (`topic change`), which says that it undoes no work. One whose task is still

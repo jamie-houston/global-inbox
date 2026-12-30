@@ -198,7 +198,8 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 
 ## The line for Claude's settings
 
-Only where `install.sh` says it can't write `settings.json`. Under `hooks`, `SessionStart`:
+Only where `install.sh` says it can't write `settings.json`. Under `hooks`, `SessionStart` is a list, in square brackets: add this as one entry of it.
+Where there is none, make it, with this inside the brackets:
 
 ```json
 {"hooks": [{"type": "command", "command": "[ -x \"$HOME/.local/bin/session-start-hook\" ] && \"$HOME/.local/bin/session-start-hook\" || true"}]}
