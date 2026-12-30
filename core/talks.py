@@ -87,7 +87,7 @@ def talked(said, cover, now, dead, gone=lambda sid: False, topics=None):
                         "why": cover(failed, failed.get("why") or "") if state == "none" and failed else "",
                         "reply": cover(covered, reply) if reply else "", "reply_at": iso(came["at"]) if came else None,
                         "needs": cover(covered, needs[1]) if needs else "", "talk": first(m),
-                        **({"desk": bool(m.get("desk") or m.get("over"))} if needs and not covered.get("private") else {})})
+                        **({"desk": bool(m.get("desk") or m.get("over"))} if needs and not covered.get("private") and not (came or {}).get("saw") else {})})  # `saw`: it goes there only by the user's press
             lines, waits = did(m, cover, topics) if not covered.get("private") or cover(covered, "x") == "x" else ([], False)
             out[-1].update({**({"did": lines} if lines else {}), **({"waits_on": True} if waits else {})})
             if covered.get("private"):

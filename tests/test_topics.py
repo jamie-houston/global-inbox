@@ -57,11 +57,13 @@ class Base(unittest.TestCase):
         ts.to_main = lambda message, focus=True: None
         ts.SETTLE = 0  # works and idle are written at once here; `Looking` has the two minutes
 
-    def hermes(self, script, *args):
+    def hermes(self, script, *args, **_):
         if self.away:
             raise ts.Stop("ssh: connect to host 192.0.2.22 port 22: No route to host")
         if args[:1] == ("board",):
             return json.dumps({"columns": self.columns})
+        if script == "calendar-ahead.py":
+            return "[]"
         t = next(t for items in self.columns.values() for t in items if t["id"] == args[1])
         t["description"] = args[3] if args[2] == "--description" else f"{t['description']}\n\n{args[3]}"
 

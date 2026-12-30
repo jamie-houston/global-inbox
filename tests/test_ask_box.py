@@ -43,7 +43,7 @@ class Box(test_talks.Base):
         self.assertIn(f"--add-dir={resources}", argv)
         self.assertNotIn(f"--add-dir={ts.VAULT}", argv)
         self.assertIn(f"{areas}, {resources}. Search each by its own path", argv[-1])
-        self.assertIn("task list, calendar, mail or the web", argv[argv.index("--append-system-prompt") + 1])
+        self.assertIn("mail or the web", argv[argv.index("--append-system-prompt") + 1])
         self.assertTrue(ts.book().log()[-1]["came"])
 
     def test_one_that_names_a_project_has_it_and_goes_on_without_being_asked_again_where(self):
@@ -54,7 +54,7 @@ class Box(test_talks.Base):
         self.more(first["id"], "And the lid?")
         second = ts.book().log()[-1]
         self.assertEqual((second["project"], second["box"], second["after"]), ("proj", True, first["id"]))
-        self.assertIn("--resume", self.run_argv())
+        self.assertIn("Said before in this talk", self.run_argv()[-1])
 
     def test_one_with_no_project_can_go_on_and_become_a_topic(self):
         first = self.box("How many cups in a liter?")["id"]

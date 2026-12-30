@@ -88,11 +88,19 @@ class Made:
 # name -> how to get what the writer gives, from a Made
 WRITERS = {
     "what-now-board": lambda m: m.json([sys.executable, f"{m.root}/.hermes/scripts/what-now.py", "board"]),
+    "calendar-ahead": lambda m: made_calendar(m),
     "task-session-board": lambda m: m.json([sys.executable, f"{HERE}/bin/task-session", "board"]),
     "task-session-questions": lambda m: m.json([sys.executable, f"{HERE}/bin/task-session", "questions"]),
     "task-session-projects": lambda m: m.json([sys.executable, f"{HERE}/bin/task-session", "projects"]),
     "task-session-cards": lambda m: cards_of_every_kind(m),
 }
+
+
+def made_calendar(m):
+    with open(f"{m.root}/calendar.json", "w") as f:
+        json.dump([{"id": "e1", "summary": "Pottery", "location": "Clay Hall", "description": "Bring clay.", "start": {"dateTime": "2000-01-05T10:00:00+00:00"},
+                    "end": {"dateTime": "2000-01-05T11:00:00+00:00"}}], f)
+    return m.json([sys.executable, f"{m.root}/.hermes/scripts/calendar-ahead.py"])
 
 
 def plan_cards(m):

@@ -39,6 +39,7 @@ cleanup-propose:cleanup-propose.py:/home/hermes/.hermes/scripts/cleanup-propose.
 rank-mirror:rank-mirror.py:/home/hermes/.hermes/scripts/rank-mirror.py:755
 reviewlib:reviewlib.py:/home/hermes/.hermes/scripts/reviewlib.py:755
 calendar-enrich:calendar-enrich.py:/home/hermes/.hermes/scripts/calendar-enrich.py:755
+calendar-ahead:calendar-ahead.py:/home/hermes/.hermes/scripts/calendar-ahead.py:755
 hermes-asks:hermes-asks.py:/home/hermes/.hermes/scripts/hermes-asks.py:755
 meals:meals.py:/home/hermes/.hermes/scripts/meals.py:755
 sunday-dinners:sunday-dinners.sh:/home/hermes/.hermes/scripts/sunday-dinners.sh:755

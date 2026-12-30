@@ -174,6 +174,10 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - `task-list` also runs `task-session presses` once a minute, shown or not: it takes in what was pressed on the phone's page ([agents.md](agents.md#what-was-pressed-there)).
 - "Messages" in `task-list` draws what `gi messages --json` and `task-session messages` work out; what the states mean is in
   [sessions.md](sessions.md#messages). It has no number. A list that can't be read is named there and nowhere else. It shows 50 a page.
+- A question from the box on Messages sees, besides the notes, the open tasks and the main calendar from 14 days back to 60 days ahead (`core/at_hand.py`, and `calendar-ahead.py` on the server), on the Mac and
+  the phone alike. They are read for each question, as two files in a folder of its own in the state folder, gone when the run ends; a crash's folder goes at the next question. Claude Code keeps no transcript of such a run, as that would hold what it opened:
+  asking on is a new run that is told what was said. Never in them: descriptions, links, guests, comments, what was declined, a task that names a private note or is on a private topic, and its steps; an entry marked private, or that names a private note, is only "Busy". Code writes under the
+  reply when they were read, or which couldn't be read within 15 seconds. A title can be a stranger's, so a reply that used them, or goes on one that did, never goes to the front desk by itself: **Send to the front desk** does it.
 - The word is `topics` in the code and in the kept view; a view kept on `needs` opens All projects, and `gi mixes` still says `needs`
   of a view of what needs the owner. What is picked (`proj`, `topic`, `pick`) is kept with the view. Filter narrows the projects too. Search finds a topic by its
   name and words. A Todoist label is `topic` in commands and views but "label" on screen, so the two can't be mixed up.
