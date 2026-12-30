@@ -44,6 +44,7 @@ projects, topics and contexts among open items passing every *other* filter.
 waiting / done (last 7 days), with `today` and `notes` ({label: is its note active or warm}). Open items carry `description`, `fields` (its `Name: value`
 lines), `folder` (the project note's vault folder) and `recurring`, for `task-session`;
 `n` is the rank order across columns.
+A step has `above`, the ids of the tasks it is a step of, and `above_private`: does one of them name a private note?
 `under` is the project the task is in (a label or null), `asleep` until when it is snoozed (ms, or null). Moves between columns are `todoist-ops.py move`.
 
 `done`: a Todoist id (t…) closes the task — the 06:00 task-completion-sweep
@@ -68,6 +69,7 @@ import private_settings  # noqa: E402
 import taskstore  # noqa: E402
 from taskstore import LINK, TODOIST, env, http, key, pages  # noqa: E402,F401  (borrowers use them as wn.…)
 
+PRIVATE = re.compile(r"(?i)\bprivate(?:/|%2f)")  # a private note, named or linked
 TZ = ZoneInfo(private_settings.need("timezone"))
 AREAS, BACKLOG_SECTIONS = taskstore.areas(), taskstore.backlog_sections()
 EMPLOYER = private_settings.need("employer").lower()
@@ -171,7 +173,7 @@ def next_steps(tasks, token, pinned):
             hint = " → Project?" if total > STEPS_HINT else ""
             step = {**step, "labels": own + extra, "due": step.get("due") or t.get("due"),
                     "deadline": step.get("deadline") or t.get("deadline"),
-                    "content": f"{step['content']} ({where}){hint}", "is_step": True}
+                    "content": f"{step['content']} ({where}){hint}", "is_step": True, "above": [*t.get("above", []), t]}
             if t["id"] in pinned:
                 pinned.add(step["id"])
             t = step
@@ -221,6 +223,10 @@ def todoist_items(token, detail=False):
             notes = note_labels() if notes is None else notes
             until_ms = asleep.get(t["id"], 0)
             item.update(under=under(labels, notes), asleep=until_ms if until_ms > now_ms else None)
+            above = t.get("above", [])
+            if above:
+                item.update(above=["t" + a["id"] for a in above],
+                            above_private=any(PRIVATE.search(f"{a['content']}\n{a.get('description') or ''}") for a in above))
         if "backlog" in labels:
             projects = project_notes() if projects is None else projects
             label = next((l for l in labels if l in projects), None)

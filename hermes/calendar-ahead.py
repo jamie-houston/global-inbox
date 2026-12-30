@@ -2,7 +2,7 @@
 """The owner's main calendar, for a question they ask in Messages: from 14 days back to 60 days ahead, as JSON. It only reads.
 
 What is printed is all that leaves this machine: when, title and place, and whether an invitation is still unanswered. Never a description, a guest or
-a link. One marked private is only "Busy"; what was declined or cancelled isn't there."""
+a link. One marked private, or that names a private note, is only "Busy"; what was declined or cancelled isn't there."""
 import datetime as dt
 import importlib.util
 import json
@@ -12,7 +12,8 @@ import sys
 
 PY = "/home/hermes/.hermes/hermes-agent/venv/bin/python"  # Hermes's own: google_api needs it
 BACK, AHEAD = 14, 60  # days
-LINK = re.compile(r"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.)\S+")
+LINK = re.compile(r"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.|(?:[a-z0-9-]+\.)+[a-z]{2,}/)\S+")  # also one without its beginning
+PRIVATE = re.compile(r"(?i)\bprivate(?:/|%2f)")  # a private note, named or linked
 
 
 def enrich():
@@ -29,7 +30,7 @@ def entries(events):
         if e.get("status") == "cancelled" or declined(e):
             continue
         when = {k: (e.get(k) or {}).get("dateTime") or (e.get(k) or {}).get("date") for k in ("start", "end")}
-        if e.get("visibility") in ("private", "confidential"):
+        if e.get("visibility") in ("private", "confidential") or any(PRIVATE.search(e.get(k) or "") for k in ("summary", "location", "description")):
             out.append({**when, "title": "Busy", "place": None, "unanswered": False})
             continue
         out.append({**when, "title": LINK.sub("(link)", e.get("summary") or "(no title)"), "place": LINK.sub("(link)", e.get("location") or "") or None,

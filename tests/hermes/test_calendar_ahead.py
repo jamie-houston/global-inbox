@@ -39,6 +39,14 @@ class Entries(unittest.TestCase):
             (e,) = self.one(visibility=seen, location="Clay Hall", attendees=ME("needsAction"))
             self.assertEqual(e, {"start": DAY["start"]["dateTime"], "end": DAY["end"]["dateTime"], "title": "Busy", "place": None, "unanswered": False})
 
+    def test_one_that_names_a_private_note_anywhere_is_only_busy(self):
+        for more in ({"description": "see private/diary.md"}, {"description": "obsidian://open?file=private%2Fdiary"}, {"summary": "private/diary"}, {"location": "Private/diary"}):
+            (e,) = self.one(**more)
+            self.assertEqual((e["title"], e["place"]), ("Busy", None), more)
+
+    def test_a_link_without_its_beginning_is_a_link(self):
+        self.assertEqual(self.one(location="Room 1/2, zoom.example/j/1?pwd=abc")[0]["place"], "Room 1/2, (link)")
+
     def test_a_whole_day_keeps_its_dates(self):
         (e,) = self.one(start={"date": "2030-01-05"}, end={"date": "2030-01-07"})
         self.assertEqual((e["start"], e["end"]), ("2030-01-05", "2030-01-07"))

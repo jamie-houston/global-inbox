@@ -2,6 +2,7 @@
 Titles are written by anybody, also strangers. What is held back is decided here and in `hermes/calendar-ahead.py`, nowhere else."""
 import contextlib
 import datetime
+import json
 import os
 import re
 import shutil
@@ -15,7 +16,8 @@ PREFIX = "at-hand-"  # then the process it is for
 OLD = 900  # seconds: longer than any run, so its process is another one by now
 FILES = ("tasks", "calendar")
 MARKED = re.compile(r"\[([^\]]*)\]\([^)\s]*\)")
-LINK = re.compile(r"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.)\S+")
+LINK = re.compile(r"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.|(?:[a-z0-9-]+\.)+[a-z]{2,}/)\S+")  # also one without its beginning
+PRIVATE = re.compile(r"(?i)\bprivate%2f")  # a private note as a link to it writes it; `private` below knows the plain path
 
 
 @contextlib.contextmanager
@@ -28,7 +30,7 @@ def folder(state):
     try:
         yield path
     finally:
-        shutil.rmtree(path)
+        shutil.rmtree(path, ignore_errors=True)  # gone already: the reply counts all the same
 
 
 def over(path):
@@ -40,8 +42,17 @@ def over(path):
 
 
 def plain(words):
-    """On one line, without links, passwords and account numbers."""
-    return unsaved.cut(" ".join(LINK.sub("(link)", MARKED.sub(r"\1", str(words))).split()))
+    """On one line and in one field, without links, passwords and account numbers."""
+    return unsaved.cut(" ".join(LINK.sub("(link)", MARKED.sub(r"\1", str(words))).replace("|", "/").split()))
+
+
+def hidden(thing, private):
+    return private(thing) or bool(PRIVATE.search(json.dumps(thing)))
+
+
+def here(moment):
+    """A time as this Mac's clock has it, whatever zone it was written in."""
+    return datetime.datetime.fromisoformat(moment.replace("Z", "+00:00")).astimezone().isoformat()
 
 
 def day(date):
@@ -55,10 +66,12 @@ def written(what, lines, out, now):
 
 
 def tasks(board, private, shut, now):
-    """The open tasks as the phone's list has them. `private(item)`: does it name a private note? `shut`: the ids of those on a private topic."""
+    """The open tasks as the phone's list has them. `private(item)`: does it name a private note? `shut`: the ids of those on a private topic.
+    A step has the title of the task `above` it in its own, so it is held back with that one, and when an older Hermes doesn't say which that is."""
     columns, lines = {k: v for k, v in board["columns"].items() if k != "done"}, []
     every = [t for items in columns.values() for t in items]
-    gone = {t["id"] for t in every if t["id"] in shut or private(t)}
+    gone = {t["id"] for t in every if shut & {t["id"], *(t.get("above") or [])} or t.get("above_private")
+            or t.get("step") and "above" not in t or hidden(t, private)}
     projects = {str(t["id"]): t.get("project") for t in every}
     for t in listed({"columns": {k: [t for t in v if t["id"] not in gone] for k, v in columns.items()}}):
         dated = [f"{word} {day(t[k])}" for k, word in (("due", "due"), ("deadline", "deadline"), ("repeats_on", "repeats on")) if t.get(k)]
@@ -72,11 +85,12 @@ def calendar(entries, private, now):
     """`entries`: as `calendar-ahead.py` prints them. A whole day's end is the day after it, as Google has it."""
     lines, gone = [], 0
     for e in entries:
-        if private(e):
+        if hidden(e, private):
             gone += 1
             continue
         start, end = e["start"], e["end"]
         if "T" in start:
+            start, end = here(start), here(end)
             when = f"{day(start)} {start[11:16]} to {'' if end[:10] == start[:10] else day(end) + ' '}{end[11:16]}"
         else:
             last = (datetime.date.fromisoformat(end) - datetime.timedelta(days=1)).isoformat()

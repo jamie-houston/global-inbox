@@ -54,7 +54,7 @@ class Box(test_talks.Base):
         self.more(first["id"], "And the lid?")
         second = ts.book().log()[-1]
         self.assertEqual((second["project"], second["box"], second["after"]), ("proj", True, first["id"]))
-        self.assertIn("--resume", self.run_argv())
+        self.assertIn("Said before in this talk", self.run_argv()[-1])
 
     def test_one_with_no_project_can_go_on_and_become_a_topic(self):
         first = self.box("How many cups in a liter?")["id"]

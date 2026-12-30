@@ -82,6 +82,13 @@ class Practice(unittest.TestCase):
             json.dump(state, f)
         wrote = writes()
         self.assertIn("Oil the made-up gate", given())
+        for note, there in (("a gate", True), ("private/gate.md", False), ("obsidian://open?file=private%2Fgate", False)):  # its step has its title
+            state["tasks"]["9777"]["description"] = note
+            state["tasks"]["9778"] = {**state["tasks"]["9777"], "id": "9778", "content": "Buy oil", "parent_id": "9777", "description": ""}
+            with open(f"{self.root}/todoist.json", "w") as f:
+                json.dump(state, f)
+            text = given()
+            self.assertEqual(("Buy oil" in text, "Oil the made-up gate" in text), (there, there), note)
         self.assertEqual((writes(), self.todoist()), (wrote, state["tasks"]))
 
     def test_a_mail_rule_becomes_a_card_and_yes_saves_it(self):

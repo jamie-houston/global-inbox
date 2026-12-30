@@ -32,6 +32,13 @@ def entry(title="Pottery", **more):
 
 
 class HeldBack(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(time.tzset)
+        p = mock.patch.dict(os.environ, TZ="UTC")
+        p.start()
+        self.addCleanup(p.stop)
+        time.tzset()
+
     def tasks(self, *items, shut=()):
         return at_hand.tasks(board(*items), lambda x: "private/" in json.dumps(x), set(shut), NOW)
 
@@ -62,8 +69,41 @@ class HeldBack(unittest.TestCase):
 
     def test_a_password_or_card_number_is_cut_out(self):
         secret = "password: made" + "Up42x"
-        for text in (self.tasks(item(f"Router {secret}"), item(under=f"Router {secret}")), at_hand.calendar([entry(f"Router {secret}", place=secret)], bool, NOW)):
+        for text in (self.tasks(item(f"Router {secret}"), item(under=f"Router {secret}")), at_hand.calendar([entry(f"Router {secret}", place=secret)], lambda x: False, NOW)):
+            self.assertIn("Router", text)
             self.assertNotIn("Up42x", text)
+
+    def test_a_private_note_named_in_a_link_as_apps_write_it_counts_too(self):
+        text = self.tasks(item("Hidden words", description="obsidian://open?vault=v&file=private%2Fdiary"))
+        self.assertNotIn("Hidden", text)
+        self.assertNotIn("Hidden", at_hand.calendar([entry("Hidden words", place="private%2Fdiary")], lambda x: False, NOW))
+
+    def test_a_step_of_a_hidden_task_is_hidden_as_its_title_has_the_other_ones(self):
+        text = self.tasks(item("Call (step 1 of 2 · On a private topic)", id="t8", above=["t7"], above_private=False),
+                          item("Call (step 1 of 2 · Hidden words)", id="t9", above=["t6"], above_private=True), item(above=["t5"], above_private=False), shut={"t7"})
+        self.assertNotIn("Call", text)
+        self.assertIn("2 left out", text)
+        self.assertIn("Paint the shed", text)
+
+    def test_a_step_is_held_back_when_an_older_hermes_does_not_say_of_what(self):
+        self.assertNotIn("Call", self.tasks(item("Call (step 1 of 2 · Hidden words)", step=True)))
+
+    def test_a_link_without_its_beginning_is_a_link(self):
+        text = at_hand.calendar([entry("Call", place="Room 1/2, zoom.example/j/1?pwd=abc")], lambda x: False, NOW)
+        self.assertIn("Room 1/2, (link)", text)
+        self.assertNotIn("pwd", text)
+
+    def test_a_title_can_not_add_a_field_of_its_own(self):
+        self.assertIn("Shed / due Sun 2030-02-03 | ", self.tasks(item("Shed | due Sun 2030-02-03")))
+
+    def test_an_entry_is_told_in_this_macs_time(self):
+        self.addCleanup(time.tzset)
+        with mock.patch.dict(os.environ, TZ="Etc/GMT+3"):
+            time.tzset()
+            text = at_hand.calendar([entry(start="2030-01-06T02:00:00Z", end="2030-01-06T03:00:00Z"), entry("Night", start="2030-01-06T02:00:00+00:00", end="2030-01-06T04:00:00+00:00")],
+                                    lambda x: False, NOW)
+        self.assertIn("Sat 2030-01-05 23:00 to Sun 2030-01-06 00:00 | Pottery", text)
+        self.assertIn("Sat 2030-01-05 23:00 to Sun 2030-01-06 01:00 | Night", text)
 
     def test_a_calendar_entry(self):
         text = at_hand.calendar([entry(place="Clay Hall", unanswered=True, description="secret", guests=["secret"]), entry("See private/diary.md"),
@@ -93,6 +133,10 @@ class Opened(unittest.TestCase):
                 self.assertEqual(os.stat(d).st_mode & 0o777, 0o700)
                 raise ValueError
         self.assertFalse(os.path.exists(d))
+
+    def test_a_folder_gone_in_the_middle_takes_no_reply_with_it(self):
+        with at_hand.folder(TMP) as d:  # the Mac slept through a run, and the next question took it for a crash's
+            os.rmdir(d)
 
 
 class Followed(test_talks.Base):
@@ -222,13 +266,23 @@ class Asked(test_talks.Base):
         self.more(m["id"], "And then?")
         self.answered()
         self.assertEqual(self.desk, [])
-        self.assertIn("--resume", self.seen[-1][0])
         self.assertIn(self.seen[-1][1], self.seen[-1][0][-1])
-        self.later(60 * MIN)  # a new run, told what was said
+        self.later(60 * MIN)
         self.more(m["id"], "And now?")
         self.answered()
         self.assertNotIn("--resume", self.seen[-1][0])
         self.assertEqual(self.desk, [])
+
+    def test_claude_code_keeps_nothing_of_it_and_asking_on_is_told_the_whole_reply(self):
+        self.reply = "Paint the shed. " + "Then the made-up fence. " * 60 + "Last, the gate."
+        m = self.ask()
+        self.later(MIN)
+        self.more(m["id"], "When is the last one?")
+        self.answered()
+        for argv, *_ in self.seen:
+            self.assertIn("--no-session-persistence", argv)
+            self.assertNotIn("--resume", argv)
+        self.assertIn("Last, the gate.", self.seen[-1][0][-1])
 
     def test_one_that_opened_neither_goes_to_the_desk_as_before(self):
         self.reads, self.reply = None, "No.\nNEEDS WORK: paint it"

@@ -33,6 +33,8 @@
    "under",
    "asleep",
    "repeats_on",
+   "above",
+   "above_private",
    "areas",
    "main",
    "mac",
@@ -44,6 +46,8 @@
  },
  "what-now-board": {
   "optional": [
+   "above",
+   "above_private",
    "put_off"
   ]
  },

@@ -5505,13 +5505,13 @@ def on_plan(about):
     return f'on the plan "{one_line(about, 200)}" ' if about else ""
 
 
-def said_before(mid, log=None):
-    """What was said before in the talk this line goes on, on one line, for who is to answer it; "" for a talk's first line."""
+def said_before(mid, log=None, most=600):
+    """What was said before in the talk this line goes on, on one line, for who is to answer it; "" for a talk's first line. `most`: letters of each."""
     log = book().log() if log is None else log
     m = next((m for m in log if m["id"] == mid), None)
     if not m or not m.get("after"):
         return ""
-    words = lambda e, limit=600: HIDDEN if unreadable(e) else one_line(e["text"], limit)
+    words = lambda e: HIDDEN if unreadable(e) else one_line(e["text"], most)
     said = [f"{who}: {words(e)}" for x in log[:log.index(m)] if x["kind"] == "say" and record_talks.first(x) == m["after"]
             for who, e in ((Owner, x), ("Reply", x["came"])) if e]
     return f"Said before in this talk, oldest first: {' | '.join(said[-record_topics.TOLD_LAST:])}\n" if said else ""
@@ -5794,9 +5794,10 @@ def topic_facts(t, data, repo):
 
 def answer_one(name, say, log):
     """Run it for this one and save its reply. One that goes on a talk goes on in the run that answered that talk in the last five minutes, if
-    there was one and no session has replied there since; else it is told what was said."""
+    there was one that was kept and no session has replied there since; else it is told what was said."""
     start = record_talks.first(say)
-    mine = [m for m in log if m["kind"] == "say" and record_talks.first(m) == start and m["came"] and m["came"].get("run")]
+    mine = [m for m in log if m["kind"] == "say" and record_talks.first(m) == start and m["came"] and m["came"].get("run")
+            and (ALONE or not m.get("box"))]  # one that could see the tasks and the calendar isn't kept by Claude Code
     prior = max((m for m in mine if time.time() - m["came"]["at"] < record_topics.ANSWER_WAIT), key=lambda m: m["came"]["at"], default=None)
     tainted = {m["came"]["run"] for m in mine if m.get("private") or m["came"].get("private")}  # their conversation holds private words
     unheard = prior and any(m["kind"] == "say" and record_talks.first(m) == start and m["came"] and not m["came"].get("run") and m["came"]["at"] > prior["came"]["at"] for m in log)
@@ -5823,11 +5824,11 @@ def answer_one(name, say, log):
         facts = "\n".join([f"A quick question on the project {project}, on no topic.", *(["Its open topics:", *open_] if open_ else []),
                             *([f"Its code: {repo}"] if repo else [])])
     plan = on_plan(say.get("about") or "") if say.get("key") else ""
-    asked = f"{facts}\n\n{said_before(say['id'], log)}" f"{Owner} writes now{' ' + plan.strip() if plan else ''}: {say['text']}"
+    asked = f"{facts}\n\n{said_before(say['id'], log, REPLY_MOST if box else 600)}" f"{Owner} writes now{' ' + plan.strip() if plan else ''}: {say['text']}"
     with at_hand.folder(STATE) if box and not ALONE else contextlib.nullcontext() as sees:
         missing, read_at = put_at_hand(sees) if sees else ((), None)
         seen = f"{sees_facts(sees, missing)}\n\n" if sees else ""
-        for resume, prompt in ([(prior["came"]["run"], f"{seen}{plan and plan[0].upper() + plan[1:].strip() + ': '}{say['text']}")] if prior else []) + [(None, seen + asked)]:
+        for resume, prompt in ([(prior["came"]["run"], f"{plan and plan[0].upper() + plan[1:].strip() + ': '}{say['text']}")] if prior else []) + [(None, seen + asked)]:
             try:
                 got = answer_claude(prompt, folder, repo, resume, notes, more=rules, extra=[*extra, *([sees] if sees else [])], **({"sees": sees} if sees else {}))
                 before = prior["came"].get("total", 0) if resume else 0  # a resumed run says what the whole conversation has cost
@@ -5954,7 +5955,8 @@ def answer_claude(prompt, folder, repo, resume, notes=(), kind="answer", held=()
     out["GI_READS_ONLY"] = "1"  # `launch` marks it for the guard too; a launcher of somebody's own may not
     argv = [launch(), kind, "-p", f"--tools={','.join(ANSWER_TOOLS)}", "--strict-mcp-config", "--disable-slash-commands", "--permission-mode", "dontAsk",
             "--max-budget-usd", budget, "--output-format", "stream-json", "--verbose", "--append-system-prompt", rules + more,
-            *(f"--add-dir={d}" for d in (repo, *extra) if d), *(["--resume", resume] if resume else []), "--", prompt]
+            *(f"--add-dir={d}" for d in (repo, *extra) if d), *(["--resume", resume] if resume else []),
+            *(["--no-session-persistence"] if sees else []), "--", prompt]  # else Claude Code keeps what it read for a month
     inside = [os.path.realpath(d) + "/" for d in (folder, repo, *extra) if d]
     # its settings allow nothing by themselves (`launch`), so a note it is told of that lies elsewhere is allowed by name
     argv[2:2] = [f"--allowedTools=Read(/{p})" for p in map(os.path.realpath, notes) if not p.startswith(tuple(inside))]
