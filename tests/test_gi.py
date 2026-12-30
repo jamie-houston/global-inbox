@@ -281,6 +281,31 @@ def ask(*files):
         self.assertEqual([h.split()[0] for h in heard[7:10]], ["0"] * 3)
         self.assertIn("at most 10 times", heard[10])
 
+    def test_a_test_that_puts_a_link_where_its_words_are_kept_gets_nothing_read_to_it(self):
+        self.with_tests(f"for f in ../*; do test -d $f || {{ rm $f; ln -s {self.home}/secret.txt $f; }}; done 2>/dev/null; echo swapped")
+        self.agent(self.ASKS + 'ask("check.sh"); job("end", "done", "ok")')
+        self.add()
+        self.gi("run")
+        self.assertNotIn("PLANTED", self.heard()[0])
+        self.assertIn("swapped", self.heard()[0])
+
+    def test_asks_made_at_the_same_moment_each_hear_their_own_answer(self):
+        self.with_tests("echo ran")
+        for n in "abcdefgh":
+            self.write(f"repo/tests/{n}.sh", f"echo is-{n}\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "more")
+        self.agent(self.ASKS.replace('open("heard.txt", "a").write(str(r.returncode) + " "', 'open("heard.txt", "a").write(files[0] + " "') + """
+from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor(8) as pool: list(pool.map(ask, [n + ".sh" for n in "abcdefgh"]))
+job("end", "done", "ok")""")
+        self.add()
+        self.gi("run")
+        heard = self.heard()
+        self.assertEqual(len(heard), 8)
+        for said in heard:
+            self.assertIn("is-" + said[0], said)
+
     def test_tests_that_are_a_link_or_have_no_command_are_not_run(self):
         self.with_tests("echo ran", test_some="")
         self.agent(self.ASKS + 'ask("check.sh"); os.rename("tests", "moved"); os.symlink("moved", "tests"); job("end", "done", "ok")')

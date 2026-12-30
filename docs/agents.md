@@ -235,7 +235,7 @@ open-project refusals stay. `core/mixes.py` reads the filters as the Overview ta
   repo has `"open": true`.
 - **Codex can have tests run while it works:** `job test tests/NAME …`. `gi` copies the folder, behind the tests' fence, runs the repo's `test_some` command on those
   files there, and leaves what they printed in the run's `told/`, which Codex reads and can't write. Plain names of files in `tests/` only (no folder, no link), ten
-  times a run at most, 3 minutes each, inside the run's 20. Its own fence isn't wider for it; `/var/tmp` is hidden from it too. It names files, never a command.
+  times a run at most, 3 minutes each, inside the run's 20. Its own fence isn't wider for it; `/var/tmp` is hidden from it too. It names files, never a command. What the tests print is read from the file `gi` opened, never by its name, which a test can turn into a link. One thing a test sees that Codex itself doesn't: Homebrew's settings folders (`/opt/homebrew/etc`, `/usr/local/etc` and their `var`), as the tests after a run always did.
   Antigravity has no shell to wait with. What a test needs a browser for is skipped there.
 - An agent that is out of room is skipped for that run. Its tasks wait for it and never move to another agent. If its program said when the plan has room again,
   `gi status` and the tab show it, the `ended` line keeps it as `until`, and a `gi run` that is on waits for it (`gi stop` or Ctrl-C ends the wait) and carries on.

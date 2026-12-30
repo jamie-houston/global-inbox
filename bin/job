@@ -7,6 +7,7 @@
   job end done|cant|later "TEXT"
   job end blocked --after TASK "TEXT\""""
 import argparse
+import fcntl
 import json
 import os
 import sys
@@ -17,13 +18,18 @@ sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from core import job
 
 
-def answered(folder):
-    """Wait for the worker's answer to the test just asked for, print it, and say by the exit code whether it passed."""
-    asked = []
-    wrong = job.read(f"{folder}/said.jsonl", asked)[2]
-    if wrong or not asked:
+def asked(folder):
+    """Which test of this run was just asked for: the first is 1."""
+    tests = []
+    wrong = job.read(f"{folder}/said.jsonl", tests)[2]
+    if wrong or not tests:
         sys.exit(f"job: the worker can't read what was asked: {wrong or 'nothing is there'}")
-    path = f"{os.path.dirname(folder)}/told/test-{len(asked)}"  # beside this run's folder: the worker writes there, an agent only reads
+    return len(tests)
+
+
+def answered(folder, number):
+    """Wait for the worker's answer to that test, print it, and say by the exit code whether it passed."""
+    path = f"{os.path.dirname(folder)}/told/test-{number}"  # beside this run's folder: the worker writes there, an agent only reads
     while not os.path.exists(path):
         time.sleep(0.5)
     with open(path, encoding="utf-8") as f:
@@ -70,9 +76,12 @@ def main():
     if job.read(f"{folder}/said.jsonl")[1]:
         sys.exit("job: this run has already ended. Stop now.")
     with open(f"{folder}/said.jsonl", "a", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)  # two asks at the same moment: each counts its own line, or one would hear the other's answer
         f.write(json.dumps(said, ensure_ascii=False) + "\n")
+        f.flush()
+        number = asked(folder) if a.do == "test" else None
     if a.do == "test":
-        sys.exit(answered(folder))
+        sys.exit(answered(folder, number))
     if a.do != "report":
         print("Written. Stop now; the worker takes it from here.")
 

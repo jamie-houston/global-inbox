@@ -500,16 +500,16 @@ class Worker:
                 shutil.copytree(run["work"], f"{folder}/work", symlinks=True, ignore=lambda d, names: [".git"] if d == run["work"] else [])
             except (copies.CopyError, OSError) as e:
                 return f"The tests weren't run: {clean(e, 500)}", ""
-            code = self.behind(["/bin/sh", "-c", repo["test"]], folder, repo, f"{run['folder']}/tests", TEST_MINUTES * 60)
-            said = clean(cut(tail(f"{run['folder']}/tests", TESTS))[-4000:])
+            code, said = self.behind(["/bin/sh", "-c", repo["test"]], folder, repo, f"{run['folder']}/tests", TEST_MINUTES * 60)
         if code is None:
             return Over(f"Its tests didn't finish in {TEST_MINUTES} minutes.\n{said}"), ""
         return (said or f"exit code {code}, nothing printed", "") if code else (None, "Tests passed.")
 
     def behind(self, argv, folder, repo, out, seconds, own=()):
-        """Run it in `folder`/work behind the tests' fence, what it prints into `out`. Its exit code, or None if it didn't finish in time."""
+        """Run it in `folder`/work behind the tests' fence, what it prints into `out`. (its exit code, or None if it didn't finish in time; the end of what
+        it printed). That is read from the open file, never by its name: `out` may lie where the tests can write, and they could put a link to anything there."""
         command, env = self.fence(argv, folder, repo.get("reads", ()), *([own] if own else []))
-        with open(out, "w") as f:
+        with open(out, "w+b") as f:
             run = subprocess.Popen(command, cwd=f"{folder}/work", env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 end = time.monotonic() + seconds
@@ -520,7 +520,9 @@ class Worker:
             finally:
                 kill(run.pid)
             code = run.wait()
-        return None if over else code
+            f.seek(max(0, f.seek(0, os.SEEK_END) - TESTS))
+            said = clean(cut(f.read(TESTS).decode("utf-8", "replace"))[-4000:])
+        return None if over else code, said
 
     def answer_test(self, run, number, files, deadline):
         """An agent's `job test`, answered in `told/`: "passed", "failed" or "refused" on the first line, and under it what it is told."""
@@ -551,7 +553,7 @@ class Worker:
             # The agent is still working, so the copy is made behind the fence: a file it swaps for a link to something private while the copy is
             # made can't be read. `work` is named as it is, never as where it leads: the agent could have put a link in its place too
             work = f"{os.path.realpath(run['folder'])}/work"
-            if self.behind([*COPY, f"{work}/.", f"{folder}/work"], folder, repo, f"{folder}/copied", until - time.monotonic(), own=(work,)) != 0:
+            if self.behind([*COPY, f"{work}/.", f"{folder}/work"], folder, repo, f"{folder}/copied", until - time.monotonic(), own=(work,))[0] != 0:
                 return "refused", "Not run: the folder couldn't be copied. A file changed while it was read, or a link leads out of the project."
             git = f"{folder}/work/.git"  # the tests get no git, as at the end
             if os.path.isdir(git) and not os.path.islink(git):
@@ -562,9 +564,8 @@ class Worker:
             for name in names:
                 if os.path.islink(tests) or os.path.islink(f"{tests}/{name}") or not os.path.isfile(f"{tests}/{name}"):
                     return "refused", f"Not run: tests/{name} isn't a file in tests/ (a link doesn't count)."
-            code = self.behind(["/bin/sh", "-c", repo["test_some"] + ' "$@"', "sh", *(f"tests/{n}" for n in names)], folder, repo,
-                               f"{folder}/said", until - time.monotonic())
-            said = clean(cut(tail(f"{folder}/said", TESTS))[-4000:])
+            code, said = self.behind(["/bin/sh", "-c", repo["test_some"] + ' "$@"', "sh", *(f"tests/{n}" for n in names)], folder, repo,
+                                     f"{folder}/said", until - time.monotonic())
         if code is None:
             return "failed", f"The tests didn't finish in time.\n{said}"
         return "failed" if code else "passed", said or f"exit code {code}, nothing printed"
