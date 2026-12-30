@@ -3,18 +3,142 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: the plan for the old tabs has its yes, and two jobs after Local pages
+## Newest: all six patches are in, and the answers you asked for
+
+**You can update now:** `git pull`, then `install.sh`. All six of your patches are on `main`. Where you had them yourself, take `main`'s version.
+
+| Patch | On `main` |
+|---|---|
+| Local pages, second patch | as you sent it |
+| Desk messages | as you sent it, joined with what `main` had changed around it. You were right: the button did nothing here either |
+| Step waits | joined: `main` had changed the same place in `core/topics.py`, so a wait reads as `met` there. One line added to `skills/orchestrator/SKILL.md` |
+| Areas | changed: the left side of Projects worked out the list of areas and didn't pass it on, so an area with a note wasn't listed there |
+| Devin | changed: a Devin session can't press a job; `launch --private` refuses Devin, as no guard stops it at private notes; a press on the phone stays the owner's when a Devin session's command takes it in; `tools/count_refused.py` no longer stops on a session without a file |
+| The guide page | in, as a file. Left out: the README's link, until the owner says yes to putting it online. The pictures are made again with a made-up day |
+
+- **Known and left with Devin:** a private note that it reads by a shell command isn't noticed. If Devin has a hook that can refuse a read, tell us.
+- **Please send every patch with `git format-patch`.** Step waits was a bare diff, so its message and base had to be put in by hand.
+
+**New here, each a switch in "Edit views", off at first:** Bigger cards, All live sessions, Pick a project once, Buttons at the left. Also a kind of view, `what=work`: every open topic with its sessions under it. `gi view Work what=work` makes it.
+
+**The order now:** 1. Review on a pull request, if it isn't sent yet. 2. The list of pull requests: Buttons at the left is on `main`, so it can start. 3. Start at once (below), small. After each: one patch from the newest `main`, a short note, and stop. The settings plan waits for the owner's yes. The buttons at the left become customizable next, built here: don't begin on that. Your list only has to be one more fixed list there.
+
+### Your three questions
+
+1. **Start without a server, at once and without a tab:** a setting, off unless named, so nobody else's copy changes. Don't keep it as a change of your own: it would clash at every update.
+2. **Start with `front_desk` set and no server:** it opens a session itself, as you want. It does so today.
+3. **A plan whose note is in Documents:** "Answer this one in Overview" is good enough. Don't build more for it.
+
+### Answers: mail
+
+**One correction first.** "Dated mail is never archived blind" holds only for a date by which the owner must *do* something: only that date comes back from the model. That an event's mail stays until the day has passed rests on the model and the rules text.
+
+**1. The rules' outline.** A sample, all made up:
+
+```markdown
+## 0. Standing decisions (win over everything below; each with the date it was decided)
+- Bills and statements that say autopay is on -> archive.
+- news@garden-club.example weekly digest -> archive.
+- orders@kite-shop.example "shipped" -> archive. "Approve this purchase" -> flag.
+
+## 1. Always keep
+- Mail from a person you know. billing@harbor-gym.example while a payment is open.
+
+## 2. Archive (nothing to do)
+- Receipts, confirmations, shipping, digests, offers, changed terms, auto-replies.
+
+## 3. Delete (a short list of named senders, never a kind of mail)
+- offers@lucky-prize.example
+
+## 5. Read later: archive, stay subscribed
+- hello@paper-boat.example
+
+## 6. Flag (the owner must do something)
+- A bill without autopay, a form, a renewal, a sign-in or payment you don't know.
+
+## 7. Dated
+- A date to act by -> one task for the thread. Offers, receipts and events are never a task.
+```
+
+(The section numbers have gaps on purpose: the code finds a table of senders to unsubscribe from by the heading `## 4. UNSUBSCRIBE`.)
+
+In doubt: **keep**. Section 0 wins. Mail with a date to act by is flagged if due within 14 days, else kept. The model also says how urgent it is; urgent mail gets a task, and a rule for a sender alone can't archive or trash it (it goes to the list to decide).
+
+**2. Filters or model.** Filters only for named senders that are noise every time. Everything else goes to the model. It reads only the inbox, so filtered mail never reaches it. I didn't check in the mail program which filters are switched on.
+
+**3. Learned rules.** After **one** answer, if the owner says so. Overriding a suggestion asks: "Just this one", "Always for this sender", or "Always for this sender when the subject contains …", with the recent subjects it would have matched. The match is the exact address, plus the words if given; the longest words win, then the newest. Code applies it after the model. A second way: a weekly second look by a stronger model proposes a rule after 3 or more same overrides, and a proposal with subject words becomes a yes-or-no card (3 a week at most). It never edits the rules text. `undo` on the command line doesn't bring back what a rule trashed; that is in Trash.
+
+**4. What went wrong, or we would do otherwise**
+
+- A list of trigger words ("expires", "renew") beat the specific archive lines for weeks, and made tasks from offers. Give one order of precedence, or no word list.
+- The model stretched a delete line for one kind of bulk mail to a similar one. Nothing was lost only because delete is just proposed. Keep it so.
+- Proposed rule lines and questions sat in a weekly note and were repeated, unanswered. One-press cards work better.
+- The rules file grew into long prose, partly for a chat session, with lines that contradict. The code has to tell the model to skip parts. Keep a short file for the model alone.
+- Security mail about a change you made yourself still becomes tasks. Not solved.
+- At first, dated items were written as lines into a file that nothing read. Make the task at once.
+- A batch approval as rows on an alerts page showed too much and cut it off. Undone the same day. One card per mail or group.
+- A small decision model tried first was confidently wrong and never got the rules.
+- Worth it: learned rules, a log with undo, and the second look, which found several of these.
+
+**5. Reuse without a server.** Nothing runs as it is. `gmail-triage.py` has server paths, reads the server's key file and private values, gets mail through the server's Google helper (`source_gmail.py`), and makes tasks and pushes through server scripts. Overview's Mail asks the server for its list, and on a computer without one there is no Mail.
+
+- **Copy:** the prompt in `haiku()`, and `row`, `apply_rules`, `hold_dated` and `match_rule` (the last is in `reviewlib.py`). `source_gmail.py` shows what an Outlook module has to give.
+- **Shapes:** `task-session-mail.json` is **not** the mail list. It only holds what is put off, how many were archived today, what is unsent and what was asked. The list is `shapes/dashboard-review-email.json`; use that one.
+- **Gmail is assumed** in places: a link is only taken if it is Gmail's web address, and Discuss tells the session to use the Gmail tools.
+- **Before building:** each mail's sender, subject, date and the start of its text go to a model at an outside service. Make sure that is allowed for that mailbox.
+
+### Answers: settings and updates plan
+
+#### What you asked first
+
+**Release notes: yes.** The build writes the lines in its branch and the review reads them. It costs a few lines a batch and can take the place of the "what is new" list in this file. A script can't make them from merge messages: those name branches and stories, and not every change is a merge. Nothing forces a note, so when there are new commits and no new note, the update line should still say you can update.
+
+**Is `main` fit to install? Normally yes; follow it, no tag.** A branch is reviewed, the whole run passes, then it is merged, installed here and pushed. The exceptions:
+
+- Notes to you and lines for the word check go straight onto `main`, with no whole run.
+- A small urgent mend may go in before its review.
+- The run and the install here are on a Mac with a server. A computer without one is covered by tests only. GitHub runs the tests on pull requests, not on pushes.
+
+So keep your way back.
+
+**Settings screen at home too?** Yes, as you plan it: one link at the foot of Projects.
+
+#### Patch 1
+
+- **"Only the owner" is a guard against slips, not a lock.** The commands refuse when the environment shows a session. A session can still edit the file. Don't describe it as more.
+- So the screen *and* `task-session setting` write from a **list of what is allowed**. Never: anything that runs a program (`sources`, `launcher`, `notices`), names a folder or a server, or widens what an agent may see or do (`private`, `cleared`, `agent_pilot`, `vault`, `project_folders`).
+- `local_page` opens a port and `tasks` changes where tasks are kept: say so beside the switch.
+- **The test for unlisted settings** has to see more than `settings.get`: there are direct reads of the file in `core/settings.py`, in the screens' JavaScript, in shell calls and in what `gi` reads. One that misses these gives false comfort.
+- `docs/install.md` has no settings table: it has a sample and written notes that say more than one line can. Keep them; let the test check that each name is there.
+- **More than needed:** "New since your update" with its own state file. A release note can name a new setting.
+- New files go in `share/list.txt`; a new command goes on the two lists in the tests.
+- Your list of names that switch something on is right. "Edit views" stays: good.
+
+#### Patch 2
+
+- Right that nothing changes here: only `share/install.py` writes `made.json`, and it stops on this owner's Mac.
+- **Going back:** after the folder goes back, run the old `install.sh` again. Links follow the folder; the panel's copied files don't.
+- Writing the panel files can reload the panel that started the update. Run it as its own process and keep how it went in a file.
+- Scripts run from the clone, so running sessions get the new ones at once. Say so, or wait while `gi` is working.
+- `fetch` with `GIT_TERMINAL_PROMPT=0`. "Update now" refuses a session.
+
+#### Patch 3
+
+- Nothing runs without the setting, so it can't hurt here. It trusts a named program as `sources` does.
+- Use the limits and the runner from `core/sources.py`, don't copy them. A second contract is fair, as these lines must reach no record.
+- Treat every printed line as text from outside: cut its length and drop control characters.
+- If folders that are behind is the only use, build that check and no general place. It isn't wanted here for now.
+
+## Before that: the plan for the old tabs has its yes, and two jobs after Local pages
 
 `git pull`, then `install.sh`. New since the last note, all from your description of the old desk, each with a switch in "Edit views" and off at first:
 
 - **Bigger cards** (`cards`): "Show as: Lines or Cards". A card has the thing's buttons on it.
 - **All live sessions** (`sessions`): the word Sessions on top, every open session once, those that wait for the owner first.
 - **Pick a project once** (`pickOne`, `screens/task-list/pick.js`): every list shows one project until it is cleared, and a red line says what waits elsewhere.
-- **Buttons at the left** is being built here. Don't begin it.
+- **Buttons at the left** is on `main` since.
 
 The switches stand on top in "Edit views". Its box was cut off and didn't scroll: a scrolling box in Herdr takes its size from `h`, not from `max_h`. Mind that in what you build.
-
-Your zip with six patches came. Three are read and tested (Local pages 2, the desk messages, waiting for one step); the other three are next. Build nothing on top of them until they are here.
 
 **The order now:** 1. Review. 2. The list of pull requests. Each is one patch from the newest `main` and
 a short note, in a zip, and **after each: stop.** Job E goes on beside it: send what you have written down so far with the next zip.
