@@ -225,3 +225,15 @@ test("an opened plan says which one it is: its key, with its project, and its da
   it.page(it.of("all")); // stubs the draw
   assert.match(flat(it.of("opened('garden:plan-7')").all()).map((n) => n.textContent).join("\n"), /garden:plan-7 · Mar 4/);
 });
+
+test("All projects: only a stopped topic is there, so it doesn't say that nothing waits; one whose answer is about to be taken isn't there", () => {
+  const list = { ...copy(made.phone), cards: [], tasks: { ...copy(made.phone.tasks), list: [] } }, page = (d) => { const it = phone(d); return it.page(it.of("all")).map((n) => n.textContent).join("\n"); };
+  const stopped = list.projects.flatMap((p) => p.topics).filter((t) => t.state === "stopped");
+  assert.ok(stopped.length);
+  const nothing = /Nothing (needs|waits)/i;
+  assert.match(page(list), /Stopped · /);
+  assert.doesNotMatch(page(list), nothing);
+  stopped.forEach((t) => { t.taking = true; });
+  assert.doesNotMatch(page(list), /Stopped · /);
+  assert.match(page(list), nothing);
+});

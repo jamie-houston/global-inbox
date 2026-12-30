@@ -116,6 +116,23 @@ class Same(Base):
                 self.assertEqual(lines[t["title"]]["line"], t["line"], t["title"])
         self.assertEqual((lines["Sitting"]["line"], lines["Sitting"]["since"] > 0), ("Its session has sat idle, with nothing asked", True))
 
+    def test_a_topic_with_nothing_running_and_one_just_answered_say_so_on_the_phone_too(self):
+        self.switch()
+        self.begins(A, topic="working")
+        self.status[1] = "done"
+        self.carry()
+        self.assertTrue(self.the_topic("Working")["quiet"])
+        self.as_guarded(E, lambda: ts.ask("proj", "Which brush?", slug="brush", topic="search"))
+        self.later(1)
+        ts.answer("proj:brush", "The wide one")
+        self.carry()
+        t = self.the_topic("Search")
+        self.assertEqual((t["state"], t["taking"]), ("stopped", True))
+        self.later(11 * 60)
+        self.carry()
+        t = self.the_topic("Search")
+        self.assertEqual((t["state"], "taking" in t), ("stopped", False))
+
     def test_17_a_card_on_no_topic_and_a_topics_card_are_the_pages_own(self):
         self.switch()
         self.plan()

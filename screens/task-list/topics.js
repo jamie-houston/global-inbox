@@ -620,7 +620,7 @@ export class Topics {
     this.unlisted(box, [...ids.filter((i) => i !== lead), ...idsOf(tasks)]);
     const rest = (list) => list.filter((x) => !lead || x.row?.id !== lead);
     this.nobody(box);
-    const stopped = lib.projectsShown(this.data, (p) => view.shows(p)).flatMap((p) => p.topics.filter((x) => x.state === "stopped").map((x) => ({ ...x, project: p.project })));
+    const stopped = lib.projectsShown(this.data, (p) => view.shows(p)).flatMap((p) => p.topics.filter((x) => x.state === "stopped" && !x.taking).map((x) => ({ ...x, project: p.project })));
     if (!groups.length && !stopped.length) box.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("needs", view.whoseWords)));
     for (const x of rest(groups)) box.child(view.entry(x));
     this.stoppedTopics(box, stopped);

@@ -712,7 +712,7 @@ ts.book().add({"ev": "card", "id": "h1", "at": time.time(), "key": "demo-label:a
         shapes.check("task-session-topics", got)
         got = shapes.load("task-session-glance")
         topic = next(t for p in got["projects"] for t in p["topics"] if t["cards"])
-        topic["card_off"] = True
+        topic["card_off"] = topic["quiet"] = topic["taking"] = True
         topic["cards"][0]["until"] = 1782000000
         got["cards"]["items"][0]["done"] = "2026-12-25T15:00:00-06:00"
         del got["cards"]["items"][-1]["buttons"]  # one closed today has none

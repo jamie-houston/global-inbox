@@ -103,11 +103,15 @@ class Life(Base):
         self.assertEqual(self.stands(), ("works", "The box"))
         self.assertIn("Step 1 is ticked once this session is closed", self.says(B, "Box built", result="The box is there", left="nothing"))
         self.status[2] = "done"
-        self.assertEqual((self.stands()[0], self.ticks()), ("works", "x..."))  # the desk hasn't closed it
+        self.assertEqual((self.stands(), self.ticks()), (("works", "Its session has reported and is being checked"), "x..."))  # the desk hasn't closed it, and one chunk of two isn't built
         self.closed(2)
         self.assertEqual((self.stands(), self.ticks()), (("planned", "The list"), "xx.."))
         self.begins(C, pid=3)
+        self.says(C, unfinished=True)
+        self.status[3] = "done"
+        self.assertEqual((self.stands(), self.ticks()), (("works", "Its session has reported and is being checked"), "xx.."))
         self.says(C)
+        self.assertEqual((self.stands(), self.ticks()), (("works", "Built, waits for the install"), "xx.."))
         self.closed(3)
         self.assertEqual((self.stands(), self.ticks()), (("planned", "Release"), "xxx."))
         fourth = "44444444-4444-4444-4444-444444444444"

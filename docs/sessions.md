@@ -190,7 +190,8 @@ A topic is one thing being worked on, by the name the owner calls it, however ma
   - The dashboard gives out a mock-up and a kept copy as a site of their own (`APART` in `dashboard-server.py`): their scripts can't read it or press anything on it.
   - Of a private topic or plan the copy is only on this Mac, and the phone gets no word of either. So also a page that names a private note, and a plan whose session
     turned private since; a copy that was on Hermes by then stays there, and nothing leads to it ([words that turned private later](agents.md#words-that-turned-private-later)).
-- **Stopped** is: a session gone without a report, one idle for 30 minutes with nothing asked, or an answer no session has taken. An
+- **Stopped** is: a session gone without a report, one idle for 30 minutes with nothing asked, or an answer no session has taken. All
+  projects lists it too, but not in the first 10 minutes after an answer, as the front desk may be about to take it. An
   answer on no topic shows there too, on a line of its own, until a session clears it. A result is done after 7 quiet days; a stop never is.
 - `report "TEXT" --result "…" --left "…"`: the two lines are what the topic shows, in plain words. Without them it shows the first line.
 - With Hermes away it uses the last task list read and says how old that is.
