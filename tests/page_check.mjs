@@ -2895,6 +2895,16 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await shot77("decided");
     });
 
+    test("a topic's issues and pull requests are links on its page, and a long name sticks out of neither width", async () => {
+      await donePage([over("a", 100, { items: [{ ref: "github:example/garden#7" }, { ref: `github:example/${"a-long-name-".repeat(12)}#8` }] })]);
+      await tap(`${where} button.row`, "Topic a");
+      await sleep(600);
+      assert.match(await inside(), /Issues and pull requests/);
+      assert.deepEqual(await js(`[...document.querySelectorAll('${where} a.web')].map((a) => a.protocol + a.pathname.slice(0, 15))`), ["https:/example/garden", "https:/example/a-long"]);
+      await sticks();
+      await shot77("topic-links");
+    });
+
     // batch item 25
     test("Back from a report opened in Messages comes to Messages; what was pressed leads to what it was about", async () => {
       const made = phone();
