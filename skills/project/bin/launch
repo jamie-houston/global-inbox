@@ -373,6 +373,8 @@ def main(argv):
         if given:
             args.remove(flag)
     if may:
+        if agent(argv[0], args, chosen.get("agent")) == "devin":  # no guard holds it, so nothing private is for it
+            sys.exit("launch: --private is for a Claude session: start a new one with --agent claude")
         who["GI_PRIVATE"] = "1"
     if about.get("topic"):
         who["GI_TOPIC"], step = join_topic(about, who.get("GI_PROJECT", "none"), may, argv[0], dispatched)

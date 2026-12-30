@@ -37,7 +37,7 @@ def rows(path):
 def calls():
     """(where, the command) of each shell call that hands words on."""
     private = {sid for sid, r in ts.labelled().items() if r.get("private")}
-    for path in ts.app.histories():
+    for path in filter(os.path.isfile, ts.app.histories()):  # Claude's: a Devin session has no file of its own
         folder, sid = os.path.basename(os.path.dirname(path)), os.path.basename(path)[:-6]
         if f"{os.path.basename(ts.VAULT)}-private" in folder or sid in private or os.path.getmtime(path) < time.time() - WEEK:
             continue

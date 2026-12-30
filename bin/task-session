@@ -4837,7 +4837,7 @@ CLOSED_BY = {"answered": "answered", "replaced": "changed"}  # how a card closed
 @contextlib.contextmanager
 def as_owner():
     """What was pressed is the user's, whatever session's command came upon it."""
-    was = {k: os.environ.pop(k) for k in SESSION_ENV if k in os.environ}
+    was = {k: os.environ.pop(k) for k in (*SESSION_ENV, "AI_AGENT") if k in os.environ}  # that one says Devin too
     try:
         yield
     finally:
@@ -8266,7 +8266,8 @@ def left_side(projects, tasks, data):
                           [{**on(i), "id": i["id"]} for i in data["items"] if i["needs"]],
                           {p["label"] or p["name"] for p in notes},
                           {p["label"] or p["name"] for p in notes if p["status"] in ("active", "warm")},
-                          [on(i) for i in data["snoozed"] if i["kind"] != "task"])  # a put-off task is among the tasks
+                          [on(i) for i in data["snoozed"] if i["kind"] != "task"],  # a put-off task is among the tasks
+                          areas=listed)
 
 
 def add_loners(projects, tasks, door):

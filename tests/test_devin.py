@@ -98,6 +98,11 @@ class Words(Home):
         with mock.patch.object(sessions.devin, "process", two.get):
             self.assertEqual(sessions.devin.processes(sessions.alive), [("copper-college", 7, None)])
 
+    def test_the_count_of_refused_calls_leaves_devins_sessions_out(self):
+        self.talk()
+        os.environ["TASK_SESSION_STATE"] = f"{self.home}/state"
+        self.assertEqual(list(load("count_refused_devin", f"{ROOT}/tools/count_refused.py").calls()), [])
+
     def test_what_counts_as_an_id(self):
         self.assertTrue(sessions.is_id("copper-college") and sessions.is_id(CLAUDE_SID))
         self.assertFalse(sessions.is_id("../x") or sessions.is_id("Copper College"))
@@ -114,6 +119,24 @@ class Person(Home):
     def test_claude_started_from_devin_is_claude(self):
         os.environ.update(DEVIN_TRACEPARENT="x", CLAUDECODE="1", AI_AGENT="claude-code_2_agent")
         self.assertEqual((person.devin(), person.inside()), (False, True))
+
+
+    def test_a_devin_session_presses_no_job(self):
+        press = lambda **env: subprocess.run([sys.executable, f"{ROOT}/bin/gi", "jobs", "--json", "--press", "sorting", "run"], text=True, capture_output=True,
+                                             env={**os.environ, "GI_STATE": f"{self.home}/gi", **env}).stdout
+        self.assertNotIn("Only you", press())
+        self.assertIn("Only you", press(DEVIN_TRACEPARENT="x"))
+
+    def test_a_press_from_the_phone_is_the_persons_also_when_devins_command_takes_it_in(self):
+        asks = """import runpy, sys
+ts = runpy.run_path(sys.argv[1], run_name="ts")
+before = ts["any_session"]()
+with ts["as_owner"]():
+    print(before, ts["any_session"](), end=" ")
+print(ts["any_session"]())"""
+        r = subprocess.run([sys.executable, "-c", asks, f"{ROOT}/bin/task-session"], text=True, capture_output=True,
+                           env={**os.environ, "AI_AGENT": "devin_1_agent", "CHISEL_SESSION_DB": "x", "TASK_SESSION_STATE": f"{self.home}/state"})
+        self.assertEqual(r.stdout.split(), ["True", "False", "True"], r.stderr)
 
 
 class Start(Home):
@@ -144,6 +167,15 @@ class Start(Home):
         self.settings(session_agent="devin")
         for args in (("desk",), ("unattended",), ("task", "--agent", "claude")):
             self.assertEqual(self.start(*args)[0][0], "claude", args)
+
+    def test_no_devin_session_is_started_that_may_open_private_notes(self):
+        for args in (("--agent", "devin"), ("--resume", "copper-college")):
+            with self.assertRaisesRegex(SystemExit, "--agent claude"):
+                self.start("task", "--private", *args)
+        self.settings(session_agent="devin")
+        with self.assertRaisesRegex(SystemExit, "--agent claude"):
+            self.start("task", "--private")
+        self.assertEqual(self.start("task", "--private", "--agent", "claude")[1]["GI_PRIVATE"], "1")
 
     def test_a_misspelt_setting_starts_nothing(self):
         self.settings(session_agent="devon")

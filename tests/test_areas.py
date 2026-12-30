@@ -75,6 +75,13 @@ class Areas(made.Repo):
         self.area("garden", "all-notes/private")
         self.assertIn("is private", self.command("begin", "shed", fails=True))
 
+    def test_the_left_side_goes_by_the_areas_that_have_a_note(self):
+        tasks = {n: {"id": n, "under": None, "area": a} for n, a in (("1", "work"), ("2", "garden"))}
+        names = lambda: [x["name"] for x in self.ask("left_side", [], tasks, {"projects": [], "items": [], "snoozed": []})]
+        self.assertEqual(names(), ["Work", "Garden"])
+        self.area("garden", name="Back Garden")
+        self.assertEqual(names(), ["Back Garden", "Work"])
+
     def test_a_session_on_a_project_is_told_its_areas_note(self):
         self.project("shed")
         self.assertEqual(self.command("decided", "shed", "--start").strip(), "")
