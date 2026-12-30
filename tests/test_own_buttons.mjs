@@ -65,7 +65,7 @@ const press = async (p, key) => { p.ids(); p.view.railMoved = 0; p.click(`rail-$
 const words = (n) => (typeof n === "string" ? [n] : (n?.kids ?? []).flatMap(words));
 const number = (p, key) => { p.ids(); return words(p.find(`rail-${key}`)).slice(1).join(""); };
 const listed = (p) => { p.ids(); return p.view.placed.filter((x) => typeof x === "string" && !/^(rail-|w-|view-\d)/.test(x)); };
-const click = async (p, id) => { p.ids(); p.click(id); await p.settle(); };
+const click = async (p, id) => { p.ids(); p.view.railMoved = 0; p.click(id); await p.settle(); };
 const names = (p) => { p.ids(); return p.view.views.list.map((v, n) => (p.find(`view-${n}`) ? v.name : null)).filter(Boolean); };
 const FIXED = ["topics", "tasks", "messages", "mail"];
 
@@ -273,6 +273,54 @@ test("a press within half a second after the row moved does nothing", async () =
   p.ids();
   p.click("rail-tasks");
   assert.equal(p.view.list, "topics");
+});
+
+test("two windows: Undo in one takes back its own change only, not what the other or a command did since", async () => {
+  const h = home(), p = await tab(h), other = await tab(h);
+  await click(p, "strip-edit");
+  await click(p, "offer-view:Asks");
+  await click(other, "strip-edit");
+  await click(other, "offer-view:Questions");
+  await click(p, "shape-undo");
+  assert.deepEqual(h.row(), ["topics", "sessions", "tasks", "messages", "mail", "Questions"]);
+  await click(p, "button-off-2");
+  h.ok("buttons", "--take-off", "Questions");
+  await click(p, "shape-undo");
+  assert.deepEqual(h.row(), ["topics", "sessions", "tasks", "messages", "mail"]);
+});
+
+test("the row moved by a command while Edit is open: a press just then changes nothing", async () => {
+  const h = home(), p = await tab(h);
+  await click(p, "strip-edit");
+  p.ids(); p.view.railMoved = 0;
+  h.ok("buttons", "--add", "Asks", "--place", "2");
+  await p.read();
+  const was = h.row();
+  p.ids();
+  p.click("button-off-2");
+  await p.settle();
+  assert.deepEqual(h.row(), was);
+});
+
+test("one reading of gi buttons that fails keeps the row; the switch turned on during a reading shows the owner's row", async () => {
+  const h = home(), real = h.gi;
+  h.ok("buttons", "Overview", "Asks");
+  const p = await tab(h);
+  h.gi = (...args) => (args[0] === "buttons" ? { status: 1, stdout: "", stderr: "busy" } : real(...args));
+  await p.read();
+  assert.deepEqual(strip(p), ["topics", "view:Asks"]);
+  h.gi = real;
+  const off = await tab(h, { rail: false });
+  off.view.refresh(off.cx, true);
+  off.view.showRail(true, off.cx);
+  await off.settle();
+  assert.deepEqual(strip(off), ["topics", "view:Asks"]);
+});
+
+test("Edit says of a list in the row why it isn't at the left", async () => {
+  const h = home(), p = await tab(h);
+  await click(p, "strip-edit");
+  assert.ok(p.text().includes("Sessions (shows when All live sessions is on)"), p.text());
 });
 
 test("a file that doesn't read: the starting row, said on screen, and Edit doesn't write over it", async () => {

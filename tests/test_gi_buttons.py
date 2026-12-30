@@ -105,13 +105,19 @@ class Buttons(unittest.TestCase):
         self.lines(out)
         self.assertEqual(self.row(), ["topics", "Work", "Due today"])
 
+    def test_the_starting_row_again_is_no_file_so_a_later_list_shows(self):
+        self.gi("buttons", "--add", "Work")
+        self.gi("buttons", "--take-off", "Work")
+        self.assertEqual(self.row(), START)
+        self.assertIsNone(self.file())
+
     def test_a_view_renamed_or_deleted_goes_with_it(self):
         self.gi("buttons", "--add", "Work", "--place", "2")
         self.gi("view", "Work", "--rename", "All of it")
         self.assertEqual(self.row()[1], "All of it")
         out = self.gi("view", "All of it", "--remove")
         self.assertEqual(self.row(), START)
-        self.assertEqual(json.loads(self.file()), START, "not only left out: gone from the file")
+        self.assertIsNone(self.file(), "not only left out: gone from the file, and the starting row needs none")
         self.lines(out)
         self.assertEqual(self.row()[1], "All of it", out)
         self.gi("view", "Plans", "what=plan")

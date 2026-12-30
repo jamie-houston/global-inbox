@@ -35,7 +35,12 @@ def shown(row, views):
     return [e for e in row if e in FIXED or e in views and not key_of(e)]
 
 
-write = mixes.write
+def write(path, row):
+    """The starting row is no file, so that a list a later version starts with shows too."""
+    if row != START:
+        mixes.write(path, row)
+    elif os.path.lexists(path):
+        os.remove(path)
 
 
 def follow(path, before, after):

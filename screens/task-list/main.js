@@ -198,6 +198,7 @@ export default class NeedsMe extends View {
   showRail(on, cx) {
     this.rail = on;
     this.views.shaping.part = "views";
+    this.views.turn++; // a reading that began before this has no row
     if (on) cx.spawn(async (cx) => { await this.views.readStrip(); this.settle(cx); cx.notify(); });
     if (!on) {
       this.keptOpen = {};

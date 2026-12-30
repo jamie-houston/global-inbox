@@ -33,7 +33,8 @@ export class Views extends Saved {
 
   // --- the buttons at the left. `strip`: `gi buttons`, null: not read, or a gi that has none: the starting row ---
 
-  takeStrip(got) { this.strip = got.status === "fulfilled" && Array.isArray(got.value?.row) ? got.value : null; }
+  /** One that failed leaves the row as it was. */
+  takeStrip(got) { if (got.status === "fulfilled") this.strip = Array.isArray(got.value?.row) ? got.value : null; }
   async readStrip() { this.takeStrip((await Promise.allSettled([this.view.rail ? this.view.json(["buttons"]) : null]))[0]); }
   async read() {
     await super.read();

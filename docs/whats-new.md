@@ -4,5 +4,5 @@ Newest first.
 
 ## Your own buttons at the left
 
-With the buttons at the left on, any view can be a button, and you can move or take off the others: press Edit at the foot of the strip.
-The button for all your tasks is now called Tasks.
+Any view can be a button at the left of Overview. Press Edit under the buttons to add, move or take off; Overview itself stays.
+No buttons there? Edit views, then Buttons at the left: On. The one for all your tasks is now called Tasks.

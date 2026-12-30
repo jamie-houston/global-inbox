@@ -108,5 +108,7 @@ export const removeArgs = (name) => ["view", "--remove", "--", name];
 export const FIXED = new Map([["topics", "Overview"], ["sessions", "Sessions"], ["tasks", "Tasks"], ["messages", "Messages"], ["mail", "Mail"]]);
 export const START = [...FIXED.keys()];
 export const label = (entry) => FIXED.get(entry) ?? entry;
-/** The command that makes the row what it is now. `own`: it isn't the starting one. */
-export const rowArgs = (row, own) => (own ? ["buttons", "--", ...row.map(label)] : ["buttons", "--reset"]);
+/** The commands for one button (`at`: from 0; none: at the end), and for the whole row. */
+export const buttonArgs = (entry, at) => ["buttons", `--add=${label(entry)}`, ...(at === undefined ? [] : [`--place=${at + 1}`])];
+export const offArgs = (entry) => ["buttons", `--take-off=${label(entry)}`];
+export const rowArgs = (row) => ["buttons", "--", ...row.map(label)];

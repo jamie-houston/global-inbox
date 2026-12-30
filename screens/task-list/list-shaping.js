@@ -174,7 +174,7 @@ export class Shaping {
 
   remove(v, cx) {
     const { views } = this, was = views.on === v.name, row = this.row, at = row.indexOf(v.name);
-    const button = views.view.rail && views.onStrip?.(v.name) ? [{ args: ["buttons", `--take-off=${v.name}`], undo: ["buttons", `--add=${v.name}`, `--place=${at + 1}`] }] : [];
+    const button = views.view.rail && views.onStrip?.(v.name) ? [{ args: shape.offArgs(v.name), undo: shape.buttonArgs(v.name, at) }] : [];
     this.run([...button, { args: shape.removeArgs(v.name), undo: shape.makeArgs(v.name, v, this.list.indexOf(v)), after: () => { if (views.on === v.name) views.on = ""; },
       undone: () => { if (was && !views.on && !views.draft) views.on = v.name; } }], cx, `View “${lib.clip(v.name, 60)}” is deleted. What was in it is still there.`);
   }
@@ -183,10 +183,13 @@ export class Shaping {
 
   get row() { return this.views.strip?.row ?? shape.START; }
 
-  /** A change of the row, with the way back to what it was. */
-  buttons(args, cx, words) { this.run([{ args, undo: shape.rowArgs(this.row, this.views.strip?.own) }], cx, words); }
+  /** A change of the row. `undo` takes back only this one: another window or `gi buttons` may have changed the row since. */
+  buttons(args, undo, cx, words) {
+    if (Date.now() - this.view.railMoved < 500) return; // the lines here just moved with it: the press may have been meant for another
+    this.run([{ args, undo }], cx, words);
+  }
 
-  put(name, cx) { this.buttons(["buttons", `--add=${name}`], cx, `“${lib.clip(name, 60)}” is at the left.`); }
+  put(name, cx) { this.buttons(shape.buttonArgs(name), shape.offArgs(name), cx, `“${lib.clip(name, 60)}” is at the left.`); }
 
   strip(box, t) {
     const { view, views } = this, row = this.row;
@@ -195,11 +198,12 @@ export class Shaping {
     const kept = v_flex().id("saved-buttons").w_full().gap(6);
     if (row.length > 5) kept.h(150).overflow_y_scrollbar();
     row.forEach((e, n) => {
-      const name = shape.label(e), line = h_flex().w_full().gap(6).items_center().child(div().flex_1().min_w(0).truncate().child(name));
-      const move = (by) => (cx) => this.buttons(["buttons", `--add=${name}`, `--place=${n + by + 1}`], cx, `“${lib.clip(name, 60)}” is moved.`);
+      const name = shape.label(e), why = e === "sessions" && !view.listSessions ? " (shows when All live sessions is on)" : e === "mail" && view.alone ? " (needs a server)" : "";
+      const line = h_flex().w_full().gap(6).items_center().child(div().flex_1().min_w(0).truncate().child(name + why));
+      const move = (by) => (cx) => this.buttons(shape.buttonArgs(e, n + by), shape.buttonArgs(e, n), cx, `“${lib.clip(name, 60)}” is moved.`);
       if (n) line.child(view.button(`button-up-${n}`, "↑", move(-1), false, t));
       if (n < row.length - 1) line.child(view.button(`button-down-${n}`, "↓", move(1), false, t));
-      if (e !== "topics") line.child(view.button(`button-off-${n}`, "Take off", (cx) => this.buttons(["buttons", `--take-off=${name}`], cx, `“${lib.clip(name, 60)}” is off. Nothing is deleted.`), false, t));
+      if (e !== "topics") line.child(view.button(`button-off-${n}`, "Take off", (cx) => this.buttons(shape.offArgs(e), shape.buttonArgs(e, n), cx, `“${lib.clip(name, 60)}” is off. Nothing is deleted.`), false, t));
       kept.child(line);
     });
     box.child(kept);
@@ -212,7 +216,7 @@ export class Shaping {
         .children(offers.map(([key, name]) => view.button(`offer-${key}`, lib.clip(name, 40), (cx) => this.put(name, cx), false, t)))));
     }
     const foot = h_flex().w_full().flex_wrap().gap(6);
-    if (views.strip?.own) foot.child(view.button("buttons-reset", "Back to the starting buttons", (cx) => this.buttons(["buttons", "--reset"], cx, "These are the starting buttons."), false, t));
+    if (views.strip?.own) foot.child(view.button("buttons-reset", "Back to the starting buttons", (cx) => this.buttons(["buttons", "--reset"], shape.rowArgs(row), cx, "These are the starting buttons."), false, t));
     box.child(foot.child(view.button("edit-done", "Done", () => { this.box = ""; }, true, t)));
   }
 
