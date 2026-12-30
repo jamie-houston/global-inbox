@@ -37,7 +37,7 @@ function el() {
         else if (k === "on_link_click") n.link = a[0];
         else if (k === "on_key_down") n.keys = a[0];
         else if (k === "border_color") n.border = a[0];
-        else if (k === "min_w" || k === "max_w" || k === "flex_none" || k === "w" || k === "w_full" || k === "max_w_full" || k === "max_h" || k === "overflow_y_scrollbar") n[`${k}_`] = a[0] ?? true;
+        else if (k === "min_w" || k === "max_w" || k === "flex_none" || k === "w" || k === "h" || k === "w_full" || k === "max_w_full" || k === "max_h" || k === "overflow_y_scrollbar") n[`${k}_`] = a[0] ?? true;
         else if (k === "font_semibold") n.weight = "semibold";
         else if (k === "raw_html") n.raw = a[0];
         return proxy;
