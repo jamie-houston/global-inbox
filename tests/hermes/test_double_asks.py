@@ -15,7 +15,7 @@ SAME = [("Clean the garage", "Clean garage"), ("Order air filters", "order air f
 DIFFERENT = [("Clean bathroom 1", "Clean bathroom 2"), ("Paint bedroom", "Paint bathroom"), ("Call Julia", "Call Julie"),
              ("Call Anna", "Call Ana"), ("Gift for Christina", "Gift for Christine"), ("Text Maria", "Text Marta"),
              ("Pay Visa bill", "Pay Zeta bill"), ("Dentist Jan 5", "Dentist Jan 15"), ("Turn on the heater", "Turn off the heater"),
-             ("Call mom", "Call mom about Sunday"), ("Move money from savings to checking", "Move money from checking to savings"),
+             ("Move money from savings to checking", "Move money from checking to savings"),
              ("Enable alerts", "Disable alerts"), ("Gift from Sam", "Gift for Sam"), ("Pay 1200 invoice", "Pay 1020 invoice")]
 
 
@@ -46,6 +46,21 @@ class Doubles(unittest.TestCase):
 
     def test_names_that_differ_in_something_that_matters(self):
         for a, b in DIFFERENT:
+            self.tasks.clear()
+            self.task("1", content=a), self.task("2", content=b)
+            self.assertEqual(self.found(), [], (a, b))
+
+    def test_one_name_inside_the_other_is_asked_about(self):
+        for a, b in (("Call mom", "Call mom about Sunday"), ("Order air filters", "Order the air filter for the old shed"),
+                     ("Fix fence gate", "Buy hinges and fix the fence gate")):
+            for first, second in ((a, b), (b, a)):
+                self.tasks.clear()
+                self.task("1", content=first), self.task("2", age=10, content=second)
+                self.assertEqual(self.found(), [("1", "2")], (first, second))
+
+    def test_a_name_of_one_word_or_with_its_words_apart_is_inside_nothing(self):
+        for a, b in (("Taxes", "File the taxes"), ("Call the", "Call the bank"), ("Clean garage", "Clean out the garage"),
+                     ("Read https://example.org/a", "Read https://example.org/b this week")):
             self.tasks.clear()
             self.task("1", content=a), self.task("2", content=b)
             self.assertEqual(self.found(), [], (a, b))
