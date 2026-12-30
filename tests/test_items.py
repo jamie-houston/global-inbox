@@ -1,5 +1,6 @@
 """Items from sources: the contract, the levels, the copies, `items`, and the GitHub adapter with a stand-in for `gh`. All data is made up."""
 import contextlib
+import concurrent.futures
 import io
 import json
 import os
@@ -17,7 +18,7 @@ from unittest import mock
 from paths import ROOT
 import practice_lock
 import shapes
-from core import items, sources
+from core import items, on_topics, sources
 
 practice_lock.require()
 
@@ -703,6 +704,47 @@ sys.exit(says.get("code", 0))
 '''
 
 
+MADE_GITHUB = r'''#!/usr/bin/env python3
+import json, os, sys, time
+home = os.environ["HOME"]
+sent = sys.stdin.read()
+with open(home + "/gh-calls", "a") as f:
+    f.write(json.dumps({"argv": sys.argv[1:], "sent": sent}) + "\n")
+with open(home + "/hub.json") as f:
+    hub = json.load(f)
+said = json.loads(sent)
+query, variables = said["query"], said["variables"]
+def answer(data, status="200 OK", errors=None):
+    print(f"HTTP/2.0 {status}\r\nContent-Type: application/json\r\n\r\n" + json.dumps({"data": data, **({"errors": errors} if errors else {})}), end="")
+    sys.exit(1 if errors or status != "200 OK" else 0)
+node = hub["node"]
+if query.startswith("mutation"):
+    how = hub.get("send")
+    if how == "lost-before":
+        print("error connecting to api.github.com", file=sys.stderr)
+        sys.exit(1)
+    if isinstance(how, dict):
+        answer(how.get("data"), how.get("status", "200 OK"), how.get("errors"))
+    closes = "closeIssue" in query
+    node.update(state="CLOSED" if closes else "OPEN", stateReason=variables.get("reason") if closes else "REOPENED", updatedAt=f"2030-03-0{hub['n']}T10:00:00Z")
+    hub["n"] += 1
+    with open(home + "/hub.json", "w") as f:
+        json.dump(hub, f)
+    if how == "lost":  # done there, and the answer never came
+        sys.exit(1)
+    if how == "slow":
+        time.sleep(3)
+    answer({"closeIssue" if closes else "reopenIssue": {"issue": node}})
+if hub.get("away"):
+    print("error connecting to api.github.com", file=sys.stderr)
+    sys.exit(1)
+if "search(" in query:
+    none = {"issueCount": 0, "nodes": []}
+    answer({"asked": none, "mine": none, "given": {"issueCount": 1, "nodes": [node]} if node and node["state"] == "OPEN" else none})
+answer({"viewer": {"login": "sam-example"}, **{f"r{k[1:]}": {"issueOrPullRequest": node} for k in variables if k[0] == "k"}})
+'''
+
+
 def pr(n=4, repo="Example/Garden", **more):
     return {"__typename": "PullRequest", "number": n, "title": f"PR {n}", "url": f"https://github.com/{repo}/pull/{n}", "updatedAt": "2030-02-22T10:00:00Z", "state": "OPEN",
             "isDraft": False, "reviewDecision": None, "viewerDidAuthor": True, "author": {"login": "sam-example"}, "repository": {"nameWithOwner": repo}, **more}
@@ -837,22 +879,215 @@ class GitHub(Home):
         if not any(os.path.exists(f"{p}/gh") for p in self.env["PATH"].split(":")):
             ends(1)
 
-    def test_it_cannot_change_anything(self):
-        """It only ever asks: no `mutation`, no other part of `gh`, and `change` isn't one of its calls."""
+    def test_reading_changes_nothing(self):
+        """Every call that reads only asks, and there is no verb besides `change` that does more."""
         self.says({"viewer": {"login": "x"}, **self.lists(), "r0": None}, errors=[{"type": "NOT_FOUND", "path": ["r0"]}])
         for args in (["about"], ["list"], ["read", "github:a/b#1"], ["ref-of", "https://github.com/a/b/pull/1"]):
             self.run_it(*args)
-        for args in (["change", "github:a/b#1", "done"], ["merge", "github:a/b#1"], []):
+        for args in (["merge", "github:a/b#1"], ["approve", "github:a/b#1"], ["comment", "github:a/b#1"], []):
             self.run_it(*args, code=2)
-        self.assertEqual(self.run_it("about")["can"], {})
+        self.assertEqual(self.run_it("about")["can"], {"done": None, "reopen": None})
         for call in self.sent():
             self.assertEqual(call["argv"], ["api", "graphql", "--include", "--input", "-"])
             self.assertRegex(json.loads(call["sent"])["query"], r"\A(query|fragment)\b")
         self.assertEqual(len(self.sent()), 2)
         with open(f"{ROOT}/sources/github") as f:
             code = f.read()
-        self.assertNotRegex(code, re.compile(r"mutation|addComment|mergePull|addPullRequestReview|closeIssue|pr merge|pr review|-X|--method", re.I))
-        self.assertEqual(code.count("subprocess."), 1)
+        self.assertNotRegex(code, re.compile(r"addComment|mergePull|MergeQueue|AutoMerge|PullRequestReview|updateIssue|updatePull|closePullRequest|deleteIssue|pr merge|pr review|-X|--method", re.I))
+        self.assertEqual(re.findall(r"\{ (\w+)\(input:", code), ["closeIssue", "reopenIssue"])  # all that it can send that changes something
+        self.assertEqual(code.count("mutation("), 2)
+        self.assertEqual(code.count("subprocess.run("), 1)
+        self.assertNotRegex(code, r"Popen|os\.system|os\.exec|check_output")
+
+    # --- closing and reopening an issue ---
+
+    def hub(self, node=None, **more):
+        """A made-up GitHub with one issue (or pull request) in it."""
+        with open(f"{self.home}/bin/gh", "w") as f:
+            f.write(MADE_GITHUB)
+        with open(f"{self.home}/hub.json", "w") as f:
+            json.dump({"node": node if node is not None else issue(3, id="I_made_up"), "n": 1, **more}, f)
+
+    def there(self):
+        with open(f"{self.home}/hub.json") as f:
+            return json.load(f)["node"]
+
+    def hub_set(self, **more):
+        with open(f"{self.home}/hub.json") as f:
+            hub = json.load(f)
+        hub.update(more)
+        with open(f"{self.home}/hub.json", "w") as f:
+            json.dump(hub, f)
+
+    def changes(self):
+        if not os.path.exists(f"{self.home}/gh-calls"):
+            return []
+        return [c for c in map(lambda x: json.loads(x["sent"]), self.sent()) if c["query"].startswith("mutation")]
+
+    def change(self, what="done", value=None, version=None, press="press-1", ref="github:example/garden#3", code=0, who=None):
+        env = dict(self.env, SOURCE="github", **(who or {}))
+        r = subprocess.run([f"{ROOT}/sources/github", "change", ref, what], input=json.dumps({"value": value, "version": version, "press": press}), capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(r.returncode, code, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        return json.loads(r.stdout) if not code else r
+
+    def test_an_issue_says_what_may_be_done_and_a_pull_request_nothing(self):
+        self.says({"viewer": {"login": "x"}, "r0": {"issueOrPullRequest": issue(1)}, "r1": {"issueOrPullRequest": issue(2, state="CLOSED")}, "r2": {"issueOrPullRequest": pr(3)},
+                   "r3": {"issueOrPullRequest": pr(4, state="CLOSED")}, "r4": None})
+        got = self.run_it("read", *(f"github:example/garden#{n}" for n in range(1, 6)))
+        self.assertEqual([i.get("can") for i in got], [{"done": None}, {"reopen": None}, {}, {}, None])
+
+    def test_close_and_undo(self):
+        self.hub()
+        got = self.change(version="2030-02-21T10:00:00Z")
+        self.assertEqual((got["outcome"], got["item"]["state"], got["item"]["says"]), ("done", "done", "Closed"))
+        self.assertEqual(got["undo"], {"what": "reopen", "value": None, "version": "2030-03-01T10:00:00Z"})
+        self.assertEqual(self.changes()[0]["variables"], {"id": "I_made_up", "reason": "COMPLETED"})
+        back = self.change("reopen", version=got["undo"]["version"], press="press-2")
+        self.assertEqual((back["outcome"], back["item"]["state"], self.there()["state"]), ("done", "open", "OPEN"))
+        self.assertEqual(back["undo"], {"what": "done", "value": None, "version": "2030-03-02T10:00:00Z"})
+        self.assertEqual(len(self.changes()), 2)
+
+    def test_one_that_was_not_planned_is_put_back_as_it_was(self):
+        self.hub(issue(3, id="I_made_up", state="CLOSED", stateReason="NOT_PLANNED"))
+        got = self.change("reopen")
+        self.assertEqual(got["undo"]["value"], {"reason": "not planned"})
+        again = self.change("done", value=got["undo"]["value"], version=got["undo"]["version"], press="press-2")
+        self.assertEqual((again["outcome"], self.there()["stateReason"]), ("done", "NOT_PLANNED"))
+        for wrong in ({"reason": "because"}, {"title": "x"}, "x", ["x"]):
+            self.hub()
+            self.assertEqual(self.change(value=wrong, press=f"w{wrong}")["outcome"], "not possible", wrong)
+
+    def test_an_issue_that_changed_meanwhile_is_left_alone(self):
+        self.hub()
+        got = self.change(version="2030-01-01T00:00:00Z")
+        self.assertEqual((got["outcome"], got["item"]["state"], got.get("undo")), ("changed meanwhile", "open", None))
+        self.assertEqual((self.changes(), self.there()["state"]), ([], "OPEN"))
+
+    def test_away_before_it_is_sent_is_surely_not_sent(self):
+        self.hub(away=True)
+        self.change(code=3)
+        self.assertEqual(self.changes(), [])
+        with open(f"{self.home}/bin/gh", "w") as f:
+            f.write(GH)
+        self.says(status="401 Unauthorized", code=1)  # also not signed in
+        self.change(code=4)
+
+    def test_a_lost_answer_is_unsure_and_the_same_press_sends_nothing_again(self):
+        for how in ("lost", "lost-before", {"status": "502 Bad Gateway"}, {"data": {"closeIssue": None}, "errors": [{"type": "SOMETHING"}]}):
+            with self.subTest(how=how):
+                self.hub(send=how)
+                self.change(press=f"p {how}", code=1)
+                self.hub_set(send=None)
+                sent = len(self.changes())
+                if how == "lost":  # it had gone through, and a look says so
+                    self.assertEqual(self.change(press=f"p {how}")["outcome"], "done")
+                else:
+                    self.change(press=f"p {how}", code=1)
+                self.assertEqual(len(self.changes()), sent)
+
+    def test_what_github_surely_did_not_do(self):
+        self.hub(send={"data": {"closeIssue": None}, "errors": [{"type": "FORBIDDEN"}]})
+        self.assertEqual(self.change()["outcome"], "not possible")
+        for how in ({"status": "429 Too Many Requests"}, {"status": "401 Unauthorized"}, {"data": None, "errors": [{"type": "RATE_LIMITED"}]}):
+            self.hub(send=how)
+            r = self.change(press=f"p {how}", code=4 if "401" in how.get("status", "") else 3)
+            self.assertEqual(r.stdout, "")
+            self.hub_set(send=None)
+            self.assertEqual(self.change(press=f"p {how}")["outcome"], "done", how)  # nothing went, so the press counts as not used
+
+    def test_a_press_sent_twice_is_done_once(self):
+        self.hub()
+        first = self.change(version="2030-02-21T10:00:00Z")
+        twice = self.change(version="2030-02-21T10:00:00Z")
+        self.assertEqual((first["outcome"], twice["outcome"], len(self.changes())), ("done", "done", 1))
+        self.assertEqual(twice["undo"], first["undo"])
+        kept = f"{self.home}/.local/state/gi/presses/github.json"
+        self.assertEqual(stat.S_IMODE(os.stat(kept).st_mode), 0o600)
+        with open(kept) as f:
+            self.assertNotRegex(f.read(), "garden|Issue")  # no name of a repo and no words
+
+    def test_two_at_once_send_once(self):
+        self.hub(send="slow")
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            got = list(pool.map(lambda _: self.change(), range(2)))
+        self.assertEqual(([g["outcome"] for g in got], len(self.changes())), (["done", "done"], 1))
+
+    def test_one_that_is_so_already_gets_nothing_sent(self):
+        self.hub(issue(3, id="I_made_up", state="CLOSED"))
+        self.assertEqual(self.change()["outcome"], "done")
+        self.assertEqual(self.changes(), [])
+
+    def test_a_pull_request_a_stranger_id_and_other_verbs_send_nothing(self):
+        self.hub(pr(3, id="PR_made_up"))
+        for what in ("done", "reopen"):
+            self.assertEqual(self.change(what, press=what)["outcome"], "not possible")
+        for what in ("merge", "approve", "comment", "add", "forget", "change", "restore"):
+            self.change(what, press=what, code=2)
+        self.hub({})
+        self.assertEqual(self.change(press="gone")["outcome"], "not possible")
+        for ref in ("github:a/b", 'github:a"/b#1', "other:a/b#1", "github:a/b#1 x"):
+            self.assertEqual(self.change(ref=ref, press=ref)["outcome"], "not possible", ref)
+        self.assertEqual(self.changes(), [])
+
+    def test_a_session_and_another_agent_are_refused_by_the_program_too(self):
+        self.hub()
+        for who in ({"CLAUDECODE": "1"}, {"CLAUDE_CODE_SESSION_ID": "x"}, {"CODEX_THREAD_ID": "x"}, {"GI_JOB": "1"}):
+            self.change(who=who, code=2)
+        self.assertFalse(os.path.exists(f"{self.home}/gh-calls"))
+
+    def github(self, **setting):
+        self.set = {"github": {"run": "sources/github", "level": "personal", "keep": True, **setting}}
+        self.settings()
+
+    def test_close_through_items_and_the_command_that_undoes_it(self):
+        self.hub()
+        self.github()
+        got = json.loads(self.items("done", "github:example/garden#3", "--version=2030-02-21T10:00:00Z", "--press=press-1", "--json", who="person"))
+        self.assertEqual((got["outcome"], got["item"]["state"], got["undo"]["what"]), ("done", "done", "reopen"))
+        said = self.items("reopen", "github:example/garden#3", f"--version={got['undo']['version']}", who="person")
+        self.assertIn("Reopened", said)
+        self.assertIn("to undo it: items done 'github:example/garden#3' --version=", said)
+        self.hub(issue(3, id="I_made_up", state="CLOSED", stateReason="NOT_PLANNED"))
+        said = self.items("reopen", "github:example/garden#3", who="person")
+        self.assertIn("'reason=not planned'", said)
+        self.items("done", "github:example/garden#3", "reason=not planned", who="person")
+        self.assertEqual(self.there()["stateReason"], "NOT_PLANNED")
+
+    def test_away_through_items(self):
+        self.hub(away=True)
+        self.github()
+        got = json.loads(self.items("done", "github:example/garden#3", "--json", who="person", code=1))
+        self.assertEqual((got["outcome"], self.changes()), ("surely not sent", []))
+
+    def test_unsure_through_items_looks_again_and_sends_nothing(self):
+        self.hub(send="lost")
+        self.github()
+        got = json.loads(self.items("done", "github:example/garden#3", "--json", who="person", code=1))
+        self.assertEqual((got["outcome"], got["item"]["state"], got["undo"], len(self.changes())), ("unsure", "done", None, 1))
+
+    def test_a_session_is_refused(self):
+        self.hub()
+        self.github()
+        for who in ("session", "agent"):
+            for what in ("done", "reopen"):
+                self.assertIn("Nothing was changed", self.items(what, "github:example/garden#3", who=who, code=1, both=True))
+        self.assertEqual(self.changes(), [])
+        self.github(sessions=["done"])  # what the owner allows by the setting, and nothing more
+        self.items("reopen", "github:example/garden#3", who="session", code=1, both=True)
+        self.items("done", "github:example/garden#3", who="agent", code=1, both=True)
+        self.assertEqual(self.changes(), [])
+
+    def test_read_only_is_the_way_back(self):
+        self.hub()
+        self.github(read_only=True)
+        self.assertIn("can't do that", self.items("done", "github:example/garden#3", who="person", code=1, both=True))
+        self.assertEqual(self.changes(), [])
+        source = sources.configured()[0][0]
+        self.assertEqual(sources.about(source)["can"], {})
+        self.assertEqual(on_topics.read([{"ref": "github:example/garden#3"}], "screen")["items"][0].get("can"), {})
+        self.github(read_only="yes")
+        self.assertEqual(sources.configured()[0], [])
 
     def test_through_items(self):
         self.set = {"github": {"run": "sources/github", "level": "personal", "keep": True}}

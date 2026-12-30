@@ -90,6 +90,8 @@ def read(held, place, now=None, fresh=False, turned=None):
         elif at is None:
             out.append({"ref": h["ref"], "url": address(h["ref"])})
         else:
+            if name in by and by[name].read_only and "can" in said:
+                said["can"] = {}  # also what a copy from before the setting says
             out.append({**said, "ref": h["ref"], "seen": at})  # after a repo is renamed still the id that the topic has
     for name, (level, why, _) in got.items():
         if why and items.may(blank(f"{name}:1", level), place) == "words":
