@@ -525,7 +525,11 @@ export class Topics {
     bar.child(view.button("news-list", `${list.length} with news`, (cx) => { this.news = !this.news; cx.notify(); }, this.news))
       .child(view.button("news-next", "Next new ›", (cx) => this.show(list[0].name, cx, list[0].key), true));
     out.child(bar);
-    if (this.news) out.child(v_flex().id("news").max_h(260).overflow_y_scrollbar().children(list.map((x) => this.row(`news-${x.name ?? `?${x.key}`}`, false, x.dot, x.title, x.project, `${x.n} new`, (cx) => this.show(x.name, cx, x.key)))));
+    if (this.news) {
+      const news = v_flex().id("news");
+      if (list.length > 5) news.h(260).overflow_y_scrollbar(); // Herdr's scrolling box takes its size from `h`, not from `max_h`
+      out.child(news.children(list.map((x) => this.row(`news-${x.name ?? `?${x.key}`}`, false, x.dot, x.title, x.project, `${x.n} new`, (cx) => this.show(x.name, cx, x.key)))));
+    }
   }
 
   /** The card that was opened is brought into the window, its top showing. Herdr scrolls the least it needs, which for a card taller
