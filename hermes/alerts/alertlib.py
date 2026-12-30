@@ -626,3 +626,24 @@ def home_assistant():
     base = private_settings.need("home_assistant_url") + "/api/"
     headers = {"Authorization": "Bearer " + env_file()["HA_TOKEN"].strip('"')}
     return lambda path="", timeout=20: urllib.request.urlopen(urllib.request.Request(base + path, headers=headers), timeout=timeout)
+
+
+def own_settings(**kinds):
+    """This check's entry in the settings, as the runner hands it over, with these values in it:
+    `own_settings(days=float, name=str, places=dict)`. One that is missing or of another kind stops the check with its
+    name: none has a built-in value."""
+    try:
+        entry = json.loads(os.environ.get("ALERT_SETTINGS") or "{}")
+    except ValueError:
+        entry = {}
+    for name, kind in kinds.items():
+        value = entry.get(name)
+        if kind is float:  # NaN and true would compare without a word and keep the check quiet
+            ok, word = type(value) in (int, float) and -1e18 < value < 1e18, "a number"
+        elif kind is str:
+            ok, word = isinstance(value, str) and bool(value.strip()), "words"
+        else:
+            ok, word = isinstance(value, dict) and bool(value) and all(isinstance(v, str) and v.strip() for v in value.values()), "a set of names"
+        if not ok:
+            sys.exit(f"this alert's settings need {name!r} ({word})")
+    return entry
