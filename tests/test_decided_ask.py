@@ -21,7 +21,6 @@ class Page(Scene):
         super().setUp()
         self.path = os.path.join(self.vault, "areas", "home", "paint", "decisions.md")
         self.put(self.path, FILE)
-        self.ts.tell_beside = lambda ids: None  # the test says when they are told
 
     def text(self):
         with open(self.path, newline="") as f:
