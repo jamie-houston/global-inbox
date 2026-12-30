@@ -4077,7 +4077,7 @@ def close_old():
 
 # --- email --------------------------------------------------------
 
-MAIL_ID = r"(dated:)?[A-Za-z0-9]{1,40}"
+MAIL_ID = r"(?:dated:)?[A-Za-z0-9]{1,40}"
 TRIAGE_LOG = "_hermes/logs/gmail-triage.md"
 
 
