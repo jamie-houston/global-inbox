@@ -1,4 +1,5 @@
 """One test command and the rehearsal before an install: `global-inbox` in a made-up home."""
+import fcntl
 import json
 import os
 import shutil
@@ -87,6 +88,27 @@ class OneRun(Scene):
                 self.assertIn("A test failed: tests/test_a_bad.py.", out.splitlines()[-1])
         self.assertEqual(self.read(f"{self.home}/ran"), "bb")
         self.assertEqual(self.live(), ["one\n", "one\n", "one\n"])
+
+    def test_a_run_split_over_machines_runs_every_file_once_and_those_alone_stay_alone(self):
+        names = [f"test_{c}.py" for c in "abcdefg"] + ["hermes/test_h.py", *one_run.ALONE]
+        seconds = {n: 40 for n in names} | {"test_a.py": 400}
+        seconds.pop("test_b.py")  # a file nobody has timed
+        parts = [one_run.part(names, seconds, i, 3) for i in (1, 2, 3)]
+        self.assertEqual(sorted(sum(parts, [])), sorted(names))
+        self.assertEqual([one_run.part(names, seconds, i, 3) for i in (1, 2, 3)], parts)  # each machine works it out alike
+        load = [sum(seconds.get(n, 40) / (one_run.ALONE_SIDE if n in one_run.ALONE else one_run.SIDE) for n in p) for p in parts]
+        self.assertLess(max(load) - min(load), 60, load)
+
+    def test_one_part_runs_only_its_files_and_counts_for_no_install(self):
+        for name in "ab":
+            self.write(f"{self.repo}/tests/test_{name}.py", f"open({self.home + '/ran'!r}, 'a').write({name!r})\n" + ONE)
+        self.commit("two")
+        for i in (1, 2):
+            p = self.begin("test", "--part", f"{i}/2", cwd=self.repo)
+            self.assertEqual(p.wait(60), 0, p.said())
+        self.assertEqual(sorted(self.read(f"{self.home}/ran")), ["a", "b"])
+        self.assertFalse(os.path.exists(f"{self.home}/.local/state/global-inbox/passed"))
+        self.assertEqual(self.begin("test", "--part", "3/2", cwd=self.repo).wait(60), 2)
 
     def test_a_file_in_which_no_test_ran_fails(self):
         start = "import unittest\nclass T(unittest.TestCase):\n"
@@ -201,6 +223,27 @@ class OneRun(Scene):
             self.assertEqual(p.wait(timeout=60), 0, p.said())
         self.assertEqual(self.log(), ["A start", "A end", "C start", "C end", "B start", "B end"])
 
+    def test_the_files_that_run_alone_run_after_the_others_and_as_many_at_a_time_as_is_set(self):
+        at = self.folder("A", self.slow_test("A"))
+        for name in ("gi", "said"):  # two of `ALONE`
+            self.write(f"{at}/tests/test_{name}.py", self.slow_test(name))
+        run = self.begin("test", cwd=at)
+        self.until(lambda: "A start" in self.log())
+        time.sleep(1.5)  # long enough for one of the others to start, if it would
+        self.assertEqual(self.log(), ["A start"])
+        self.write(f"{self.home}/go", "")
+        self.assertEqual(run.wait(timeout=60), 0, run.said())
+        os.remove(f"{self.home}/go")
+        os.remove(f"{self.home}/log")
+        os.remove(f"{at}/tests/test_a.py")
+        run = self.begin("test", cwd=at)
+        at_once = min(one_run.ALONE_SIDE, 2)  # also right once it is put back to 1
+        self.until(lambda: len(self.log()) >= at_once, 20)
+        time.sleep(1.5)
+        self.assertEqual(sorted(self.log()), ["gi start", "said start"][:at_once])
+        self.write(f"{self.home}/go", "")
+        self.assertEqual(run.wait(timeout=60), 0, run.said())
+
     def test_a_killed_run_does_not_leave_the_queue_shut(self):
         first = self.begin("test", cwd=self.folder("A", self.slow_test("A")))
         self.until(lambda: "A start" in self.log())
@@ -264,6 +307,45 @@ class PassedRun(Scene):
         self.assertIn("TESTS SKIPPED", r.stdout, r.stdout + r.stderr)
         self.assertIn(os.path.realpath(self.repo), r.stdout.split("TESTS SKIPPED")[1].split("\n")[0])
         self.assertEqual(self.ran(), 1)
+
+    def test_an_install_that_skips_the_tests_does_not_wait_for_a_run(self):
+        self.suite()
+        self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
+        run = self.begin("test", cwd=self.folder("B", self.slow_test("B")))
+        self.until(lambda: "B start" in self.log())
+        install = self.begin("install", "mac")
+        self.assertEqual(install.wait(timeout=30), 0, install.said())
+        self.assertIn("TESTS SKIPPED", install.said())
+        self.assertNotIn("B end", self.log())
+        self.write(f"{self.home}/go", "")
+        self.assertEqual(run.wait(timeout=60), 0, run.said())
+
+    def test_an_install_that_skips_the_tests_still_waits_for_another_install(self):
+        self.suite()
+        self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
+        os.makedirs(f"{self.home}/.local/state/global-inbox", exist_ok=True)
+        with open(f"{self.home}/.local/state/global-inbox/test-one-install", "a") as another:
+            fcntl.flock(another, fcntl.LOCK_EX)
+            install = self.begin("install", "mac")
+            self.until(lambda: "waiting:" in install.said())
+            time.sleep(1.5)
+            self.assertIsNone(install.poll(), install.said())
+        self.assertEqual(install.wait(timeout=60), 0, install.said())
+
+    def test_a_passed_whole_run_keeps_each_files_seconds(self):
+        self.suite()
+        kept = f"{self.home}/.local/state/global-inbox/whole-runs.jsonl"
+        self.assertEqual(self.begin("test", "--part", "1/1", cwd=self.repo).wait(60), 0)
+        self.assertFalse(os.path.exists(kept))  # a part is no whole run
+        for _ in range(2):
+            self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
+        runs = [json.loads(line) for line in self.read(kept).splitlines()]
+        self.assertEqual([sorted(r["files"]) for r in runs], [["test_a.py"]] * 2)
+        self.assertLessEqual({"at", "seconds", "sid"}, set(runs[0]))
+        self.write(f"{self.repo}/tests/test_b.py", "raise SystemExit('no')\n")
+        self.commit("a bad one")
+        self.assertEqual(self.tool("test", cwd=self.repo).returncode, 1)
+        self.assertEqual(len(self.read(kept).splitlines()), 2)
 
     def test_one_byte_more_and_the_install_runs_everything(self):
         self.suite()

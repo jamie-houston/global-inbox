@@ -14,6 +14,7 @@ What runs on the Mac is a numbered copy of a commit, so saving a file here chang
   test             run every tests/test_* and tests/hermes/test_* file of the worktree it is typed in (else of the copy it is in), as the
                    installs do: on a copy, side by side, one whole run at a time on this Mac, an install first in line. A run that passed counts for
                    `install mac` of exactly the same files for 24 hours (docs/testing.md)
+  test --part I/N  only the I-th of N parts of those files, split by time: for a run over N machines (.github/workflows/check.yml). Counts for no install
   test --tell      the same run by itself, for a review that ends its turn: the front desk hears how it ended, and only a failure
                    is typed into the session that started it
                 Both forms of `check` also compare the Mac with Hermes and the phone's page: differences are notes, never broken
@@ -77,6 +78,10 @@ RULES = f"{os.path.dirname(at_home.INBOX)}/hermes"  # rules, prompts and skills 
 HERMES = (settings.get("server.hosts") or [settings.Unset("server.hosts")])[0]
 GI_USER = settings.Unset("server.hosts") if isinstance(HERMES, settings.Unset) else f"gi@{HERMES.split('@')[-1]}"  # who has `gi` there once `tools/gi-user` ran; until then it is HERMES's
 APPLY = ".hermes/releases/apply"
+
+
+class Again(Exception):
+    """A commit came in while an install waited for a run's turn; nothing live has changed yet."""
 
 
 class Stop(Exception):
@@ -299,35 +304,53 @@ def said_of(file, out):
     return f"--- {file}\n" + "\n".join(blocks[:60] or lines[-60:])
 
 
-def run_tests(copy, only=None, folder="tests", also=()):
+def run_tests(copy, only=None, folder="tests", also=(), part=None):
     """Each file locked, in a throwaway HOME with stand-ins, so no test can reach a real session, front desk or Hermes; side by side
-    (tools/one_run.py). Every file runs, also after one failed. `only`: just these test files. `also`: folders in `folder` whose files run too."""
+    (tools/one_run.py). Every file runs, also after one failed. `only`: just these test files. `also`: folders in `folder` whose files run too.
+    `part`: (i, n), only the i-th of n parts of them, split by the seconds in tools/test_seconds.json."""
     names, node = one_run.files(copy, folder, only), shutil.which("node")
     names += [f"{sub}/{name}" for sub in also for name in one_run.files(copy, f"{folder}/{sub}", only)]
+    if part:
+        with open(f"{copy}/tools/test_seconds.json", encoding="utf-8") if os.path.exists(f"{copy}/tools/test_seconds.json") else io.StringIO("{}") as f:
+            names = one_run.part(names, json.load(f), *part)
+        print(f"part {part[0]} of {part[1]}: {len(names)} test file(s).", flush=True)
     if not node and any(n.endswith(".mjs") for n in names):
         raise Stop("node isn't on PATH, so the tests can't run")
-    began = time.monotonic()
-    failed, missed = one_run.run(copy, folder, names, node, said_of, stand_ins=("hc", at_home.DESK, "ssh", "claude", "herdr", "herdr-app"))
+    began, took = time.monotonic(), {}
+    failed, missed = one_run.run(copy, folder, names, node, said_of, ("hc", at_home.DESK, "ssh", "claude", "herdr", "herdr-app"), took)
     print(f"{len(names)} test file(s) in {time.monotonic() - began:.0f} seconds, {len(failed)} failed.", flush=True)
     if failed:  # the person reads the end: what failed, then the names
         raise Stop("\n\n".join(failed[n] for n in sorted(failed))
                    + f"\n\nA test failed: {', '.join(f'{folder}/{n}' for n in sorted(failed))}. Nothing live changed.")
+    if folder == "tests" and not only and not part:
+        one_run.keep_seconds(took, time.monotonic() - began)
     return len(names), missed
 
 
+def said_skipped(run, head):
+    print(f"TESTS SKIPPED at the install of {head[:7]}: these exact files, with this Python and node, passed a whole run of "
+          f"{run['files']} test files at {datetime.datetime.fromtimestamp(run['at']):%Y-%m-%d %H:%M} in {run['root']} "
+          f"({run['seconds']} seconds).", flush=True)
+
+
 def tests_of_an_install(tried, head):
-    """Run them, unless exactly these files passed a whole run in the last 24 hours (`global-inbox test` writes that down)."""
+    """Run them, unless exactly these files passed a whole run in the last 24 hours (`global-inbox test` writes that down).
+    Only running them takes a run's turn."""
     key = one_run.fingerprint(tried, shutil.which("node"))
     run, why = one_run.trusted(key, ROOT)
     if run:
-        print(f"TESTS SKIPPED at the install of {head[:7]}: these exact files, with this Python and node, passed a whole run of "
-              f"{run['files']} test files at {datetime.datetime.fromtimestamp(run['at']):%Y-%m-%d %H:%M} in {run['root']} "
-              f"({run['seconds']} seconds).", flush=True)
-        return
-    if why:
-        print(f"the tests run: {why}", flush=True)
-    one_run.forget(key)
-    run_tests(tried)
+        return said_skipped(run, head)
+    with one_run.queue("`install mac`", install=True):
+        if git("rev-parse", "HEAD") != head:
+            raise Again
+        run, why = one_run.trusted(key, ROOT)  # the run that had the turn may have been of these files
+        if not run:
+            if why:
+                print(f"the tests run: {why}", flush=True)
+            one_run.forget(key)
+            run_tests(tried)
+            return
+    said_skipped(run, head)
 
 
 def worktree():
@@ -340,7 +363,7 @@ def worktree():
     return here
 
 
-def test(at=None):
+def test(at=None, part=None):
     """Every test of the worktree this was typed in (how `gi` tests an agent's changes to this repo), on the same kind of
     copy an install makes."""
     if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:  # `nohup … &` leaves Ctrl-C ignored in every child, and a test sends one
@@ -354,13 +377,15 @@ def test(at=None):
         key = one_run.fingerprint(f"{work}/copy", shutil.which("node"))
         one_run.forget(key)
         began = time.monotonic()
-        count, missed = run_tests(f"{work}/copy", also=("hermes",))  # Hermes's tests too, which only `install hermes` ran otherwise
+        count, missed = run_tests(f"{work}/copy", also=("hermes",), part=part)  # Hermes's tests too, which only `install hermes` ran otherwise
         # skipped for want of a git or a browser, or behind a fence: that isn't a whole run
-        if missed or not os.path.isdir(f"{work}/copy/.git"):
+        if part:
+            print(f"one part of {part[1]}, with {missed} test(s) skipped: no whole run, so it doesn't count for an install.")
+        elif missed or not os.path.isdir(f"{work}/copy/.git"):
             print(f"{missed} test(s) were skipped, or there is no git here, so this run doesn't count for an install.")
         else:
             one_run.write_passed(key, ROOT, root, count, time.monotonic() - began)
-    print("All tests passed.")
+    print("All tests of this part passed." if part else "All tests passed.")
 
 
 def tell(text, sid=None):
@@ -899,9 +924,10 @@ def install(new_values=False):
     # Nothing is uncommitted, so the repo's own file is the commit's.
     own, head = f"{REPO}/bin/global-inbox", git("rev-parse", "HEAD")
     if os.path.realpath(own) == os.path.realpath(__file__) or not os.path.exists(own) or git("status", "--porcelain"):
-        with one_run.queue("`install mac`", install=True):  # from the start: the number to give is read once the turn is this one's
+        with one_run.one_install():  # from the start: the number to give is read once the turn is this one's
             if git("rev-parse", "HEAD") == head:
-                return install_in_turn(new_values)
+                with contextlib.suppress(Again):
+                    return install_in_turn(new_values)
         print("a commit came in while this waited for its turn, so it begins again, with that one's own installer.")
     sys.stdout.flush()
     os.execv(sys.executable, [sys.executable, own, "install", "mac"] + ["--new-values"] * new_values)
@@ -1277,7 +1303,7 @@ def check_hermes():
 
 
 def install_hermes():
-    with one_run.queue("`install hermes`", install=True):
+    with one_run.one_install(), one_run.queue("`install hermes`", install=True):
         install_hermes_in_turn()
 
 
@@ -1445,6 +1471,9 @@ def main(argv):
                ("test", "--tell"): test_and_tell,
                ("check", "--report"): lambda: check(report=True, compare=True),
                ("timer", "on"): lambda: timer(True), ("timer", "off"): lambda: timer(False)}.get(tuple(argv))
+    found = re.fullmatch(r"test --part ([1-9]\d?)/([1-9]\d?)", " ".join(argv))
+    if found and int(found[1]) <= int(found[2]):
+        command = lambda: test(part=(int(found[1]), int(found[2])))
     if argv[:1] == ["install"] and sorted(argv[1:]) == ["hermes", "mac"]:
         command = lambda: install_both(*argv[1:])
     if argv[:1] == ["test-watch"] and len(argv) == 3:  # these two are how `test --tell` starts its own run

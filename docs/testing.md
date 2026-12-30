@@ -19,10 +19,15 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
   of an agent's change.
 - The command you type is the installed one. After a change to the runner itself (`tools/one_run.py`), type `./bin/global-inbox test`.
 - Each file runs locked, in a home folder and a copy of the code of its own, with its own `TMPDIR`. Four run side by side; those in
-  `ALONE` (`tools/one_run.py`) run one at a time after them. A new file that fails only beside others goes there.
+  `ALONE` (`tools/one_run.py`) run two at a time after them (`ALONE_SIDE`; 1 is one at a time). A new file that fails only beside others goes there.
+- `global-inbox test --part 2/5` runs one of five parts of them, so that five machines can share a run
+  (`.github/workflows/check.yml`). The split goes by the seconds in `tools/test_seconds.json`; a file that isn't in it counts as a
+  middle one. A part counts for no install.
 - A line per file with its seconds and how many of its tests were skipped, the output of each that failed, exit code 1 if any did.
+  A whole run that passed keeps each file's seconds, a line in `~/.local/state/global-inbox/whole-runs.jsonl`.
   Every file runs, every time. A file in which no test ran (empty, none in it, every one skipped) fails.
-- **One whole run at a time on this Mac.** Another one says it waits and starts by itself; an install goes before any that waits.
+- **One whole run at a time on this Mac.** Another one says it waits and starts by itself; an install that has to run the tests goes
+  before any that waits. One that skips them waits for no run, only for another install.
   A killed run lets go. A run inside `gi`'s fence can't see the others and doesn't wait.
 - **A whole run that passed counts for exactly the same files.** `global-inbox test` writes it down under
   `~/.local/state/global-inbox/passed/`, by one hash of every file in the copy it ran, the macOS, the language, the Python and the node. `install mac` with the same
