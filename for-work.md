@@ -3,7 +3,115 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: all six patches are in, and the answers you asked for
+## Newest: your patch comes before Review
+
+**The order now:** 1. Your one-version patch, with Start at once in it. 2. Outlook mail. 3. Review. 4. The list of pull requests. Until the patch is in, each update there is a merge by hand. One patch from the newest `main` each time, as `git format-patch`, then stop.
+
+Your mail note is word for word the one answered under "Answers: mail" below. Your settings plan differs only in Start at once leaving its list of settings; "Answers: settings and updates plan" stands as it is.
+
+### Outlook mail: the shortest way there
+
+**What is there, and what is missing without a server** (read in the code, not tried):
+
+| Piece | Today | Needed |
+|---|---|---|
+| The list and card, `screens/task-list/mail.js`, `mail-lib.js` | Draws `shapes/dashboard-review-email.json` | Use as it is for drawing |
+| Where it gets the list | Over HTTP from the server's `dashboard`; `main.js` hides Mail without one | A local command that prints the same shape |
+| Links | `mail-lib.js` opens only Gmail's web address | The one address prefix your adapter names |
+| Reading the mailbox | `hermes/source_gmail.py`, on the server | Your adapter |
+| Sorting | `hermes/gmail-triage.py`: server paths and an outside model. `row`, `apply_rules`, `hold_dated`, and `match_rule` in `reviewlib.py`, stand by themselves | Copy those into `core/`, with tests |
+| `core/sources.py` | Runs your program with no server | Copy its runner and limits, not its contract: a mail item there never carries text |
+| Put off, Ask, the count of archived mail | Put off is kept on the server; Ask reads the server's list and says "Gmail tools" | Later |
+
+**First version: read, sort, show. It changes nothing in the mailbox.** Your program lists the inbox, `core/` sorts it by a rules file of senders and subjects, Overview shows the groups, and a card opens the mail in Outlook. It reads when Overview asks, not on a timer. Keep the mail in memory or in one file only you can read, and none of it in the record or a session.
+
+After that, one at a time: a model for what no rule names (if allowed); keep, archive and delete with Undo; a rule from one press; then timed runs, tasks from dated mail, put off and Ask.
+
+**Who builds what:** the general part is a patch to the public `core/` and `screens/`. The Outlook adapter stays in your own repo and is named by its full path, like a source. Nothing has to be built here first.
+
+**The contract**, all made up (your adapter gives Outlook's real address). In settings: `"mail": {"run": "FULL-PATH/outlook-mail"}`. Exit codes as in `core/sources.py`.
+
+```json
+// outlook-mail about
+{"link": "https://mail.example/", "can": []}
+// outlook-mail list
+{"complete": true, "mails": [
+  {"id": "a1", "thread": "t1", "sender": "Garden Club", "addr": "news@garden-club.example",
+   "subject": "This week", "sent": "2030-02-20T10:00:00+00:00", "snippet": "At most 400 characters.",
+   "link": "https://mail.example/mail/a1"}]}
+```
+
+Later `can` names `file`, `flag`, `trash` and `restore`, each called as `do ID WHAT`. Your program changes nothing it wasn't called to change.
+
+**Which of the six it needs first:** none strictly. The patch still goes first, as you touch the same screen files.
+
+**Find out before building:** (1) May an app or a session read that mailbox, and which way in (Microsoft Graph, a connector, Outlook on the Mac)? If no way is allowed, there is no version. (2) May mail text go to an outside AI? If not, everything above still works by rules. Only the model, and Ask on a mail, drop out; also keep sessions away from the list.
+
+### Start without a server: at once, without a tab
+
+Decided: no setting. This takes back answer 1 under "Your three questions" below. **With a server nothing moves:** Start goes to the desk, and "Start it here" still opens a tab and waits for `go`.
+
+**Already there:** `launch … --dispatched` takes the question dialog away; `tools/sessions.py` knows a `blocked` session and can end one with no tab; `skills/overview` already says to ask on cards.
+
+**New, or it breaks:**
+- `tools/sessions.py` has no call that starts without a tab (the desk here uses `hc run --bg`). Put it there, not in `task-session`.
+- A first session in a folder asks "Trust this folder?", and permission prompts have no card. Both now wait unseen, so the stuck check has to give such a session a tab. Test the trust prompt for real. Pass no permission mode; the person's own holds.
+- The message loses "wait for go" and must take over "no approved plan: a plan first" from `hand_over`.
+- The topic's line has to change on the press, and a second press must start nothing: lock as `hand_over` does.
+- Go to session: check that it opens a tab for a session that has none.
+- Closing: only after a report that isn't `--unfinished`, with no card waiting, and never one the person has opened.
+- `session_agent: devin`: Devin takes no `--dispatched` tool limits. Keep its tab unless you have tried it without one.
+- The skill `overview`, README step 4 (trust, `go`, "look at its tab") and `docs/overview.md` change.
+
+**Someone else's copy without a server gets this too.** A press now spends their plan with nothing on screen, so the release note says so.
+
+### The six differences
+
+| | | Home with a server |
+|---|---|---|
+| 1. An answer names the exact card | **Yes, adjusted** | Changes too |
+| 2. A plan's card is made again | **Yes, with 1 and the points below** | Changes too |
+| 3. A folder setting | **No:** `repo:` does it | No change |
+| 4. Install `view-details` | **Yes** | No change expected |
+| 5. Larger, darker details | **Yes** | Looks different |
+| 6. Your Devin adapter | **Send it** | A new agent, held back |
+
+**1.** Today the screen sends the card's key, so a yes can reach a newer card. Send the id. Keep the typed words filed under the key, so they survive a new card. `task-session answer KEY` by hand stays. A refused id must say "the plan changed, look again", not only "already replaced". The phone already names the exact card, and nothing changes for Hermes, so an older one is fine. Check what the local page sends.
+
+**2.** Today the card is made again only when someone answers it (`still_that_plan`). Doing it on a change is good, if:
+- the note has been still for a couple of minutes, or each save makes a card;
+- a missing note does nothing (a sync may be moving it);
+- a card that was put off stays put off: the new one has a new id, and the put-off would be lost;
+- words half typed on the phone come back when the press isn't taken;
+- the phone isn't told again for every remake. Check this on the server's side.
+
+A yes given just before a change stays as given: it was to the text shown.
+
+**3.** `project_folders` says where notes are looked for, not where sessions start. `repo: name` at the top of the project's note does that: a folder in `repos_folder`, or a link there to one elsewhere. A setting would be a second place for the same fact. Let the other program's file make the line or the link.
+
+**4.** It needs `share/list.txt` and `share/install.py`, with its links copied as real files.
+
+**5.** The Details tab already draws 13 as 15.5, so say which screen you changed. Keep dim for side notes.
+
+**6.** `main` has no `adapters/agent_devin.py`, so keep yours and send it. What `main` has for Devin is something else: a session's AI (`launch`, `tools/sessions_devin.py`), not a runner of jobs. Make it like `agent_codex.py`, with `CANT_ENFORCE` and `WAITS`, so it gets no real task before its name is in `cleared`.
+
+### Only for home, and your own repo
+
+**Already behind an adapter or a setting:** the Todoist store (`adapters/store_todoist.py`, not installed by `install.sh`), the server (`hub_ssh.py`, `ssh.py`), the dashboard's tasks, capture and jobs, tasks kept on the Mac (`own_tasks.py`), sources.
+
+**Not behind one:** all of `hermes/` (Gmail triage, alerts, dashboard), `room/`, `ask/`, the old panels, Mail and the Todoist links in the screens, and `task-session`, which calls server scripts by name, mostly `todoist-ops.py`, through one function, `hermes()`.
+
+**What the core lacks to take adapters from another repo:** `adapters/__init__.py` loads agents, stores and hubs only from its own folder, by name. Only a source and `launcher` can point at a program elsewhere. There is no contract for mail or alerts, the task calls are script names and not a contract, and a screen can't take a piece from outside.
+
+Whether home's code moves out isn't decided and needs a plan of its own. Nothing here promises it. Don't wait for it: name your programs by full path.
+
+### Your 12 tests
+
+I haven't seen your changes, so this is what each may give up.
+- **Change along:** `test_by_itself_start_opens_a_tab_as_before` in `test_start_to_desk`; expectations of a tab and `go` without a server elsewhere; the key sent with an answer (`test_plan.mjs`, `test_page_buttons`); the new panel and skill lines in `test_share_install`.
+- **Must hold:** `test_line` (what is installed stands by itself; its list of files may grow, its list of exceptions not); `test_homes` (one home per fact: mend the code); `test_sessions_swap` (sessions start only through the one file); `test_topic_presses` (no button is refused, each changes the line); `test_phone_press` (an old card takes no press); `test_links_and_reviews` (a review's Start never builds); the desk cases in `test_start_to_desk`; in `test_say` and `test_task_session`, who gets the words and what may answer.
+
+## Before that: all six patches are in, and answers on mail and settings
 
 **You can update now:** `git pull`, then `install.sh`. All six of your patches are on `main`. Where you had them yourself, take `main`'s version.
 
@@ -21,11 +129,11 @@ comes here. Answers go back by hand, as before: a zip with a note and patches. N
 
 **New here, each a switch in "Edit views", off at first:** Bigger cards, All live sessions, Pick a project once, Buttons at the left. Also a kind of view, `what=work`: every open topic with its sessions under it. `gi view Work what=work` makes it.
 
-**The order now:** 1. Review on a pull request, if it isn't sent yet. 2. The list of pull requests: Buttons at the left is on `main`, so it can start. 3. Start at once (below), small. After each: one patch from the newest `main`, a short note, and stop. The settings plan waits for the owner's yes. The buttons at the left become customizable next, built here: don't begin on that. Your list only has to be one more fixed list there.
+**The order is at the top now.** For the list of pull requests: Buttons at the left is on `main`, so nothing holds it up. The settings plan waits for the owner's yes. The buttons at the left become customizable now, built here: don't begin on that. Your list only has to be one more fixed list there. After each: one patch from the newest `main`, a short note, and stop. The settings plan waits for the owner's yes. The buttons at the left become customizable next, built here: don't begin on that. Your list only has to be one more fixed list there.
 
 ### Your three questions
 
-1. **Start without a server, at once and without a tab:** a setting, off unless named, so nobody else's copy changes. Don't keep it as a change of your own: it would clash at every update.
+1. **Start without a server, at once and without a tab:** no setting; see the top.
 2. **Start with `front_desk` set and no server:** it opens a session itself, as you want. It does so today.
 3. **A plan whose note is in Documents:** "Answer this one in Overview" is good enough. Don't build more for it.
 
@@ -101,7 +209,7 @@ In doubt: **keep**. Section 0 wins. Mail with a date to act by is flagged if due
 
 So keep your way back.
 
-**Settings screen at home too?** Yes, as you plan it: one link at the foot of Projects.
+**Settings screen at home too?** Yes. Where it opens from isn't settled: the owner finds the foot of Projects too buried and wants Edit views in the same screen. Build the list and the command first; the screen's place comes here once the owner has picked it.
 
 #### Patch 1
 
@@ -110,7 +218,7 @@ So keep your way back.
 - `local_page` opens a port and `tasks` changes where tasks are kept: say so beside the switch.
 - **The test for unlisted settings** has to see more than `settings.get`: there are direct reads of the file in `core/settings.py`, in the screens' JavaScript, in shell calls and in what `gi` reads. One that misses these gives false comfort.
 - `docs/install.md` has no settings table: it has a sample and written notes that say more than one line can. Keep them; let the test check that each name is there.
-- **More than needed:** "New since your update" with its own state file. A release note can name a new setting.
+- **"New since your update": keep it.** This side had called it more than needed; the owner wants it. After an update that brings a new setting, the person is told and picks a value there.
 - New files go in `share/list.txt`; a new command goes on the two lists in the tests.
 - Your list of names that switch something on is right. "Edit views" stays: good.
 
