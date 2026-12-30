@@ -75,7 +75,8 @@ function set(view, key, cx) {
   view.choosingPick = false;
   view.pickGone = null;
   view.topics.open = null; // a topic of the last project doesn't stay under the new one
-  if (view.railed && !view.sought && rail.lit(view) === "tasks") return rail.pickWork(view, key, cx);
+  const lit = view.railed && !view.sought ? rail.lit(view) : "";
+  if (lit === "tasks" || lit.startsWith("view:")) return rail.repick(view, key, lit, cx);
   if (view.word === "topics" && !view.sought) view.topics.show(null, cx, key, true);
   else {
     view.topics.proj = key;

@@ -102,3 +102,11 @@ export const changeArgs = (name, was, now) => ["view", "--", name, ...fields(was
 export const renameArgs = (from, to) => ["view", `--rename=${to}`, "--", from];
 export const placeArgs = (name, at) => ["view", `--place=${at + 1}`, "--", name];
 export const removeArgs = (name) => ["view", "--remove", "--", name];
+
+// --- the buttons at the left: `gi buttons` keeps their order, each a list that is always there or a saved view ---
+
+export const FIXED = new Map([["topics", "Overview"], ["sessions", "Sessions"], ["tasks", "Tasks"], ["messages", "Messages"], ["mail", "Mail"]]);
+export const START = [...FIXED.keys()];
+export const label = (entry) => FIXED.get(entry) ?? entry;
+/** The command that makes the row what it is now. `own`: it isn't the starting one. */
+export const rowArgs = (row, own) => (own ? ["buttons", "--", ...row.map(label)] : ["buttons", "--reset"]);

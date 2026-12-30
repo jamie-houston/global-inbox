@@ -197,10 +197,26 @@ export default class NeedsMe extends View {
   /** The switch "Buttons at the left", in Edit views. */
   showRail(on, cx) {
     this.rail = on;
+    this.views.shaping.part = "views";
+    if (on) cx.spawn(async (cx) => { await this.views.readStrip(); this.settle(cx); cx.notify(); });
     if (!on) {
       this.keptOpen = {};
       if (this.views.there?.work) this.views.there = null;
     }
+    this.save();
+    cx.notify();
+  }
+
+  /** "Edit", under the buttons at the left: Edit views, at the buttons. */
+  editButtons(cx) {
+    if (this.word !== "topics" || this.topics.opened) this.choose("topics", cx);
+    this.topics.inside = true;
+    this.pick = null;
+    const { shaping } = this.views;
+    shaping.shut();
+    shaping.open("edit");
+    shaping.part = "buttons";
+    this.settle(cx);
     this.save();
     cx.notify();
   }
@@ -364,7 +380,7 @@ export default class NeedsMe extends View {
     this.busy = new Map(Object.entries(s.busy ?? {}));
     this.asCards = !!s.cards;
     const { shaping, ...views } = s.views ?? {};
-    Object.assign(this.views, { list: null, error: null, on: "", draft: s.word === "tasks" && !views.on ? TASKS : null, ...views });
+    Object.assign(this.views, { list: null, error: null, strip: null, reds: null, on: "", draft: s.word === "tasks" && !views.on ? TASKS : null, ...views });
     Object.assign(this.views.shaping, shaping);
     this.views.sync();
     this.choosingAgent = s.choosingAgent ?? false;
@@ -626,11 +642,14 @@ export default class NeedsMe extends View {
         const on = set.cards !== false;
         this.popup = set.whosePopup === true;
         const names = ["questions", "queue", "status", "cards"], { turn } = this.views;
-        const got = await Promise.allSettled([this.json(["questions"]), this.json(["queue"]), this.json(["status"]), this.glance(), this.json(["view"])]);
+        const got = await Promise.allSettled([this.json(["questions"]), this.json(["queue"]), this.json(["status"]), this.glance(), this.json(["view"]), this.rail ? this.json(["buttons"]) : null]);
         if (read < this.shown) return;
         this.shown = read;
-        const views = got.pop(); // on its own: without it the lists are still whole
-        if (turn === this.views.turn) this.views.take(views);
+        const strip = got.pop(), views = got.pop(); // on their own: without them the lists are still whole
+        if (turn === this.views.turn) {
+          this.views.take(views);
+          this.views.takeStrip(strip);
+        }
         const data = { questions: null, queue: null, cards: null, board: null, failed: {} };
         got.forEach((r, n) => {
           if (names[n] === "status" && r.status !== "fulfilled") this.status = null; // no Start or Stop on what may be old
@@ -1082,6 +1101,7 @@ export default class NeedsMe extends View {
    *  is open stays open. One with words in its box stays too, so they are seen. */
   settle(cx) {
     pick.check(this);
+    this.views.countReds();
     rail.forget(this);
     if (this.data && this.handsOver(this.pick)) { // it is read in Details: only one whose answer is on its way stays, with its Undo
       const c = lib.card(this.data, this.pick, null);

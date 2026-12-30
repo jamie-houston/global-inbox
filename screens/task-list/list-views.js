@@ -29,7 +29,49 @@ export class Views extends Saved {
   }
 
   /** Is a list of topics and sessions shown? Then Herdr's live list is read, also with the list of all sessions off. */
-  get wantsLive() { return this.now?.what === "work"; }
+  get wantsLive() { return this.now?.what === "work" || !!this.view.railed && this.stripViews().some((v) => v.what === "work"); }
+
+  // --- the buttons at the left. `strip`: `gi buttons`, null: not read, or a gi that has none: the starting row ---
+
+  takeStrip(got) { this.strip = got.status === "fulfilled" && Array.isArray(got.value?.row) ? got.value : null; }
+  async readStrip() { this.takeStrip((await Promise.allSettled([this.view.rail ? this.view.json(["buttons"]) : null]))[0]); }
+  async read() {
+    await super.read();
+    await this.readStrip();
+  }
+  /** The views that have a button. */
+  stripViews() { return (this.strip?.row ?? []).map((e) => !shape.FIXED.has(e) && this.list?.find((v) => v.name === e)).filter(Boolean); }
+  onStrip(name) { return this.stripViews().some((v) => v.name === name); }
+
+  /** The red number of each view's button: what waits or is due among the things the view shows, counted as Overview's. Once for each reading. */
+  countReds() {
+    const { view } = this, { data } = view, glance = view.topics.data, on = view.railed ? this.stripViews() : [];
+    if (!data || !on.length) return (this.reds = null);
+    const at = Date.now(), today = lib.localToday(new Date(at)), p = view.picked;
+    const key = JSON.stringify([on, view.whose, [...view.closed], p, today]);
+    if (this.reds?.key === key && this.reds.data === data && this.reds.glance === glance) return;
+    const n = {}, kinds = new Map(), whole = this.whole(), seen = this.seen(), place = p && this.projects().find((x) => x.project === p);
+    const needs = lib.needs(data).filter((l) => lib.visible(l, view.whose) && !view.gone(l)), short = Object.keys(data.failed ?? {}).length;
+    const things = (what) => kinds.get(what) ?? kinds.set(what, lines.thingsOf(whole, at, rules.kinds(what)).filter(seen)).get(what);
+    for (const one of on) {
+      const v = p ? rules.inProject(one, { project: p, area: place?.area ?? "", active: !!place?.active }) : rules.tidy(one);
+      if (!v) { n[one.name] = ""; continue; } // it means nothing on that project's page
+      let found = [], ids;
+      if (v.what === "task" && !p) {
+        const { groups } = lib.taskList(data, shape.queryOf(shape.full(one)), { keep: view.taskKeep(one), open: new Map([["all", Infinity]]) });
+        const picks = new Map(things("task").map((x) => [x.id.slice(5), x.pick])); // a task of the list is named otherwise than its card
+        ids = new Set(groups.flatMap((g) => g.rows).flatMap((l) => [l.id, `c:t:${l.ref}`, picks.get(l.ref)]));
+      } else {
+        const wide = v.place || v.minutes ? { ...v, place: "", minutes: 0 } : v; // what is due and doesn't fit the place or time is shown too
+        found = things(v.what).filter((x) => rules.fits(v, x, today) || rules.isDue(x, today) && rules.fits(wide, x, today));
+        ids = new Set(found.map((x) => x.pick).filter(Boolean));
+      }
+      const red = needs.filter((l) => ids.has(l.id)), counted = new Set(red.map((l) => l.id));
+      const count = red.length + found.filter((x) => x.status === "needs" && !counted.has(x.pick)).length;
+      n[one.name] = count || short ? `${count}${short ? "?" : ""}` : "";
+    }
+    this.reds = { key, data, glance, n };
+  }
 
   /** The project whose own page is shown, {project, area, active}; null on any other page. */
   get here() {
@@ -47,9 +89,13 @@ export class Views extends Saved {
   pageRow() {
     const t = theme(), here = this.here, row = h_flex().id("views").w_full().flex_none().flex_wrap().gap(6).items_center().px(10).py(6);
     (this.list ?? []).forEach((v, n) => {
-      if (rules.inProject(v, here)) row.child(this.view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.pressHere(v, here.project, cx), this.lit(v), t));
+      if (rules.inProject(v, here) && !(this.view.railed && this.onStrip(v.name))) row.child(this.view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.pressHere(v, here.project, cx), this.lit(v), t));
     });
-    return row;
+    if (this.shaping.box !== "edit") return row;
+    const out = v_flex().w_full().flex_none().child(row);
+    this.shaping.editor(out, t);
+    this.shaping.foot(out);
+    return out;
   }
 
   pressHere(v, key, cx) {
@@ -104,6 +150,7 @@ export class Views extends Saved {
   /** All of them, on as many lines as it takes, and under them what is shown and the way to change it. */
   row() {
     const out = v_flex().w_full().flex_none().pb(4).border_b(1).border_color(theme().border).child(this.buttons());
+    if (this.view.railed && this.strip?.why) out.child(div().w_full().min_w(0).px(10).pt(4).text_size(12).text_color(theme().blocked).child(this.strip.why));
     this.shaping.draw(out);
     return out;
   }
@@ -200,6 +247,7 @@ export class Views extends Saved {
     if (this.shape && !(got ? got.d.n : this.table().n)) this.topicsInstead();
     this.outside();
     this.shaping.number();
+    this.countReds();
   }
 
   /** Under a view: what waits for a reply, finished, answered today and put off, folded. Kept as `ready` is, and by which card is open. */
