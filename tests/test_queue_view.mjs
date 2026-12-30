@@ -2,7 +2,9 @@
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as lib from "../screens/task-list/lib.js";
 import * as lines from "../screens/task-list/lines.js";
+import { LIST, phone } from "./page_fixture.mjs";
 
 const { rules } = lines, now = new Date(2026, 2, 10, 9, 0).getTime();
 const noon = (days) => new Date(2026, 2, 10 + days, 12, 0).getTime() / 1000;
@@ -31,4 +33,35 @@ test("the queue: by where it stands, planned by place over all projects", () => 
     ["Waiting", ["b2", "a3"], true, false], ["Done", ["a5", "b4"], true, false]]);
   assert.equal(rules.tidy({ what: "topic", group: "queue" }).group, "queue");
   assert.equal(rules.tidy({ what: "task", group: "queue" }).group, "project");
+});
+
+test("the Mac and the phone say the same words for the same topic, and fold what a queue folds", async () => {
+  const soon = Math.floor(Date.now() / 1000) + 26 * 3600, at = "2026-03-09T09:00:00Z";
+  const time = (more) => ({ left: "1 build left · about 1½ hours of work", counted: "A build is 40 min: a guess, not a promise.", ...more });
+  const steps = [{ n: 1, name: "Plan", done: true }, { n: 2, name: "Hang it", done: false, work: "about 1 hour" }];
+  const topic = (id, title, state, place, more) => ({ ...LIST.projects[0].topics[0], id, name: title, title, state, place, steps, tasks: [], page: { next: "", waits: "", answers: [], came: [], talk: [], since: at, new: 0, new_at: null }, ...more });
+  const topics = [topic("t1", "The door", "planned", 2, { time: time({ at: soon }) }), topic("t2", "The window", "planned", 1, { time: time({ at: soon }) }),
+    topic("t3", "The roof", "needs", 3, { line: "Which tiles?", time: { side: "your answer" } })];
+
+  const mac = lines.thingsOf({ glance: { projects: [{ project: "paint", topics }] } }, Date.now(), ["topic"]);
+  const view = rules.tidy({ what: "topic", group: "queue" }), got = lines.drawn(mac, view, { data: { glance: { projects: [] } } });
+  const shown = got.rows.filter((r) => r.id);
+  assert.deepEqual(shown.map((r) => [r.nr, r.title, r.sub, r.side]), [[1, "The window", "1 build left · about 1½ hours of work", "tomorrow"], [2, "The door", "1 build left · about 1½ hours of work", "tomorrow"]]);
+  assert.deepEqual(got.rows.filter((r) => r.fold).map((r) => [r.name, r.n, r.open]), [["Needs you", 1, false]]);
+  assert.equal(got.tucked, 1);
+
+  const list = { ...LIST, cards: [], lines: [{ ...LIST.lines[0], ids: [] }], views: [{ ...rules.PLAIN, name: "Queue", what: "topic", group: "queue" }], projects: [{ ...LIST.projects[0], topics }] };
+  const p = await phone({ list }), text = (code) => p.run(code).map((n) => n.textContent).join("\n");
+  await p.press("projectNodes()", "Queue");
+  const queue = text("projectNodes()");
+  for (const r of shown) assert.ok(queue.includes(`${r.nr}${r.title}${r.sub}paint${r.side}`), `${r.title} in ${queue}`);
+  assert.ok(queue.includes("Needs you · 1") && !queue.includes("Which tiles?"), queue);
+
+  const page = lib.topicView({ answers: [], off: {}, stands: { planned: "Planned" }, projects: [{ project: "paint", topics, cards: [], sessions: [] }] }, "The door");
+  assert.deepEqual(page.steps.map((s) => s.side), ["", "about 1 hour"]);
+  const counted = "1 build left · about 1½ hours of work. A build is 40 min: a guess, not a promise.";
+  assert.ok(page.strip.includes(counted));
+  p.run(`open.add("steps:t1")`);
+  const its = text("topicNodes()");
+  assert.ok(its.includes("Hang itabout 1 hour") && its.includes(counted), its);
 });
