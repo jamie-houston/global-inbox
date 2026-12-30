@@ -11,13 +11,15 @@ how to change the code, is in [docs/code.md](docs/code.md).
 
 ## What it does
 
-- **Projects and topics:** one page says where each stands and which needs you.
-- **Questions on a card:** a session asks, you press an answer or type your own, and it goes on.
+- **Projects and topics:** one page says where each stands and which needs you, what stopped, and what is new since you looked.
+- **Questions on a card:** a session asks, you press an answer or type your own, and it goes on. Or put it off, and it comes back by itself.
 - **Plans:** read the plan, or part by part, change or ask about it, and approve before anything bigger is built.
 - **Sessions:** start Claude on a topic's next step, go to its tab, and read what came out.
 - **Messages:** what you said, what came back, and what is still unanswered.
 - **Decisions:** what is decided on a project, in one file, by subject.
+- **A queue:** the planned topics of all projects in one order, with about which day each is done. Move one and see what changes.
 - **Search and saved views:** find a word, or keep a filter as a button.
+- **Your own buttons:** put the views you use most in a strip at the left.
 - **Quick questions:** ask about a project or a topic without opening a session.
 - **An agent that works alone:** give it a task, and it works on a branch of its own or looks something up.
 
@@ -225,7 +227,7 @@ this folder. Delete those yourself if you want.
 ## What isn't here
 
 - Other computers than a Mac with an Apple chip.
-- A task list, mail, a page on your phone, or a session that watches the others: their code is here, for a server of your own, but `install.sh` sets up
+- A task list, mail, a page on your phone, a session that watches the others, or **Jobs** (what runs by itself): their code is here, for a server of your own, but `install.sh` sets up
   none of it ([docs/code.md](docs/code.md)). Some help texts still name them.
 - With an API key and no plan login: the quick replies to **Ask** and **Write here**. They say so and stop. Sessions do work.
 - A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on.
