@@ -62,7 +62,7 @@ const NAMES = { "recipe-site": "Recipe site", "garden-shed": "Garden shed", "pho
 
 // --- cards ---------------------------------------------------------------------
 const card = (project, key, kind, ask, text, more = {}) => ({ id: `q:${project}:${key}`, kind, project: `project:${project}`, group: "needs", needs: true, title: NAMES[project], text, key: `${project}:${key}`, ask,
-  choices: [], actions: ["answer", "talk", "snooze", "go"], thread: [], at: ago(12), ...more });
+  choices: [], actions: ["answer", "talk", "snooze", "go"], thread: [], private: false, at: ago(12), ...more });
 const cardItems = [
   card("recipe-site", "notes", "question", "choose", SEARCH, { choices: ["Yes, everywhere", "Only in the recipes"], recommended: 0 }),
   card("recipe-site", "dark", "plan", "plan", "The plan for Dark colours is ready", { record: "r1", asked_by: "11111111-2222-3333-4444-555555555555", file: "dark-colours", at: ago(40),
@@ -149,6 +149,15 @@ export const macBox = () => {
 
 // --- the two tries, and the views ------------------------------------------------------
 const view = (name, more) => ({ name, what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "", agent: null, filters: [], ...more });
+/** Bigger cards with words that try them: long ones with no space, wide letters, a long answer on a button. `width`: the window's. */
+export const cardsTried = (width, page = {}) => { // `page`: what is picked among the topics, as {proj}
+  const narrow = width < 700, state = mac.full({ cards: true, narrow, views: { list: views.list, on: "" } }, { inside: narrow, ...page });
+  const WIDE = "WWWWMMMMWWWWMMMMWWWWMMMM";
+  return [["Which photo goes on the cover?", `Is ${WIDE} right?`], ["The lake", `${WIDE}${WIDE}`], ["Photo book", `Coverofthephotobook ${WIDE}${WIDE.slice(0, 16)} mmm`],
+    ["The plan for Dark colours is ready", `The plan for ${WIDE}${WIDE}${WIDE} is ready to be read through`], ["Shopping list", `Shoppinglist${WIDE}${WIDE} and more WWW`],
+    ["Print view", `Print ${WIDE}${WIDE}${WIDE}`], ["Order the shed's window", `Order the ${WIDE}${WIDE}${WIDE} for the shed`]]
+    .reduce((all, [was, long]) => JSON.parse(JSON.stringify(all).replaceAll(JSON.stringify(was).slice(1, -1), long)), state);
+};
 export const views = { list: [view("Waiting on me", { status: "needs" }), view("Due today", { due: "today" }), view("Plans to approve", { status: "needs", step: "plan" })], on: "Plans to approve" };
 /** The topics that are done, in one list. */
 export const overOnes = { list: views.list, on: "", draft: view("", { what: "topic", status: "done" }) };

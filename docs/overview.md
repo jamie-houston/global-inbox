@@ -40,6 +40,8 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 **Rather press than open?** **Edit views** has **Show as: Lines or Cards**. A card has the thing's buttons on it. Where you couldn't see all of what you'd say yes to (a plan, a small change, a long question), it has **Read it** instead. Private things stay lines. It is for the Mac you press it on; **Lines** puts everything back.
 
+![Overview with bigger cards: each thing with its buttons on it](pictures/overview-cards.png)
+
 Six are there from the start:
 
 - **Waiting on me:** what needs an answer from you.

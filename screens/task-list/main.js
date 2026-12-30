@@ -1723,7 +1723,8 @@ export default class NeedsMe extends View {
 
   /** A button of a card. One pressed just after the list moved was aimed at what stood there before. */
   cardButton(id, what, label, press, strong) {
-    return this.button(`card:${id} ${what}`, label, (cx) => { if (Date.now() - this.shiftedAt >= 500) press(cx); }, strong);
+    return this.button(`card:${id} ${what}`, label, (cx) => { if (Date.now() - this.shiftedAt >= 500) press(cx); }, strong)
+      .min_w(0).max_w_full(); // a long answer wraps inside the card
   }
 
   /** A thing as a bigger card: the dot, its title and its line, which open it, and under them `buttons`. `whole`: the title is drawn
