@@ -7,7 +7,11 @@ permissions:
 jobs:
   tests:
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false  # every part says what fails in it
+      matrix:
+        part: [1, 2, 3, 4, 5]  # at most five Macs run at once for free
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -19,5 +23,9 @@ jobs:
             echo "::error::The tests only run locked, and macOS's sandbox-exec doesn't work on this machine, so none ran."
             exit 1
           fi
+      - name: Made-up values, in place of what only the owner's Mac has
+        run: |
+          mkdir -p ~/.local/share/global-inbox
+          echo '{"me": "robin", "desk": "deskbot", "work_label": "work-laptop", "vault": "Documents/ownnotes", "older": "old-private", "code_folder": "areas/work/code", "inbox": "areas/work/work inbox.md", "folders": ["areas/work"]}' > ~/.local/share/global-inbox/at-home.json
       - name: The tests, each locked
-        run: /usr/bin/python3 bin/global-inbox test
+        run: /usr/bin/python3 bin/global-inbox test --part ${{ matrix.part }}/5

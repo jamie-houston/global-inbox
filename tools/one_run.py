@@ -10,6 +10,7 @@ import platform
 import re
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -155,6 +156,23 @@ def trusted(key, runner):
 def files(copy, folder, only=None):
     there = os.listdir(f"{copy}/{folder}") if os.path.isdir(f"{copy}/{folder}") else []
     return sorted(f for f in there if f.startswith("test_") and f.endswith((".py", ".mjs")) and (not only or f in only))
+
+
+def part(names, seconds, i, n):
+    """Part i (from 1) of these files, for a run split over n machines: the longest first, each to the part that has least to do.
+    `seconds`: {file: how long it took}; one not in it counts as a middle one. A file of `ALONE` has its machine to itself, the
+    others share it `SIDE` at a time. Every machine works this out for itself, so it must come out alike on each."""
+    middle = statistics.median(seconds.values()) if seconds else 1
+    load, parts = [0] * n, [[] for _ in range(n)]
+
+    def takes(name):
+        return seconds.get(name, middle) / (1 if name in ALONE else SIDE)
+
+    for name in sorted(names, key=lambda f: (-takes(f), f)):
+        least = load.index(min(load))
+        load[least] += takes(name)
+        parts[least].append(name)
+    return sorted(parts[i - 1])
 
 
 def copy_of(root, target):

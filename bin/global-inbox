@@ -14,6 +14,7 @@ What runs on the Mac is a numbered copy of a commit, so saving a file here chang
   test             run every tests/test_* and tests/hermes/test_* file of the worktree it is typed in (else of the copy it is in), as the
                    installs do: on a copy, side by side, one whole run at a time on this Mac, an install first in line. A run that passed counts for
                    `install mac` of exactly the same files for 24 hours (docs/testing.md)
+  test --part I/N  only the I-th of N parts of those files, split by time: for a run over N machines (.github/workflows/check.yml). Counts for no install
   test --tell      the same run by itself, for a review that ends its turn: the front desk hears how it ended, and only a failure
                    is typed into the session that started it
                 Both forms of `check` also compare the Mac with Hermes and the phone's page: differences are notes, never broken
@@ -299,11 +300,16 @@ def said_of(file, out):
     return f"--- {file}\n" + "\n".join(blocks[:60] or lines[-60:])
 
 
-def run_tests(copy, only=None, folder="tests", also=()):
+def run_tests(copy, only=None, folder="tests", also=(), part=None):
     """Each file locked, in a throwaway HOME with stand-ins, so no test can reach a real session, front desk or Hermes; side by side
-    (tools/one_run.py). Every file runs, also after one failed. `only`: just these test files. `also`: folders in `folder` whose files run too."""
+    (tools/one_run.py). Every file runs, also after one failed. `only`: just these test files. `also`: folders in `folder` whose files run too.
+    `part`: (i, n), only the i-th of n parts of them, split by the seconds in tools/test_seconds.json."""
     names, node = one_run.files(copy, folder, only), shutil.which("node")
     names += [f"{sub}/{name}" for sub in also for name in one_run.files(copy, f"{folder}/{sub}", only)]
+    if part:
+        with open(f"{copy}/tools/test_seconds.json", encoding="utf-8") if os.path.exists(f"{copy}/tools/test_seconds.json") else io.StringIO("{}") as f:
+            names = one_run.part(names, json.load(f), *part)
+        print(f"part {part[0]} of {part[1]}: {len(names)} test file(s).", flush=True)
     if not node and any(n.endswith(".mjs") for n in names):
         raise Stop("node isn't on PATH, so the tests can't run")
     began = time.monotonic()
@@ -340,7 +346,7 @@ def worktree():
     return here
 
 
-def test(at=None):
+def test(at=None, part=None):
     """Every test of the worktree this was typed in (how `gi` tests an agent's changes to this repo), on the same kind of
     copy an install makes."""
     if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:  # `nohup … &` leaves Ctrl-C ignored in every child, and a test sends one
@@ -354,13 +360,15 @@ def test(at=None):
         key = one_run.fingerprint(f"{work}/copy", shutil.which("node"))
         one_run.forget(key)
         began = time.monotonic()
-        count, missed = run_tests(f"{work}/copy", also=("hermes",))  # Hermes's tests too, which only `install hermes` ran otherwise
+        count, missed = run_tests(f"{work}/copy", also=("hermes",), part=part)  # Hermes's tests too, which only `install hermes` ran otherwise
         # skipped for want of a git or a browser, or behind a fence: that isn't a whole run
-        if missed or not os.path.isdir(f"{work}/copy/.git"):
+        if part:
+            print(f"one part of {part[1]}, with {missed} test(s) skipped: no whole run, so it doesn't count for an install.")
+        elif missed or not os.path.isdir(f"{work}/copy/.git"):
             print(f"{missed} test(s) were skipped, or there is no git here, so this run doesn't count for an install.")
         else:
             one_run.write_passed(key, ROOT, root, count, time.monotonic() - began)
-    print("All tests passed.")
+    print("All tests of this part passed." if part else "All tests passed.")
 
 
 def tell(text, sid=None):
@@ -1445,6 +1453,9 @@ def main(argv):
                ("test", "--tell"): test_and_tell,
                ("check", "--report"): lambda: check(report=True, compare=True),
                ("timer", "on"): lambda: timer(True), ("timer", "off"): lambda: timer(False)}.get(tuple(argv))
+    found = re.fullmatch(r"test --part ([1-9]\d?)/([1-9]\d?)", " ".join(argv))
+    if found and int(found[1]) <= int(found[2]):
+        command = lambda: test(part=(int(found[1]), int(found[2])))
     if argv[:1] == ["install"] and sorted(argv[1:]) == ["hermes", "mac"]:
         command = lambda: install_both(*argv[1:])
     if argv[:1] == ["test-watch"] and len(argv) == 3:  # these two are how `test --tell` starts its own run

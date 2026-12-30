@@ -88,6 +88,27 @@ class OneRun(Scene):
         self.assertEqual(self.read(f"{self.home}/ran"), "bb")
         self.assertEqual(self.live(), ["one\n", "one\n", "one\n"])
 
+    def test_a_run_split_over_machines_runs_every_file_once_and_those_alone_stay_alone(self):
+        names = [f"test_{c}.py" for c in "abcdefg"] + ["hermes/test_h.py", *one_run.ALONE]
+        seconds = {n: 40 for n in names} | {"test_a.py": 400}
+        seconds.pop("test_b.py")  # a file nobody has timed
+        parts = [one_run.part(names, seconds, i, 3) for i in (1, 2, 3)]
+        self.assertEqual(sorted(sum(parts, [])), sorted(names))
+        self.assertEqual([one_run.part(names, seconds, i, 3) for i in (1, 2, 3)], parts)  # each machine works it out alike
+        load = [sum(seconds.get(n, 40) / (1 if n in one_run.ALONE else one_run.SIDE) for n in p) for p in parts]
+        self.assertLess(max(load) - min(load), 60, load)
+
+    def test_one_part_runs_only_its_files_and_counts_for_no_install(self):
+        for name in "ab":
+            self.write(f"{self.repo}/tests/test_{name}.py", f"open({self.home + '/ran'!r}, 'a').write({name!r})\n" + ONE)
+        self.commit("two")
+        for i in (1, 2):
+            p = self.begin("test", "--part", f"{i}/2", cwd=self.repo)
+            self.assertEqual(p.wait(60), 0, p.said())
+        self.assertEqual(sorted(self.read(f"{self.home}/ran")), ["a", "b"])
+        self.assertFalse(os.path.exists(f"{self.home}/.local/state/global-inbox/passed"))
+        self.assertEqual(self.begin("test", "--part", "3/2", cwd=self.repo).wait(60), 2)
+
     def test_a_file_in_which_no_test_ran_fails(self):
         start = "import unittest\nclass T(unittest.TestCase):\n"
         self.write(f"{self.repo}/tests/test_empty.py", "")
