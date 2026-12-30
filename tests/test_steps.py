@@ -829,8 +829,10 @@ class Glance(Base):
         self.status[1] = "done"
         self.later(29 * MIN)
         self.assertEqual(self.stands(), ("works", "Its session is idle"))
+        self.assertTrue(ts.glance()["projects"][0]["topics"][0]["quiet"])
         self.later(3 * MIN)
         self.assertEqual(self.stands()[0], "stopped")
+        self.assertNotIn("quiet", ts.glance()["projects"][0]["topics"][0])
         self.status[1] = "blocked"
         self.assertEqual(self.stands()[0], "needs")
         self.says(A, left="A colour")

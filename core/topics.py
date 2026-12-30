@@ -548,6 +548,9 @@ def handed_waits(t, m):
     return not m["over"] and max(t["begun"], t["finished"] or 0, t["reopened"], t["put_off"]) <= m["at"]
 
 
+ROOM_LOOKS, OWED = "It is being looked at, as there was room", "A reply to you is owed"  # In progress with no session of its own at work
+
+
 def stands(t, now, today_met):
     """(where it stands, the line that says why, what words the line is made of or None). `t`: from `work`, with its open `cards`.
     `today_met(wait)`: has what that wait names happened (`met`)? One that is asked something, or being worked on, isn't Done whatever its steps say."""
@@ -574,7 +577,7 @@ def stands(t, now, today_met):
         return "planned", "Handed over: the front desk gets it when it opens" if answers.stands(handed, (), now)[0] == "saved" else "Handed over to the front desk", None
     r = t["room"] if t["room"] and (t["room"]["is"] == "runs" and not t["room"].get("dead") or t["begun"] <= t["room"]["at"]) else None  # a session that begins on it takes it over
     if r and r["is"] == "runs" and not r.get("dead"):
-        return "works", "It is being looked at, as there was room", None
+        return "works", ROOM_LOOKS, None
     if t.get("wrong_words") and t["begun"] <= t["reopened"] and not (t["blocked"] and t["blocked"]["at"] > t["reopened"]) and not (r and r["at"] > t["reopened"]):
         return "planned", f"Not right: {t['wrong_words']['look']}", t["wrong_words"]  # until a session begins on it, or it is put off or handed over
     if waits_for_you(t, now, today_met):
@@ -583,11 +586,12 @@ def stands(t, now, today_met):
             return "blocked", {"why": "Put off", "until": until, "card_off": True}, None
         return "needs", "Plan waits for your yes" if t["blocked"].get("note") else "It waits for you", None
     if any(c["owed"] for c in t["cards"]):
-        return "works", "A reply to you is owed", None
+        return "works", OWED, None
     waiting = [e for e in active if not e["settled"]]
     checked = next((e for e in waiting if e["reported"]), None)
     if checked:
-        return "works", "Its session has reported and is being checked", None
+        built = any(s["n"] and s["done"] for s in t["steps"])
+        return "works", "Built, waits for the install" if built else "Its session has reported and is being checked", None
     if any(now - max(e.get("last") or 0, since(e)) < IDLE for e in waiting):
         return "works", step(waiting[-1]) or "Its session is idle", None
     b = t["blocked"]
@@ -854,6 +858,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         label = t["project"] or next((e["project"] for e in reversed(t["sessions"]) if e.get("project")), None)
         on = next((s["id"] for s in t["steps"] if not s["done"]), None)
         working = sorted((e for e in t["sessions"] if e["state"] == "works" and not e["reopened"]), key=lambda e: (e.get("step") == on, since(e)), reverse=True)
+        quiet = state == "works" and not working and why not in (ROOM_LOOKS, OWED)  # open, and nothing runs
         walked.append({"id": t["id"], "project": label, "state": state, "place": t["order"] if t["order"] is not None else t["made"],
                        "steps": [{"kind": closing_of(s) or ("build" if s["n"] else "plan"), "done": bool(s["done"])} for s in t["steps"]],
                        "live": [(e.get("role"), since(e)) for e in working]})
@@ -862,7 +867,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         project(label)["topics"].append({
             "id": t["id"], "name": seen(t, t["name"], f"private-{t['id'][:6]}"), "title": seen(t, t["title"], "A private topic"), "about": seen({**t, "said_by": t["by"]}, t["about"], ""),
             "description": seen({**t, "private": t["private"] or t.get("hush"), "said_by": t.get("described")}, t["description"], ""),
-            "state": state, "line": one_line(why), "since": idle, "private": bool(t["private"]), "for": t["for"], "made": [x for x in t["tasks"] if x != t["for"]],
+            "state": state, **({"quiet": True} if quiet else {}), "line": one_line(why), "since": idle, "private": bool(t["private"]), "for": t["for"], "made": [x for x in t["tasks"] if x != t["for"]],
             "steps": [{"id": s["id"], "n": s["n"], "name": step_name(s, cover, numbers), "done": bool(s["done"])} for s in t["steps"]],
             "place": (t["order"] if t["order"] is not None else t["made"]),
             "cards": [{"id": c["id"], "private": bool(c.get("private") or cover(c, "x") != "x"), **({"waits_for_reply": True} if c.get("owed") else {})} for c in t["cards"]],

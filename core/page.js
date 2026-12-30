@@ -1530,7 +1530,9 @@ function projectView(l) {
   if (b) out.push(...projectBox(b));
   else if (!l.area) out.push(...talkLines(l.project));
   else out.push(...thingFoot("area", l.area));
-  const opened = projects().find((x) => x.open)?.open ?? Object.keys(STANDS), of = (state) => p.topics.filter((t) => t.state === state);
+  const opened = projects().find((x) => x.open)?.open ?? Object.keys(STANDS);
+  // in progress with nothing running is a group of its own, after what runs
+  const of = (group) => p.topics.filter((t) => (t.state === "works" && t.quiet ? "quiet" : t.state) === group);
   const asks = lineCards(l), there = new Set(asks.map((c) => c.id));
   const bare = of("needs").filter((t) => !t.cards.some((id) => there.has(id))); // one whose question stands here isn't said twice: the opened question has the way to it
   const mine = tasks().filter((t) => (l.project !== null ? t.under === l.project : !t.under && t.area === l.area)), due = mine.filter((t) => t.needs);
@@ -1545,11 +1547,13 @@ function projectView(l) {
     const list = of(state), nr = (i) => (state === "planned" && p.queue ? i + 1 : 0);
     const inside = () => (state === "blocked" ? viewRules.waitGroups(list).flatMap((g) => [...(g.name ? [sect(`wait:${g.name}`, `${g.name} · ${g.rows.length}`, 0)] : []), ...g.rows.map((r) => topicLine(r.topic, 0, r.topic.waiting && r))])
       : list.map((t, i) => topicLine(t, nr(i))));
-    if (!opened.includes(state)) return foldLine(`state:${state}:${key}`, STANDS[state], list.length, viewRules.stateTail(state, list), inside);
-    return list.length ? [sect(state, `${STANDS[state]} · ${list.length}`, 0), ...inside()] : [];
+    const name = state === "quiet" ? "Open, not running" : STANDS[state];
+    if (state !== "quiet" && !opened.includes(state)) return foldLine(`state:${state}:${key}`, name, list.length, viewRules.stateTail(state, list), inside);
+    return list.length ? [sect(state, `${name} · ${list.length}`, 0), ...inside()] : [];
   };
   const others = Object.keys(STANDS).filter((s) => s !== "needs" && s !== "done"), rest = mine.filter((t) => !t.needs);
-  out.push(...others.filter((s) => opened.includes(s)).flatMap(group), ...others.filter((s) => !opened.includes(s)).flatMap(group),
+  others.splice(others.indexOf("works") + 1, 0, "quiet");
+  out.push(...others.filter((s) => opened.includes(s) || s === "quiet").flatMap(group), ...others.filter((s) => !opened.includes(s) && s !== "quiet").flatMap(group),
     ...taskFold(`tasks:${key}`, "Tasks", rest.filter((t) => t.state !== "backlog"), rest.filter((t) => t.state === "backlog"), (t) => taskItem(t)), ...group("done"));
   if (nothing) out.push(empty("Nothing open"));
   if (p.sessions.length) out.push(sect("loose-sessions", "Sessions on no topic", 0),

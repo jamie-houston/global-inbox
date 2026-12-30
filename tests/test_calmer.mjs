@@ -191,3 +191,11 @@ test("All projects: a stopped topic stands under what needs the user, with Reope
   p.click("topic-broken-one");
   assert.equal(p.view.topics.open, "broken-one");
 });
+
+test("a project's page: what is in progress with nothing running has a group of its own", async () => {
+  const works = (name, more) => ({ ...wait(name, null), state: "works", line: "x", ...more });
+  const p = await page({ more: [works("done-its-part", { quiet: true })] }), text = p.text();
+  assert.match(text, /^In progress · 1$/m);
+  assert.match(text, /^Open, not running · 1$/m);
+  assert.deepEqual(p.names(), ["broken-one", "worker-repairs", "done-its-part"]);
+});
