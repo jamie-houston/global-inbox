@@ -72,7 +72,7 @@ test("what `gi view` saves the screen shows unchanged", () => {
 });
 
 test("the names of the starting views are in the list that fills the file, and in no other code", () => {
-  const code = ["bin/gi", "bin/task-session", "core/view.js", "screens/task-list/lib.js", "screens/task-list/lines.js", "screens/task-list/list-shape.js", "screens/task-list/list-shaping.js", "screens/task-list/list-views.js", "screens/task-list/main.js", "screens/task-list/topics.js"];
+  const code = ["bin/gi", "bin/task-session", "core/view.js", "screens/task-list/lib.js", "screens/task-list/lines.js", "screens/task-list/list-shape.js", "screens/task-list/list-shaping.js", "screens/task-list/list-views.js", "screens/task-list/move.js", "screens/task-list/main.js", "screens/task-list/topics.js"];
   for (const f of code) {
     const text = readFileSync(`${here}${f}`, "utf8").replace(/VIEW_HELP = f"""[\s\S]*?"""/, "");
     for (const name of START_NAMES) assert.ok(!text.includes(name), `${name} in ${f}`);
@@ -384,4 +384,18 @@ test("a list of areas that is handed in is what a view picks from and says, and 
   assert.match(rules.words(view, {}, areas), /in Back Garden,/);
   assert.match(rules.words({ ...view, area: "pond" }, {}, areas), /in Pond \(that area isn't there\)/);
   assert.match(rules.words({ ...view, area: "home" }), /in Home/);
+});
+
+test("Move in the queue says what another order changes, and Save sends the whole order with the one it was made from", async () => {
+  const topic = (id, title, place) => ({ id, name: id, title, state: "planned", place, steps: [], time: { words: "", walk: [0, 1, 3, 2] } });
+  const glance = { projects: [{ project: "home", name: "Home", topics: [topic("t-a", "Shed", 1), topic("t-b", "Fence", 2)] }] };
+  const p = await tab({ views: [{ name: "Next up", what: "topic", group: "queue" }], "projects-at-a-glance": { ...topics, ...glance } });
+  p.press("Next up");
+  p.click("move");
+  assert.ok(!p.find("move-save"), "nothing moved, nothing to save");
+  p.click("move-top-t-b");
+  assert.match(p.text(), /The order changes|, was /);
+  p.click("move-save");
+  await p.settle();
+  assert.deepEqual(p.ran().at(-1), ["topic", "--was=t-a,t-b", "--", "order", "t-b", "t-a"]);
 });

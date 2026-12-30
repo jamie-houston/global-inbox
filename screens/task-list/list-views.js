@@ -8,6 +8,7 @@ import * as lib from "./lib.js";
 import * as lines from "./lines.js";
 import * as shape from "./list-shape.js";
 import { Saved } from "./list-shaping.js";
+import { drawMove, starting } from "./move.js";
 
 const { rules } = lines;
 const MORE = "view", SIGNED = "signed", LEFT = "outside", MISSED = "missed"; // how many lines are shown, and what isn't in the picks, among what else is unfolded
@@ -18,6 +19,7 @@ export class Views extends Saved {
     this.things = null; // {data, glance, what, all}: worked out once for each reading
     this.folded = null; // {key, data, list}: what is folded under it
     this.made = null; // {key, ...}: what the pressed one shows, worked out before the draw where it can be
+    this.move = null; // Move was pressed in the queue (move.js)
   }
 
   /** The same, if it is a list here and not the table of tasks. */
@@ -282,6 +284,9 @@ export class Views extends Saved {
       box.child(h_flex().gap(6).px(14).children(this.draft ? [] : [view.button("empty-filter", "Change the filter", () => { this.shaping.box = "filter"; })]).child(view.button("empty-all", "Show everything", (cx) => { view.choose("topics", cx); view.topics.inside = true; })));
     }
     if (view.topics.told) box.child(say(view.topics.told, t.working));
+    const queued = !here && rules.tidy(this.now).group === "queue";
+    if (queued && this.move) return drawMove(this, box);
+    if (queued) box.child(h_flex().px(10).py(2).child(view.button("move", "Move", (cx) => { this.move = starting(); cx.notify(); })));
     if (d.why) box.child(say(d.why, t.dim));
     for (const r of [...got.top, ...d.rows]) {
       const x = r.id && got.byId.get(r.id);
