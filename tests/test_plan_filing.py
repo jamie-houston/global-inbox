@@ -1,6 +1,7 @@
 """What filing a plan asks of its note, and what it does to the session that files it, on the made-up vault of test_steps."""
 import contextlib
 import io
+import os
 import unittest
 
 from test_steps import A, Base, PLAN, ts
@@ -31,6 +32,16 @@ class Filing(Base):
         self.note_says(PARTS)
         code, said = self.asks()
         self.assertEqual((code, len(self.plans())), (0, 1), said)
+    def test_two_notes_of_one_name_are_refused(self):
+        self.note_says(PARTS)
+        os.makedirs(f"{ts.VAULT}/areas/x/proj/old")
+        ts.write(f"{ts.VAULT}/areas/x/proj/old/70-search.md", PARTS)
+        code, said = self.asks()
+        self.assertNotEqual(code, 0, said)
+        self.assertIn("areas/x/proj/old/70-search.md", said)
+        self.assertIn("areas/x/proj/stories/70-search.md", said)
+        self.assertEqual(self.plans(), [])
+
     def test_a_note_that_has_had_a_card_can_be_shown_again_as_it_is(self):
         self.note_says(PLAN)
         self.files()

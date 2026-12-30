@@ -2092,17 +2092,27 @@ def ask_plan(project, text, summary, file, slug=None, topic=None, mac_only=False
 def plan_path(file):
     """The note of this name under `note_tops`, or None. A name has no folders in it, and what a link leads to counts as where it is:
     never anything private, or outside those folders."""
+    return next(iter(plan_paths(file)), None)
+
+
+def plan_paths(file):
+    """Every note of this name, as `plan_path` takes them: one file once, however it was reached."""
     if "/" in file:
-        return None
+        return []
     tops = [f"{os.path.realpath(VAULT)}/{top}/" for top in note_tops()]
-    return next((p for p in in_tops(note_tops(), f"{glob.escape(file)}.md") if any(os.path.realpath(p).startswith(t) for t in tops) and not private_rules.is_private(os.path.realpath(p))), None)
+    found = {os.path.realpath(p): p for p in in_tops(note_tops(), f"{glob.escape(file)}.md")}
+    return [p for real, p in found.items() if any(real.startswith(t) for t in tops) and not private_rules.is_private(real)]
 
 
 def check_plan_note(file):
-    """Stop if the note a plan is being filed from would show whole, without buttons for its parts and choices (`inParts` in core/plan.js).
+    """Stop if two notes have this name: the card would be made from whichever comes first. Or if the note would show whole, without buttons for its parts and choices (`inParts` in core/plan.js).
     A note that has had a card may be shown again as it is (the Mac's "Show the plan" comes this way). Without a note `ask_plan` says so."""
     name = file.strip().removeprefix("[[").removesuffix("]]")
-    path = plan_path(name)
+    paths = plan_paths(name)
+    if len(paths) > 1:
+        where = " and ".join(os.path.relpath(p, VAULT) for p in paths)
+        raise Stop(f"not filed: {len(paths)} notes have this name, {where}: give the new plan's note a name of its own")
+    path = next(iter(paths), None)
     if not path or any(c.get("note") == name for c in all_cards().values()):
         return
     text = re.sub(r"(?ms)^\s*```.*?(^\s*```|\Z)", "", note_body(path))
