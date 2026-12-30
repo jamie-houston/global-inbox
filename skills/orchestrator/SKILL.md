@@ -59,7 +59,7 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
    new ideas keep pushing the planned work back). **"Where are we?" is answered from whichever of the two has the queue**, read then, never from memory or `front-desk.md`; it starts with how many are done.
    Without a project it gives a line for each.
 7. **You say three things about a topic, nobody else does** (the owner says them in chat, or a worker tells you): a new order,
-   `task-session topic order NAME NAME …` (these first, the rest behind them); `task-session topic blocked NAME "why" [--on NAME] [--until DATE]`,
+   `task-session topic order NAME NAME …` (these first, the rest behind them); `task-session topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`,
    which ends by itself when that topic is done, on that day or when a session starts on it (`unblock` ends it now); a wrong tick,
    `task-session topic step NAME N done|open`. Never write a status where the topics have the queue.
    Only a clear yes ("Approved", "yes") to a plan ticks Plan. So does "Approved. Changes: …" (and "… Questions: …"): it reaches you too, and the changes

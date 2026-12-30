@@ -57,7 +57,7 @@
     task-session topic step NAME N done|open   correct a step
     task-session topic steps NAME NOTE   steps from a note's `## Chunk N: words` (none: one, Build), `## Review`, `## Release`, `## Check` (`ask --plan` too)
     task-session topic order NAME…     these come first in their project, in this order; the others stay behind them as they were
-    task-session topic blocked NAME ["WHY"] [--on NAME] [--until DATE]   until that topic is done, that day, or a session begins on it
+    task-session topic blocked NAME ["WHY"] [--on NAME [--step N]] [--until DATE]   until that topic (or its step) is done, that day, or a session begins on it
     task-session topic unblock NAME    it isn't any more. blocked … --needs-me [NOTE]: it is the user who is waited for, so it is Needs you;
                                        NOTE holds the plan to say yes to
     task-session topic put ID NAME     an answer or a report on no topic shows on this topic's page (`seen NAME`: the screen says the user looked)
@@ -5461,8 +5461,9 @@ def topic_order(names):
     return f"first now: {', '.join(names)}"
 
 
-def topic_blocked(words, why, on=None, until=None, needs_me=None):
-    """`needs_me`: it is the user who is waited for, which makes it Needs you; the note that holds the plan to say yes to, or ""."""
+def topic_blocked(words, why, on=None, until=None, needs_me=None, step=None):
+    """`needs_me`: it is the user who is waited for, which makes it Needs you; the note that holds the plan to say yes to, or "".
+    `step`: it waits for that step of `on`, not for the whole topic."""
     name, why = known_topic(words), " ".join(why.split())
     note = needs_me.removeprefix("[[").removesuffix("]]") if needs_me else needs_me
     if note and plan_text(note) is None:
@@ -5473,6 +5474,8 @@ def topic_blocked(words, why, on=None, until=None, needs_me=None):
     other = known_topic(on) if on else None
     if other == name:
         raise Stop("a topic can't wait for itself")
+    if step and not other:
+        raise Stop("say whose step it is: --on NAME --step N")
     try:
         day = datetime.date.fromisoformat(until) if until else None
     except ValueError:
@@ -5489,7 +5492,10 @@ def topic_blocked(words, why, on=None, until=None, needs_me=None):
             seen.add(at)
             b = work[at]["blocked"]
             at = b.get("on") if b and not b.get("over") else None
-    topic_log("blocked", name, why=why or None, on=kept[other]["id"] if other else None, until=midnight(until) if day else None,
+    mine = the_step(topics_work()[other], step) if step else None
+    if mine and mine["done"]:
+        raise Stop(f"that step of {other} is done, so nothing waits for it")
+    topic_log("blocked", name, why=why or None, on=kept[other]["id"] if other else None, step=mine and mine["id"], until=midnight(until) if day else None,
               you=None if needs_me is None else True, note=note or None)
     return f"blocked: {name}" + ("" if needs_me is None else f", and it needs {OWNER}")
 
@@ -6755,7 +6761,7 @@ def hand_over(name, t, message, kind, later):
 
 
 def blocks_over():
-    """A topic that waits for one that is done now, or until a day that has come, isn't blocked any more: write it down, so it stays so if
+    """A topic that waits for one that is done now (or for a step of one that is ticked), or until a day that has come, isn't blocked any more: write it down, so it stays so if
     that one is opened again. A day that has come is also a look for the front desk, unless a session began on the topic or it was done
     with before that day."""
     now = time.time()
@@ -6763,17 +6769,18 @@ def blocks_over():
                      and (t["blocked"].get("on") or t["blocked"].get("until") and now >= t["blocked"]["until"])}
     if not any(e["do"] == "blocked" and (e.get("on") or e.get("until")) for e in topic_lines()) or not waits():
         return
-    done, work = set(), {}
+    rows, work = {}, {}
     if any(b.get("on") for b in waits().values()):
         seen = record_topics.glance(now, topic_lines(), book().lines("session"), all_cards(), book().log())  # no names of projects: no note is read
-        done = {t["id"] for p in seen["projects"] for t in p["topics"] if t["state"] == "done"}
+        rows = {t["id"]: t for p in seen["projects"] for t in p["topics"]}
     if any(b.get("until") and now >= b["until"] for b in waits().values()):
         work = {t["id"]: t for t in topics_work().values()}
     with book().record.alone():
         dated, over = [], []
         for ident, b in waits().items():
             reached = b.get("until") and now >= b["until"] and ident in work
-            if not reached and b.get("on") not in done:
+            other = rows.get(b.get("on"))
+            if not reached and not (other and record_topics.met(b, other["steps"], other["state"] == "done")):
                 continue
             over.append(topic_line_of(ident, "blocked", **{"is": "over"}))
             if reached and not (b["at"] < work[ident]["begun"] < b["until"] or (work[ident]["finished"] or 0) > b["at"]):
@@ -8272,7 +8279,7 @@ def topic_command(a):
     return {"new": lambda: topic_new(rest, a.project, a.kind), "join": lambda: topic_enter(rest, a.about, a.project, a.step, a.starting, a.dispatched),
             "step": lambda: topic_step(" ".join(a.words[1:-2]), a.words[-2], a.words[-1]), "steps": lambda: topic_steps(a.words[1], " ".join(a.words[2:])),
             "take-in": lambda: topic_take_in(a.words[1:], a.go),
-            "order": lambda: topic_order(a.words[1:]), "blocked": lambda: topic_blocked(a.words[1], " ".join(a.words[2:]), a.on, a.until, a.needs_me),
+            "order": lambda: topic_order(a.words[1:]), "blocked": lambda: topic_blocked(a.words[1], " ".join(a.words[2:]), a.on, a.until, a.needs_me, a.step),
             "seen": lambda: topic_seen(rest, a.until), "put": lambda: topic_put(a.words[1], " ".join(a.words[2:])), "more": lambda: topic_more(a.words[1], " ".join(a.words[2:])), "unblock": lambda: topic_unblock(rest), "queue": lambda: topic_queue_off(rest) if a.off else topic_queue(rest),
             "done": lambda: topic_done(rest), "reopen": lambda: topic_reopen(rest)}[verb]()
 

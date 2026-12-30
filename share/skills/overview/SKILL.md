@@ -60,6 +60,8 @@ closed.
 
 - A topic is one thing being worked on: `task-session topic new "Name: what it is" --project LABEL`. Its steps from a note:
   `task-session topic steps NAME "Note name"`.
+- If an approved plan says a topic comes after another, or after one step of it, set that wait before you report:
+  `task-session topic blocked NAME "why" --on OTHER [--step N]`. It ends by itself.
 - A project is a note anywhere under `areas/` in the notes folder, one folder per project, that begins like this:
 
   ```

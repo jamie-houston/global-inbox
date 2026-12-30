@@ -196,8 +196,8 @@ housekeeping. A session that may not read private words gets no `cards` from it.
   Without steps, a report whose `--left` is "nothing" makes it Done, if it is of a session that builds or puts live (`BUILDERS`) and no other one is still at it
   or was lost since. No `--left` isn't "nothing". Such a report also ends a topic with steps that was opened again after its last one. A review that leaves
   something opens a finished topic. `topic done` and `topic reopen` hold until something newer happens.
-- **Waiting** (its key and command are still `blocked`: `topic blocked NAME "why" [--on NAME] [--until DATE]`; what it waits for is in the glance as `waiting`: `why`, `on`, `until`) ends when that topic is done, on that day, when a session begins on it, or with
-  `topic unblock`. An end once reached holds: `look` writes it down (`is: over`), so opening that topic again blocks nothing. Waiting for one that is done, or that
+- **Waiting** (its key and command are still `blocked`: `topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`; what it waits for is in the glance as `waiting`: `why`, `on`, `until`; `on` names the step too) ends when that topic is done, when the step named is ticked, on that day, when a session begins on it, or with
+  `topic unblock`. An end once reached holds: `look` writes it down (`is: over`), so opening that topic or step again blocks nothing. A step that a new plan of that topic dropped leaves a wait for the whole topic. Waiting for one that is done, or that
   waits for this one, is refused. It goes before Stopped: said after the last session began, it explains why nobody is on it.
 - **Waiting for the owner** (`topic blocked NAME "why" --needs-me [NOTE]`, or `--` and the name in the settings) is Needs you instead, after the cards, a session at a dialog and one at work.
   In Overview it is one line under what needs them, with the topic's title and nothing of the plan or the why, and is counted on Projects. With a NOTE it has
