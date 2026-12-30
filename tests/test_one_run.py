@@ -96,7 +96,7 @@ class OneRun(Scene):
         parts = [one_run.part(names, seconds, i, 3) for i in (1, 2, 3)]
         self.assertEqual(sorted(sum(parts, [])), sorted(names))
         self.assertEqual([one_run.part(names, seconds, i, 3) for i in (1, 2, 3)], parts)  # each machine works it out alike
-        load = [sum(seconds.get(n, 40) / (1 if n in one_run.ALONE else one_run.SIDE) for n in p) for p in parts]
+        load = [sum(seconds.get(n, 40) / (one_run.ALONE_SIDE if n in one_run.ALONE else one_run.SIDE) for n in p) for p in parts]
         self.assertLess(max(load) - min(load), 60, load)
 
     def test_one_part_runs_only_its_files_and_counts_for_no_install(self):
@@ -222,6 +222,24 @@ class OneRun(Scene):
         for p in (first, second, third):
             self.assertEqual(p.wait(timeout=60), 0, p.said())
         self.assertEqual(self.log(), ["A start", "A end", "C start", "C end", "B start", "B end"])
+
+    def test_the_files_that_run_alone_run_two_at_a_time_after_the_others(self):
+        at = self.folder("A", self.slow_test("A"))
+        for name in ("gi", "said"):  # two of `ALONE`
+            self.write(f"{at}/tests/test_{name}.py", self.slow_test(name))
+        run = self.begin("test", cwd=at)
+        self.until(lambda: "A start" in self.log())
+        time.sleep(1.5)  # long enough for one of the others to start, if it would
+        self.assertEqual(self.log(), ["A start"])
+        self.write(f"{self.home}/go", "")
+        self.assertEqual(run.wait(timeout=60), 0, run.said())
+        os.remove(f"{self.home}/go")
+        os.remove(f"{self.home}/log")
+        os.remove(f"{at}/tests/test_a.py")
+        run = self.begin("test", cwd=at)
+        self.until(lambda: {"gi start", "said start"} <= set(self.log()), 20)
+        self.write(f"{self.home}/go", "")
+        self.assertEqual(run.wait(timeout=60), 0, run.said())
 
     def test_a_killed_run_does_not_leave_the_queue_shut(self):
         first = self.begin("test", cwd=self.folder("A", self.slow_test("A")))

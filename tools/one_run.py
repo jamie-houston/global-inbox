@@ -20,7 +20,8 @@ import time
 import practice_lock
 
 SIDE = 4  # files at a time
-# one at a time, with nothing beside them: they start many programs of their own, or their limits are in seconds
+ALONE_SIDE = 2  # how many of `ALONE` at a time. On trial (12-30): one failure by timing alone and it is 1 again
+# after the others, with none of those beside them: they start many programs of their own, or their limits are in seconds
 ALONE = ("test_gi.py", "test_gi_hub.py", "test_gi_page.py", "test_private_guard.py", "test_road.py", "test_said.py")
 # the slowest go first, so none of them is what the others end up waiting for. Only speed depends on this list
 SLOW = ("test_global_inbox.py", "test_compare.py", "test_hermes_apply.py", "test_private_sessions.py", "test_private_word.py", "test_gi_store.py", "test_shapes.py",
@@ -173,13 +174,13 @@ def files(copy, folder, only=None):
 
 def part(names, seconds, i, n):
     """Part i (from 1) of these files, for a run split over n machines: the longest first, each to the part that has least to do.
-    `seconds`: {file: how long it took}; one not in it counts as a middle one. A file of `ALONE` has its machine to itself, the
-    others share it `SIDE` at a time. Every machine works this out for itself, so it must come out alike on each."""
+    `seconds`: {file: how long it took}; one not in it counts as a middle one. Files of `ALONE` share their machine `ALONE_SIDE` at a
+    time, the others `SIDE` at a time. Every machine works this out for itself, so it must come out alike on each."""
     middle = statistics.median(seconds.values()) if seconds else 1
     load, parts = [0] * n, [[] for _ in range(n)]
 
     def takes(name):
-        return seconds.get(name, middle) / (1 if name in ALONE else SIDE)
+        return seconds.get(name, middle) / (ALONE_SIDE if name in ALONE else SIDE)
 
     for name in sorted(names, key=lambda f: (-takes(f), f)):
         least = load.index(min(load))
@@ -297,10 +298,11 @@ def run(copy, folder, names, node, said, stand_ins):
     order = sorted(names, key=lambda n: (n not in SLOW, SLOW.index(n) if n in SLOW else 0, n))
     pool = concurrent.futures.ThreadPoolExecutor(SIDE)
     try:
-        for future in concurrent.futures.as_completed([pool.submit(one, n) for n in order if n not in ALONE]):
-            future.result()
-        for name in (n for n in order if n in ALONE):
-            pool.submit(one, name).result()
+        for alone, side in ((False, SIDE), (True, ALONE_SIDE)):
+            pool.shutdown()
+            pool = concurrent.futures.ThreadPoolExecutor(side)
+            for future in concurrent.futures.as_completed([pool.submit(one, n) for n in order if (n in ALONE) == alone]):
+                future.result()
     except BaseException:
         stopping.set()
         for p in list(going):  # each is in a session of its own, so Ctrl-C doesn't reach it by itself
