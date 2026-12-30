@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import unittest.mock
 
-from paths import ROOT, made_up_settings
+from paths import PARTS, ROOT, made_up_settings
 import practice_lock
 
 practice_lock.require()
@@ -148,7 +148,7 @@ class Hook(unittest.TestCase):
         note = f"{home}/Documents/mynotes/areas/work/paint"
         os.makedirs(f"{home}/.local/bin")
         os.makedirs(note)
-        for path, text, mode in ((f"{home}/.local/bin/hc", "#!/bin/sh\necho '{\"terminals\": []}'\n", 0o755), (f"{note}/paint inbox.md", "## FOR JORDY\n", 0o644), (f"{note}/07-x.md", "The plan\n", 0o644),
+        for path, text, mode in ((f"{home}/.local/bin/hc", "#!/bin/sh\necho '{\"terminals\": []}'\n", 0o755), (f"{note}/paint inbox.md", "## FOR JORDY\n", 0o644), (f"{note}/07-x.md", "The plan\n" + PARTS, 0o644),
                                  (f"{note}/paint.md", "---\ntype: project\narea: work\nstatus: active\ntodoist-label: paint\n---\n", 0o644)):
             with open(path, "w", opener=lambda p, flags: os.open(p, flags, mode)) as f:
                 f.write(text)

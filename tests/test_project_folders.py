@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from paths import ROOT
+from paths import PARTS, ROOT
 import practice_lock
 import sessions
 from core import settings
@@ -16,7 +16,7 @@ from core import settings
 practice_lock.require()
 
 SESSION = "00000000-0000-4000-8000-000000000001"
-PLAN = "# Beds\n\n## Chunk 1: Dig\n\nDig.\n\n## Chunk 2: Sow\n\nSow.\n"
+PLAN = "# Beds\n\n## Chunk 1: Dig\n\nDig.\n\n## Chunk 2: Sow\n\nSow.\n" + PARTS
 
 
 class Folders(unittest.TestCase):

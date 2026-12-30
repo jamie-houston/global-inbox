@@ -71,7 +71,7 @@ opens that card.
   **Its steps** come from the note's headings, `## Chunk N: words` and `## Release`; the command says how many it found. Filed again, a step
   whose words are the same keeps its tick, so don't reword one that is done.
   **For the phone to mark it part by part,** write the note with `## Parts` (a `### one plain line` and its text for each) and, if the owner has to pick,
-  `## Choices` (a `### question?` and two or more `-` answers, the recommended one first). Without `## Parts` it is shown whole.
+  `## Choices` (a `### question?` and two or more `-` answers, the recommended one first). A note without `## Parts` is refused when it is first filed.
 - **No full card, account or tax number, password or key** in a question, plan, report or answer: "Not saved: line 3 looks like …". Nothing was done; write the
   last four digits or where it is kept, and run it again. Don't send it another way.
 - **"put off until …"** beside a card means the owner put it off: don't raise it before that day.

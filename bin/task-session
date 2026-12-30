@@ -2092,10 +2092,36 @@ def ask_plan(project, text, summary, file, slug=None, topic=None, mac_only=False
 def plan_path(file):
     """The note of this name under `note_tops`, or None. A name has no folders in it, and what a link leads to counts as where it is:
     never anything private, or outside those folders."""
+    return next(iter(plan_paths(file)), None)
+
+
+def plan_paths(file):
+    """Every note of this name, as `plan_path` takes them: one file once, however it was reached. One in an `archive` folder only if no other has the name."""
     if "/" in file:
-        return None
+        return []
     tops = [f"{os.path.realpath(VAULT)}/{top}/" for top in note_tops()]
-    return next((p for p in in_tops(note_tops(), f"{glob.escape(file)}.md") if any(os.path.realpath(p).startswith(t) for t in tops) and not private_rules.is_private(os.path.realpath(p))), None)
+    found = {os.path.realpath(p): p for p in in_tops(note_tops(), f"{glob.escape(file)}.md")}
+    notes = [p for real, p in found.items() if any(real.startswith(t) for t in tops) and not private_rules.is_private(real)]
+    return [p for p in notes if "archive" not in os.path.relpath(p, VAULT).split("/")] or notes
+
+
+def check_plan_note(file):
+    """Stop if two notes have this name: the card would be made from whichever comes first. Or if the note would show whole, without buttons for its parts and choices (`inParts` in core/plan.js).
+    A note that has had a card may be shown again as it is (the Mac's "Show the plan" comes this way). Without a note `ask_plan` says so."""
+    name = file.strip().removeprefix("[[").removesuffix("]]")
+    paths = plan_paths(name)
+    if len(paths) > 1:
+        where = " and ".join(os.path.relpath(p, VAULT) for p in paths)
+        raise Stop(f"not filed: {len(paths)} notes have this name, {where}: give the new plan's note a name of its own")
+    path = next(iter(paths), None)
+    if not path or any(c.get("note") == name for c in all_cards().values()):
+        return
+    text = re.sub(r"(?ms)^\s*```.*?(^\s*```|\Z)", "", note_body(path))
+    parts = re.search(r"(?mis)^##[ \t]+parts[ \t]*$(.*?)(?=^##[ \t]|\Z)", text)
+    missing = "a heading `## Parts`" if not parts else None if re.search(r"(?m)^###[ \t]", parts[1]) else "a `###` line under `## Parts`"
+    if missing:
+        raise Stop(f"not filed: the note lacks {missing}, so it would show whole, with no buttons. Write under `## Parts` a `### one plain line` "
+                   "and its text for each part and, if there is something to pick, `## Choices` with a `### question?` and two or more `-` answers, the recommended one first")
 
 
 def plan_text(file):
@@ -5651,7 +5677,7 @@ def hand_say(t, text, mid, to, term, card=None):
     """Type it into the session at work there: never at the start of a line, so no word of it is a command there."""
     m = next((m for m in book().log() if m["id"] == mid), {})
     on = record_talks.on_words(m.get("on") or next((x.get("on") for x in book().log() if x["id"] == m.get("after")), None))
-    message = (f'{Owner} wrote {on_plan(card["text"]) if card else on and one_line(on, 1500) + " "}in the topic "{t["title"]}", on its page in Overview. Reply once, with your answer: '
+    message = (f'{Owner} wrote {about_plan(card["text"]) if card else on and one_line(on, 1500) + " "}in the topic "{t["title"]}", on its page in Overview. Reply once, with your answer: '
                f'`task-session reply say:{mid} "<your reply>"`. It shows there.' "\n" f'{said_before(mid)}{Owner} says: {text}')
     before = app.spot(to)
     try:
@@ -5663,7 +5689,7 @@ def hand_say(t, text, mid, to, term, card=None):
     return "sent to the session at work on it"
 
 
-def on_plan(about):
+def about_plan(about):
     return f'on the plan "{one_line(about, 200)}" ' if about else ""
 
 
@@ -6066,7 +6092,7 @@ def answer_one(name, say, log):
                  for x in p["topics"] if x["state"] != "done" and not x["private"]]
         facts = "\n".join([f"A quick question on the project {project}, on no topic.", *(["Its open topics:", *open_] if open_ else []),
                             *([f"Its code: {repo}"] if repo else [])])
-    plan = on_plan(say.get("about") or "") if say.get("key") else ""
+    plan = about_plan(say.get("about") or "") if say.get("key") else ""
     on = next((m for m in log if m["id"] == start), say).get("on")  # asked on a line of the decisions: the talk's first one says which
     if on:
         plan = f" {record_talks.on_words(on)}"
@@ -8251,8 +8277,10 @@ def resume(sid, message=None):
     title = "a private session" if in_session() and why_private(sid, time.time()) else facts["title"]  # `herdr-app ls` shows a tab's name to any session
     words, done = taking(None, sid, lambda: held_for_asker(sid, None) if ALONE else [])
     message, before = "\n\n".join(filter(None, [words(), message])), app.spot(sid)
-    kind = "hand" if (labelled().get(sid) or {}).get("role") == "hand" else "task"  # the user's own gets no lane's limits
-    term = app.new_tab(title, facts["cwd"], [launch(), kind, "--resume", sid, *(["--", message] if message else [])])
+    label = labelled().get(sid) or {}
+    kind = "hand" if label.get("role") == "hand" else "task"  # the user's own gets no lane's limits
+    own = ["--project", label["project"]] if label.get("project") and settings.get(f"project_servers.{label['project']}") else []  # for its server
+    term = app.new_tab(title, facts["cwd"], [launch(), kind, *own, "--resume", sid, *(["--", message] if message else [])])
     done(sid, before)
     return f"reopened the session ({term})"
 
@@ -8817,6 +8845,8 @@ def main(argv):
             elif a.cmd == "ask":
                 if not a.who and (a.why or a.link or a.title or a.group):
                     raise Stop("--why, --link, --title and --group go with --for NAME")
+                if a.kind == "plan" and not a.who:
+                    check_plan_note(a.file or "")
                 print(ask_person(a.id, a.text, a.who, a.choice, a.why, a.link, a.title, a.group, a.slug, a.topic, a.looked) if a.who else ask_plan(a.id, a.text, a.summary, a.file, a.slug, a.topic, a.mac_only) if a.kind == "plan" else ask(a.id, a.text, a.kind, a.choice, a.slug, a.topic, a.looked))
                 if own_id() and "\n" not in a.text and len(a.text) > WALL and not (a.who and a.text.startswith("[")):
                     print("It is asked as it is, but it is one long paragraph, which is hard to read on a card. Next time: the question first, "
