@@ -9,11 +9,14 @@
   const ACTIVE = "*active"; // a view's `project`: any whose note is active; a label never has a `*`
   const PLAIN = { what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "" };
   const ASKS = ["plan", "question", "try"];
-  const KINDS = { "": [...ASKS, "task"], asks: ASKS }; // topics, projects, messages and results are picked by name, so nothing stands twice in a view
+  const KINDS = { "": [...ASKS, "task"], asks: ASKS, work: ["topic", "session"] }; // topics, projects, messages and results are picked by name, so nothing stands twice in a view
   const kinds = (what) => KINDS[what] ?? [what];
 
   const WHATS = [["", "everything to do"], ["project", "projects"], ["topic", "topics"], ["asks", "questions, plans, to try"], ["plan", "plans"], ["question", "questions"],
-    ["try", "things to try"], ["task", "tasks"], ["message", "messages"], ["result", "results"]];
+    ["try", "things to try"], ["task", "tasks"], ["message", "messages"], ["result", "results"], ["work", "topics and sessions"]];
+  // the groups of "work", in order: [name, the states in it, folded]. What is on no topic and doesn't wait is a group of its own
+  const LOOSE = 2, WORK = [["Needs you", ["needs", "stopped"]], ["In progress", ["works"]], ["Sessions on no topic", []], ["Planned", ["planned"], true], ["Waiting", ["blocked"], true], ["No plan yet", ["idea"], true]];
+  const workGroup = (t) => { if (t.what === "session") return t.status === "needs" ? 0 : LOOSE; const n = WORK.findIndex(([, has]) => has.includes(t.status)); return n < 0 ? 1 : n; };
   // in the order the left side of Projects has them (`core/one_view.py`)
   const STATUS = { needs: "Needs me", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", tasks: "Only tasks", nothing: "Nothing open", done: "Done", signed: "Signed off" };
   const HAS = { plan: ["needs"], question: ["needs"], try: ["needs"], task: ["needs", "works", "blocked", "planned", "idea", "done"],
@@ -32,7 +35,7 @@
   const DATES = ["Late", "Today", "Next 7 days", "Later", "No date"];
   const cap = (s) => s && s[0].toUpperCase() + s.slice(1);
 
-  const statuses = (what) => { const has = kinds(what).flatMap((k) => HAS[k] ?? []); return Object.keys(STATUS).filter((s) => has.includes(s)); };
+  const statuses = (what) => { if (what === "work") return []; const has = kinds(what).flatMap((k) => HAS[k] ?? []); return Object.keys(STATUS).filter((s) => has.includes(s)); };
 
   /** The step a topic is at: its first open one, any chunk being "build". A topic that is done or has no steps is at none. */
   function stepOf({ steps, state }) {
@@ -53,6 +56,8 @@
   /** What each field may be in a view of this kind; a field with one value has nothing to pick. Any project and area may be named. A task has no
    *  step, one that is done no date, and one that waits or has no plan yet isn't due: with those picked, the view would be empty for ever. */
   function allowed(what, { status = "", step = "", minutes = 0 } = {}) {
+    // topics and sessions together: picked by project and area only, grouped one way
+    if (what === "work") return { what: WHATS.map(([k]) => k), status: [""], step: [""], due: [""], place: [""], minutes: [0], show: [""], group: ["work"], order: [""] };
     const has = (...k) => kinds(what).some((x) => k.includes(x)), some = (yes, values, none) => (yes ? values : [none]);
     const tasks = has("task") && !step, dated = tasks && status !== "done";
     return {
@@ -88,6 +93,7 @@
   function fits(view, t, today) {
     return kinds(view.what).includes(t.what)
       && (view.status ? t.status === view.status : !(t.what === "task" && t.status === "done"))
+      && !(view.what === "work" && OVER.includes(t.status))
       && (!view.step || t.step === view.step)
       && (!view.project || (view.project === ACTIVE ? !!t.active : t.project === view.project))
       && (!view.area || t.area === view.area)
@@ -120,15 +126,16 @@
         : t.what === "task" ? (isDue(t, today) ? 3 : t.status === "idea" ? 5 : 4) : ASKS.indexOf(t.what);
       const by = view.order === "new" ? -time(t) : view.order === "old" ? time(t) || Infinity : view.order === "due" ? firstDate(t) || "9999" : 0;
       const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(t.status)) : -1;
-      key.set(t, step < 0 ? [by, usual, OVER.includes(t.status) ? -time(t) : 0] : [step, by, OVER.includes(t.status) ? -time(t) : t.rank ?? 0]);
+      const part = view.group === "work" ? workGroup(t) : -1;
+      key.set(t, part >= 0 ? [part, t.what === "session" ? states.length : usual, t.rank ?? 0] : step < 0 ? [by, usual, OVER.includes(t.status) ? -time(t) : 0] : [step, by, OVER.includes(t.status) ? -time(t) : t.rank ?? 0]);
     }
     const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // dates and numbers alike: localeCompare is slow in Herdr
     const sorted = [...things].sort((a, b) => { const x = key.get(a), y = key.get(b); return cmp(x[0], y[0]) || cmp(x[1], y[1]) || cmp(x[2], y[2]); });
-    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => STATUS[t.status] ?? "", date: (t) => dateGroup(t, today), queue: (t) => QUEUE.find(([, has]) => has.includes(t.status))?.[0] ?? "", none: () => "" }[view.group];
+    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => STATUS[t.status] ?? "", date: (t) => dateGroup(t, today), queue: (t) => QUEUE.find(([, has]) => has.includes(t.status))?.[0] ?? "", work: (t) => WORK[workGroup(t)][0], none: () => "" }[view.group];
     const groups = new Map();
     for (const t of sorted) { const n = name(t); if (!groups.has(n)) groups.set(n, []); groups.get(n).push(t); }
     const out = [...groups].map(([n, list]) => {
-      const how = view.group === "queue" ? QUEUE.find(([name]) => name === n)?.[2] : "";
+      const how = view.group === "queue" ? QUEUE.find(([name]) => name === n)?.[2] : view.group === "work" && WORK.find(([name]) => name === n)?.[2] && "folded";
       return { name: n, things: list, ...(how && { [how]: true }) };
     });
     const fixed = { status: Object.values(STATUS), date: DATES }[view.group];
@@ -315,7 +322,7 @@
   }
 
   const NOUN = { "": "Everything to do", project: "Projects", topic: "Topics", asks: "Questions, plans and things to try", plan: "Plans", question: "Questions", try: "Things to try", task: "Tasks",
-    message: "Messages", result: "What came out in the last week" };
+    message: "Messages", result: "What came out in the last week", work: "Topics and sessions" };
   const THAT = { needs: "that need you", stopped: "that stopped", works: "in progress", blocked: "that wait", planned: "that are planned", idea: "with no plan yet", tasks: "with only tasks", nothing: "with nothing open", done: "that are done", signed: "that you signed off" };
   /** The view as a sentence. `names`: {label: a project's name}. */
   function words(view, names = {}) {
@@ -331,7 +338,7 @@
     if (view.due) w.push(`due ${DUE[view.due]}`);
     if (view.place) w.push(PLACES[view.place]);
     if (view.minutes) w.push(`of ${view.minutes} minutes or less`);
-    const how = [view.show && "with the last result", view.order && ORDERS[view.order], view.group !== "none" && `grouped ${GROUPS[view.group]}`].filter(Boolean);
+    const how = [view.show && "with the last result", view.order && ORDERS[view.order], !["none", "work"].includes(view.group) && `grouped ${GROUPS[view.group]}`].filter(Boolean);
     return [w.join(" "), ...how].join(", ");
   }
 

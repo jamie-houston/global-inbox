@@ -90,7 +90,7 @@ const phoneViews = (() => {
 
   // --- what is shown ------------------------------------------------------------
 
-  const views = () => data.views ?? [];
+  const views = () => (data.views ?? []).filter((v) => v.what !== "work"); // the Mac's own browser page reads the Mac's list
   const pressed = () => views().find((v) => v.name === on) ?? null;
   const same = (a, b) => JSON.stringify(rules.tidy(a)) === JSON.stringify(rules.tidy(b));
   /** The picks that aren't kept, else the pressed view; null: everything. */
@@ -130,7 +130,7 @@ const phoneViews = (() => {
 
   // the private line is no project to pick: what is in it would be told by what is not
   const named = (d = data) => (d.lines ?? []).filter((l) => l.project && l.project !== "Private").map((l) => ({ project: l.project, name: l.name }));
-  const picksOf = (v, d = data) => rules.picks(v, named(d), { steps: true });
+  const picksOf = (v, d = data) => rules.picks(v, named(d), { steps: true }).map((r) => (r.key === "what" ? { ...r, options: r.options.filter((o) => o.set.what !== "work") } : r)); // the Mac's own
 
   /** The Filter's rows as they are offered: {key, name, some, more}, by the same rules as on the Mac. A number is what picking it shows. None is said
    *  where the tasks it goes by weren't read, nor of everything with no view pressed: that list has none. */

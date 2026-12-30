@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 
 import { browser, goesWithMe, myTurn } from "./browser.mjs";
-import { cardsTried, mac, macBox, overOnes, phone, phoneBox, picking, sessionsShown, views } from "./pictures_world.mjs";
+import { cardsTried, mac, macBox, overOnes, phone, phoneBox, picking, sessionsShown, views, workShown } from "./pictures_world.mjs";
 
 const code = new URL("..", import.meta.url).pathname, OUT = `${code}docs/pictures`, MOST = 200_000, TALL = 900; // bytes, window px
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), run = promisify(execFile);
@@ -31,6 +31,7 @@ const MAC = { // name: [width, height, panel, state, how the state goes in]; the
   "overview-column": [340, 520, "task-list", () => mac.alone({ column: true })],
   "overview-cards": [1180, 700, "task-list", () => mac.alone({ cards: true })],
   "overview-sessions": [1180, 430, "task-list", () => sessionsShown()],
+  "overview-work": [1180, 800, "task-list", () => workShown()],
   "overview-pick": [1180, 520, "task-list", () => mac.alone({ pickOne: true, choosingPick: true, pick: NOTES }, { proj: "recipe-site" })],
   "home-projects": [1180, 700, "task-list", () => mac.full({ views: { list: views.list, on: "" } })],
   "overview-rail": [1180, 430, "task-list", () => ({ ...sessionsShown(), rail: true })],
@@ -57,6 +58,7 @@ for (const w of [280, 300, 374, 600, 1100]) {
 }
 for (const w of [280, 300, 374, 600, 1100]) MAC[`try-rail-${w}`] = [w, TALL, "task-list", () => ({ ...mac.alone({ rail: true, sessions: true, pickOne: true, cards: true }, { proj: "recipe-site" }), column: w < 700, narrow: w < 700 })];
 for (const w of [280, 300, 374, 600, 1100]) MAC[`try-sessions-${w}`] = [w, TALL, "task-list", () => ({ ...sessionsShown(" WWWWMMMMWWWWMMMMWWWWMMMM and more"), column: w < 700, narrow: w < 700 })];
+for (const w of [280, 300, 374, 600, 1100]) MAC[`try-work-${w}`] = [w, TALL, "task-list", () => ({ ...workShown(" WWWWMMMMWWWWMMMMWWWWMMMM and more"), column: w < 700, narrow: w < 700, inside: w < 700 })];
 for (const n of ["try-phone-messages", "try-phone-asleep"]) PHONE[n] = ["#Messages"];
 
 const PAGES = { "home-dashboard": 700, "home-one-person": 760 }; // the other two pages a phone opens: name: height

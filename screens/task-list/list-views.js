@@ -28,6 +28,9 @@ export class Views extends Saved {
     return v ? rules.inProject(v, here) : null;
   }
 
+  /** Is a list of topics and sessions shown? Then Herdr's live list is read, also with the list of all sessions off. */
+  get wantsLive() { return this.now?.what === "work"; }
+
   /** The project whose own page is shown, {project, area, active}; null on any other page. */
   get here() {
     const { topics } = this.view, key = topics.proj;
@@ -189,6 +192,7 @@ export class Views extends Saved {
   /** Both worked out now, not in the draw, which Herdr stops if it takes long: after a reading, a press, and "N more". */
   prepare() {
     if (!this.view.data) return;
+    if (this.wantsLive && !("live" in this.view.data)) this.view.data = { ...this.view.data, ...this.view.liveSessions() };
     if (this.view.data.board) lib.taskGroups(this.view.data); // All projects counts every task, also folded: kept with the reading
     const got = this.ready();
     if (got) this.under();
@@ -201,7 +205,7 @@ export class Views extends Saved {
   /** Under a view: what waits for a reply, finished, answered today and put off, folded. Kept as `ready` is, and by which card is open. */
   under() {
     const view = this.view, { data } = view, key = JSON.stringify([view.pick, view.whose, [...view.unfolded], [...view.closed], this.now?.what]);
-    if (this.folded?.key !== key || this.folded.data !== data) this.folded = { key, data, list: view.one(true).below.filter((x) => this.now?.what !== "result" || x.fold !== "finished") };
+    if (this.folded?.key !== key || this.folded.data !== data) this.folded = { key, data, list: view.one(true).below.filter((x) => !["result", "work"].includes(this.now?.what) || x.fold !== "finished") };
     return this.folded.list;
   }
 
@@ -226,7 +230,11 @@ export class Views extends Saved {
     }
     if (view.topics.told) box.child(say(view.topics.told, t.working));
     if (d.why) box.child(say(d.why, t.dim));
-    for (const r of [...got.top, ...d.rows]) box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(got.byId.get(r.id), r));
+    for (const r of [...got.top, ...d.rows]) {
+      const x = r.id && got.byId.get(r.id);
+      box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(x, r));
+      for (const e of x?.sessions ?? []) box.child(div().w_full().min_w(0).pl(14).child(view.topics.liveLine(e))); // under its topic, for "work"
+    }
     if (got.paged) this.pages(box, MORE, d.n, d.page + 1);
     else if (d.n - d.tucked > got.size) box.child(view.entry({ more: MORE, words: `${d.n - d.tucked - got.size} more`, to: got.size + lib.OPEN_STEP }));
     if (!d.signed) return;
@@ -268,6 +276,7 @@ export class Views extends Saved {
   line(x, r) {
     const view = this.view, right = [r.on, r.side].filter(Boolean).join(" · ");
     if (x.out && !r.flat) return this.over(x, r, right);
+    if (x.what === "session") return view.topics.liveLine(x.session, [x.projectName, x.session.topic ?? "on no topic"]);
     if (x.open) {
       const on = !!x.open.name && view.there?.topic === x.open.name;
       return (view.asCards && x.what === "topic" && view.topics.topicCard(x.open.name, x.open.key, { dot: lib.STAND_DOTS[x.status], title: r.nr ? `${r.nr}. ${r.title}` : r.title, line: r.sub, side: right, on }))

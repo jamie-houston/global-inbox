@@ -168,6 +168,13 @@ export const sessionsShown = (long = "") => {
   return state;
 };
 export const views = { list: [view("Waiting on me", { status: "needs" }), view("Due today", { due: "today" }), view("Plans to approve", { status: "needs", step: "plan" })], on: "Plans to approve" };
+/** "Work": the topics with their sessions, and those on no topic. `long` as in `sessionsShown`. */
+export const workShown = (long = "") => {
+  const state = sessionsShown(long), [search, , , own] = state.topics.data.running;
+  state.topics.data.projects.flatMap((p) => p.topics).find((t) => t.name === "search-box").sessions = [search];
+  state.data.live = state.data.live.map((t) => (t.address === own.at[0] ? { ...t, state: "waits" } : t));
+  return { ...state, word: "topics", sessions: false, views: { list: [view("Work", { what: "work", group: "work" })], on: "Work" } };
+};
 /** The topics that are done, in one list. */
 export const overOnes = { list: views.list, on: "", draft: view("", { what: "topic", status: "done" }) };
 /** "Filter" open over the table of tasks, with a place picked and not kept yet. */

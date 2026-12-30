@@ -274,15 +274,18 @@ export default class NeedsMe extends View {
   /** Which sessions are stopped at a question, and which tasks have a live one. */
   liveSessions() {
     const list = checking() ? this.herdrView?.terminals ?? [] : terminals();
-    return { stopped: lib.stoppedSessions(list), labelled: lib.labelledTasks(list), ...(this.listSessions && { live: lib.liveAgents(list) }) };
+    return { stopped: lib.stoppedSessions(list), labelled: lib.labelledTasks(list), ...(this.readsLive && { live: lib.liveAgents(list) }) };
   }
 
-  /** The switch of the list of all sessions, in Edit views. Off, nothing of it is read. */
+  /** Is Herdr's live list of agents read: for the list of all sessions, or a view of topics and sessions that is shown. */
+  get readsLive() { return this.listSessions || !!this.views?.wantsLive; }
+
+  /** The switch of the list of all sessions, in Edit views. Off, nothing of it is read, unless a view shows sessions. */
   showSessions(on, cx) {
     this.listSessions = on;
     if (this.data) {
       const { live, ...rest } = this.data;
-      this.data = on ? { ...rest, ...this.liveSessions() } : rest;
+      this.data = { ...rest, ...this.liveSessions() };
     }
     if (!on && this.word === "sessions") this.word = "topics";
     this.save();
@@ -309,8 +312,9 @@ export default class NeedsMe extends View {
     if (!window()?.visible || !this.data) return;
     const now = this.liveSessions();
     const { stopped, labelled, live } = this.data;
-    if (JSON.stringify(now) === JSON.stringify({ stopped, labelled, ...(this.listSessions && { live }) })) return;
+    if (JSON.stringify(now) === JSON.stringify({ stopped, labelled, ...(this.readsLive && { live }) })) return;
     this.data = { ...this.data, ...now };
+    if (this.views.wantsLive) this.views.prepare(); // worked out here, not in the draw, and only when a state changed
     this.makeBoxes();
     this.settle(cx);
     this.lookSoon(cx);
