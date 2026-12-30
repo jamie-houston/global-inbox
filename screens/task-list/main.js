@@ -224,7 +224,7 @@ export default class NeedsMe extends View {
     if (p.startsWith("p:") || p.startsWith("a:")) return false;
     if (this.word === "messages" && !this.messages().some((l) => l.id === p)) return false;
     const c = lib.card(this.data, p, null);
-    return c ? this.shows(c.project) : !!(this.inputs.get(p)?.value() || this.plans.typed(p));
+    return c ? this.word === "messages" || this.shows(c.project) : !!(this.inputs.get(p)?.value() || this.plans.typed(p));
   }
 
   /** A button pressed here counts as having looked (the 08:00 summary stays away), at most once a minute. */
@@ -879,10 +879,11 @@ export default class NeedsMe extends View {
     const tasks = word === "tasks", next = tasks ? "topics" : word;
     if (next !== this.word) { this.talk = lib.TALK; this.menu2 = null; }
     this.topics.look(this.topics.open, cx); // left: what came while it was open was in sight
-    if (!this.topics.open) this.topics.lookOn(this.topics.proj, cx);
+    if (!this.topics.open && (!this.picked || this.word === "topics")) this.topics.lookOn(this.topics.proj, cx); // a pick under another word: its page wasn't in sight
     this.word = next; this.pick = null; this.topics.open = null; this.topics.trail = [];
     this.views.sync();
     if (tasks) this.topics.proj = null;
+    this.projectBox(this.topics.proj); // one picked under another word has none yet
     this.topics.inside = tasks || (next === "topics" && !!this.picked); // narrow: a word on top shows its list, or the picked page
     this.topics.scroll.scroll_to_item(0); // everything and the table of tasks are one list to Herdr, which would keep the other's place
     this.settle(cx); this.save(); cx.notify();
@@ -1864,6 +1865,7 @@ export default class NeedsMe extends View {
     if (this.menu) return this.drawMenu();
     if (cx && !checking()) this.follows(cx);
     if (this.cut > 1 && this.unfolded.size) { this.unfolded.clear(); if (cx) this.step(cx, () => this.save()); } // Herdr broke off the last two draws: what is unfolded is kept, so it would again
+    if (this.cut > 1) this.choosingPick = false; // so does the open list of projects
     // a long page is near the limit as lines; one that was broken off is drawn again at once, as lines
     this.cardsMost = this.cut || this.linesDrawn > lib.ROWS_MOST ? 0 : lib.CARDS_MOST;
     if (cx && this.asCards && !this.cut && !checking()) cx.timer.after(1, (cx) => { if (this.cut === 1) cx.notify(); });

@@ -82,10 +82,21 @@ function set(view, key, cx) {
   }
 }
 
+/** The red line's press: everything, so an area in Messages' Filter and a view under Projects go too. */
+function showAll(view, cx) {
+  set(view, null, cx);
+  if (view.word === "messages") view.setWhose(lib.ALL, cx);
+  if (view.word !== "topics") return;
+  view.choose("topics", cx);
+  view.topics.inside = true; // narrow: all that waits, not the list of projects
+  view.save();
+}
+
 /** The line under the words, and under it its second line, which keeps its room whatever it says: no list moves when the number does. */
 export function line(view) {
   if (!view.pickOne || !view.data) return null;
   const t = theme(), p = picked(view), name = p && nameOf(view, p);
+  if (p) view.pickGone = null; // the next pick, wherever it was made: that the last one is gone was said
   const box = v_flex().px(10).pb(4).gap(2);
   const top = h_flex().gap(6).items_center().w_full().min_w(0)
     .child(view.button("pick-open", p ? `Project: ${lib.clip(name, 30)} ▾` : "All projects ▾", (cx) => { view.choosingPick = !view.choosingPick; cx.notify(); }, !!view.choosingPick));
@@ -106,7 +117,7 @@ export function line(view) {
     else if (view.word === "mail") says("Mail belongs to no project, so all of it is here.");
     else if (view.word === "messages" ? view.data.said : view.topics.data) {
       const n = more(view, p);
-      if (n) slot.child(view.button("pick-more", `${n} more for you ${view.narrow ? "elsewhere" : "in other projects"}. Show all`, (cx) => set(view, null, cx)).text_color(t.blocked));
+      if (n) slot.child(view.button("pick-more", `${n} more for you ${view.narrow ? "elsewhere" : "in other projects"}. Show all`, (cx) => showAll(view, cx)).text_color(t.blocked));
       else if (!Object.keys(view.data.failed ?? {}).length) says("Nothing else waits for you in other projects."); // a list that didn't load may hold some
     }
   }

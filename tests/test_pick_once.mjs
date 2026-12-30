@@ -205,3 +205,87 @@ test("a pick goes through what waits only once more than the switch off does", a
   const off = await looked(false), on = await looked(true);
   assert.ok(on - off <= 210, `${off} off, ${on} on`); // 200 things, each asked about once
 });
+
+// --- from the review ---
+
+const NEWS = { ...GLANCE, projects: [{ ...GLANCE.projects[0], new: 1, since: now - 900, read: now }, GLANCE.projects[1]] };
+const seen = () => globalThis.fake.ran.filter(([, args]) => args.includes("seen")).length;
+
+test("a pick under another word says nothing was looked at: what is new on the project's page stays new", async () => {
+  const p = await tab({ word: "sessions", world: { glance: NEWS } });
+  p.click("pick-open");
+  p.click("pick-garden");
+  to(p, "messages");
+  to(p, "mail");
+  await p.settle();
+  assert.equal(seen(), 0);
+  to(p, "topics"); // the page is in sight now
+  to(p, "messages");
+  await p.settle();
+  assert.equal(seen(), 1);
+});
+
+test("a project picked under another word has the box on its page at once", async () => {
+  const p = await tab({ word: "sessions" });
+  p.click("pick-open");
+  p.click("pick-garden");
+  to(p, "topics");
+  assert.ok(p.view.inputs.has("box:garden"));
+});
+
+test("Show all shows all: no area left in Messages, no view left in Projects", async () => {
+  const p = await tab({ word: "messages" });
+  p.view.setWhose({ kind: "area", value: "work" }, p.cx);
+  p.click("pick-open");
+  p.click("pick-garden");
+  p.click("pick-more");
+  assert.equal(p.view.messages().length, 4);
+  const q = await tab();
+  q.view.choose("tasks", q.cx);
+  assert.equal(q.view.allTasks, true);
+  q.click("pick-open");
+  q.click("pick-garden");
+  q.click("pick-more");
+  assert.equal(q.view.picked, null);
+  assert.equal(q.view.allTasks, false);
+  assert.ok(q.text().includes("Gas or electric?"));
+});
+
+test("that a project is gone is said once, not again after the next pick", async () => {
+  const p = await tab({ proj: "attic" });
+  p.view.topics.show(null, p.cx, "garden", true); // pressed in the list
+  p.text();
+  p.click("pick-clear");
+  assert.equal(p.text().includes("is gone or has another name"), false);
+  const q = await tab({ proj: "attic" });
+  q.view.topics.show(null, q.cx, "garden", true);
+  q.text();
+  q.view.narrow = q.view.topics.inside = true;
+  q.view.pick = null;
+  q.click("back");
+  assert.equal(q.text().includes("is gone or has another name"), false);
+});
+
+test("narrow: a line that shows under a pick opens, also a question from the box on no project", async () => {
+  const p = await tab({ word: "messages", proj: "garden" });
+  p.view.narrow = true;
+  const m = p.view.data.said.mine.messages.find((x) => x.id === "m3");
+  const was = globalThis.viewRules.boxUnder;
+  globalThis.viewRules.boxUnder = (x) => (x.message === "m3" ? { words: "On its way…" } : was(x));
+  try {
+    assert.ok(m && p.view.messages().some((x) => x.id === "m:s:m3"), "it shows");
+    p.view.open("m:s:m3", p.cx);
+    assert.equal(p.view.cardOpen(), true);
+  } finally { globalThis.viewRules.boxUnder = was; }
+});
+
+test("the open list of projects closes after two draws in a row that Herdr broke off", async () => {
+  const p = await tab();
+  p.click("pick-open");
+  p.view.cut = 1; // one: drawn again as it was
+  p.view.render(p.cx);
+  assert.equal(p.view.choosingPick, true);
+  p.view.cut = 2;
+  p.view.render(p.cx);
+  assert.equal(p.view.choosingPick, false);
+});
