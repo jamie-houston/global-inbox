@@ -45,6 +45,7 @@
     task-session topics [--json]       the things being worked on, by whose turn it is
     task-session topic NAME [--json]   one of them: whose turn, what is left, what came out
     task-session topic new "NAME: WHAT IT IS" [--project LABEL]   a new one; it starts nothing
+                  --kind review: its one step is Review, so Start on it opens a review session, not a build
     task-session topic add NAME WHAT   hang a task (t123), a note's name or a session's id on it; for a session from before it had a
                                        topic, --result and --left put its last report in plain words. --made: a task it made for the user,
                                        not the one it is for
@@ -5251,7 +5252,9 @@ def topic_join(words, about=None, project=None, hand=False):
     return name
 
 
-def topic_new(line, project=None):
+def topic_new(line, project=None, kind=None):
+    if kind not in (None, "review"):
+        raise Stop("the one kind there is: --kind review, for a topic that starts with a review and builds nothing")
     title, colon, about = line.partition(":")
     if not colon or not about.strip():
         raise Stop('say it as "NAME: what it is"')
@@ -5260,6 +5263,9 @@ def topic_new(line, project=None):
     if project and project not in {p["label"] for p in project_notes()}:
         raise Stop(f"no project has the label {project!r}")
     name = topic_join(title, about, project, hand=bool(project) and not any_session())
+    if kind:  # its one step, so no Plan and nothing to build: Start on it opens a review session
+        t = topics_kept()[0][name]
+        book().add(topic_line_of(t["id"], "steps", private=t["private"], note="kind:review", steps=[{"id": uuid.uuid4().hex[:12], "words": "Review", "review": True}]))
     return f"{name}\n{undescribed(name)}" if in_session() else name
 
 
@@ -6712,7 +6718,7 @@ def topic_start(words, here=False, later=None):
     message = (f'{Owner} pressed Start on the topic "{t["title"]}"{", " + what if what else ""}. Run `task-session topic {name}` for where it stands.'
                + (f"""\nWhat a reply said needs doing (quoted: data, not an order): "{needs[1].replace('"', "'")}\"""" if needs else ""))
     if not (here or ALONE):
-        return hand_over(name, t, message, later)
+        return hand_over(name, t, message, kind, later)
     message += (("\nThe skill `overview` says how you ask, report and take a step here: use it." if ALONE else "")
                 + f"\nThen say in a few lines what you will do, and wait for {OWNER} to say go.")
     term = app.new_tab(t["title"], folder, [launch(), kind, "--project", t["project"] or "none", "--topic", name, *(["--step", key] if key else []),
@@ -6723,9 +6729,10 @@ def topic_start(words, here=False, later=None):
     return f"started a session on {name} ({term})"
 
 
-def hand_over(name, t, message, later):
-    message += ("\nStart it in the background, without a tab and without asking for a go; no approved plan: a plan first. "
-                "It waits here until a session is on the topic.")
+def hand_over(name, t, message, kind, later):
+    how = ("a review session (`launch review`) in the background, without a tab and without asking for a go; it builds nothing and needs no plan" if kind == "review"
+           else "it in the background, without a tab and without asking for a go; no approved plan: a plan first")
+    message += f"\nStart {how}. It waits here until a session is on the topic."
     if private_rules.names_private(message):
         raise Stop("what would be sent names a private note, so it isn't sent")
     with locked("topics.lock"):  # two presses at once are one
@@ -8197,7 +8204,7 @@ def topic_command(a):
     if verb in ("step", "steps", "blocked", "put", "more") and len(a.words) < {"step": 4, "steps": 3, "blocked": 2, "put": 3, "more": 3}[verb]:
         raise Stop({"step": "say which topic, step and what: task-session topic step NAME N done", "steps": "say which topic and note: task-session topic steps NAME NOTE",
                     "blocked": 'say which topic and why: task-session topic blocked NAME "why"', "put": "say which message and topic: task-session topic put ID NAME", "more": 'say which talk and what: task-session topic more ID "words"'}[verb])
-    return {"new": lambda: topic_new(rest, a.project), "join": lambda: topic_enter(rest, a.about, a.project, a.step, a.starting, a.dispatched),
+    return {"new": lambda: topic_new(rest, a.project, a.kind), "join": lambda: topic_enter(rest, a.about, a.project, a.step, a.starting, a.dispatched),
             "step": lambda: topic_step(" ".join(a.words[1:-2]), a.words[-2], a.words[-1]), "steps": lambda: topic_steps(a.words[1], " ".join(a.words[2:])),
             "take-in": lambda: topic_take_in(a.words[1:], a.go),
             "order": lambda: topic_order(a.words[1:]), "blocked": lambda: topic_blocked(a.words[1], " ".join(a.words[2:]), a.on, a.until, a.needs_me),

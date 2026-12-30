@@ -114,6 +114,20 @@ function linked(parent, words, between = (bit) => [bit]) {
 
 const topLine = (l) => [l?.mark, l?.text].filter(Boolean).join(" ");
 
+// A topic's issues and pull requests. The phone has their ids only. GitHub's says its own address (`address` in core/on_topics.py); how
+// another source's are is known on the Mac alone, so such a one is named by its id.
+const GITHUB = /^github:([a-z0-9][a-z0-9_-]*\/[a-z0-9._-]+)#([0-9]+)$/;
+const REF_SHOWN = 80; // of an address or an id, the most that shows
+
+const shortRef = (words) => (words.length > REF_SHOWN ? `${words.slice(0, REF_SHOWN - 1)}…` : words);
+
+function hung(ref) {
+  const found = GITHUB.exec(ref), a = found && address(`https://github.com/${found[1]}/issues/${found[2]}`);
+  if (!a?.href) return el("p", shortRef(ref), "fact");
+  a.textContent = shortRef(a.textContent);
+  return put(el("p", undefined, "fact"), a);
+}
+
 /** A card's lines (`planRules.cardLines`) as paragraphs and lists, with `code`, **bold** and the addresses. */
 function laid(lines) {
   const box = el("div", undefined, "laid");
@@ -1994,6 +2008,7 @@ function topicView(t) {
     link(`${count} new since you looked, ${when(since)} ↓`, () => at("list").querySelector("[data-fresh]")?.scrollIntoView({ block: "center" })))) : null;
 
   const out = [head, jump, ...cardsBy(t.cards).map((c) => item(c, "card", true))];
+  if (t.items?.length) out.push(sect(`items:${t.id}`, "Issues and pull requests", 0), fixed(`items:${t.id}`, t.items, () => put(el("div"), ...t.items.map((x) => hung(x.ref)))));
   const made = tasks().filter((x) => (t.made ?? []).includes(x.id));
   if (t.steps.length || made.length) {
     const key = `steps:${t.id}`;

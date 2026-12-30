@@ -33,7 +33,7 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
    finished one, headed "from the owner": those are the owner's words to act on), deals with
    each, then says so with `task-session reports --taken ID…` (a talk in that list: `task-session told say:ID …` instead, step 6). The same for `task-session answers`: what the owner answered and no session has yet, plans too
    (nobody else is told of those). Deal with each, write its line, then `task-session took KEY…` (the `project` skill's "Decisions are in one place"; of several keys it takes all or none). A hook points both out when a turn ends.
-   A topic handed over by Start ("pressed Start on the topic…" in `reports`) is run in the background, without a tab or a go, a plan first when none is approved;
+   A topic handed over by Start ("pressed Start on the topic…" in `reports`) is run in the background, without a tab or a go, a plan first when none is approved (one handed over for a review gets a review session and no plan);
    with a session already on it, or put off or done since, leave it. Don't `--taken` it: it is listed until a session is on the topic.
 1. Invoke the `project` skill. The argument is the project name. With no argument,
    use the name of the current working directory: the repo's folder `global-inbox`
