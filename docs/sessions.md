@@ -16,6 +16,9 @@ to say are typed into the session labelled `role=boss`; with none open, or one a
 and the desk's other commands go as without one. Its own program sets the label. `tests/test_desk_alone.py` holds this.
 
 - **The session app** is one file, `tools/sessions.py` (`app` in the code): the only one that runs `hc` and Herdr and reads what Claude keeps of its sessions. It lists, finds, opens, shows,
+- **Which AI** a new session runs is `session_agent` in the settings: `claude`, the value without it, or `devin`. A session that is reopened keeps its own. The front desk, a
+  task's session, `unattended` and the runs that only read are always Claude's. Devin gets only the first message: model and permissions are what the person set in Devin, and it
+  asks before a command until they allow it there. What is read of its sessions is in `tools/sessions_devin.py`. A Devin session is never written down as guarded.
   labels, types into and closes a session and reads what was said in it. What a session is *for* (its task, topic, card) stays in `task-session`, as do the
   locks around typing. Two messages to a session name an `hc` command; those words are there too. `launch` starts Claude and isn't part of it.
 - **State** is in `~/.local/state/task-session/`. `projects-cache.json` there is safe to delete.

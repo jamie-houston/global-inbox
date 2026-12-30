@@ -132,6 +132,7 @@ FILES = {
     "asks.log": "log: the old task-asks panel",
     "global-inbox-check.log": "log: the nightly check",
     "global-inbox-cost.log": "log: the cost job",
+    "sessions.db": "not ours: Devin writes it, and it is only read",
     "jsconfig.json": "not ours: Herdr writes it",
     "tsconfig.json": "not ours: Herdr writes it",
     "11111111-1111-1111-1111-111111111111.jsonl": "made up: the install's trial session",

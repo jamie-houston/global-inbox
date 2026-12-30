@@ -234,7 +234,7 @@ def _kind(r):
 def _strings(copy):
     """Every word the copy's code has in quotes."""
     found = set()
-    for path in [f"{copy}/bin/task-session", f"{copy}/tools/sessions.py", f"{copy}/bin/gi", *glob.glob(f"{copy}/core/*.py")]:
+    for path in [f"{copy}/bin/task-session", *glob.glob(f"{copy}/tools/sessions*.py"), f"{copy}/bin/gi", *glob.glob(f"{copy}/core/*.py")]:
         with contextlib.suppress(OSError), open(path, encoding="utf-8") as f:
             found.update(re.findall(r"""["']([A-Za-z_][\w-]*)["']""", f.read()))
     return found

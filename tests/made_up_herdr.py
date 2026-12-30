@@ -40,7 +40,7 @@ def save(t):
 
 def shown(t):
     return {"address": t["address"], "state": "live", "argv": t["argv"], "created_ms": t["created_ms"], "labels": t["labels"], "name": t["name"],
-            "foreground": {"pid": t["pid"], "argv": ["claude"]}, "status": {"state": "idle"}}
+            "foreground": {"pid": t["pid"], "argv": [t.get("program", "claude")]}, "status": {"state": "idle"}}
 
 
 def hc(args):
@@ -69,7 +69,8 @@ def app(args):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GI_", "CLAUDE"))}
     with open(f"{HERE}/{address}.out", "w") as out:
         run = subprocess.Popen(json.loads(given["argv"]), cwd=given["folder"], env={**env, "HC_TERMINAL_ID": address}, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
-    save({"address": address, "pid": run.pid, "argv": json.loads(given["argv"]), "created_ms": time.time() * 1000, "labels": {}, "name": given["name"]})
+    ai = "devin" if "session_agent" in open(os.path.expanduser("~/.config/gi/settings.json")).read() else "claude"
+    save({"address": address, "program": ai, "pid": run.pid, "argv": json.loads(given["argv"]), "created_ms": time.time() * 1000, "labels": {}, "name": given["name"]})
     return {"tab": f"tab-{address}", "terminal": address}
 
 

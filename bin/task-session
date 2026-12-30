@@ -230,6 +230,12 @@ LAUNCH = os.path.expanduser(os.environ.get("TASK_SESSION_LAUNCH") or settings.ge
                             or (f"{ROOT}/skills/project/bin/launch" if ALONE or not private_rules.at_home else "~/.claude/skills/project/bin/launch"))
 
 
+def claude_only():
+    """For a start whose id is written down before the session runs (a task's): Devin picks its own, so it is Claude's whatever
+    `session_agent` says. Nothing where Claude is the one anyway, so that another `launcher` is asked nothing new."""
+    return ["--agent", "claude"] if (settings.get("session_agent") or "claude") != "claude" else []
+
+
 def launch():
     """LAUNCH, to start something with. A wrong `launcher` is named here: a tab that can't start, or a reply that never comes, doesn't say why."""
     if settings.get("launcher") and not os.environ.get("TASK_SESSION_LAUNCH") and not (os.path.isabs(LAUNCH) and os.path.isfile(LAUNCH) and os.access(LAUNCH, os.X_OK)):
@@ -1008,7 +1014,7 @@ def open_session(tid, brief=None, mode=None):
     message = "\n\n".join(filter(None, [first_message(t, brief), words()]))
     if brief:  # first, so that a brief like `/project x` runs as a command
         message = f"{brief}\n\n{message}"
-    argv = [launch(), "task", *project_arg(t), "--session-id", sid, *(["--permission-mode", mode] if mode else []), "--", message]
+    argv = [launch(), "task", *claude_only(), *project_arg(t), "--session-id", sid, *(["--permission-mode", mode] if mode else []), "--", message]
     # the line is written first: if the tab then fails, `continue` says so and nothing is lost
     hermes("todoist-ops.py", "edit", tid, "--append", f"Continue: mac {sid} {folder}", "--via", "claude")
     out_of_backlog(t)
@@ -1041,7 +1047,7 @@ def go(tid, t=None):
         news = words()
         if not app.transcript(sid):
             # never got a first turn (or the tab failed to open): start it under the same id
-            argv = [launch(), "task", *project_arg(t), "--session-id", sid, "--", "\n\n".join(filter(None, [first_message(t), news]))]
+            argv = [launch(), "task", *claude_only(), *project_arg(t), "--session-id", sid, "--", "\n\n".join(filter(None, [first_message(t), news]))]
         else:
             argv = [launch(), "task", *project_arg(t), "--resume", sid, *(["--", news] if news else [])]
         claim(t, sid, "task", reopen=False)
@@ -1473,7 +1479,7 @@ def agents():
 
 def by_owner(via):
     """Typed at a keyboard or clicked in the tab, and no Claude session: as `gi` tells it (adapters/person.py)."""
-    return "CLAUDECODE" not in os.environ and (sys.stdin.isatty() or via == "screen")
+    return not typist.inside() and (sys.stdin.isatty() or via == "screen")
 
 
 def set_one(tid, what, value, via=None):
@@ -3210,7 +3216,7 @@ def in_session():
 
 def any_session():
     """Is this run by any agent's session, also one from `launch --private`? Then it isn't the user."""
-    return any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB"))
+    return bool(typist.devin_marks()) or any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB"))
 
 
 def unreadable(e):
@@ -4338,8 +4344,15 @@ PRIVATE_REPORT = f"reported, and its words are private: {OWNER} reads them in Ov
 
 
 def own_id():
-    """The Claude session this runs in. None inside Codex: a Claude session that started it passes its own id on."""
-    return None if os.environ.get("CODEX_THREAD_ID") else os.environ.get("CLAUDE_CODE_SESSION_ID")
+    """The session this runs in. None inside Codex: a Claude session that started it passes its own id on. Devin gives its commands no id, so
+    its own is found by the process above this one; a Claude session that started it passes its own on too, which isn't Devin's."""
+    if os.environ.get("CODEX_THREAD_ID"):
+        return None
+    if typist.devin_marks():
+        found = app.mine()
+        if found or typist.devin():
+            return found
+    return os.environ.get("CLAUDE_CODE_SESSION_ID")
 
 
 def why_private(sid, at):
@@ -4423,7 +4436,7 @@ def all_sessions(cache):
     for path in app.histories():
         old = cache["sessions"].get(path)
         try:
-            stamp = os.stat(path).st_mtime_ns
+            stamp = app.stamp(path)
             facts = old if old and old["stamp"] == stamp else {**app.read_session(path, VAULT, OWNER, old, project_tops()), "stamp": stamp}
         except OSError:  # deleted while we were looking
             continue
@@ -4768,7 +4781,7 @@ def written_by(items, since=0):
     heads = {f"[{slug}]" for _, slug, _ in wanted}
     for path in app.histories(helpers=True) if wanted else []:
         with contextlib.suppress(FileNotFoundError):  # deleted while we were looking
-            if os.path.getmtime(path) < since:
+            if app.changed(path) < since:
                 continue
             for given, stamp in app.edits(path, heads):
                 for m in ITEM.finditer(re.split(r"(?m)^## ", str(given.get("new_string")))[0]):
@@ -4817,7 +4830,7 @@ def private_count():
 # The user's own if its card is still open, and `taken` says what became of it, in the same write. Telling a session can take minutes, so another process
 # does that beside the command. Who hears it is as for an answer from Overview (`core/answers.py`).
 
-SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB", "CLAUDECODE")
+SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB", "CLAUDECODE", *typist.DEVIN)
 CLOSED_BY = {"answered": "answered", "replaced": "changed"}  # how a card closed -> why a press on it isn't used
 
 
@@ -5299,7 +5312,7 @@ def topic_log(do, name, **more):
 
 def own_topic():
     """The topic of the session this runs in: what the record says, else the environment's, which any agent's session has."""
-    mine = record_topics.on_topics(session_lines(), topics_kept()[0]).get(os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    mine = record_topics.on_topics(session_lines(), topics_kept()[0]).get(own_id())
     return mine or os.environ.get("GI_TOPIC") or None
 
 
@@ -7234,7 +7247,7 @@ def topic_unblock(words):
 def topic_add(words, what, result=None, left=None, made=False):
     """Hang a note, a task or a session on it. A session's last report can get plain words here."""
     name = known_topic(words)
-    if UUID.fullmatch(what):
+    if UUID.fullmatch(what) or app.is_id(what) and (what in labelled() or what in session_lines() or app.transcript(what)):
         if what not in labelled() and what not in session_lines() and not app.transcript(what):
             raise Stop(f"no saved session {what!r}")
         before = session_lines().get(what) or {}
@@ -7781,7 +7794,8 @@ def topics(data=None):
     loose = [{"key": q["key"], "about": q["text"], "text": m["text"], "at": datetime.datetime.fromtimestamp(m["at"]).astimezone().isoformat(timespec="seconds"), "project": m["project"]}
              for q in answered for m in [last.get(q["key"])]
              if m and m["id"] != made_up("answer", q["card"]["id"], m["text"]) and not q.get("topic") and now - m["at"] > record_topics.IDLE and m["project"] not in busy]
-    return {"topics": out, "loose": loose, "tasks_as_of": data["tasks_as_of"]}
+    trouble = app.trouble()
+    return {"topics": out, "loose": loose, "tasks_as_of": data["tasks_as_of"], **({"trouble": trouble} if trouble else {})}
 
 
 LOOSE = "You answered “{}”, and no session has taken it."
@@ -7801,6 +7815,7 @@ def ago(at):
 
 def topics_text(data):
     out = [todoist_age(data["tasks_as_of"])] if data["tasks_as_of"] else []
+    out += [data["trouble"] + "\n"] if data.get("trouble") else []
     for turn, head in record_topics.TURNS.items():
         rows = [(t["title"], t["line"], t["word"], ago(t["at"])) for t in data["topics"] if t["state"] == turn]
         if turn == "stopped":
@@ -8384,7 +8399,7 @@ def topic_command(a):
 def resume(sid, message=None):
     """Show a saved session, reopening it in its own folder only if it isn't running. `message`: what it is told as it reopens. With no
     front desk (ALONE) it is handed the answers that waited for it, too."""
-    if not UUID.fullmatch(sid):
+    if not app.is_id(sid):
         raise Stop(f"not a session id: {sid!r}")
     up, term = app.running(sid)
     if up:
@@ -8424,7 +8439,7 @@ def resume(sid, message=None):
 
 def file_session(sid, name):
     """Put in…: file a saved session under a project for good, as its record. `none` takes it out of its project."""
-    if not UUID.fullmatch(sid) or not app.transcript(sid):
+    if not app.is_id(sid) or not app.transcript(sid):
         raise Stop(f"no saved session {sid!r}")
     if name == "none":
         put_record(sid, "none", "put-in")
@@ -8445,8 +8460,12 @@ def begin(name):
         raise Stop(f"no project note called {name!r}")
     s = state()
     last = s.get("begun", {}).get(name)
-    if last and app.running(last)[0]:  # a second press, before its transcript shows up in the list
+    if last and app.is_id(last) and app.running(last)[0]:  # a second press, before its transcript shows up in the list
         return resume(last)
+    term = app.live_terminal(last) if last and not app.is_id(last) else None  # Devin's: the terminal, as its id isn't chosen here
+    if term and app.runs_claude(term):
+        app.show(last)
+        return f"showing the open session ({last})"
     folder = starts_in(p)
     if p["own"] and not ALONE and os.path.isfile(os.path.join(VAULT, p["folder"], "stories", "README.md")):
         message = f"/project {os.path.basename(p['folder'])}"
@@ -8454,7 +8473,7 @@ def begin(name):
         message = f"Project note: {p['path']}\n\nRead it, say the next step, then wait."
     sid = str(uuid.uuid4())
     term = app.new_tab(name, folder, [launch(), "task", "--project", p["label"] or "none", "--session-id", sid, "--", message])
-    s.setdefault("begun", {})[name] = sid
+    s.setdefault("begun", {})[name] = term if settings.get("session_agent") == "devin" else sid
     save(s)
     return f"started a session for {name} in {folder} ({term})"
 
@@ -8486,7 +8505,7 @@ def unattended(tid):
              f'`task-session leftoff {tid} "finished: …"` or `task-session leftoff {tid} "stuck: …"`. {REPORT_LINE}')
     words, done = taking(tid, sid)
     message, before = "\n\n".join(filter(None, [brief, words(), None if resume else task_text(t)])), app.spot(sid)
-    argv = [launch(), "unattended", *project_arg(t), "--resume" if resume else "--session-id", sid, "--permission-mode", "auto",
+    argv = [launch(), "unattended", *claude_only(), *project_arg(t), "--resume" if resume else "--session-id", sid, "--permission-mode", "auto",
             "--disallowedTools", ",".join(NEVER), "--", message]
     if not session:
         hermes("todoist-ops.py", "edit", tid, "--append", f"Continue: mac {sid} {folder}", "--via", "claude")

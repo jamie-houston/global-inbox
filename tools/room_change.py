@@ -38,7 +38,7 @@ GUARDS = (
     "bin/global-inbox", "adapters/fence_mac.py", "adapters/fences.py", "adapters/fence_tries.py", "adapters/gatekeeper.py", "tools/practice_lock.*", "tools/practice_hermes.py", "tools/locked.py", "tools/one_run.py", "tools/rehearse.py",
     "tools/hermes-apply", "hermes/targets", "hermes/hermes-backup.sh", "tests/paths.py",
     # what an agent may do, what counts as the user's yes, and this very thing with its lock, its count and its limits
-    "bin/task-session", "tools/sessions.py", "bin/gi", "bin/job", "bin/front-desk-hook", "bin/front-desk", "core/room.py", "tools/room_change.py", "core/topics.py", "core/talks.py", "core/cards.py", "core/answers.py", "core/worker.py",
+    "bin/task-session", "tools/sessions.py", "tools/sessions_devin.py", "bin/gi", "bin/job", "bin/front-desk-hook", "bin/front-desk", "core/room.py", "tools/room_change.py", "core/topics.py", "core/talks.py", "core/cards.py", "core/answers.py", "core/worker.py",
     "core/copies.py", "core/job.py", "core/store.py", "core/routes.py", "adapters/__init__.py", "adapters/agent_*.py", "adapters/awake_mac.py",
     "hermes/orchestrator*", "hermes/cleanup-propose.py", "skills/*",
     # in any repo: what tells later sessions what to do, or git and GitHub what to run or leave out
