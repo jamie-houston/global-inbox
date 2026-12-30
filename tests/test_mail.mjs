@@ -444,7 +444,7 @@ test("the shape the server really gives draws, card by card", async () => {
   const saved = JSON.parse(readFileSync(new URL("../shapes/dashboard-review-email.json", import.meta.url), "utf8"));
   const p = await tab({ items: lib.flatten(saved) });
   for (const c of p.mail.cards()) { p.mail.show(c.items[0].id); assert.ok(p.text().includes(c.items[0].title)); }
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(new URL("../shapes/task-session-mail.json", import.meta.url), "utf8"))).sort(), ["archived_today", "snoozed", "unsent"]);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(new URL("../shapes/task-session-mail.json", import.meta.url), "utf8"))).sort(), ["archived_today", "snoozed", "talks", "unsent"]);
 });
 
 test("a very long list draws its first 50 lines, most urgent first, and says how many wait", async () => {
