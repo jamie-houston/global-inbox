@@ -52,7 +52,9 @@ class OwnSettings(unittest.TestCase):
         self.assertEqual(ask(good, days=float, share=float, who=str, places=dict)["places"], {"a": "Attic"})
         for entry, name, kind in (('{}', "days", float), ('', "days", float), ('{"days": true}', "days", float),
                                   ('{"days": NaN}', "days", float), ('{"who": " "}', "who", str),
-                                  ('{"places": {}}', "places", dict), ('{"places": {"a": 1}}', "places", dict)):
+                                  ('{"places": {}}', "places", dict), ('{"places": {"a": 1}}', "places", dict),
+                                  # a new line would make a second alert of the rest, and a tab could give it another class
+                                  (r'{"who": "A\nx\ty\talarm\n"}', "who", str), (r'{"places": {"a": "A\tb"}}', "places", dict)):
             with self.subTest(entry), self.assertRaises(SystemExit) as stop:
                 ask(entry, **{name: kind})
             self.assertIn(f"'{name}'", str(stop.exception.code))
@@ -97,11 +99,11 @@ class HomeAssistantUnreachable(Check):
 
 class HomeAssistantHealth(Check):
     OLD_HEADER = {"name": "Home Assistant health", "every": "15m", "tier": "log", "cooldown": "24h", "area": "home",
-                  "description": "HA unreachable, or NEW problems: an integration starts failing, a device goes offline 30+ min, a battery drops under 15%. Known problems are listed, not re-sent.",
+                  "description": "HA unreachable, or NEW problems: an integration starts failing, a device goes offline 30+ min, a battery drops under 40%. Known problems are listed, not re-sent.",
                   "broken": "", "closes": ""}
-    ENTRY = {"battery_below": 15, "description": OLD_HEADER["description"]}
+    ENTRY = {"battery_below": 40, "description": OLD_HEADER["description"]}
 
-    def house(self, battery=50, integration="loaded", lamp="on", door=14.9):
+    def house(self, battery=50, integration="loaded", lamp="on", door=39.9):
         cell = lambda eid, name, level: {"entity_id": eid, "state": str(level), "attributes": {"device_class": "battery", "friendly_name": name}}
         return {"/api/": {"message": "API running."},
                 "config/config_entries/entry": [{"entry_id": "e1", "title": "Weather", "state": integration}],
@@ -114,17 +116,17 @@ class HomeAssistantHealth(Check):
         return self.run_it("ha-health", self.house(**house) if table is None else table, settings=settings)
 
     def test_what_was_there_is_listed_and_not_said(self):
-        self.assertEqual(self.look(), (["#status 0 integration(s) failing: none · 1 low batteries: Door 15%"], 0, ""))
+        self.assertEqual(self.look(), (["#status 0 integration(s) failing: none · 1 low batteries: Door 40%"], 0, ""))
 
     def test_new_problems(self):
         self.look(door=80)
-        out, code, why = self.look(door=80, battery=15, integration="setup_error", lamp="unavailable")  # 15 is not under 15
+        out, code, why = self.look(door=80, battery=40, integration="setup_error", lamp="unavailable")  # 40 is not under 40
         self.assertEqual((out, code, why), ([
             "int-529fce436f\tIntegration(s) started failing: Weather (setup_error)",
             "#status 1 integration(s) failing: Weather (setup_error) · 0 low batteries: none"], 0, ""))
-        out = self.look(door=80, battery=14, integration="setup_error", lamp="unavailable")[0]
+        out = self.look(door=80, battery=39, integration="setup_error", lamp="unavailable")[0]
         self.assertEqual([line.split("\t")[-1] for line in out], [
-            "Low battery: Window 14%", "#status 1 integration(s) failing: Weather (setup_error) · 1 low batteries: Window 14%",
+            "Low battery: Window 39%", "#status 1 integration(s) failing: Weather (setup_error) · 1 low batteries: Window 39%",
             "1 device(s) offline 30+ min: Lamp"])
 
     def test_unreachable(self):
@@ -138,8 +140,8 @@ class HomeAssistantHealth(Check):
 
     def test_the_limit_is_the_entrys(self):
         out = self.look({"battery_below": 60})[0]
-        self.assertTrue(out[-1].endswith("2 low batteries: Door 15%, Window 50%"), out)
-        for entry, why in (({}, "battery_below"), ({"battery_below": "15"}, "battery_below"), (None, "battery_below")):
+        self.assertTrue(out[-1].endswith("2 low batteries: Door 40%, Window 50%"), out)
+        for entry, why in (({}, "battery_below"), ({"battery_below": "40"}, "battery_below"), (None, "battery_below")):
             with self.subTest(entry):
                 got = self.look(entry)
                 self.assertEqual(got[:2], ([], 1))

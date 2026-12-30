@@ -636,14 +636,15 @@ def own_settings(**kinds):
         entry = json.loads(os.environ.get("ALERT_SETTINGS") or "{}")
     except ValueError:
         entry = {}
+    words = lambda v: isinstance(v, str) and bool(v.strip()) and one_line(v) == v.strip()  # on one line, as an alert is
     for name, kind in kinds.items():
         value = entry.get(name)
         if kind is float:  # NaN and true would compare without a word and keep the check quiet
             ok, word = type(value) in (int, float) and -1e18 < value < 1e18, "a number"
         elif kind is str:
-            ok, word = isinstance(value, str) and bool(value.strip()), "words"
+            ok, word = words(value), "words"
         else:
-            ok, word = isinstance(value, dict) and bool(value) and all(isinstance(v, str) and v.strip() for v in value.values()), "a set of names"
+            ok, word = isinstance(value, dict) and bool(value) and all(map(words, value.values())), "a set of names"
         if not ok:
             sys.exit(f"this alert's settings need {name!r} ({word})")
     return entry
