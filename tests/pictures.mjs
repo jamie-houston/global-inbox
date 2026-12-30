@@ -46,6 +46,7 @@ const PHONE = { // name: what is pressed to get there, one after the other
 };
 // to look at before a release, not for the docs
 const TRY = "try-", TRIES = "/tmp/gi-pictures";
+const LEAST = 480; // Herdr's window is never narrower: a "try-" of less is zoomed in, so that it really has that width
 MAC["try-messages-narrow"] = [340, 700, "task-list", macBox];
 for (const w of [280, 300, 374, 600, 1100]) {
   MAC[`try-cards-${w}`] = [w, TALL, "task-list", () => cardsTried(w)];
@@ -111,6 +112,7 @@ async function macs(names) {
       write("layouts/pictures.json", { id: "root", type: "column", titlebar: "none", theme: "atom-one-dark", children: [{ id: "it", type: "block", content: { mod: name } }] });
       if (width !== wide) { // A window for each width; the next picture of that width only changes what is in it
         await close();
+        write("settings.json", { zoom: name.startsWith(TRY) ? Math.max(1, LEAST / width) : 1, sounds: { enabled: false } });
         write("window.json", { state: "windowed", bounds: [80, 80, width, TALL] });
         window = spawn("herdr-app", [], { env, stdio: "ignore" });
         wide = width;
