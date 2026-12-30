@@ -31,6 +31,7 @@ FILES = {
     "at-home.json": "home: the notes' folder, the owner's name and the like, outside the code; the owner writes it",
     "at_home.json": "copy: `at-home.json` as `install mac` put it into a numbered copy",
     "commit.json": "copy: a numbered copy's own note of its commit, made from its tag (`note_commits`); what is left once the repo starts anew",
+    "test_seconds.json": "copy: each test file's usual seconds, in the repo, for splitting a run over machines",
     # the Mac's record and what lies beside it
     "record.jsonl": "home: questions, answers, reports, messages, topics, tasks of `gi`",
     "private.jsonl": "home: the words of private cards and messages, which stay out of the record",
@@ -98,6 +99,7 @@ FILES = {
     "nudges.json": "home: today's nudges and the held and 08:00 queues",
     "nudges.log": "log: nudges",
     "picks.jsonl": "log: what was picked on review cards",
+    "whole-runs.jsonl": "log: each passed whole run with its files' seconds; only counted from",
     "private.json": "settings: Hermes's ids and accounts",
     "rank.json": "home: what the ranking last saw",
     "reviews.json": "home: what was decided about each alert",
