@@ -992,6 +992,7 @@ export class Topics {
           .child(div().text_size(12).text_color(t.dim).child("It is changed in Obsidian."))));
     };
     const drawn = (id, x) => (x.rows ? table(id, x) : item(id, x));
+    this.asked = Map.groupBy(lib.talksOn(this.data, key), (x) => x.line); // once a draw, not once a line
     const editing = this.editing?.name === name ? this.editing : null;
     // a line that was taken away under an open box: the box, with what was typed, stands on top
     if (editing && !got.subjects.some((s) => s.items.some((x) => this.lineOf(x) === editing.line))) box.child(this.editBox("That line isn't there any more. Your words are here."));
@@ -1029,7 +1030,7 @@ export class Topics {
   /** `el`, with what hangs under this line: the box that is open on it, and what was asked on it with the replies. */
   under(name, id, line, el) {
     if (!line) return el;
-    const t = theme(), view = this.view, key = name.slice(lib.DEC.length), asked = lib.talksOn(this.data, key).filter((x) => x.line === line);
+    const t = theme(), view = this.view, key = name.slice(lib.DEC.length), asked = this.asked.get(line) ?? [];
     const open = this.editing?.name === name && this.editing.line === line;
     if (!open && !asked.length) return el;
     const all = v_flex().w_full().min_w(0).child(el);
@@ -1065,7 +1066,8 @@ export class Topics {
   editBox(gone) {
     const t = theme(), view = this.view, e = this.editing, box = `dec-${e.mode}:${e.name}`, input = view.inputs.get(box);
     const all = v_flex().w_full().min_w(0).px(10).py(3);
-    if (gone) { e.lost = true; all.child(div().w_full().min_w(0).text_size(12).text_color(t.working).child(gone)); }
+    e.lost = !!gone;
+    if (gone) all.child(div().w_full().min_w(0).text_size(12).text_color(t.working).child(gone));
     const button = view.holds.has(box) ? view.button("dec-undo", "Undo (sending in a moment)", (cx) => view.unhold(box, cx), true)
       : this.sendingEdit ? div().flex_none().text_size(12).text_color(t.working).child(e.mode === "ask" ? "On its way…" : "Changing…")
         : gone ? null : view.button("dec-send", "Send", (cx) => this.sendEdit(cx), true);
@@ -1125,7 +1127,7 @@ export class Topics {
     const near = (x) => { const now = of(x.words), same = [...old].filter((w) => now.has(w)).length; return same / (old.size + now.size - same); };
     const [best, next] = lines.map((x) => [x.was.includes(e.words) ? 1 : near(x), x]).sort((a, b) => b[0] - a[0]);
     if (!best || best[0] < 0.5 || next?.[0] === best[0]) return;
-    this.editing = { ...e, line: best[1].line, words: best[1].words };
+    this.editing = { ...e, line: best[1].line, words: best[1].words, lost: false };
     cx.notify();
   }
 

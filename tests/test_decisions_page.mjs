@@ -233,6 +233,37 @@ for (const column of [false, true]) {
     assert.equal(sent().at(-1)[1], `--instead=${now}`);
   });
 
+  test(`${where}: the page drawn before the box found the new line: Send still works there`, async () => {
+    const p = await editing("change", { column, refuse: "Nothing changed: that line was changed" });
+    p.box().set_value("The walls are green.");
+    const now = "The walls are white and tall. Jordy, 12-02, chat.";
+    p.now.decided = { ...EDIT, subjects: [{ name: "Walls", n: 2, items: [full("The walls are white and tall.", "Jordy, 12-02, chat."), EDIT.subjects[0].items[1]] }] };
+    const exec = globalThis.fake.exec;
+    globalThis.fake.exec = async (cmd, args, o) => { const r = await exec(cmd, args, o); if (args[0] === "decided") p.text(); return r; };
+    p.click("dec-send");
+    for (let i = 0; i < 60; i++) { await Promise.resolve(); p.text(); }
+    await p.settle();
+    assert.ok(p.ids().includes("dec-send"));
+    p.click("dec-send");
+    await p.settle();
+    assert.equal(sent().at(-1)[1], `--instead=${now}`);
+  });
+
+  test(`${where}: a line that is back after a moment can be sent again`, async () => {
+    const p = await editing("change", { column });
+    p.box().set_value("The walls are green.");
+    p.now.decided = { ...EDIT, subjects: [{ name: "Walls", n: 1, items: [EDIT.subjects[0].items[1]] }] };
+    p.click("refresh");
+    await p.settle();
+    assert.match(p.text(), /isn't there any more/);
+    p.now.decided = EDIT;
+    p.click("refresh");
+    await p.settle();
+    p.click("dec-send");
+    await p.settle();
+    assert.equal(sent().length, 1);
+  });
+
   test(`${where}: a line that went altogether leaves the words on top, for another line`, async () => {
     const p = await editing("change", { column, refuse: "Nothing changed" });
     p.box().set_value("The walls are green.");

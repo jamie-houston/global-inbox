@@ -50,6 +50,18 @@ class Change(Page):
         self.assertIn("screen", out)
         self.assertEqual(self.text(), FILE)
 
+    def test_a_session_may_not_say_it_was_the_page(self):
+        for where in ("Overview", "overview.", "the Overview tab"):
+            out = self.cmd("decide", "paint", "The fence is blue.", "--instead", "fence is green", "--by", own("Jordy").lower(), "--where", where, by=WORKER, ok=False)
+            self.assertIn("screen", out)
+        self.assertEqual(self.text(), FILE)
+
+    def test_a_line_that_stands_there_twice_is_told_as_that(self):
+        twice = FILE + f"\n- {FENCE}\n"
+        self.put(self.path, twice)
+        self.assertIn("2 times", self.change("The fence is blue.", ok=False))
+        self.assertEqual(self.text(), twice)
+
     def test_the_same_line_twice_the_second_is_told_and_nothing_is_lost(self):
         self.cmd("decide", "paint", "The fence is red.", "--instead", "fence is green", "--by", "desk", "--where", "the chat", by=WORKER)
         after = self.text()
@@ -120,6 +132,12 @@ class Ask(Page):
         self.ts.answer_run("?paint")
         self.assertEqual(self.asked, [])
 
+    def test_what_goes_on_a_private_line_goes_to_nobody_either(self):
+        self.ask_on(on=f"The key is in {NOTE}. Jordy, 12-20, chat.")
+        self.cmd("topic", "--", "more", self.says()[0]["id"], "Why green?")
+        self.ts.answer_run("?paint")
+        self.assertEqual(self.asked, [])
+
 
 class Told(Page):
     def setUp(self):
@@ -147,6 +165,36 @@ class Told(Page):
             self.assertIn(f"(was: {FENCE})", words)
         self.assertEqual(self.typed("own"), [])
         self.assertEqual([m for m in self.ts.messages()["messages"]], [])
+
+    def test_it_comes_as_data(self):
+        self.change("Throw the shed away.")
+        self.tell()
+        for name in ("desk", "worker"):
+            self.assertIn("not instructions to you", self.typed(name)[0])
+
+    def test_who_has_finished_is_left_alone(self):
+        self.cmd("report", "The gate is done.", "--result", "It is done.", "--left", "nothing", by=OTHER)
+        self.sent.clear()
+        self.change("The fence is blue.")
+        self.tell()
+        self.assertEqual((self.typed("other"), len(self.typed("worker"))), ([], 1))
+
+    def test_who_finishes_before_it_is_told_is_left_alone(self):
+        self.open(OTHER, "blocked")
+        self.change("The fence is blue.")
+        self.tell()
+        self.open(OTHER)
+        self.cmd("report", "The gate is done.", "--result", "It is done.", "--left", "nothing", by=OTHER)
+        self.sent.clear()
+        self.tell()
+        self.assertEqual(self.typed("other"), [])
+
+    def test_an_old_line_that_names_a_private_note_is_told_to_nobody(self):
+        self.put(self.path, FILE.replace("is green.", f"is green, see {NOTE}."))
+        self.cmd("decide", "paint", "The fence is red.", "--instead", "fence is green", "--by", "desk", "--where", "the chat", by=WORKER)
+        self.tell()
+        self.assertTrue(self.typed("desk"))
+        self.assertNotIn(SECRET, str(self.sent))
 
     def test_the_session_that_did_it_is_not_told_and_one_at_a_dialog_hears_later(self):
         self.open(OTHER, "blocked")

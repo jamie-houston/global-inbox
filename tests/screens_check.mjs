@@ -399,13 +399,20 @@ for (const [name, more] of [["", {}], ["-narrow", { narrow: true, column: true, 
 }
 
 // A project's Decisions page, a long file with every subject open: Herdr stops a draw that takes too long
-const decision = (i) => ({ words: `${long.slice(0, 90)} [a link](https://box.example/${i}) and **made-up** words, ${i}.`, src: "Jordy, 12-20, card `made-up`.", was: i % 3 ? "" : long.slice(0, 60) });
+const decision = (i) => ({ words: `${long.slice(0, 90)} [a link](https://box.example/${i}) and **made-up** words, ${i}.`, src: "Jordy, 12-20, card `made-up`.", was: i % 3 ? "" : long.slice(0, 60), line: `made-up line ${i}` });
 const subjects = [{ name: "", n: 0, items: [{ text: long }] }, ...Array.from({ length: 14 }, (_, s) => ({ name: `Subject ${s} ${long.slice(0, 50)}`, n: 15,
   items: [{ smaller: "A smaller heading" }, ...Array.from({ length: 12 }, (_, i) => decision(s * 100 + i)), ...(s % 2 ? [{ head: ["What", "Now", "From spring", "Who"], rows: Array.from({ length: 3 }, () => [long.slice(0, 60), "$1", "$2", "Store"]) }] : [])] }))];
 const decisionsGot = (more = {}) => ({ raw: "", got: { project: "bandroom", file: "/v/decisions.md", vault: "v", note: "decisions", total: 200, conflicts: ["decisions.sync-conflict-1.md"], subjects, ...more } });
+const someOpen = (n) => Object.fromEntries(subjects.slice(0, n).map((s, i) => [`dec:bandroom:${i}:${s.name}`, true]));
 const allOpen = Object.fromEntries(subjects.map((s, i) => [`dec:bandroom:${i}:${s.name}`, true]));
 const decisions = (more = {}, got = decisionsGot()) => ({ word: "topics", data: real, status, unfolded: allOpen, ...more, topics: { data: topics, open: "dec:bandroom", proj: "bandroom", inside: true, decided: { "dec:bandroom": got } } });
+const askedOn = (more = {}) => { // thirty questions on its lines, with their replies
+  const quick = Array.from({ length: 30 }, (_, i) => ({ id: `on${i}`, talk: `on${i}`, on: `made-up line ${100 + i % 12}`, text: long, at: "2026-12-21T11:20:00-06:00", state: i % 5 ? "done" : "none", reply: i % 5 ? long : "", reply_at: i % 5 ? "2026-12-21T11:21:00-06:00" : null, why: "", needs: "" }));
+  const d = decisions({ unfolded: someOpen(2), ...more });
+  return { ...d, topics: { ...d.topics, data: { ...topics, projects: topics.projects.map((p) => (p.project === "bandroom" ? { ...p, quick } : p)) } } };
+};
 Object.assign(scenarios, { "decisions-long": decisions(), "decisions-first-open": decisions({ unfolded: {} }), "decisions-column": decisions({ narrow: true, column: true, inside: true }),
+  "decisions-asked": askedOn(), "decisions-asked-column": askedOn({ narrow: true, column: true, inside: true }),
   "decisions-empty": decisions({}, decisionsGot({ total: 0, subjects: [], conflicts: [] })), "decisions-unread": decisions({}, { error: away }),
   "view-details-talk": detail(null, { topics: { data: talked, open: "talk:long", proj: "bandroom" } }),
   "view-details-decisions": detail(null, { unfolded: allOpen, topics: { data: topics, open: "dec:bandroom", proj: "bandroom", decided: { "dec:bandroom": decisionsGot() } } }),
