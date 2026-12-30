@@ -13,6 +13,17 @@ comes here. Answers go back by hand, as before: a zip with a note and patches. N
 
 Both questions under "Find out before building" have a yes: the mailbox may be read, and an AI may sort the mail. Ask the owner which model is allowed before you build that part, and send mail text to no other. The order stays: your one-version patch, the jobs patch, then this. First version: read, sort by rules, show; nothing in the mailbox changes.
 
+### How your front desk talks
+
+Four ready ways come with the code now: Plain, Warm, Dry and Short. Dry is the one that is on if you pick nothing. Once, after `git pull`:
+
+1. `install.sh`.
+2. `task-session personality` shows the four. Dry needs nothing; else `task-session personality plain`, for example.
+3. Tell Claude there: "Let the front desk's program add what `task-session personality --print` prints to its system prompt". As a line: `--append-system-prompt "$(task-session personality --print)"`. If the program gives a system prompt already, put both in one: `--append-system-prompt "$OWN_TEXT $(task-session personality --print)"`. It must still start the desk if that command fails.
+4. Close the desk and start it again. At that first start it says once where to change this.
+
+Way back: take that out of the program.
+
 ### Your list of what annoys: read, both go on the list here
 
 1. **More on a card:** goes with the new buttons on cards. More unfolds where it is pressed, if one is left at all.
