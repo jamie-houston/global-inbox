@@ -20,7 +20,7 @@ import time
 import practice_lock
 
 SIDE = 4  # files at a time
-ALONE_SIDE = 2  # how many of `ALONE` at a time. On trial (12-30): one failure by timing alone and it is 1 again
+ALONE_SIDE = 1  # how many of `ALONE` at a time. Two were tried: on a busy Mac two files then failed on their time limits alone
 # after the others, with none of those beside them: they start many programs of their own, or their limits are in seconds
 ALONE = ("test_gi.py", "test_gi_hub.py", "test_gi_page.py", "test_private_guard.py", "test_road.py", "test_said.py")
 # the slowest go first, so none of them is what the others end up waiting for. Only speed depends on this list
