@@ -346,3 +346,10 @@ test("a draw that was broken off is drawn again at once, as lines, and a long pa
   p.view.linesDrawn = lib.ROWS_MOST + 1;
   assert.deepEqual(n(), [0, all]);
 });
+
+test("a long answer on a button stays inside its card", async () => {
+  const p = await tab();
+  const button = p.find(`card:${id("short")} answer:Green`);
+  assert.equal(button.max_w_full_, true);
+  assert.equal(button.min_w_, 0);
+});

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 
 import { browser, goesWithMe, myTurn } from "./browser.mjs";
-import { mac, macBox, overOnes, phone, phoneBox, picking, views } from "./pictures_world.mjs";
+import { cardsTried, mac, macBox, overOnes, phone, phoneBox, picking, views } from "./pictures_world.mjs";
 
 const code = new URL("..", import.meta.url).pathname, OUT = `${code}docs/pictures`, MOST = 200_000, TALL = 900; // bytes, window px
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), run = promisify(execFile);
@@ -42,6 +42,16 @@ const PHONE = { // name: what is pressed to get there, one after the other
 // to look at before a release, not for the docs
 const TRY = "try-", TRIES = "/tmp/gi-pictures";
 MAC["try-messages-narrow"] = [340, 700, "task-list", macBox];
+for (const w of [280, 300, 374, 600, 1100]) {
+  MAC[`try-cards-${w}`] = [w, TALL, "task-list", () => cardsTried(w)];
+  MAC[`try-cards-project-${w}`] = [w, TALL, "task-list", () => cardsTried(w, { proj: "recipe-site" })];
+  MAC[`try-cards-tasks-${w}`] = [w, TALL, "task-list", () => ({ ...cardsTried(w, { mode: "tasks" }), word: "tasks" })];
+  MAC[`try-cards-topics-${w}`] = [w, TALL, "task-list", () => { // no questions over them, so the topics are in sight
+    const state = cardsTried(w, { proj: "recipe-site" });
+    state.data.cards.items = [];
+    return state;
+  }];
+}
 for (const n of ["try-phone-messages", "try-phone-asleep"]) PHONE[n] = ["#Messages"];
 
 const PAGES = { "home-dashboard": 700, "home-one-person": 760 }; // the other two pages a phone opens: name: height

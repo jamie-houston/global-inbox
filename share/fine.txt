@@ -37,6 +37,7 @@ skills/project/bin/launch | mattpocock-skills@claude-plugins-official | a public
 skills/project/bin/launch | commit-commands@anthropic-plugin-directory | a public plugin of Claude Code
 share/fine.txt | https://github.com/jamie-houston/global-inbox.git | the line above, in this list
 share/install.py | ~/src | the same
+docs/pictures/overview-cards.png | 40db517fe9ba | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-column.png | fd1e9bac89f1 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-done.png | d2045735894c | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-messages.png | a634320de59b | looked at: Overview with made-up projects (tests/pictures.mjs)
