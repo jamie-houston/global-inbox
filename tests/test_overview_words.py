@@ -2,11 +2,13 @@
 One that is new fails here until it is."""
 import pathlib
 import re
+import sys
 import unittest
 
-from core import strip, views
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from core import strip, views  # noqa: E402
+
 HEADING = re.compile(r"""\.head\(\w+, "([^"]+)\"""")
 
 
