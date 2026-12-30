@@ -663,6 +663,7 @@ share/install.py | com.overview.local | the start of a launchd name (com.overvie
 tests/test_share_install.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
 tests/test_own_tasks.py | /home/garden | made up: a project's folder in the area home, inside the test's own notes
 tests/test_own_tasks.py | /home/garden/garden.md | made up: a project's folder in the area home, inside the test's own notes
+core/page.js | https://github.com/${found[1]}/issues/${found[2]} | the shape of an address, filled in from an id; only in an older commit
 tests/test_calmer_phone.mjs | https://github.com/example/garden/issues/7 | an address of a made-up repo
 tests/test_calmer_phone.mjs | https://github.com/example/${ | the same
 tests/test_topic_items.mjs | https://name:word@example.com/x | a made-up address with a made-up name in it, which isn't opened
