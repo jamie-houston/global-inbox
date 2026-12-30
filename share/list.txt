@@ -46,6 +46,8 @@ skills/project/bin/launch
 skills/project/bin/stories.py
 share/skills/overview/SKILL.md
 share/install.py
+# How a front desk talks: the four ready ones and the rules that follow any of them (`task-session personality`).
+share/personalities/*
 # What an install brought, in the words of what a person notices.
 docs/whats-new.md
 # Each screen of Overview with a picture. The rest of docs/ is about running all of it.

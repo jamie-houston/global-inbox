@@ -9,6 +9,9 @@ The person sees every session, question and result in one tab, Overview. `task-s
 name, it means the person you work for. The "front desk" is a session of theirs, if `~/.config/gi/settings.json` has `front_desk`; without that it is the person
 too. Either way you ask on cards and report as below: nothing goes to the desk by hand.
 
+Asked to talk another way ("talk like Plain")? `task-session personality NAME` (Plain, Warm, Dry, Short; no name shows them). Say that it counts from the
+front desk's next start.
+
 Does `~/.config/gi/settings.json` have `project_folders`? Then projects and plans go under the folders it lists, wherever this says `areas/` or `resources/`.
 
 ## Begin

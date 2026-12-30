@@ -178,6 +178,7 @@ def install():
     if f"{HOME}/.local/bin" not in os.environ.get("OVERVIEW_PATH", "").split(":"):
         print("Your terminal doesn't look in ~/.local/bin yet. Paste this line, then open a new terminal:\n"
               "  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zprofile")
+    print("A front desk, if you have one, talks Dry. To see the four ways it can talk and pick another: task-session personality")
     print("Next: in Herdr press Cmd-Shift-P, type Overview, pick Overview: projects and tasks.")
 
 

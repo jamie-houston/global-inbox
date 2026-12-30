@@ -29,9 +29,20 @@ succeeds, start, close and label nothing, dispatch nothing, ask $owner nothing a
    what $owner was last asked. Then end your turn and wait for its answer.
 3. When it answers, read front-desk.md again and run \`task-session handover --take\`. Do what it prints, then tell
    $owner \"I've got it\", with any open question last. If it fails, say why; $from stays the front desk."
+# How it talks: its own soul.md, as it is. Without one, who it is and the person's personality (`task-session personality`). It starts whatever fails.
+soul="$HOME/.config/$desk/soul.md"
+if [ -f "$soul" ] && [ -s "$soul" ] && [ -r "$soul" ]; then
+  says=$(cat "$soul")
+else
+  name=$(python3 -B -c 'import sys; sys.path[:0] = sys.argv[1:3]; from core import settings; import at_home; print(settings.owner(known=at_home.ME))' "$code" "$code/tools") || name="the user"
+  says="You are $desk, $name's front-desk session: the one they talk to."
+  tone=$(python3 -B "$code/bin/task-session" personality --print) && says="$says
+
+$tone"
+fi
 exec "$HOME/.claude/skills/project/bin/launch" desk --project none \
   ${1:+--session-id "$1"} \
   --settings "$hooks" \
-  --append-system-prompt "$(cat "$HOME/.config/$desk/soul.md")" \
+  --append-system-prompt "$says" \
   -n "$desk" \
   "$prompt"
