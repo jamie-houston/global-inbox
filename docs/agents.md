@@ -231,6 +231,13 @@ open-project refusals stay. `core/mixes.py` reads the filters as the Overview ta
   task until its name is in `cleared` in the settings: `"cleared": ["antigravity"]`. Add it only once the owner has turned off
   Enable Telemetry (`agy`, then `/config`), which lets Google use what it sees to improve its products. `gi` can't read
   that switch. Its runs stay in `agy`'s own list of conversations.
+- `devin` is Devin's own `devin -p`, on the sign-in it keeps itself, for a computer that has it; where it isn't installed, a task named for it says so and stays queued. It is
+  `OPEN_ONLY`, has no shell, and `gi` runs the tests after it. What it reads goes to Cognition and to whoever runs the model. Run `gi try devin` before its first task.
+  - **Its fence** is macOS's: it writes only in its run's `work`, `job` and `tmp` and can't move them, of the home and temp folders reads only the run and its sign-in,
+    starts no program but itself, and reaches only Cognition's server, through the gatekeeper.
+  - **Weaker than the others:** that it doesn't search the web (that runs at Cognition) and leaves its own sign-in alone are its own rules, not macOS's. So are
+    settings its account's team made. A run that tries something its own rules refuse stops there, without an ending.
+  - It says no cost and no time when the plan has room again, and that the plan is out of room is guessed from its words.
 - `gi add … --agent codex` keeps a task for it. Codex is `OPEN_ONLY`: it gets a task only when a person names it and the
   repo has `"open": true`.
 - **Codex can have tests run while it works:** `job test tests/NAME …`. `gi` copies the folder, behind the tests' fence, runs the repo's `test_some` command on those
@@ -252,7 +259,7 @@ A guide for whoever adds the task. `gi` enforces only what is above: open projec
 | Job | Who | Why |
 |---|---|---|
 | A small fix in this repo, with a test | Codex | it has a shell, and can test |
-| Reading: one named file, one clear question | Antigravity | no shell needed |
+| Reading: one named file, one clear question | Antigravity; at work Devin | no shell needed |
 | Removing files | Codex or Claude | Antigravity can't delete |
 | Pages somebody looks at | Claude | needs a browser |
 | Notes, mail, family, money, alerts, the hub, the fences | Claude | private, or it guards what is private |

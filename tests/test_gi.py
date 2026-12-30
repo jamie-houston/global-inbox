@@ -499,6 +499,32 @@ else: open("heard.txt", "w").write(job("test", "tests/check.sh")); open("tries.t
         self.assertFalse([l for l in (reads, writes) if f'(subpath "{self.home}")' in l or "GEMINI.md" in l or "/skills" in l])
         self.assertTrue({"(deny file-write*)", "(deny process-exec*)", "(deny appleevent-send)"} <= set(profile))
 
+    def test_devin_is_started_in_its_fence_with_no_keys_and_is_told_how_to_end(self):
+        os.makedirs(f"{self.home}/r/work")
+        code = ("import json, sys; sys.path[:0] = [sys.argv[1], sys.argv[1] + '/tools']; from adapters import agent_devin as d; f = sys.argv[2]; "
+                "argv, env, words = d.start({'folder': f, 'work': f + '/work'}); "
+                "print(json.dumps([argv, env, words, open(f + '/devin/devin/config.json').read(), [d.ended(int(c), l) for c, l in (x.split('|', 1) for x in sys.argv[3:])], d.OPEN_ONLY, d.SHELL]))")
+        gone = "sandbox-exec: execvp() of '/opt/homebrew/bin/devin' failed: No such file or directory"
+        logs = [f"71|{gone}", "1|gatekeeper: refused 'example.com:443'\nError: not logged in", "0|", "0|I fixed the login page"]  # exit code|log
+        r = subprocess.run([sys.executable, "-c", code, HERE, f"{self.home}/r", *logs], capture_output=True, text=True,
+                           env=dict(self.env, WINDSURF_API_KEY="k", DEVIN_API_KEY="k", SSH_AUTH_SOCK="s"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        argv, env, words, config, ends, open_only, shell = json.loads(r.stdout)
+        self.assertEqual((open_only, shell), (True, False))
+        self.assertFalse({"WINDSURF_API_KEY", "DEVIN_API_KEY", "SSH_AUTH_SOCK", "GI_STATE"} & set(env))
+        self.assertEqual(env["HOME"], f"{self.home}/r/tmp/home")  # none of the user's own settings, hooks or skills
+        self.assertFalse([x for x in argv if "dangerous" in x])
+        self.assertEqual((os.path.basename(argv[2]), argv[3]), ("gatekeeper.py", "server.codeium.com"))
+        said = json.loads(config)
+        for rule in ("web_search", "webfetch", "Fetch(*)", "mcp__*"):
+            self.assertIn(rule, said["permissions"]["deny"])
+        self.assertFalse([k for k, v in said["read_config_from"].items() if v])
+        self.assertEqual([room for room, why in ends], [False, False, True, True])
+        self.assertIn("Devin's CLI isn't here", ends[0][1])
+        self.assertEqual(argv[-1], words or argv[-1])
+        for part in (f"{self.home}/r/job/said.jsonl", '"end"', '"ask"'):  # where the ending goes, once more: it once wrote it in the wrong place
+            self.assertIn(part, argv[-1])
+
     def test_codex_is_started_with_its_fence_and_no_keys(self):
         os.makedirs(f"{self.home}/r")
         code = ("import json, sys; sys.path.insert(0, sys.argv[1]); from adapters import agent_codex as c; f = sys.argv[2]; "

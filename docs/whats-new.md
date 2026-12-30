@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Other agents do more
+
+Codex can have tests run while it works. Devin's command line can now be an agent for your tasks: where it is installed, type `gi try devin` once first.
+
 ## Pick how your front desk talks
 
 Four ready ways: Plain, Warm, Dry and Short. Dry is on until you pick another. Tell the desk "talk like Plain", or type `task-session personality`

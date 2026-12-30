@@ -19,6 +19,7 @@ VAULT = r"mynotes|(?:^|/)(?:areas|resources|_hermes)/"
 CROSSES = {
     "adapters/agent_antigravity.py": ["import practice_lock"],  # the lock is part of `gi`
     "adapters/agent_claude.py": ["/../skills/project/bin/launch", "import practice_lock"],  # Claude's model and effort come from the one list
+    "adapters/agent_devin.py": ["import practice_lock"],
     "adapters/fence_mac.py": ["import practice_lock"],
     "adapters/fences.py": ["import practice_lock"],
     "bin/gi": ["/tools"],  # where the lock is
