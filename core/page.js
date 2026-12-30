@@ -783,6 +783,8 @@ function guestNodes(c) {
 function planNodes(c) {
   const key = `w:${c.id}`, text = plans[c.id], may = mayPress(c), out = [c.title ? el("h3", `Plan: ${c.title}`) : linked(el("h3"), headline(c.text))];
   if (c.title) out.push(linked(el("p", undefined, "words"), c.text));
+  // which plan this is: its key never changes, and names its project
+  out.push(el("p", [c.id, c.at && new Date(c.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })].filter(Boolean).join(" · "), "st"));
   if (c.summary.length) out.push(put(el("ul"), ...c.summary.map((s) => linked(el("li"), s))));
   const talk = thread(c);
   if (talk) out.push(talk);

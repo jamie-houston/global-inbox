@@ -179,6 +179,9 @@ export class Plans {
     const say = (x, color = t.dim) => div().w_full().min_w(0).text_size(this.view.big(12)).text_color(color).child(x);
     const head = (x) => div().pt(6).text_size(11.5).font_semibold().text_color(t.dim).child(x);
     const box = v_flex().w_full().min_w(0).gap(6);
+    // which plan this is: its key never changes, and names its project
+    const at = Date.parse(c.item?.at);
+    if (c.key) box.child(div().w_full().min_w(0).text_size(11).text_color(t.dim).child([c.key, at && new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })].filter(Boolean).join(" · ")));
     const got = this.texts.get(c.record);
     if (got?.error) return box.child(say(`Can't read the plan: ${got.error}. You can approve it once it is read.`, t.blocked)).child(h_flex().child(this.view.button("plan-retry", "Try again", (cx) => this.again(c, cx))));
     if (got?.text === undefined) return box.child(say("Loading the plan… The button to approve it comes with it."));

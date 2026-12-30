@@ -218,3 +218,10 @@ test("a topic's page has its issues and pull requests as links: https ones, as t
   const none = phone(d);
   assert.ok(!flat(none.of(`draw = () => {}; topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`)).some((n) => n.textContent === "Issues and pull requests"));
 });
+
+test("an opened plan says which one it is: its key, with its project, and its date", () => {
+  const plan = { id: "garden:plan-7", rec: true, kind: "plan", private: false, project: "garden", title: "Plan 7", text: "Plan 7 is ready", summary: ["A shed."], plan: null, at: "2030-03-04T12:00:00Z", thread: [] };
+  const it = phone({ ...copy(made.phone), cards: [plan] });
+  it.page(it.of("all")); // stubs the draw
+  assert.match(flat(it.of("opened('garden:plan-7')").all()).map((n) => n.textContent).join("\n"), /garden:plan-7 · Mar 4/);
+});
