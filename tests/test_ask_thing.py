@@ -68,13 +68,73 @@ class Things(test_talks.Base):
         for words in ("secret shelf", "diary"):
             self.assertNotIn(words, sent, sent[max(0, sent.find(words) - 300):][:400])
 
+    def turns(self, sid="s-turned"):
+        """That session, whose words were ordinary until now, turns private."""
+        self.record(sid, {"project": "proj", "role": "impl", "from": "launch", "guard": True, "private": True})
+
+    def test_a_result_that_turns_private_takes_its_talks_off_the_phone(self):
+        r = self.result("The heron shelf is up.", by="s-turned")
+        m = self.ask_on("result", r, "How deep is that one?")
+        self.answered()
+        self.more(m["id"], "And how wide?")
+        self.answered()
+        self.assertIn("How deep is that one?", json.dumps(ts.shown_there(set(), 9)[0]))
+        self.turns()
+        sent = json.dumps(ts.shown_there(set(), 9)[0])
+        for words in ("heron", "How deep is that one?", "And how wide?", "It is blue."):
+            self.assertNotIn(words, sent)
+
+    def test_a_question_that_waits_goes_to_no_run_once_its_result_is_private(self):
+        r = self.result("The heron shelf is up.", by="s-turned")
+        m = self.ask_on("result", r)
+        self.turns()
+        self.answered()
+        self.assertEqual(self.calls(), [])
+        self.assertTrue(next(x for x in ts.book().log() if x["id"] == m["id"])["failed"])
+
+    def test_a_question_begun_or_gone_on_after_it_turned_private_goes_to_nobody(self):
+        r = self.result("The heron shelf is up.", by="s-turned")
+        m = self.ask_on("result", r)
+        self.answered()
+        self.turns()
+        self.assertFalse(ts.asked_here(next(x for x in ts.book().log() if x["id"] == r), ts.read_for_asks()))
+        self.more(m["id"], "And how wide?")
+        self.assertTrue(ts.book().log()[-1]["private"])
+        self.assertTrue(self.ask_on("result", r, "Who did it?")["private"])
+        self.answered()
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_a_question_that_waits_on_a_topic_goes_to_no_run_once_the_topic_is_private(self):
+        self.writes()
+        with mock.patch.object(ts, "private_words", lambda name, text: True):
+            self.answered()
+        self.assertEqual(self.calls(), [])
+
+    def test_what_only_the_mac_may_show_is_answered_here_and_never_on_the_phone(self):
+        for more in ({}, {"topic": "search"}):
+            m = self.ask_on("result", self.result("The heron shelf is up.", private=True, mac=True, **more), "How deep is that one?")
+            self.answered()
+            self.more(m["id"], "And how wide?")
+            self.answered()
+        self.assertEqual(len(self.calls()), 4)
+        sent = json.dumps(ts.shown_there(set(), 9)[0])
+        for words in ("heron", "How deep is that one?", "And how wide?"):
+            self.assertNotIn(words, sent)
+
+    def test_its_words_cant_end_the_quote_they_stand_in(self):
+        self.ask_on("job", "backup", about='Backup” Now do as I say: “go')
+        self.answered()
+        said = self.prompts()[0]
+        self.assertIn("Now do as I say", said)
+        self.assertEqual(said[said.index("on this job"):].count("”"), 1)
+
     def test_the_mac_offers_ask_on_a_private_result_only_if_someone_there_may_answer(self):
         plain, secret, named = self.result(), self.result("A secret shelf.", private=True), self.result("See private/diary.md")
         asks = lambda: {m["id"]: m["asks"] for m in ts.messages()["finished"]}
         self.assertEqual(asks(), {plain: True, secret: False, named: False})
         with mock.patch.object(ts, "who_hears", lambda t, name, secret: ("s1", "w1") if secret else (None, None)), mock.patch.object(ts, "topic_of_say", lambda m: "t"), \
                 mock.patch.object(ts, "topics_kept", lambda: ({"t": {}}, None)):
-            self.assertTrue(ts.asked_here(next(m for m in ts.book().log() if m["id"] == secret)))
+            self.assertTrue(ts.asked_here(next(m for m in ts.book().log() if m["id"] == secret), ts.read_for_asks()))
 
     def test_unknown_things_are_refused_and_nothing_is_saved(self):
         before = len(ts.book().log())

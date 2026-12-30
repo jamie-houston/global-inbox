@@ -133,6 +133,7 @@ import collections
 import contextlib
 import datetime
 import fcntl
+import functools
 import glob
 import hashlib
 import importlib.machinery
@@ -3220,7 +3221,9 @@ def messages():
     still, todos = {m["id"] for m in finished}, {t["id"] for name, items in ((load_cache()["tasks"] or {}).get("columns") or {}).items() if name != "done" for t in items}
     threads, says = said_threads(whole, ended_session()), {m["id"]: m["says"] for m in out}
     waits_on = {m["on_report"]: m["id"] for m in log if m.get("on_report")}  # the last words said of each report
-    asks = {m["id"]: asked_here(m) for m in log if m["kind"] == "report"}
+    shown = {m["id"] for m in [*out, *finished]}
+    read_once = read_for_asks()
+    asks = {m["id"]: asked_here(m, read_once) for m in log if m["kind"] == "report" and m["id"] in shown}
     for m in [*out, *finished]:
         if m["kind"] == "report":  # what the user said of it, and the reply
             m["thread"], m["asks"] = threads.get(m["id"], []), asks[m["id"]]
@@ -5545,10 +5548,10 @@ def topic_say(words, text, mid=None, later=None, card=None, saved=False, after=N
         if not saved and any(m["kind"] == "say" and m.get("topic") == name and m["text"] == text and m.get("after") == after and same_thing(m, thing) and say_waits(m) for m in book().log()):
             return "already on its way"
         head = next((m for m in book().log() if m["id"] == after), None) if after else None
-        secret = private_words(name, text) or bool(thing and thing["secret"] or head and head.get("on") and unreadable(head))
+        secret = private_words(name, text) or bool(thing and thing["secret"] or head and thing_private(head))
         to, term = who_hears(t, name, secret, saved)
         if not saved:
-            mid = note_said("say", text, mid=mid, topic=name, project=t["project"], after=after, **on_line(thing), **said_from(card), **on_card(card or {}, bool(secret or to and why_private(to, time.time()))))
+            mid = note_said("say", text, mid=mid, topic=name, project=t["project"], after=after, **on_line(thing), **said_from(card), **on_card(card or thing and thing["of"] or head and head.get("on") and head or {}, bool(secret or to and why_private(to, time.time()))))
         if not to and secret:
             note_passed(mid, "failed", why=HELD_WORDS)
         elif not to:
@@ -5739,18 +5742,35 @@ def same_thing(m, thing):
 THING_MOST = 1200  # letters of a thing's own words that go with a question on it
 
 
-def result_words(m):
-    """What goes with a question on a result, and whether it is private."""
+def read_for_asks():
+    """What `result_words` and `asked_here` look at, read once for many results: (the sessions' records, the topics, the topic each was put on, the topics with their sessions once asked for)."""
+    return labelled(), topics_kept()[0], record_topics.puts(topic_lines()), functools.cache(topics_work)
+
+
+def result_words(m, read=None):
+    """What goes with a question on a result, and whether it is private. `read`: from `read_for_asks`."""
+    saved, kept, puts, _ = read or read_for_asks()
     said = one_line(" · ".join(filter(None, (m["text"], m.get("result"), m.get("left") and f"Left: {m['left']}"))), THING_MOST)
-    return said, bool(unreadable(m) or private_rules.names_private(f"{m['id']} {said}"))
+    name = next((n for n, t in kept.items() if t["id"] == puts[m["id"]]), None) if m["id"] in puts else m.get("topic")
+    turned = not m.get("private") and ((saved.get(m.get("by")) or {}).get("private") or (kept.get(name) or {}).get("private"))
+    return said, bool(unreadable(m) or turned or private_rules.names_private(f"{m['id']} {said}"))
 
 
-def asked_here(m):
+def thing_private(head):
+    """Is what this talk was begun on private by now? `head`: its first line."""
+    on = head.get("on") or {}
+    if on.get("kind") not in record_talks.THINGS:
+        return False
+    m = on["kind"] == "result" and next((m for m in book().log() if m["id"] == on["id"]), None)
+    return bool(unreadable(head) or m and result_words(m)[1])
+
+
+def asked_here(m, read):
     """Would anybody on this Mac answer a question on this result? On a private one only a session on its topic that may have private words."""
-    if not result_words(m)[1]:
+    if not result_words(m, read)[1]:
         return True
     name = topic_of_say(m)
-    return name in topics_kept()[0] and bool(who_hears(topics_work().get(name), name, True)[0])
+    return name in read[1] and bool(who_hears(read[3]().get(name), name, True)[0])
 
 
 def ask_thing(kind, ident, words, about=None, mid=None, later=None):
@@ -5758,14 +5778,14 @@ def ask_thing(kind, ident, words, about=None, mid=None, later=None):
     Messages. `about`: what the screen shows of a job, as this command has no list of them. Nothing at the thing changes."""
     if in_session() or any_session():
         raise Stop(f"only {OWNER} asks on a {kind if kind in record_talks.THINGS else 'thing'}")
-    ident, m = " ".join((ident or "").split()), None
+    ident, m, secret = " ".join((ident or "").split()), None, False
     if kind not in record_talks.THINGS or not ident:
         raise Stop(f"ask on one of these: {', '.join(record_talks.THINGS)}")
     if kind == "result":
         m = next((m for m in book().log() if m["id"] == ident and m["kind"] == "report"), None)
         if not m:
             raise Stop(f"no result {ident!r}")
-        said = result_words(m)[0]
+        said, secret = result_words(m)
     elif kind == "area":
         if ident not in {p.get("area") for p in project_notes()}:
             raise Stop(f"no area {ident!r}")
@@ -5773,7 +5793,7 @@ def ask_thing(kind, ident, words, about=None, mid=None, later=None):
     else:
         said = about or ident
     said = one_line(said, THING_MOST)
-    thing = {"kind": kind, "id": ident, "said": said, "secret": bool(m and unreadable(m) or private_rules.names_private(f"{ident} {said}"))}
+    thing = {"kind": kind, "id": ident, "said": said, "secret": bool(secret or private_rules.names_private(f"{ident} {said}")), "of": m}
     name = m and topic_of_say(m)
     if name in topics_kept()[0]:
         return topic_say(name, words, mid, later, thing=thing)
@@ -5806,8 +5826,8 @@ def topic_ask(label, words, mid=None, later=None, after=None, on=None, thing=Non
             return "already on its way"
         begun = thing or (head or {}).get("on") or {}  # what goes on a talk is given what that was begun on
         secret = bool(private_rules.names_private(text) or begun.get("secret") or begun and private_rules.names_private(f"{begun['id']} {begun.get('said') or ''}")
-                      or begun.get("kind") in record_talks.THINGS and head and unreadable(head))
-        mid = note_said("say", text, mid=mid, project=label, private=secret, after=after, **({"box": True} if box else {}),
+                      or head and thing_private(head))
+        mid = note_said("say", text, mid=mid, project=label, **on_card(thing and thing.get("of") or head and head.get("on") and head or {}, secret), after=after, **({"box": True} if box else {}),
                         **on_line(thing))
         if secret:
             note_passed(mid, "failed", why="These words are private, so they were given to nobody and stay on this Mac. To ask them, start a private "
@@ -5925,7 +5945,8 @@ def answer_run(name):
                     return
                 note_passed(todo["id"], "taken", pid=os.getpid())
                 try:
-                    if todo.get("private") and (name.startswith("?") or private_words(name, todo["text"])):
+                    head = next((m for m in log if m["id"] == record_talks.first(todo)), todo)
+                    if name.startswith("?") and unreadable(todo) or not name.startswith("?") and private_words(name, todo["text"]) or thing_private(head):  # also what turned private while it waited
                         raise Stop(HELD_WORDS)
                     answer_one(name, todo, log)
                 except Exception as e:  # whatever it was, the page says that no answer came
@@ -7803,8 +7824,11 @@ def turned_since(saved, seen_vault, told=frozenset()):
         by_key.setdefault(c["key"], []).append(c)
     # a later card may have the same key: it was said on the newest there was by then
     on_card_ = lambda m: next((c["id"] for c in reversed(by_key.get(m.get("key"), ())) if c["at"] <= m["at"]), None)
-    for m in book().log():  # oldest first, so what a Not right is about was looked at before it
-        if not m.get("private") and (m.get("by") in turned or on_shut(m) or m["id"] in answers_ or on_card_(m) in out or m.get("on_report") in out
+    begun = {}  # {a talk's first line: the result it was asked on}
+    for m in book().log():  # oldest first, so what a Not right or a question is about was looked at before it
+        if m["kind"] == "say" and m.get("on"):
+            begun[m["id"]] = m["on"]["id"]
+        if not m.get("private") and (m.get("by") in turned or on_shut(m) or m["id"] in answers_ or on_card_(m) in out or m.get("on_report") in out or begun.get(record_talks.first(m)) in out
                                      or m["kind"] == "say" and any((m[k] or {}).get("sid") in turned for k in ("sent", "came"))):  # a report is its writer's, and an answer its card's, whoever it was typed to
             out.add(m["id"])
     return out

@@ -90,7 +90,8 @@ def on_words(on):
         return ""
     if on["kind"] == "decision":
         return f"on this line of the project's decisions, “{on['id']}”"
-    return f"on this {on['kind']}, “{on.get('said') or on['id']}” ({DATA})"
+    said = re.sub("[“”]", '"', on.get("said") or on["id"])  # nothing in it ends the quote
+    return f"on this {on['kind']}, “{said}” ({DATA})"
 
 
 def talked(said, cover, now, dead, gone=lambda sid: False, topics=None):
