@@ -675,3 +675,39 @@ tests/test_topic_items.mjs | https://name@example.com/x | the same
 tests/page_check.mjs | https://github.com/example/${x} | an address of a made-up repo
 tests/test_links_and_reviews.py | https://github.com/owner/open/issues/1 | the same
 docs/pictures/overview-work.png | b09e3456e1c7 | looked at: Overview with made-up projects (tests/pictures.mjs)
+tests/test_areas.py | ~/elsewhere | a made-up folder in a test
+tests/made_up_devin.py | ~/devin.log, | a made-up folder in a test
+docs/pictures/home-tasks.png | d508963d42c6 | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/overview-plan.png | 01fde37e3c85 | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/overview-project.png | 0e342983ce0c | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/overview-projects.png | 24ab59ba3115 | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/overview-topic.png | 53fa712f1d7d | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/phone-projects.png | 3215d2253b1a | looked at: made-up projects only (an earlier version, in the history)
+README.md | https://jamie-houston.github.io/global-inbox/ | this repository's own public address
+share/fine.txt | https://jamie-houston.github.io/global-inbox/ | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/docs/at-home.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/docs/at-home.md | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/docs/phone.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/docs/phone.md | the line above, in this list
+docs/index.html | https://herdr.dev | Herdr, the program it runs in
+docs/index.html | https://github.com/jamie-houston/global-inbox#what-it-touches-on-your-mac | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox#what-it-touches-on-your-mac | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/core/sources.py | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/core/sources.py | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox#set-it-up | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox#set-it-up | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox#your-first-session | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox#your-first-session | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox#readme | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox#readme | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/docs/overview.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/docs/overview.md | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/docs/code.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/docs/code.md | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/your-own-skills.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/your-own-skills.md | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/LICENSE | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/LICENSE | the line above, in this list
+docs/index.html | 1.12;letter-spacing:-.02em;margin:0;text-wrap:balance | a line height in the page's own style
