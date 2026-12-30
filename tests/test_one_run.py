@@ -223,7 +223,7 @@ class OneRun(Scene):
             self.assertEqual(p.wait(timeout=60), 0, p.said())
         self.assertEqual(self.log(), ["A start", "A end", "C start", "C end", "B start", "B end"])
 
-    def test_the_files_that_run_alone_run_two_at_a_time_after_the_others(self):
+    def test_the_files_that_run_alone_run_after_the_others_and_as_many_at_a_time_as_is_set(self):
         at = self.folder("A", self.slow_test("A"))
         for name in ("gi", "said"):  # two of `ALONE`
             self.write(f"{at}/tests/test_{name}.py", self.slow_test(name))
@@ -237,7 +237,10 @@ class OneRun(Scene):
         os.remove(f"{self.home}/log")
         os.remove(f"{at}/tests/test_a.py")
         run = self.begin("test", cwd=at)
-        self.until(lambda: {"gi start", "said start"} <= set(self.log()), 20)
+        at_once = min(one_run.ALONE_SIDE, 2)  # also right once it is put back to 1
+        self.until(lambda: len(self.log()) >= at_once, 20)
+        time.sleep(1.5)
+        self.assertEqual(sorted(self.log()), ["gi start", "said start"][:at_once])
         self.write(f"{self.home}/go", "")
         self.assertEqual(run.wait(timeout=60), 0, run.said())
 
