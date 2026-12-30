@@ -192,7 +192,7 @@ def projects(events, shown, answered, now, looked=()):
             p["cards"] = [{"id": i, "text": c.get("title") or first_line(c.get("text", ""))} for i in w["cards"] for c in [shown.get(i)] if c]
             continue
         if w.get("private"):
-            label, w = "Private", {**w, "title": "A private topic", "line": "", "since": None, "steps": [], "cards": [], "sessions": []}
+            label, w = "Private", {**{k: v for k, v in w.items() if k != "time"}, "title": "A private topic", "line": "", "since": None, "steps": [], "cards": [], "sessions": []}
         else:
             label = w["project"]
         # it waits for the machine if one of its cards has an answer here and no other is due; one that was put off asks nothing now

@@ -32,7 +32,8 @@
        "id": "5c13a9a5280c",
        "n": 0,
        "name": "Plan",
-       "done": false
+       "done": false,
+       "work": "about 15 min"
       },
       {
        "id": "1146e4334f7a",
@@ -48,6 +49,10 @@
       }
      ],
      "place": 1798279250.6650748,
+     "time": {
+      "side": "your answer",
+      "left": "2 builds left · about 3 hours of work"
+     },
      "cards": [
       {
        "id": "q:demo:try",

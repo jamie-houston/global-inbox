@@ -5,7 +5,7 @@ import unittest
 
 from paths import ROOT  # noqa: F401  (puts the repo on the path)
 
-from core import pace
+from core import pace, topics
 
 MIN, DAY = 60, 86400
 NOW = datetime.datetime(2026, 3, 10, 9, 0).timestamp()
@@ -147,6 +147,18 @@ class Counting(unittest.TestCase):
         sessions, log = self.made_up()
         sessions[0]["helper"] = True
         self.assertIsNone(pace.counted([], sessions, log, NOW)["all"])
+
+
+class Phone(unittest.TestCase):
+    def test_a_private_topic_takes_its_time_and_says_nothing_of_it(self):
+        secret = row("SECRET", place=1, chunks=3, project="hidden")
+        public = row("b", place=2)
+        third = row("c", place=3)
+        self.assertGreater(pace.walk([secret, public, third], COUNTED, NOW)["c"], pace.walk([public, third], COUNTED, NOW)["c"])
+        shown = {"id": "p", "private": True, "state": "planned", "place": 1, "title": "SECRET", "time": {"left": "SECRET"},
+                 "steps": [{"n": 1, "name": "SECRET", "done": False, "work": "SECRET"}]}
+        sent = topics.views({"projects": [{"project": "hidden", "queue": False, "topics": [shown], "cards": [], "sessions": []}], "open": []})
+        self.assertNotIn("SECRET", repr(sent))
 
 
 if __name__ == "__main__":
