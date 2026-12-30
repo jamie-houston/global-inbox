@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Pick how your front desk talks
+
+Four ready ways: Plain, Warm, Dry and Short. Dry is on until you pick another. Tell the desk "talk like Plain", or type `task-session personality`
+to see all four. You can also write your own in `~/.config/gi/personality.md`. It counts from the desk's next start.
+
 ## Move a topic in the queue
 
 Press Move above the queue list, on the Mac or the phone, then Top, ▲ or ▼. It says which days change and what waits for a topic you moved down. Nothing changes until Save this order.
