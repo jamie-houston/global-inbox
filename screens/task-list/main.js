@@ -10,6 +10,7 @@ import { Views } from "./list-views.js";
 import { kidsOf, Topics } from "./topics.js";
 import { bubble, messageLine, note } from "./talks.js";
 import * as ask from "./ask-box.js";
+import * as pick from "./pick.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
@@ -110,6 +111,7 @@ export default class NeedsMe extends View {
     this.last = shared(BOARD) ?? null;
     if (!checking()) {
       this.listSessions = !!was.sessions;
+      this.pickOne = !!was.pickOne;
       this.word = lib.wordOf(was.word, this.listSessions);
       this.pick = was.pick ?? null;
       if (was.talk) this.talk = { ...lib.TALK, ...was.talk };
@@ -222,7 +224,7 @@ export default class NeedsMe extends View {
     if (p.startsWith("p:") || p.startsWith("a:")) return false;
     if (this.word === "messages" && !this.messages().some((l) => l.id === p)) return false;
     const c = lib.card(this.data, p, null);
-    return c ? this.shows(c.project) : !!(this.inputs.get(p)?.value() || this.plans.typed(p));
+    return c ? this.word === "messages" || this.shows(c.project) : !!(this.inputs.get(p)?.value() || this.plans.typed(p));
   }
 
   /** A button pressed here counts as having looked (the 08:00 summary stays away), at most once a minute. */
@@ -261,6 +263,19 @@ export default class NeedsMe extends View {
     cx.notify();
   }
 
+  /** The switch "Pick a project once", in Edit views. Off, nothing but the open page looks at the pick. */
+  showPick(on, cx) {
+    const was = this.picked;
+    this.pickOne = on;
+    this.choosingPick = false;
+    if (!on && was) { this.topics.proj = this.topics.open = null; this.topics.inside = false; }
+    if (on && shared(WHOSE)?.kind === "project") return this.setWhose(shared(WHOSE), cx); // one chosen before is the pick now
+    this.save();
+    cx.notify();
+  }
+
+  get picked() { return pick.picked(this); }
+
   /** The list of all sessions, worked out once in a draw: the word on top counts in it. */
   get allSessions() { return lib.perDraw("sessions.all", () => lib.sessionList(this.topics.data, this.data?.live)); }
 
@@ -284,6 +299,8 @@ export default class NeedsMe extends View {
 
   apply(s) {
     this.listSessions = !!s.sessions;
+    this.pickOne = !!s.pickOne;
+    this.choosingPick = !!s.choosingPick;
     this.word = lib.wordOf(s.word, this.listSessions);
     this.alone = s.alone ?? false;
     lib.nameList(this.own = s.own ?? false);
@@ -693,13 +710,17 @@ export default class NeedsMe extends View {
     return [spaces(), panes().find((p) => p.mod === this.mod)?.tab ?? null, ];
   }
 
-  get whose() { return this.word === "topics" ? lib.ALL : this.previewWhose ?? shared(WHOSE) ?? lib.ALL; } // Projects goes by the views' Filter
+  get whose() { // Projects goes by the views' Filter
+    if (this.word === "topics") return lib.ALL;
+    const p = this.word === "messages" && this.picked;
+    return this.previewWhose ?? (p ? pick.whoseOf(this, p) : shared(WHOSE) ?? lib.ALL);
+  }
 
   /** Keep what the list looks like, so it comes back as it was: what, whose (already shared), the picked line, the words half typed. */
   save() {
     this.saveTyped();
     const added = this.added.filter((a) => !this.own || a.bad || !a.done); // on its own list by now: no second copy of the words, as `forget` doesn't reach it
-    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
     if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
   }
 
@@ -755,7 +776,7 @@ export default class NeedsMe extends View {
     const here = this.topics.mark(), was = [...this.topics.trail]; // where the link was pressed, for Back
     const own = opened && panes().find((p) => p.mod === this.mod);
     if (own) run("tab.move", { id: own.tab, index: 1 });
-    this.topics.proj = null; // All projects, where every card that needs the user is
+    if (!this.picked || topic !== undefined) this.topics.proj = null; // All projects, where every card that needs the user is; a pick stays
     this.choose("topics", cx);
     this.topics.inside = true;
     if (topic !== undefined) {
@@ -853,15 +874,17 @@ export default class NeedsMe extends View {
     this.views.draft = word === "tasks" && !view ? TASKS : null;
     this.views.shaping.shut();
     this.endSearch(cx, false);
-    this.notice = this.linked = this.wanted = null;
+    this.notice = this.linked = this.wanted = this.pickGone = null;
+    if (word === "tasks" && this.picked) word = "topics"; // the project's page has its tasks
     const tasks = word === "tasks", next = tasks ? "topics" : word;
     if (next !== this.word) { this.talk = lib.TALK; this.menu2 = null; }
     this.topics.look(this.topics.open, cx); // left: what came while it was open was in sight
-    if (!this.topics.open) this.topics.lookOn(this.topics.proj, cx);
+    if (!this.topics.open && (!this.picked || this.word === "topics")) this.topics.lookOn(this.topics.proj, cx); // a pick under another word: its page wasn't in sight
     this.word = next; this.pick = null; this.topics.open = null; this.topics.trail = [];
     this.views.sync();
     if (tasks) this.topics.proj = null;
-    this.topics.inside = tasks; // narrow: a word on top shows its list
+    this.projectBox(this.topics.proj); // one picked under another word has none yet
+    this.topics.inside = tasks || (next === "topics" && !!this.picked); // narrow: a word on top shows its list, or the picked page
     this.topics.scroll.scroll_to_item(0); // everything and the table of tasks are one list to Herdr, which would keep the other's place
     this.settle(cx); this.save(); cx.notify();
   }
@@ -995,7 +1018,7 @@ export default class NeedsMe extends View {
   /** The Whose button (Filter on Messages): its choices under the words, or shut again. */
   toggleFilter(cx) {
     this.picking = !this.picking;
-    if (this.picking && this.popup) this.pickWhose(cx);
+    if (this.picking && this.popup && !this.pickOne) this.pickWhose(cx);
     cx.notify();
   }
 
@@ -1007,7 +1030,7 @@ export default class NeedsMe extends View {
   }
 
   setWhose(w, cx) {
-    setShared(WHOSE, w);
+    setShared(WHOSE, this.pickOne ? pick.fromWhose(this, w) : w);
     this.settle(cx); // an open card that this hides gives way
     this.save();
     cx.notify();
@@ -1026,6 +1049,7 @@ export default class NeedsMe extends View {
   /** Projects with nothing picked opens the first line at the right; a card that was answered or closed gives way to the next one. A card that
    *  is open stays open. One with words in its box stays too, so they are seen. */
   settle(cx) {
+    pick.check(this);
     if (this.data && this.handsOver(this.pick)) { // it is read in Details: only one whose answer is on its way stays, with its Undo
       const c = lib.card(this.data, this.pick, null);
       if (!c || !this.sends(c)) this.pick = null;
@@ -1203,7 +1227,7 @@ export default class NeedsMe extends View {
     if (n?.snoozed && this.allTasks) bar.child(div().pl(6).text_size(12).text_color(t.dim).child(`${n.snoozed} snoozed, not counted`));
     bar.child(div().flex_1());
     if (this.data && this.word === "messages" && !this.sought) { // a search looks everywhere; Projects has the views' own Filter
-      const hides = lib.hiding(this.data, this.word, this.whose, this.query, this.talk);
+      const hides = lib.hiding(this.data, this.word, this.picked ? lib.ALL : this.whose, this.query, this.talk);
       const b = this.button("filter", hides ? `Filter: ${lib.clip(hides, 40)} ▾` : "Filter ▾", (cx) => this.toggleFilter(cx), !!hides);
       bar.child(hides ? b.text_color(t.accent).font_semibold() : b);
     }
@@ -1215,7 +1239,10 @@ export default class NeedsMe extends View {
         .on_key_down((e, cx) => { if (e.keystroke === "escape") this.endSearch(cx); }));
     }
     const about = div().w_full().min_w(0).px(10).pb(6).text_size(11.5).text_color(t.dim).child(this.sought ? `Everywhere${this.alone ? "" : " but Mail"}: tasks, questions, plans, messages and finished work. Esc clears.` : lib.ABOUT[this.list]);
-    return v_flex().border_b(1).border_color(t.border).child(bar).child(about);
+    const under = pick.line(this);
+    const all = v_flex().border_b(1).border_color(t.border).child(bar);
+    if (under) all.child(under);
+    return all.child(about);
   }
 
   /** The "whose" choices as buttons: All, then areas, then projects. Used in the row under the picker and in the popup. */
@@ -1230,7 +1257,7 @@ export default class NeedsMe extends View {
   whoseRow() {
     const t = theme();
     const row = v_flex().gap(4).px(10).py(6).border_b(1).border_color(t.border).bg(t.surface);
-    if (this.popup) return row.child(h_flex().child(this.button("whose", `Whose: ${lib.whoseLabel(this.data, this.whose)} ▾`, (cx) => this.pickWhose(cx), this.whose.kind !== "all")));
+    if (this.popup && !this.pickOne) return row.child(h_flex().child(this.button("whose", `Whose: ${lib.whoseLabel(this.data, this.whose)} ▾`, (cx) => this.pickWhose(cx), this.whose.kind !== "all")));
     const wrap = (name, buttons) => h_flex().flex_wrap().gap(6).items_center().child(div().w(60).flex_none().text_size(11.5).text_color(t.dim).child(name)).children(buttons);
     for (const r of this.choices(lib.whoseOptions(this.data, this.whose, this.topics.data), this.whose, (c, cx) => this.setWhose(c, cx), wrap)) row.child(r);
     return row;
@@ -1294,7 +1321,7 @@ export default class NeedsMe extends View {
   }
 
   /** Messages' lines. */
-  messages() { return lib.messagesOf(this.data, this.talk, this.whose); }
+  messages() { return pick.messages(this, lib.messagesOf(this.data, this.talk, this.whose)); }
 
   // --- All tasks (All projects' table of tasks) -----------------------------------------------------------------------
 
@@ -1838,6 +1865,7 @@ export default class NeedsMe extends View {
     if (this.menu) return this.drawMenu();
     if (cx && !checking()) this.follows(cx);
     if (this.cut > 1 && this.unfolded.size) { this.unfolded.clear(); if (cx) this.step(cx, () => this.save()); } // Herdr broke off the last two draws: what is unfolded is kept, so it would again
+    if (this.cut > 1) this.choosingPick = false; // so does the open list of projects
     // a long page is near the limit as lines; one that was broken off is drawn again at once, as lines
     this.cardsMost = this.cut || this.linesDrawn > lib.ROWS_MOST ? 0 : lib.CARDS_MOST;
     if (cx && this.asCards && !this.cut && !checking()) cx.timer.after(1, (cx) => { if (this.cut === 1) cx.notify(); });

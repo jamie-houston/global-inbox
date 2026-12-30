@@ -1538,7 +1538,7 @@ export function sessionList(glance, live) {
     const states = SESSION_GROUPS.map(([s]) => s), found = on.get(r.id);
     const state = states.find((s) => here.includes(s)) ?? (states.includes(r.state) ? r.state : "idle");
     const row = sessionRows([{ ...(found?.entry ?? r), state, private: r.private }], found?.steps ?? []).live[0];
-    all.set(r.id, { ...row, state, project: found?.project ?? r.project, topic: found?.topic, since: state === r.state && r.since ? r.since * 1000 : null });
+    all.set(r.id, { ...row, state, ...(found && { onPage: true }), project: found?.project ?? r.project, topic: found?.topic, since: state === r.state && r.since ? r.since * 1000 : null });
   }
   for (const t of open.values()) if (!used.has(t.address)) all.set(t.address, { id: t.address, at: t.address, window: true, name: t.name,
     state: t.state, on: t.state !== "idle", words: SESSION_WORDS[t.state], button: "Go to session", project: "", since: null });

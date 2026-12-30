@@ -31,6 +31,7 @@ const MAC = { // name: [width, height, panel, state, how the state goes in]; the
   "overview-column": [340, 520, "task-list", () => mac.alone({ column: true })],
   "overview-cards": [1180, 700, "task-list", () => mac.alone({ cards: true })],
   "overview-sessions": [1180, 430, "task-list", () => sessionsShown()],
+  "overview-pick": [1180, 520, "task-list", () => mac.alone({ pickOne: true, choosingPick: true, pick: NOTES }, { proj: "recipe-site" })],
   "home-projects": [1180, 700, "task-list", () => mac.full({ views: { list: views.list, on: "" } })],
   "home-tasks": [1180, 700, "task-list", () => mac.full({ word: "tasks", views: picking, pick: "b:b1" })],
   "home-views": [1180, 420, "task-list", () => mac.full({ views, pick: "c:q:recipe-site:dark" })],
