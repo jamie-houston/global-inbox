@@ -223,14 +223,63 @@ class OnATask(Base):
         self.assertEqual(self.talk(), [])
         self.assertEqual([m for m in self.phone()["msgs"] if not m["private"]], [])
 
-    def test_what_is_no_open_task_and_a_press_that_was_cut_off_type_nothing(self):
+    def test_what_is_no_open_task_types_nothing(self):
         for text in ("task t9 | Which colour?", "task t1 | ", "task  | Which colour?"):
             with self.subTest(text):
                 self.forged(card=self.on, do="box-on", text=text)
                 self.minute()
                 self.assertEqual((self.typed, self.became()[-1]), ([], ("unused", "moved" if "t9" in text else "old")))
-        press = {"id": "x" * 24, "do": "box-on", "card": self.phone()["ask"]["id"], "text": "task t1 | Which colour?", "at": ts.time.time()}
-        self.assertEqual((ts.page_press(press, True, {"runs": []}), self.typed), ("broke", []))  # it may have been typed already
+
+    def test_with_the_desk_out_of_reach_the_words_wait_and_go_once(self):
+        def away(message, focus=True):
+            raise ts.Stop("no desk")
+        with mock.patch.object(ts, "to_main", away):
+            self.asks("Which colour?")
+        self.assertEqual((self.became()[-1], self.typed, self.talk()), (("taken", None), [], [(True, "Which colour?")]))
+        for _ in range(2):  # the next minutes
+            ts.tell([])
+        self.assertEqual(len(self.typed), 1)
+        self.assertIn("says: Which colour?", self.typed[0])
+
+    def test_a_press_that_was_cut_off_after_its_words_were_saved_is_one_question(self):
+        self.asks("Which colour?")
+        press = {"id": self.presses()[-1]["id"], "do": "box-on", "card": self.on, "text": "task t1 | Which colour?", "at": ts.time.time()}
+        self.assertIsNone(ts.page_press(press, True, {"runs": [], "typed": []}))
+        self.assertEqual((len(self.typed), len(self.talk())), (1, 1))
+
+    def test_a_task_that_closed_before_the_desk_was_told_is_still_told(self):
+        with mock.patch.object(ts, "to_main", mock.Mock(side_effect=ts.Stop("no desk"))):
+            self.asks("Which colour?")
+        del self.tasks["t1"]
+        ts.tell([])
+        self.assertEqual(len(self.typed), 1)
+        self.assertIn("closed since", self.typed[0])
+        self.assertIn("Paint the door", self.typed[0])
+
+    def test_a_list_that_cannot_be_read_is_not_called_a_change(self):
+        with mock.patch.object(ts, "open_tasks", mock.Mock(side_effect=ts.Stop("Hermes is away"))):
+            self.forged(card=self.on, do="box-on", text="task t1 | Which colour?")
+            self.minute()
+        self.assertEqual((self.typed, self.became()[-1]), ([], ("unused", "failed")))
+
+    def test_one_that_is_put_on_a_private_topic_later_takes_its_talk_off_the_page(self):
+        with mock.patch.object(ts, "topic_of", lambda *a: "open-one"):  # it stood on another topic then
+            self.asks("Which colour?")
+        self.assertEqual(len(self.talk()), 1)
+        with mock.patch.object(ts.record_topics, "for_task", lambda kept: {"t1": "hush"}), \
+                mock.patch.object(ts, "topics_work", lambda real=ts.topics_work: {**real(), "hush": {"private": True}}):
+            covered = ts.turned_since({}, True)
+        self.assertIn(ts.said_log()[-1]["id"], covered)
+
+    def test_what_was_said_on_an_email_before_it_was_private_is_taken_off_the_page(self):
+        mid = ts.note_said("discuss", "Is the heron paid?", about="1 email(s) from the Review", mark="Message id: abc", private=False)
+        ts.note_passed(mid, "came", text="The heron costs forty.")
+        with mock.patch.object(ts, "turned_since", lambda *a: set()):
+            self.carry()
+            self.assertIn("heron", json.dumps(self.phone()["msgs"]))
+        self.carry()
+        self.assertNotIn("heron", json.dumps(self.phone()))
+        self.assertIn("heron", json.dumps(ts.said_log()))  # on the Mac it stays
 
 
 class OnlyThat(Base):
