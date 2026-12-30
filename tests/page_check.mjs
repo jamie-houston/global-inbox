@@ -2131,6 +2131,13 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         await onLeft("Not the quiet one here.");
         await until(`String([scrollY, document.getElementById('side').scrollTop]) === ${q(String(was))}`);
       }
+      const page = () => js(`document.getElementById("list").innerHTML`);
+      assert.match(await page(), /<a[^>]*>lay the new floor/);
+      Object.assign(projects[1].topics[0], { title: "A private topic", private: true });
+      cards = cards.map((c) => (c.id === "named" ? { id: c.id, private: true } : c));
+      await js("load()");
+      await until(`!document.querySelector('#list .say a, #list .reply a')`);
+      assert.match(await page(), /Did we lay the new floor, and Which roof do we use\? Not/); // the words as they were, and no mark that there was a link
       msgs = [];
     });
 

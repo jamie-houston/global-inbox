@@ -445,27 +445,51 @@
 
   // --- a topic, plan or card named in a message is a link to it, the same on the Mac and the phone ---
   /** [[name in small letters, where it leads]] of what has a name; `topics`: [{title, name, private, to}], `cards`: [{title, short, private, to}].
-   *  A private one is left out whole, so nothing says it is there. Of two with one name the first stays. */
+   *  A private one is left out whole, so nothing says it is there. A topic goes before a card; of two topics, or two cards, with one name
+   *  neither is a link: it could be the wrong one. */
   function linkNames(topics, cards) {
-    const all = new Map();
-    for (const x of [...topics, ...cards]) {
-      if (x.private) continue;
-      for (const words of [x.title, x.name, x.short]) {
-        const name = String(words ?? "").replace(/^plan:\s*/i, "").trim().toLowerCase();
-        if (name.length > 2 && !all.has(name)) all.set(name, x.to);
+    const [first, second] = [topics, cards].map((list) => {
+      const all = new Map();
+      for (const x of list) {
+        if (x.private) continue;
+        for (const words of [x.title, x.name, x.short]) {
+          const name = String(words ?? "").replace(/^plan:\s*/i, "").trim().toLowerCase();
+          if (name.length > 2) all.set(name, all.has(name) && all.get(name) !== x.to ? null : x.to);
+        }
       }
-    }
-    return [...all];
+      return all;
+    });
+    return [...new Map([...second, ...first])].filter(([, to]) => to !== null);
   }
+  const byWord = new WeakMap(), WORDS = /[^\s!"#$%&'()*+,.:;<=>?@[\\\]^`{|}~“”‘’«»…—–]+/g;
   /** `text` in pieces, [[words, where they lead or null]]. A name of one word is often an ordinary word ("Retro", "Locks"): it leads
    *  only when quoted or called a topic or a plan. `names`: what `linkNames` gave. */
   function namesIn(text, names) {
     const low = text.toLowerCase(), found = [], JOINED = /[\p{L}\p{N}_/-]/u;
     if (low.length !== text.length) return [[text, null]]; // a letter that grows when made small: the places wouldn't fit
-    for (const [name, to] of names) {
-      for (let at = low.indexOf(name); at >= 0; at = low.indexOf(name, at + 1)) {
-        const end = at + name.length, before = low.slice(Math.max(0, at - 7), at), after = low.slice(end, end + 7);
-        if (JOINED.test(before.slice(-1)) || JOINED.test(after.slice(0, 1))) continue;
+    const shut = !low.includes("`") && !low.includes("://") ? [] : [...low.matchAll(/`[^`\n]+`|[a-z][a-z0-9+.-]*:\/\/\S+/g)].map((m) => [m.index, m.index + m[0].length]); // code and addresses
+    // Hundreds of names and lines on a page, and Herdr breaks off a slow draw: at each word only names that begin with it are looked up, by their lengths
+    if (!byWord.has(names)) {
+      const starts = new Map();
+      for (const [name] of names) {
+        const first = name.match(WORDS)?.[0];
+        if (first === undefined) continue;
+        if (!starts.has(first)) starts.set(first, new Map());
+        const skip = name.indexOf(first);
+        starts.get(first).set(`${skip} ${name.length}`, [skip, name.length]);
+      }
+      byWord.set(names, { starts, all: new Map(names) });
+    }
+    const { starts, all } = byWord.get(names);
+    let from = 0;
+    for (const word of low.match(WORDS) ?? []) {
+      const here = low.indexOf(word, from);
+      from = here + word.length;
+      for (const [skip, length] of starts.get(word)?.values() ?? []) {
+        const at = here - skip, end = at + length, name = low.slice(Math.max(0, at), end), to = all.get(name);
+        if (at < 0 || to === undefined) continue;
+        const before = low.slice(Math.max(0, at - 7), at), after = low.slice(end, end + 7);
+        if (JOINED.test(before.slice(-1)) || JOINED.test(after.slice(0, 1)) || /^\.[\p{L}\p{N}]/u.test(after) || shut.some(([a, b]) => at < b && end > a)) continue;
         if (!/\s/.test(name) && !(/["“'‘«]$/.test(before) && /^["”'’»]/.test(after)) && !/\b(topic|plan) $/.test(before) && !/^ (topic|plan)\b/.test(after)) continue;
         found.push([at, end, to]);
       }

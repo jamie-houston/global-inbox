@@ -4591,6 +4591,12 @@ def cards(old_ok=False):
                 i["size"] = record_cards.size(i, plans.get(i["id"]))
     for h in hidden:
         h["buttons"] = buttons.of("card", {**h, "off": True}, ALONE)
+        if h["kind"] in ("question", "plan"):
+            h["short"] = record_cards.gist(h["text"])
+    kept, secret = topics_kept()[0], {"q:" + q["key"] for q in found if q["card"].get("private") or q["card"].get("mac")}
+    for i in items + hidden:  # its name in a message is a link only when this says False
+        if i["kind"] in ("question", "plan"):
+            i["private"] = i["id"] in secret or bool((kept.get(i.get("topic")) or {}).get("private"))
     return {"front_desk": front, "projects": out, "items": items,
             "groups": {g: [c["id"] for c in out if c["group"] == g] for g in ("blocked", "running", "touched", "history")},
             "snoozed": hidden, "unsent": unsent(), "tasks_as_of": data["tasks_as_of"]}

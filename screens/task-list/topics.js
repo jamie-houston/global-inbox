@@ -1150,8 +1150,6 @@ export class Topics {
     for (const c of others) if (secret.has(c.id)) box.child(hidden(`c:${c.id}`)); else this.card(box, c);
   }
 
-  /** One topic, into `box`: on top where it stands, then steps and tasks beside your answers, then what came out. `back`: with the way
-   *  back to its project, which a search result doesn't have. `whole`: the lists shown whole from the start. `scroll`: what `box` follows. */
   /** How a done topic can be seen: its addresses pressed, everything else as it was typed. */
   seeWords(words) {
     const open = new Set(lib.addresses(words));
@@ -1160,6 +1158,8 @@ export class Topics {
       .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.view.mail.openUrl(to, cx); });
   }
 
+  /** One topic, into `box`: on top where it stands, then steps and tasks beside your answers, then what came out. `back`: with the way
+   *  back to its project, which a search result doesn't have. `whole`: the lists shown whole from the start. `scroll`: what `box` follows. */
   one(box, name, back = true, whole = new Set(), scroll = this.scroll) {
     if (name.startsWith(lib.DEC)) return this.decisions(box, name, back);
     if (name.startsWith(lib.TALKPAGE)) return this.talkPage(box, name.slice(lib.TALKPAGE.length), back);

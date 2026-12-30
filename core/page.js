@@ -654,7 +654,7 @@ const namesOf = new WeakMap(); // by what was read
 function linkable() {
   if (!data) return [];
   if (!namesOf.has(data)) namesOf.set(data, viewRules.linkNames(
-    projects().filter((p) => p.project !== "Private").flatMap((p) => p.topics.map((t) => ({ title: t.title, name: t.name, private: t.private, to: ["topic", t.id] }))),
+    projects().filter((p) => p.project !== "Private").flatMap((p) => p.topics.map((t) => ({ title: t.title, name: t.name, private: t.private || t.title === "A private topic", to: ["topic", t.id] }))),
     data.cards.map((c) => ({ title: c.title, short: c.short, private: c.private, to: ["card", c.id] }))));
   return namesOf.get(data);
 }
@@ -665,10 +665,11 @@ function named(words) {
     if (!to || to[1] === (to[0] === "topic" ? topic : leaf?.id)) return bit;
     const a = el("a", bit, "web");
     a.href = "#";
+    a.leads = () => linkable().some(([name, x]) => name === bit.toLowerCase() && x[0] === to[0] && x[1] === to[1]);
     a.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (!linkable().some(([, x]) => x[0] === to[0] && x[1] === to[1])) return; // gone, or private, since it was drawn
+      if (!a.leads()) return;
       if (to[0] === "topic") toTopic(to[1], leaf ?? { type: "list" }); // over it: from Messages too, the topic is what shows
       else level(ALL, null, { id: to[1], type: "card" });
     });
@@ -2200,6 +2201,7 @@ function draw() {
   const active = document.activeElement, field = active?.dataset?.k, caret = field ? [active.selectionStart, active.selectionEnd] : null;
   show("left", items);
   show("side", side);
+  for (const a of at("list").querySelectorAll("a.web")) if (a.leads && !a.leads()) a.replaceWith(a.textContent); // gone or private since: a message that didn't change is kept as it was drawn
   const barred = Boolean(document.querySelector(".rowbar")), under = barred ? null : strip(); // in a row it stands under the row's bar
   at("held").replaceChildren(...(under?.childNodes.length ? [under] : []));
   document.body.classList.toggle("holding", Boolean(under?.childNodes.length));

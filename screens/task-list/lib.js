@@ -892,7 +892,7 @@ const linked = (words) => words.split(ADDRESS).map((bit, i) => {
 
 /** A message's line in pieces (`viewRules.namesIn`) as Markdown in which only the names can be pressed, at `NAMED_AT` + the piece's place. */
 export const NAMED_AT = "https://name.invalid/";
-export const namedLine = (pieces) => pieces.map(([words, to], i) => (to ? `[${literal(words)}](${NAMED}${i})` : literal(words))).join("").replace(/^ +/, (s) => "\u00a0".repeat(s.length));
+export const namedLine = (pieces) => pieces.map(([words, to], i) => (to ? `[${literal(words)}](${NAMED_AT}${i})` : literal(words))).join("").replace(/^ +/, (s) => "\u00a0".repeat(s.length));
 
 /** One line of a card as Markdown that shows **bold**, `code` and the addresses that can be pressed, and everything else as it was typed. */
 export function marked(line) {

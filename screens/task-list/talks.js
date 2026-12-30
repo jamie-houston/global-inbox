@@ -8,10 +8,12 @@ export const LONG = 1800; // letters a bubble shows before "All of it": a draw w
 
 /** What has a name that a message can say, and where each leads (core/view.js); worked out once in a draw. */
 const names = (view) => lib.perDraw("names", () => {
-  const cards = view.data?.cards ?? {};
+  const cards = view.data?.cards ?? {}, seen = view.topics?.data?.projects ?? [];
+  const secret = new Set(seen.flatMap((p) => [...(p.cards ?? []), ...p.topics.flatMap((t) => t.cards ?? [])]).filter((c) => c.private).map((c) => c.id));
   return globalThis.viewRules.linkNames(
-    (view.topics?.data?.projects ?? []).flatMap((p) => p.topics.map((t) => ({ title: t.title, name: t.name, private: t.private, to: ["topic", t.name, p.project ?? ""] }))),
-    [...(cards.items ?? []), ...(cards.snoozed ?? [])].filter((c) => ["question", "plan", "unanswered"].includes(c.kind)).map((c) => ({ title: c.title, private: c.private, to: ["card", c.id] })));
+    seen.flatMap((p) => p.topics.map((t) => ({ title: t.title, name: t.name, private: t.private, to: ["topic", t.name, p.project ?? ""] }))),
+    [...(cards.items ?? []), ...(cards.snoozed ?? [])].filter((c) => ["question", "plan"].includes(c.kind)) // with no task its title is only its project's name
+      .map((c) => ({ title: c.task ? c.title : null, short: c.short, private: c.private !== false || secret.has(c.id), to: ["card", c.id] }))); // not known to be ordinary: no link
 });
 
 /** Open what was named; Back comes to the message, where it was. */

@@ -100,6 +100,9 @@ const talked = { ...topics, projects: topics.projects.map((p) => (p.project !== 
   ...Array.from({ length: 12 }, (_, i) => line(`t${i}`, 0, i ? {} : { needs: "measure the hall", desk: true }))] })) };
 // Messages that name a topic and a card: those words are links
 const named = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, quick: [line("n0", 0, { text: "Is “paint” done? - and Which colour for the walls?", reply: "# The topic broken-one waits. [not a link](https://box.example) `code`" })] })) };
+// A long talk beside as many topics as a long project has: every line of it is looked through for their names
+const manyNames = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, topics: [...p.topics, ...Array.from({ length: 150 }, (_, i) => ({ ...p.topics[0], id: `mn${i}`, name: `made-up-${i}`, title: `The made-up thing ${i}`, state: "done", cards: [], sessions: [] }))],
+  quick: Array.from({ length: 8 }, (_, n) => line("long", n, { reply: Array.from({ length: 14 }, (_, k) => `A plain line of a reply, with the made-up thing ${k * 9} and more ordinary words after it.`).join("\n") })) })) };
 const talksMany = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, quick: Array.from({ length: 200 }, (_, i) => line(`m${i}`, 0)) })) };
 const severalOpen = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "worker-repairs" ? { ...t, sessions: busy } : t)) })) };
 const topicStates = {
@@ -125,6 +128,7 @@ const deadlines = {
 const column = (more) => ({ column: true, data: withBoard, status, ...more });
 const columnStates = {
   "talk-lines": column({ topics: { data: talked, proj: "bandroom" } }), talk: column({ topics: { data: talked, proj: "bandroom", open: "talk:t0" } }), "talk-long": column({ topics: { data: talked, proj: "bandroom", open: "talk:long" } }),
+  "talk-many-names": column({ topics: { data: manyNames, proj: "bandroom", open: "talk:long" } }),
   "talk-names": column({ topics: { data: named, proj: "bandroom", open: "talk:n0" } }),
   projects: column({ topics: { data: topics } }), all: column({ inside: true, topics: { data: topics } }), project: column({ topics: { data: topics, proj: "bandroom" } }),
   topic: column({ topics: { data: topics, open: "paint" } }), card: column({ pick: "c:q:bandroom:colour" }), plan: column({ pick: "c:q:global-inbox:plan-49" }),
