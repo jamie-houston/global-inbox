@@ -12,9 +12,11 @@ comes here. Answers go back by hand, as before: a zip with a note and patches. N
 - **Pick a project once** (`pickOne`, `screens/task-list/pick.js`): every list shows one project until it is cleared, and a red line says what waits elsewhere.
 - **Buttons at the left** is being built here. Don't begin it.
 
-**If "Edit views" shows no switches,** its box doesn't scroll and they are under the list of views. That is being mended; pull again after.
+The switches stand on top in "Edit views". Its box was cut off and didn't scroll: a scrolling box in Herdr takes its size from `h`, not from `max_h`. Mind that in what you build.
 
-**The order now:** 1. the second patch of Local pages (below), if it isn't done; send it as soon as it is. 2. Review. 3. The list of pull requests. Each is one patch from the newest `main` and
+Your zip with six patches came. Three are read and tested (Local pages 2, the desk messages, waiting for one step); the other three are next. Build nothing on top of them until they are here.
+
+**The order now:** 1. Review. 2. The list of pull requests. Each is one patch from the newest `main` and
 a short note, in a zip, and **after each: stop.** Job E goes on beside it: send what you have written down so far with the next zip.
 
 ### Job: Review on a pull request
