@@ -11,6 +11,7 @@ import { kidsOf, Topics } from "./topics.js";
 import { bubble, messageLine, note } from "./talks.js";
 import * as ask from "./ask-box.js";
 import * as pick from "./pick.js";
+import * as rail from "./rail.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
@@ -57,6 +58,7 @@ export default class NeedsMe extends View {
     this.reveal = null; // the card just opened, until the list has been scrolled to it
     this.plans = new Plans(this); // a plan's card, part by part
     this.sessions = null; // Herdr's live list: {stopped, labelled}
+    this.keptOpen = {}; // with buttons at the left: button -> what was open under it, {pick} or {topic, key}
     this.moreCard = null; // the task card whose "More" is open
     this.thread = null; // `gi show` for the picked task
     this.error = null; // why the last refresh failed, in gi's words
@@ -112,6 +114,8 @@ export default class NeedsMe extends View {
     if (!checking()) {
       this.listSessions = !!was.sessions;
       this.pickOne = !!was.pickOne;
+      this.rail = !!was.rail;
+      this.keptOpen = (was.rail && was.under) || {};
       this.word = lib.wordOf(was.word, this.listSessions);
       this.pick = was.pick ?? null;
       if (was.talk) this.talk = { ...lib.TALK, ...was.talk };
@@ -177,6 +181,27 @@ export default class NeedsMe extends View {
     const { key, value, commands } = lib.opens({ layout: layout(), options: layoutOptions(), panes: panes(), spaces: spaces() }, what);
     setShared(key, value);
     for (const [command, args] of commands) run(command, args);
+    this.keepOpen(what);
+  }
+
+  get railed() { return this.rail && this.mod !== lib.DETAILS; }
+
+  /** With buttons at the left, each keeps what was last opened under it, by its id alone. */
+  keepOpen({ pick: id, topic, key }) {
+    if (!this.railed) return;
+    this.keptOpen[rail.lit(this)] = id ? { pick: id } : { topic, key };
+    this.save();
+  }
+
+  /** The switch "Buttons at the left", in Edit views. */
+  showRail(on, cx) {
+    this.rail = on;
+    if (!on) {
+      this.keptOpen = {};
+      if (this.views.there?.work) this.views.there = null;
+    }
+    this.save();
+    cx.notify();
   }
 
   /** The setting was switched. A card that is open here goes back to its line, unless its answer is still on its way. */
@@ -300,6 +325,7 @@ export default class NeedsMe extends View {
   apply(s) {
     this.listSessions = !!s.sessions;
     this.pickOne = !!s.pickOne;
+    this.rail = !!s.rail;
     this.choosingPick = !!s.choosingPick;
     this.word = lib.wordOf(s.word, this.listSessions);
     this.alone = s.alone ?? false;
@@ -720,7 +746,7 @@ export default class NeedsMe extends View {
   save() {
     this.saveTyped();
     const added = this.added.filter((a) => !this.own || a.bad || !a.done); // on its own list by now: no second copy of the words, as `forget` doesn't reach it
-    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.rail && { rail: true }), ...(this.rail && Object.keys(this.keptOpen).length && { under: this.keptOpen }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
     if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
   }
 
@@ -1215,7 +1241,7 @@ export default class NeedsMe extends View {
     const t = theme();
     const n = this.data ? lib.counts(this.data) : null; // Projects' number: all of them, whatever Messages is filtered to
     const bar = h_flex().flex_wrap().gap(6).items_center().px(10).pt(8).pb(4);
-    for (const [key, label] of lib.words(this.listSessions)) {
+    for (const [key, label] of this.railed ? [] : lib.words(this.listSessions)) {
       if (this.alone && key === "mail") continue;
       const on = !this.sought && this.word === key;
       const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "messages" ? label + ask.newWords(this.data) : key === "mail" ? this.mail.label : key === "sessions" && this.allSessions.waits ? `${label} ${this.allSessions.waits}` : label; // only what waits for the user has a number
@@ -1874,7 +1900,7 @@ export default class NeedsMe extends View {
     this.cardsDrawn = 0;
     this.placed = [this.pick, !!this.notice];
     this.openHere = new Set();
-    const drawn = lib.oneDraw(() => this.mail.drawing(() => this.screen()));
+    const drawn = lib.oneDraw(() => this.mail.drawing(() => (this.railed ? rail.draw(this, this.screen()) : this.screen())));
     this.cut = 0; // not reached by a draw that is broken off
     this.linesDrawn = this.rows - this.cardsDrawn;
     const placed = this.placed.join("\n");
