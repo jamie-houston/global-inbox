@@ -132,6 +132,14 @@ test("private things are drawn the same with the switch on", async () => {
   const [, secretTopic] = TOPICS.find(([name]) => name === "Private");
   const secret = () => { const box = globalThis.fake.el(); p.view.placed = []; for (const t of [p.view.entry({ row: { id: id("secret"), dot: "red", title: "A made-up secret?", right: "" } })]) box.child(t); return drawnAs(box); };
   const session = () => { const box = globalThis.fake.el(); p.view.topics.sessions(box, "x", { live: [{ id: "s", name: "a private session", words: "open", on: true, private: true, button: "Go to session", args: ["resume", "s"] }], earlier: [] }); return drawnAs(box); };
+  // its topic, on its project's page, and a task on it
+  const onIt = (isPrivate) => lib.oneDraw(() => lib.cardThing({ ...p.view.data, board: { columns: { todo: [{ id: "s1", title: "On it", buttons: { show: [{ id: "done", label: "Done" }] } }] } } },
+    { projects: [{ topics: [{ id: "x", name: "x", private: isPrivate, tasks: ["On it"] }] }] }, "b:s1", 64));
+  assert.ok(onIt(false), "the task of an ordinary topic has a card");
+  assert.equal(onIt(true), null);
+  p.view.placed = [];
+  p.view.cardsDrawn = 0;
+  assert.equal(p.view.topics.topicCard(secretTopic.name, P, { dot: "red", title: secretTopic.name, line: "", side: "" }), null);
   const on = [secret(), session()];
   p.view.asCards = false;
   assert.deepEqual([secret(), session()], on);
