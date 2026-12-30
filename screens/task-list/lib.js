@@ -1314,6 +1314,11 @@ const NONE = "No project";
 const SESSION_WORDS = { works: "working", waits: "waits for you", idle: "idle", paused: "paused", ended: "ended" };
 const doneOf = (p) => `${p.done} of ${p.topics.length} done`;
 const stepsOf = (t) => (t.steps.length && t.state !== "done" ? `${t.steps.filter((s) => s.done).length} of ${t.steps.length} steps` : "");
+/** A topic's row on its project's page: under its name what it says of its time, else its own line; on the right the day, then its steps. */
+function timedRow(t, state) {
+  const time = globalThis.viewRules.timeWords(t.time, state, Date.now());
+  return { line: state === "done" ? "" : time.sub || t.line, side: [time.side, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), ...(time.long && { long: true }) };
+}
 /** A project's key, "" for the topics without one. */
 const keyOf = (p) => p.project ?? "";
 export const projectsShown = (data, shows = () => true) => (data?.projects ?? []).filter((p) => shows(p.project));
@@ -1482,7 +1487,7 @@ export function projectView(data, key, shows = () => true) {
   const groups = Object.entries(data.stands).map(([state, word]) => ({
     state, name: word, n: of(state).length, open: open.includes(state), tail: stateTail(state, of(state)), waits: state === "blocked" ? () => waitRows(p.topics) : null,
     made: null,
-    get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, line: state === "done" ? "" : t.line, side: [stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), dot: STAND_DOT[state], nr: state === "planned" && p.queue ? n + 1 : 0,
+    get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, ...timedRow(t, state), dot: STAND_DOT[state], nr: state === "planned" && p.queue ? n + 1 : 0,
       live: sessionRows(t.sessions, []).live.map((e) => ({ ...e, state: SESSION_WORDS[t.sessions.find((x) => x.id === e.id).state] })) }))); },
   })).filter((g) => g.n);
   return { key: keyOf(p), name: p.project ?? NONE, count: p.topics.length ? doneOf(p) : "", cards: p.cards, sessions: sessionRows(p.sessions, []),
@@ -1614,7 +1619,7 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const onStep = new Set(t.sessions.filter((e) => e.state === "works" || e.state === "waits").map((e) => e.step));
   const steps = t.steps.map((s) => {
     const here = !s.done && (onStep.has(s.n) || (t.state === "stopped" && s === next) || (t.state === "works" && !onStep.size && s === next));
-    return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (t.state === "stopped" ? "stopped here" : "now") : "" };
+    return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (t.state === "stopped" ? "stopped here" : "now") : s.done ? "" : s.work ?? "" };
   });
   const allDone = t.steps.length > 0 && !next;
   const strip = []; // never an empty box: where it stands is always the first line
@@ -1625,6 +1630,7 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
       if (page.waits) strip.push(`Waits for: ${page.waits}.`.replace(/\.\.$/, "."));
     }
   }
+  if (t.time?.counted) strip.push(`${t.time.left}. ${t.time.counted}`);
   const cut = (key, list) => {
     const kept = all.has(key) ? list : list.filter((x, i) => i >= list.length - PAGE_SHOWN || x.fresh || x.thread?.some((m) => m.fresh)); // nothing new is left out
     return { list: kept, more: list.length - kept.length };

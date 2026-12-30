@@ -48,7 +48,7 @@ const phoneViews = (() => {
     const topics = [], waits = [], lastOf = new Map(), newest = new Map();
     for (const p of d.projects ?? []) for (const t of p.topics) {
       const where = t.private ? HIDDEN : place(p.project), last = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply").at(-1);
-      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", ...rules.doneOf(t), owner: p });
+      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { time: t.time, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", ...rules.doneOf(t), owner: p });
       topics.push(it);
       for (const c of t.cards) lastOf.set(c, it.last);
       if (it.came && !(Date.parse(newest.get(p.project)?.came) >= Date.parse(it.came))) newest.set(p.project, it);
@@ -306,19 +306,20 @@ const phoneViews = (() => {
     return of.every(([p]) => p.id) ? put(el("span", undefined, "all"), signButton(key, ok.label, of.map(([p, until]) => [p.id, until]), false, of.flatMap(([p]) => p.pressed ?? [])), signs.get(key)?.why ? el("span", signs.get(key).why, "st no") : null) : null;
   }
 
-  function line(x, v) {
+  function line(x, v, nr) {
     if (x.what === "task") return taskItem(x.raw, v.group === "project");
     if (x.out) return over(x, v);
     const topic = x.what === "topic", whole = x.what === "project", title = titleOf(x);
     const where = v.group === "project" || whole ? "" : x.projectName || (x.area && x.area[0].toUpperCase() + x.area.slice(1));
-    const sub = v.show === "last" ? x.last || NOTHING : topic ? (x.status === "done" ? "" : lineOf(x.raw)) : x.type === "msgs" && !x.private ? who(x.raw) : x.line;
+    const time = topic && x.time ? rules.timeWords(x.time, x.status, Date.now()) : null, grouped = v.group === "status" || v.group === "queue";
+    const sub = v.show === "last" ? x.last || NOTHING : topic ? (x.status === "done" ? "" : time?.sub || lineOf(x.raw)) : x.type === "msgs" && !x.private ? who(x.raw) : x.line;
     const card = x.type === "card" && !x.private; // its size and since when it waits stand under its line, as in the other lists
-    const side = card ? "" : [topic || whole ? v.group !== "status" && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], x.at && when(x.at)].filter(Boolean).join(" · ");
+    const side = card ? "" : [topic || whole ? !grouped && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], time?.side || x.at && when(x.at)].filter(Boolean).join(" · ");
     const note = card ? [x.raw.size ? "" : KIND[x.what], cardNote(x.raw)].filter((w, i, all) => w && all.indexOf(w) === i).join(" · ") : rules.lineWords("", { replied: x.raw.replied, result: x.type === "fin" && x.raw.thread?.length });
-    return fixed(`view:${x.id}`, [x.raw.id, title, where, sub, side, note, x.what], () => {
-      const b = button(undefined, () => go(x), "row"), t = put(el("span", undefined, "t"), el("span", title, card ? "short" : ""), note ? el("span", note, "sub") : null, sub ? el("span", sub, "sub") : null, where ? el("span", where, "sub") : null);
+    return fixed(`view:${x.id}`, [x.raw.id, title, where, sub, side, note, x.what, nr, time?.long], () => {
+      const b = button(undefined, () => go(x), "row"), t = put(el("span", undefined, "t"), el("span", title, card ? "short" : ""), note ? el("span", note, "sub") : null, sub ? el("span", sub, time?.long && v.show !== "last" ? "sub long" : "sub") : null, where ? el("span", where, "sub") : null);
       b.dataset.id = x.id;
-      return put(b, el("span", x.private ? "●" : MARK[x.what], topic ? `mark ${x.status}` : "st"), t, el("span", side, "s"));
+      return put(b, nr ? el("span", nr, "st") : el("span", x.private ? "●" : MARK[x.what], topic ? `mark ${x.status}` : "st"), t, el("span", side, "s"));
     });
   }
 
@@ -334,15 +335,24 @@ const phoneViews = (() => {
     if (got.missed.length > rules.DUE_SHOWN) out.push(...foldLine("missed", late, got.missed.length, "", missed));
     else if (got.missed.length) out.push(sect("due", late, 0), ...missed());
     let room = most.get(MORE) ?? TASKS_SHOWN;
+    const why = got.found.map((x) => x.time?.why).find(Boolean);
+    let tucked = 0; // in folded groups: they take no room from the others
+    if (why) out.push(empty(why));
     for (const g of rules.arrange(v, got.found, got.today)) {
+      if (g.folded) {
+        const key = `queue:${g.name}`;
+        tucked += g.things.length;
+        out.push(...foldLine(key, g.name, g.things.length, "", () => capped(key, g.things, (x) => line(x, v))));
+        continue;
+      }
       const some = g.things.slice(0, room);
-      if (!some.length) break;
+      if (!some.length) { if (v.group === "queue") continue; break; }
       if (g.name) out.push(sect(`view:${g.name}`, g.name, g.things.length, allOf(some, got)));
-      out.push(...some.map((x) => line(x, v)));
+      out.push(...some.map((x, i) => line(x, v, g.numbered ? i + 1 : 0)));
       room -= some.length;
     }
     const shown = most.get(MORE) ?? TASKS_SHOWN;
-    if (got.found.length > shown) out.push(fixed("more:view", got.found.length - shown, () => put(el("div", undefined, "more"), link(`${got.found.length - shown} more`, () => { most.set(MORE, shown + TASKS_SHOWN); draw(); }))));
+    if (got.found.length - tucked > shown) out.push(fixed("more:view", got.found.length - tucked - shown, () => put(el("div", undefined, "more"), link(`${got.found.length - tucked - shown} more`, () => { most.set(MORE, shown + TASKS_SHOWN); draw(); }))));
     if (!got.found.length) {
       if (page) out.push(empty("Nothing here now."));
       else out.push(empty("Nothing here now. The line above says what this view looks for."),

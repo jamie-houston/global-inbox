@@ -1476,12 +1476,13 @@ function sessions(key, list, steps = []) {
 /** `n`: its place in the order. `wait`: of one that waits, {words, day} as `waitGroups` in view.js gives them. */
 function topicLine(t, n, wait) {
   const its = [t.state === "done" ? "" : stepsDone(t), t.page?.new ? `${t.page.new} new` : ""].filter(Boolean);
-  const sub = wait ? [...wait.words, ...its].join(" · ") : t.state === "idea" ? t.line || STANDS.idea : lineOf(t);
-  const side = wait ? wait.day : its.join(" · ");
-  return fixed(`topic:${t.id}`, [t.title, sub, side, t.state, n], () => {
+  const time = wait ? null : viewRules.timeWords(t.time, t.state, Date.now());
+  const sub = wait ? [...wait.words, ...its].join(" · ") : time.sub || (t.state === "idea" ? t.line || STANDS.idea : lineOf(t));
+  const side = wait ? wait.day : [time.side, ...its].filter(Boolean).join(" · ");
+  return fixed(`topic:${t.id}`, [t.title, sub, side, t.state, n, time?.long], () => {
     const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${t.state}`);
     return put(button(undefined, () => level(proj, t.id), "row"), mark,
-      put(el("span", t.title, "t"), sub ? el("span", sub, "sub") : null), el("span", side, "s"));
+      put(el("span", t.title, "t"), sub ? el("span", sub, time?.long ? "sub long" : "sub") : null), el("span", side, "s"));
   });
 }
 
@@ -1967,10 +1968,11 @@ function topicView(t) {
       ...t.steps.map((s) => {
         const on = !s.done && now.has(s.n);
         return put(el("div", undefined, s.done ? "step d" : "step"), el("span", s.done ? "✓" : on ? "●" : "○", s.done || on ? "tick" : "st"), el("span", s.name, "t"),
-          on ? el("span", "now", "st") : null);
+          on ? el("span", "now", "st") : s.work ? el("span", s.work, "st") : null);
       }),
+      t.time?.counted ? el("p", `${t.time.left}. ${t.time.counted}`, "st") : null,
       made.length ? el("h4", "For you to do") : null, ...made.map((x) => el("p", x.title, "made")),
-    ], [t.steps, [...now], made.map((x) => x.title)]));
+    ], [t.steps, t.time, [...now], made.map((x) => x.title)]));
   }
   if (answers.length) {
     const key = `answers:${t.id}`, n = answers.length + (page.older_answers ?? 0), unseen = answers.filter((a) => a.fresh).length;

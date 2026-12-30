@@ -434,14 +434,14 @@ export class Topics {
   }
 
   /** A line of either side: a dot, a title over what is said of it, and a few words at the right. `n`: how much of it needs the user. */
-  row(id, on, dot, title, line, side, press, nr, n) {
+  row(id, on, dot, title, line, side, press, nr, n, long) {
     const t = theme();
     this.view.rows += 2;
     this.view.placed.push(id);
     const name = h_flex().gap(6).items_center().w_full().min_w(0).child(div().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(title));
     if (n) name.child(div().flex_none().px(5).rounded(8).bg(t.selected).text_size(11.5).font_semibold().text_color(t.foreground).child(String(n)));
     const words = v_flex().flex_1().min_w(0).child(name);
-    if (line) words.child(div().w_full().truncate().text_size(12).text_color(t.muted).child(line));
+    if (line) words.child(div().w_full().truncate().text_size(12).text_color(long ? t.blocked : t.muted).child(line));
     return h_flex().id(id).w_full().items_center().gap(8).px(10).py(5).cursor_pointer().bg(on ? t.selected : t.background).hover((s) => s.bg(on ? t.selected : t.raised))
       .child(div().w(lib.COLS.mark).flex_none().child(nr ? div().text_size(12).text_color(t.dim).child(String(nr)) : dot ? this.view.dot(dot) : div()))
       .child(words)
@@ -622,7 +622,7 @@ export class Topics {
     const topic = (r, { line = r.line, side = r.side } = {}) => {
       const on = view.there?.topic === r.name;
       box.child((view.asCards && this.topicCard(r.name, key, { dot: r.dot, title: r.title, line, side, on }))
-        || this.row(`topic-${r.name}`, on, r.dot, r.title, line, side, (cx) => this.show(r.name, cx, key), r.nr));
+        || this.row(`topic-${r.name}`, on, r.dot, r.title, line, side, (cx) => this.show(r.name, cx, key), r.nr, 0, r.long));
       this.openSessions(box, r);
     };
     const groups = own?.groups ?? [], cards = new Set([...asks, ...others.map((c) => ({ id: `c:${c.id}` }))].map((l) => l.id)), at = lib.topicsOf(view.data, cards);
