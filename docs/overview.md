@@ -46,6 +46,8 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 **One project at a time?** **Edit views** has **Pick a project once: Off or On**. On puts **All projects ▾** under the words: pick one there, or press it in the list, and Projects, Sessions and Messages show only that project until **✕** or **‹ Projects**. A red line says how much waits for you elsewhere; press it to see everything again. Mail belongs to no project, and Search looks everywhere. **Off** takes it away.
 
+![A picked project, its list of projects open, and what waits elsewhere](pictures/overview-pick.png)
+
 ![Every open session in one list, those that wait first](pictures/overview-sessions.png)
 
 Six are there from the start:

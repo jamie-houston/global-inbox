@@ -16,7 +16,9 @@ export const whoseOf = (view, p) => ({ kind: "project", value: lib.place(view.da
 
 /** The projects of the left list, by the names they have there. */
 const rows = (view) => lib.perDraw("pick.rows", () => Object.values(lib.leftSide(view.data ?? {}, view.topics.data, { gone: (l) => view.gone(l) }).rows).filter((r) => !r.byArea && r.key));
-const nameOf = (view, p) => rows(view).find((r) => r.key === p)?.name ?? p;
+/** From the record's own lines: the left list is made only for one they don't have, or a draw would go through what waits twice over. */
+const named = (view, p) => view.topics.data?.lines?.find((l) => l.project === p);
+const nameOf = (view, p) => named(view, p)?.name ?? rows(view).find((r) => r.key === p)?.name ?? p;
 
 /** A project chosen in Messages' Filter is the pick; anything else chosen there ends it. Gives back the "whose" to keep. */
 export function fromWhose(view, w) {
@@ -60,7 +62,7 @@ function more(view, p) {
 export function check(view) {
   const p = picked(view), data = view.data, glance = view.topics.data;
   if (!p || !glance?.lines?.length || !data?.cards || view.topics.error || Object.keys(data.failed ?? {}).length) return;
-  if (lib.leftSide(data, glance).rows[p]) return;
+  if (glance.lines.some((l) => l.project === p) || lib.leftSide(data, glance).rows[p]) return;
   view.topics.proj = null;
   view.topics.open = null;
   view.topics.inside = false;

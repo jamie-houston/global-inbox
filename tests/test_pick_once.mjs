@@ -191,3 +191,17 @@ test("a card's link to another project's card opens it and leaves the pick", asy
   assert.equal(p.view.pick, "c:q:kitchen:b");
   assert.ok(p.text().includes("Gas or electric?"));
 });
+
+test("a pick goes through what waits only once more than the switch off does", async () => {
+  const items = Array.from({ length: 200 }, (_, i) => card(`x${i}`, "kitchen", "Which tiles?"));
+  const looked = async (on) => {
+    const p = await tab({ on, sessions: false, proj: "garden", world: { cards: { ...CARDS, items } } });
+    let n = 0;
+    const was = p.view.gone.bind(p.view);
+    p.view.gone = (l) => (n++, was(l));
+    p.ids();
+    return n;
+  };
+  const off = await looked(false), on = await looked(true);
+  assert.ok(on - off <= 210, `${off} off, ${on} on`); // 200 things, each asked about once
+});

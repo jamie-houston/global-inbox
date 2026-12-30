@@ -41,6 +41,7 @@ docs/pictures/overview-cards.png | 40db517fe9ba | looked at: Overview with made-
 docs/pictures/overview-column.png | fd1e9bac89f1 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-done.png | d2045735894c | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-messages.png | a634320de59b | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-pick.png | 1eda36841bf5 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-plan.png | 0578f226cb56 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-project.png | 6ba5d6fef187 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-projects.png | 6672dfe81c99 | looked at: Overview with made-up projects (tests/pictures.mjs)
