@@ -2,16 +2,13 @@
 # every: 15m
 # tier: log
 # cooldown: 24h
-# description: HA unreachable, or NEW problems: an integration starts failing, a device goes offline 30+ min, a battery drops under 15%. Known problems are listed, not re-sent.
-import hashlib, json, os, urllib.request
-import sys
+# description: HA unreachable, or NEW problems: an integration starts failing, a device goes offline 30+ min, a battery runs low. Known problems are listed, not re-sent.
+import hashlib, json, os
 from pathlib import Path
-sys.path.append("/home/hermes/.hermes/scripts")
-import private_settings
-HOUSE = private_settings.need("home_assistant_url")  # Home Assistant
-env = dict(l.split("=", 1) for l in Path("/home/hermes/.hermes/.env").read_text().splitlines() if "=" in l and not l.startswith("#"))
-BASE, H = HOUSE + "/api/", {"Authorization": "Bearer " + env["HA_TOKEN"].strip('"')}
-get = lambda p: json.load(urllib.request.urlopen(urllib.request.Request(BASE + p, headers=H), timeout=20))
+from alertlib import home_assistant, own_settings
+ha = home_assistant()
+own = own_settings(battery_below=float)
+get = lambda p: json.load(ha(p))
 h = lambda items: hashlib.sha1("|".join(sorted(items)).encode()).hexdigest()[:10]
 try:
     get("")
@@ -25,7 +22,7 @@ phones = [s.removeprefix("mobile_app_") for s in next((d["services"] for d in ge
 mine = lambda eid: not any(p in eid for p in phones)
 low = {s["entity_id"]: f"{s['attributes'].get('friendly_name', s['entity_id'])} {float(s['state']):.0f}%" for s in states
        if s["attributes"].get("device_class") == "battery" and mine(s["entity_id"])
-       and s["state"].replace(".", "", 1).isdigit() and float(s["state"]) < 15}
+       and s["state"].replace(".", "", 1).isdigit() and float(s["state"]) < own["battery_below"]}
 # Only alert on problems that weren't there last run; known ones go to the dashboard status line.
 kf = Path(os.environ["ALERT_STATE"]) / "known.json"
 known = json.loads(kf.read_text()) if kf.exists() else None
