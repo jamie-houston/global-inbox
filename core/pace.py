@@ -72,16 +72,16 @@ def _unplanned(left):
     return "plan" in kinds and "build" not in kinds
 
 
-def walk(rows, c, now):
-    """{id: the moment it is likely done}, for those in progress or planned that have something to build. `rows`: {id, project, state, place,
-    steps: [{kind, done}], live: [(role, since)]}. A private topic is walked like any other: it takes its time."""
+def moving(rows, c, now):
+    """{"pace", "side", "rows"}: what `run` goes through, so a screen can walk another order; None without a speed. A row is
+    [id, not before, steps of work]: those in progress first, with the moment their step ends and what is left after it; then the planned,
+    as they are placed, with 0. Only those with something to build."""
     if not c["pace"]:
-        return {}
+        return None
     work = lambda r: 0 if _unplanned(_left(r)) else sum(_weight(s["kind"]) for s in _left(r))
     have = [r for r in rows if r["state"] in ("works", "planned") and work(r) and _numbers(c, r["project"])]
     running = [r for r in have if r["state"] == "works"]
-    queue = sorted((r for r in have if r["state"] == "planned"), key=lambda r: r["place"])
-    side, out, t, active = max(SIDE, len(running)), {}, now, []  # [id, steps still to do, not before]
+    out = []
     for r in running:
         n, step = _numbers(c, r["project"]), _left(r)[0]["kind"]
         spent = 0
@@ -89,12 +89,21 @@ def walk(rows, c, now):
             role, since = r["live"][0]
             spent = (now - since) / 60 + (n["build"] if role == "review" and step == "build" else 0)
         rest = max(LEAST, _minutes(step, n) - spent)
-        active.append([r["id"], max(0, work(r) - _weight(step)), now + rest * 60])
+        out.append([r["id"], now + rest * 60, max(0, work(r) - _weight(step))])
+    out += [[r["id"], 0, work(r)] for r in sorted((r for r in have if r["state"] == "planned"), key=lambda r: r["place"])]
+    return {"pace": c["pace"], "side": max(SIDE, len(running)), "rows": out}
+
+
+def run(rows, speed, side, now):
+    """{id: the moment it is likely done}. `walkOf` in core/view.js is the same walk; a test holds the two together."""
+    queue = [r for r in rows if not r[1]]
+    active = [[ident, left, start] for ident, start, left in rows if start]  # [id, steps still to do, not before]
+    out, t = {}, now
     while active or queue:
         while queue and len(active) < side:
-            r = queue.pop(0)
-            active.append([r["id"], work(r), t])
-        rate = c["pace"] / len(active) / DAY
+            ident, _, left = queue.pop(0)
+            active.append([ident, left, t])
+        rate = speed / len(active) / DAY
         ends = [max(t, start) + left / rate for _, left, start in active]
         end = min(ends)
         first = active[ends.index(end)]
@@ -104,6 +113,13 @@ def walk(rows, c, now):
         active.remove(first)
         t = end
     return out
+
+
+def walk(rows, c, now):
+    """{id: the moment it is likely done}, for those in progress or planned that have something to build. `rows`: {id, project, state, place,
+    steps: [{kind, done}], live: [(role, since)]}. A private topic is walked like any other: it takes its time."""
+    found = moving(rows, c, now)
+    return run(found["rows"], found["pace"], found["side"], now) if found else {}
 
 
 def duration(minutes):

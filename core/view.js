@@ -157,6 +157,64 @@
     return { sub: state === "needs" ? "" : [doing, left].filter(Boolean).join(" · "), side: side || (at ? dayOfGuess(at, now) : ""), long };
   }
 
+  /** The walk of `run` in core/pace.py, for an order that isn't saved yet: {id: the moment it is likely done}. */
+  function walkOf({ pace, side }, rows, now) {
+    const queue = rows.filter((r) => !r[1]), active = rows.filter((r) => r[1]).map(([id, start, left]) => [id, left, start]), out = {};
+    let t = now;
+    while (active.length || queue.length) {
+      while (queue.length && active.length < side) { const [id, , left] = queue.shift(); active.push([id, left, t]); }
+      const rate = pace / active.length / 86400, ends = active.map(([, left, start]) => Math.max(t, start) + left / rate), end = Math.min(...ends), first = ends.indexOf(end);
+      for (const a of active) a[1] = Math.max(0, a[1] - Math.max(0, end - Math.max(t, a[2])) * rate);
+      out[active[first][0]] = end;
+      active.splice(first, 1);
+      t = end;
+    }
+    return out;
+  }
+
+  /** `ids` after the presses of `ops` [[id, "top" | "up" | "down"]]; one for a topic that isn't there is passed over. */
+  function moved(ids, ops) {
+    const out = [...ids];
+    for (const [id, how] of ops) {
+      const k = out.indexOf(id);
+      if (k < 0) continue;
+      out.splice(k, 1);
+      out.splice(how === "top" ? 0 : how === "up" ? Math.max(0, k - 1) : k + 1, 0, id);
+    }
+    return out;
+  }
+
+  /** The walk's rows with the planned in `order`. A row of a topic the screen doesn't have (a private one) keeps its place among them. */
+  function reordered(rows, order) {
+    const of = new Map(rows.map((r) => [r[0], r])), seen = new Set(order), next = order.filter((id) => of.has(id));
+    let i = 0;
+    return rows.map((r) => (!r[1] && seen.has(r[0]) ? of.get(next[i++]) : r));
+  }
+
+  /** Moving in the queue. `topics`: {id, title, state, waiting?}, in the order they stand. `walk`: what `moving` in core/pace.py gives, or
+   *  nothing. `draft`: {was: the planned ids when Move was pressed, ops}. Now in ms. ->
+   *  {order, was, changed, note: what became of the order meanwhile or "", rows: [{id, nr, title, day, was, moved}], changes: the rows whose day
+   *   changes, waits: the sentences about what waits for one moved down}. */
+  function moving(topics, walk, draft, now) {
+    const planned = topics.filter((t) => t.state === "planned"), ids = planned.map((t) => t.id), of = new Map(topics.map((t) => [t.id, t]));
+    const order = moved(ids, draft.ops);
+    const days = (list) => {
+      const done = walk ? walkOf(walk, reordered(walk.rows, list), now / 1000) : {};
+      return (id) => (done[id] ? dayOfGuess(done[id], now) : "");
+    };
+    const is = days(order), was = days(ids);
+    const rows = order.map((id, i) => ({ id, nr: i + 1, title: of.get(id).title, day: is(id), was: was(id), moved: ids[i] !== id }));
+    const waits = order.filter((id, i) => i > ids.indexOf(id)).flatMap((id) => {
+      const title = of.get(id).title;
+      return topics.filter((t) => t.state === "blocked" && (t.waiting?.on === title || t.waiting?.on?.startsWith(`${title}, `)))
+        .map((t) => `${t.title} waits for ${title}, so it comes later too.`);
+    });
+    const gone = draft.was.filter((id) => !ids.includes(id)).map((id) => of.get(id)?.title ?? "a topic"), fresh = ids.filter((id) => !draft.was.includes(id)).map((id) => of.get(id).title);
+    const how = [gone.length && `${gone.join(", ")} ${gone.length === 1 ? "was" : "were"} started or ended`, fresh.length && `${fresh.join(", ")} ${fresh.length === 1 ? "is" : "are"} new`].filter(Boolean).join("; ")
+      || (draft.was.join() !== ids.join() && "somebody moved topics");
+    return { order, was: ids, changed: order.join() !== ids.join(), note: how ? `The order changed meanwhile: ${how}.` : "", rows, changes: rows.filter((r) => r.day !== r.was), waits };
+  }
+
   /** The topics that wait, in three groups: {date, after, open}. One that waits for another topic and for a date is there for the topic: it is
    *  over at the first of the two. `waiting`: as `glance` in core/topics.py gives it. */
   function waitsOf(topics) {
@@ -539,5 +597,5 @@
     return out;
   }
 
-  globalThis.viewRules = { linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, RESULT_BOX, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, RESULT_BOX, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

@@ -208,3 +208,16 @@ class Phone(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ForTheScreen(unittest.TestCase):
+    """What the screens walk again when something is moved."""
+
+    def test_the_rows_give_the_same_moments(self):
+        rows = [row("r", state="works", chunks=2), row("b", place=2, chunks=1), row("a", place=1, chunks=3), row("i", state="idea", chunks=0)]
+        got = pace.moving(rows, COUNTED, NOW)
+        self.assertEqual([x[0] for x in got["rows"]], ["r", "a", "b"])  # those in progress first, then as they are placed
+        self.assertEqual(pace.run(got["rows"], got["pace"], got["side"], NOW), pace.walk(rows, COUNTED, NOW))
+
+    def test_no_speed_no_rows(self):
+        self.assertIsNone(pace.moving([row("a")], {**COUNTED, "pace": 0}, NOW))
