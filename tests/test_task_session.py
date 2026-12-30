@@ -163,6 +163,53 @@ class Discuss(unittest.TestCase):
         self.assertNotIn("x" * 301, sent[0])
 
 
+class MailTalk(unittest.TestCase):
+    """What was asked on an email, and the reply, for its card on the Mac. Neither is ever the phone's."""
+    def setUp(self):
+        real = ts.STATE, ts.hermes, ts.to_main, ts.app.heard, ts.app.histories, ts.app.running_ids, ts.app.scan, ts.why_private
+        self.addCleanup(lambda: (setattr(ts, "STATE", real[0]), setattr(ts, "hermes", real[1]), setattr(ts, "to_main", real[2]), setattr(ts, "why_private", real[7]),
+                                 *(setattr(ts.app, n, f) for n, f in zip(("heard", "histories", "running_ids", "scan"), real[3:7]))))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        ts.STATE = tmp.name
+        ts.save({"main": "desk1", "in_main": []})
+        ts.hermes = lambda *a: json.dumps({"email": {"groups": [{"items": [{"id": i, "title": f"Mail {i}"} for i in ("dated:abc", "def")]}]}})
+        ts.to_main = lambda text: None
+        ts.why_private = lambda sid, at: None
+        ts.app.histories = lambda: []
+        ts.app.running_ids = lambda: set()
+
+    def came(self, text):
+        ts.app.heard = lambda path, start, mark: (True, text, 0)
+        ts.app.scan = lambda *a: (False,)
+        ts.came_back(ts.said_log()[-1], "its transcript", {})
+
+    def test_the_card_gets_its_questions_and_the_replies_oldest_first(self):
+        ts.discuss(["dated:abc"], "Is it paid?")
+        self.came("Yes, on Friday.")
+        ts.discuss(["dated:abc", "def"], "")
+        talks = ts.mail()["talks"]
+        self.assertEqual([(m["who"] == ts.ME, m["text"]) for m in talks["abc"]], [(True, "Is it paid?"), (False, "Yes, on Friday."), (True, ts.NO_WORDS)])
+        self.assertEqual([m["text"] for m in talks["def"]], [ts.NO_WORDS])
+
+    def test_none_of_it_goes_to_the_phone(self):
+        ts.book().record.write(ts.road.line(True))
+        ts.discuss(["def"], "Is the heron paid?")
+        self.came("The heron costs forty.")
+        events = ts.book().record.refresh().events
+        self.assertNotIn("heron", json.dumps(events))
+        self.assertNotIn("heron", json.dumps(list(ts.road.outgoing(events, set()).values())))
+
+    def test_what_a_private_desk_said_is_covered_for_a_session(self):
+        ts.why_private = lambda sid, at: "private"
+        ts.discuss(["def"], "Is the heron paid?")
+        self.assertIn("heron", json.dumps(ts.mail()["talks"]))
+        ts.HIDE = True
+        self.addCleanup(setattr, ts, "HIDE", False)
+        self.assertNotIn("heron", json.dumps(ts.mail()["talks"]))
+        self.assertIn("mail", ts.SHOWS_SAID)
+
+
 class Mail(unittest.TestCase):
     def setUp(self):
         real = ts.STATE, ts.VAULT

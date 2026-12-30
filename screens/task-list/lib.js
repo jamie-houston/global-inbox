@@ -676,7 +676,7 @@ const taskOf = (buttons) => {
 };
 
 /** What was said on a card: `said`, the last words and the reply, which stand open; `waits`: what is said while there is none; `before`: the rest, folded. */
-function saidOn(thread, now) {
+export function saidOn(thread, now) {
   const { before, now: last } = globalThis.viewRules.spoken(thread ?? []), row = (m, n) => ({ id: `h${n}`, who: m.who ?? "", kind: "", text: m.text, when: m.at ? ago(new Date(m.at * 1000).toISOString(), now) : "" });
   const again = last.length && "none" in last[last.length - 1] ? last[last.length - 1].text : null;
   return { said: last.map((m, n) => ({ ...row(m, before.length + n), who: m.who === "claude" ? "Reply" : "You" })), waits: globalThis.viewRules.awaits(thread ?? []), again, before: before.map(row) };

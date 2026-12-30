@@ -177,6 +177,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - A card the owner discussed waits under the others, uncounted, until `task-session reply` answers it or a day passes. `task-session
   cards` says so (`waits_for_reply`); the front-desk cards show it under Running.
 - `email-review` keeps mail in memory only. Its grouping and button words are copies of the Review page's; a test compares them.
+- An email's card has the box Ask and its talk (`talks` of `task-session mail`): the front desk gets sender, subject and link, and reads the email itself. The question and the reply are for this Mac only.
 - Mail in `task-list` is `mail.js`. Hermes has the list and does every action; only a click or Enter starts one. `mail-lib.js` has
   the groups and words; `email-review/groups.js` is a link to it until the old panel goes. Snoozed mail
   is kept with the other snoozes (`task-session snooze e:ID,ID WHEN`). It draws 50 lines at most: Herdr stops a slow draw.
