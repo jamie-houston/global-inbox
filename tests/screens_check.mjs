@@ -455,9 +455,16 @@ Object.assign(scenarios, { "messages-box": talk({}, { said: boxSaid }), "message
   "box-talk": topicked({ data: quickOn(null), open: "talk:ba0", proj: "" }), "box-talk-project": topicked({ data: quickOn("bandroom"), open: "talk:ba0", proj: "bandroom" }) });
 
 // Bigger cards: the heaviest pages with the switch on, a card being twice a line
-const heavy = ["full-all", "full-all-open", "full-project", "full-project-tasks", "calm-all-open", "calm-all-open-narrow", "calm-project-open", "views-more", "views-double", "views-topics", "views-of-tasks",
+const heavy = ["full-all", "full-all-open", "full-project", "full-project-tasks", "calm-all-open", "calm-all-open-narrow", "views-more", "views-double", "views-topics", "views-of-tasks",
   "one-200-finished-60-cards", "one-50-finished-50-projects", "done-200", "search-many", "page-full", "views-late", "column-done-see", "shape-tasks", "shape-double-tasks", "tasks-board"];
-Object.assign(scenarios, Object.fromEntries(heavy.filter((n) => scenarios[n]).map((n) => [`cards-${n}`, { ...scenarios[n], cards: true }])),
+// (not "calm-project-open": at the limit as lines, so it has cards for one draw only, which is broken off)
+// without these a task is a line: five buttons, as `of` gives a task in sight, and the topics read
+const five = { show: [["done", "Done"], ["off", "Put off"], ["snooze", "Later"], ["start", "Start"]].map(([id, label], n) => ({ id, label, main: !n })), more: [{ id: "drop", label: "Drop" }] };
+const pressed = (x) => (x.buttons ? x : { ...x, buttons: five });
+const asCards = (s) => ({ ...s, cards: true, ...(!s.topics?.data && { topics: { ...s.topics, data: topics } }), ...(s.data && { data: { ...s.data,
+  ...(s.data.cards?.items && { cards: { ...s.data.cards, items: s.data.cards.items.map(pressed) } }),
+  ...(s.data.board && { board: { ...s.data.board, columns: Object.fromEntries(Object.entries(s.data.board.columns).map(([k, l]) => [k, l.map(pressed)])) } }) } }) });
+Object.assign(scenarios, Object.fromEntries(heavy.filter((n) => scenarios[n]).map((n) => [`cards-${n}`, asCards(scenarios[n])])),
   { "cards-shape-edit": { ...scenarios["shape-edit"], cards: true } });
 
 let failed = 0;

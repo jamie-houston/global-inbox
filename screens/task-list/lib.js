@@ -1710,7 +1710,7 @@ export const lean = (board) => ({ ...board, columns: Object.fromEntries(Object.e
 // --- bigger cards: what stands on one, without opening it. Which buttons a thing has is still `core/buttons.py`'s ---
 
 export const READ = "Read it", CARD_MORE = "More";
-export const CARDS_MOST = 30; // on one page; what comes after stays lines, as Herdr breaks off a long draw
+export const CARDS_MOST = 20; // on one page; what comes after stays lines, as Herdr breaks off a long draw
 export const CARD_WORDS = { narrow: 64, wide: 100 }; // letters that fit whole in a card's two rows, in the column and wider
 
 /** Are these all the words, and do they fit? In doubt: no. */

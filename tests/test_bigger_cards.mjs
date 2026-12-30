@@ -325,3 +325,24 @@ test("the popup menu, which has no list, draws its buttons", async () => {
   const ids = []; walk(menu.render(p.cx), (n) => n?.id_ && ids.push(n.id_));
   assert.ok(ids.includes("whose-all"));
 });
+
+test("a draw that was broken off is drawn again at once, as lines, and a long page has no cards: nothing that waits is lost", async () => {
+  const p = await tab({ items: Array.from({ length: 24 }, (_, n) => question(`n${n}`, `Question ${n}?`)) });
+  const n = () => { p.view.unfolded.set("needs:all", 100); const ids = p.ids(); return [ids.filter((x) => x.endsWith(" answer:Green")).length, ids.filter((x) => x.startsWith("row-c:")).length]; };
+  const [most, all] = n();
+  assert.ok(most > 10 && most <= lib.CARDS_MOST, String(most));
+  p.view.topics.draw = ((was) => function () { p.view.topics.draw = was; throw new Error("interrupted"); })(p.view.topics.draw);
+  globalThis.fake.timers = [];
+  let again = 0;
+  const { notify } = p.cx;
+  p.cx.notify = () => again++;
+  assert.throws(() => p.ids());
+  for (const t of globalThis.fake.timers) t.fire();
+  await p.settle();
+  p.cx.notify = notify;
+  assert.equal(again, 1);
+  assert.deepEqual(n(), [0, all]);
+  assert.deepEqual(n(), [most, all]); // that one ended, so the cards are back
+  p.view.linesDrawn = lib.ROWS_MOST + 1;
+  assert.deepEqual(n(), [0, all]);
+});

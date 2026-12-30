@@ -71,6 +71,7 @@ export default class NeedsMe extends View {
     this.unfolded = new Map(); // Projects: what is opened up -> how many lines it shows. Kept with the view
     this.order = []; // the lines as they were when the picked one was last among them: the next one comes from here
     this.movedAt = 0; // when a card last opened by itself
+    this.linesDrawn = 0; // by the last draw that ended
     this.shiftedAt = 0; // when what stands where last changed: a press on a card just after it isn't taken
     this.sought = ""; // what is searched for now; "": no search
     this.kind = ""; // search: the one group shown, or all
@@ -1732,7 +1733,7 @@ export default class NeedsMe extends View {
 
   /** A line of a list as a card; null: it stays a line. */
   entryCard(r, on, open = (cx) => this.open(r.id, cx)) {
-    if (this.cardsDrawn >= lib.CARDS_MOST) return null; // more would be cut off with the page
+    if (this.cardsDrawn >= this.cardsMost) return null; // more would be cut off with the page
     const thing = lib.cardThing(this.data, this.topics.data, r.id, lib.CARD_WORDS[this.narrow ? "narrow" : "wide"]);
     if (!thing) return null;
     this.cardsDrawn++;
@@ -1804,6 +1805,9 @@ export default class NeedsMe extends View {
     if (this.menu) return this.drawMenu();
     if (cx && !checking()) this.follows(cx);
     if (this.cut > 1 && this.unfolded.size) { this.unfolded.clear(); if (cx) this.step(cx, () => this.save()); } // Herdr broke off the last two draws: what is unfolded is kept, so it would again
+    // a long page is near the limit as lines; one that was broken off is drawn again at once, as lines
+    this.cardsMost = this.cut || this.linesDrawn > lib.ROWS_MOST ? 0 : lib.CARDS_MOST;
+    if (cx && this.asCards && !this.cut && !checking()) cx.timer.after(1, (cx) => { if (this.cut === 1) cx.notify(); });
     this.cut = (this.cut ?? 0) + 1;
     this.rows = 0;
     this.cardsDrawn = 0;
@@ -1811,6 +1815,7 @@ export default class NeedsMe extends View {
     this.openHere = new Set();
     const drawn = lib.oneDraw(() => this.mail.drawing(() => this.screen()));
     this.cut = 0; // not reached by a draw that is broken off
+    this.linesDrawn = this.rows - this.cardsDrawn;
     const placed = this.placed.join("\n");
     if (this.wasPlaced !== undefined && placed !== this.wasPlaced) this.shiftedAt = Date.now();
     this.wasPlaced = placed;

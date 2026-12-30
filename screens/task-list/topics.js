@@ -452,7 +452,7 @@ export class Topics {
   /** A topic's row as a bigger card; null: it stays a line, as a private or a done one does. `key`: its project's. */
   topicCard(name, key, { dot, title, line, side, on }) {
     const view = this.view;
-    if (view.cardsDrawn >= lib.CARDS_MOST) return null;
+    if (view.cardsDrawn >= view.cardsMost) return null;
     const all = lib.perDraw("cards.topics", () => new Map((this.data?.projects ?? []).flatMap((p) => p.topics.map((x) => [x.name, { ...x, project: p.project }]))));
     const found = all.get(name);
     if (!found || found.private !== false || found.state === "done" || !found.buttons?.show?.length) return null;
