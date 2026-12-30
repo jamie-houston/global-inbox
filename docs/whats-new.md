@@ -2,6 +2,10 @@
 
 Newest first.
 
+## Small things, seen and mended
+
+- An issue on a topic shows its title and Close in Details also when you put it there while the page is open.
+
 ## Your own buttons at the left
 
 Any view can be a button at the left of Overview. Press Edit under the buttons to add, move or take off; Overview itself stays.

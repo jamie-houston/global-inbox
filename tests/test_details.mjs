@@ -380,3 +380,26 @@ test("a talk opened from a topic in Details has Back, to that topic", async () =
   list.scroll_to_item = real;
   assert.ok(went.at(-1) > 0, "the talk it was opened from is in sight again, not the top of the topic");
 });
+
+test("an issue's lines are read on the timer too, only while the tab is in front and with no press on its way", async () => {
+  const p = await column();
+  const d = await p.details();
+  const topics = d.view.topics, ref = "github:example/garden#3";
+  p.now["topic-items"] = { items: [], problems: [] };
+  const reads = () => globalThis.fake.ran.filter(([, a]) => a[0] === "topic-items").length;
+  const tick = async () => { d.view.tick(d.cx); await d.settle(); };
+  topics.data = { projects: [{ name: "garden", topics: [{ name: "Beds", items: [] }], cards: [] }], loose: [], lines: [] };
+  topics.open = "Beds";
+  await tick();
+  topics.data.projects[0].topics[0].items = [{ ref }]; // put on the topic while its page is open
+  globalThis.fake.spaces = SPACES;
+  await tick();
+  assert.equal(reads(), 0, "not in front");
+  globalThis.fake.spaces = AT_DETAILS;
+  topics.pressed.set(ref, { busy: "Closing…" });
+  await tick();
+  assert.equal(reads(), 0, "a press is on its way");
+  topics.pressed.delete(ref);
+  await tick();
+  assert.equal(reads(), 1);
+});

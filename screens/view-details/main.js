@@ -43,6 +43,8 @@ export default class Details extends Overview {
     if (!this.named && this.herd()[1]) { this.named = true; this.rename(); } // a pane just opened isn't listed yet
     if (!this.inFront && this.data) return;
     if (Date.now() - (this.topics.readAt ?? 0) >= 5000) this.topics.readDecided(cx);
+    // the issues' lines, with their Close: only in sight, and not while one of them is on its way
+    if (this.inFront && ![...this.topics.pressed.values()].some((x) => x.busy)) this.topics.readItems(cx);
     const from = this.other;
     if (from?.data && Date.now() - from.readAt < LATE) {
       if (from.began <= (this.began ?? 0) || from.data === this.taken) return; // one that began before an answer given here still has that card
