@@ -42,7 +42,7 @@ PLANTED = ("plantext", "planstep", "topicnotetext")
 # `gi`'s commands, run on the Mac as an ordinary session and on the hub over its copy. Each one there is has to be in one of the two
 GI = {"add": [["Paint a door", "--repo", "nope"]], "answer": [["1", "blue"], ["{card}", "blue"]], "close": [["t1"]], "forget": [["nope"]], "jobs": [["--json"]],
       "look": [[]], "messages": [[], ["--json"]], "mixes": [[], ["--json"]], "phone": [[]], "queue": [[], ["--json"]], "questions": [[], ["--json"]], "runs": [[]], "view": [[], ["--json"]],
-      "save": [["nope", "--mix", "nope"]], "show": [["1"], ["mac-1", "--json"]], "status": [[], ["--json"]], "stop": [[]], "sync": [[], ["--compare"]],
+      "save": [["nope", "--mix", "nope"]], "buttons": [[], ["--json"], ["Overview", "Messages"], ["--reset"]], "show": [["1"], ["mac-1", "--json"]], "status": [[], ["--json"]], "stop": [[]], "sync": [[], ["--compare"]],
       "lines": [["mac"]], "picture": [["nope"]], "old-pictures": [[]]}
 GI_NOT_RUN = {"run": "starts agents", "start": "starts agents", "try": "starts an agent", "fences": "only outside the lock these tests are in; it reads nothing of the record", "page": "serves the page: what it shows is looked at below",
               "take": "the hub's end of `sync`: what it is given is looked at below"}

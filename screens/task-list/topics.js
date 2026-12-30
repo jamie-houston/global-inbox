@@ -506,7 +506,11 @@ export class Topics {
       list.child(div().px(10).pt(10).text_size(16).font_semibold().child(side.rows[key].name));
       view.views.draw(list);
     }
-    else this.project(list, side.rows[key]);
+    else {
+      const there = view.views.there; // a view's button, on a page it means nothing on
+      if (view.railed && there?.key === key && view.views.onStrip(there.name)) list.child(div().w_full().min_w(0).px(10).pt(10).text_size(12).text_color(theme().dim).child(`“${lib.clip(there.name, 40)}” means nothing on ${side.rows[key].name}'s page.`));
+      this.project(list, side.rows[key]);
+    }
     const at = view.reveal && view.reveal === view.pick && view.inPlace ? list.kids.indexOf(view.cardEl) : -1;
     // under All tasks the card's line is above it, and both are wanted in sight
     this.found = at < 0 ? null : tasks ? { at: at - 1, last: at } : { at, last: list.kids.length - 1 };

@@ -148,7 +148,7 @@ export const macBox = () => {
 };
 
 // --- the two tries, and the views ------------------------------------------------------
-const view = (name, more) => ({ name, what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "", agent: null, filters: [], ...more });
+export const view = (name, more) => ({ name, what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "", agent: null, filters: [], ...more });
 /** Bigger cards with words that try them: long ones with no space, wide letters, a long answer on a button. `width`: the window's. */
 export const cardsTried = (width, page = {}) => { // `page`: what is picked among the topics, as {proj}
   const narrow = width < 700, state = mac.full({ cards: true, narrow, views: { list: views.list, on: "" } }, { inside: narrow, ...page });
@@ -168,6 +168,12 @@ export const sessionsShown = (long = "") => {
   return state;
 };
 export const views = { list: [view("Waiting on me", { status: "needs" }), view("Due today", { due: "today" }), view("Plans to approve", { status: "needs", step: "plan" })], on: "Plans to approve" };
+/** Buttons at the left with views of the person's own among them. `more`: further views, each with a button. */
+export const ownShown = (more = []) => {
+  const state = sessionsShown(), list = [view("Work", { what: "work", group: "work" }), view("Waiting on me", { status: "needs" }), view("Due today", { due: "today" }), ...more];
+  const row = ["topics", "Work", "Waiting on me", "sessions", "tasks", "messages", "mail", ...more.map((v) => v.name)];
+  return { ...state, word: "topics", rail: true, views: { list, on: "Waiting on me", strip: { row, own: true } } };
+};
 /** "Work": the topics with their sessions, and those on no topic. `long` as in `sessionsShown`. */
 export const workShown = (long = "") => {
   const state = sessionsShown(long), [search, , , own] = state.topics.data.running;

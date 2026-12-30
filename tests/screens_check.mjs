@@ -510,6 +510,11 @@ Object.assign(scenarios, { rail: railed(scenarios["full-all"]), "rail-narrow": r
   "rail-messages": railed(scenarios["messages-asked"]), "rail-mail": railed({ ...scenarios["full-all"], word: "mail" }), "rail-sessions": railed(listed(40)), "rail-sessions-many": railed(listed(200)),
   "rail-all": all3(scenarios["full-project-tasks"]), "rail-all-narrow": all3(scenarios["full-project-tasks"], { narrow: true, column: true }), "rail-all-sessions": all3(listed(40)),
   "rail-all-messages": all3(scenarios["messages-asked"]), "rail-shape-edit": railed(scenarios["shape-edit"]) });
+// Views as buttons: 38 of them with long names, topics and sessions among them, each with its number; the box that moves them; under a pick
+const ownViews = [...manyViews, { ...plain, name: "Work", what: "work", group: "work" }], strip = { row: ["topics", "sessions", ...ownViews.map((v) => v.name)], own: true };
+const owned = (more = {}, views = {}) => railed(viewed("Everything", more, { list: ownViews, strip, ...views }));
+Object.assign(scenarios, { "rail-own": owned(), "rail-own-narrow": owned({ narrow: true, column: true }), "rail-own-edit": owned({}, { shaping: { box: "edit", part: "buttons" } }), "rail-own-pick": pick(owned()),
+  "rail-own-work": railed(workAll({}), { sessions: true, views: { list: ownViews, on: "Work", strip } }) });
 
 let failed = 0;
 const check = async ([name, state]) => {

@@ -45,7 +45,7 @@ docs/pictures/overview-pick.png | c64b44930917 | looked at: Overview with made-u
 docs/pictures/overview-plan.png | 01283fdaaac4 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-project.png | 021e972199fd | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-projects.png | 9e2b1d4ae6de | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-rail.png | 9eb081cd6b59 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-rail.png | 171a500abe26 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-sessions.png | 71ab05269d84 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-search.png | 19331c1017a2 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-topic.png | 0ac80deb4321 | looked at: Overview with made-up projects (tests/pictures.mjs)

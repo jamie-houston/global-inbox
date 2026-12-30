@@ -48,7 +48,9 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 ![A picked project, its list of projects open, and what waits elsewhere](pictures/overview-pick.png)
 
-**Buttons at the left?** **Edit views** has **Buttons at the left: Off or On**. On puts **Overview, Sessions, Work, Messages** and **Mail** in a narrow strip in place of the words on top. **Work** is all your tasks, or the picked project's. A red number says how many there need you. Sessions is there only with **All live sessions** on. It takes a little room, so drag the column wider if titles break too soon.
+**Buttons at the left?** **Edit views** has **Buttons at the left: Off or On**. On puts **Overview, Sessions, Tasks, Messages** and **Mail** in a narrow strip in place of the words on top. **Tasks** is all your tasks, or the picked project's. A red number says how many there need you. Sessions is there only with **All live sessions** on. It takes a little room, so drag the column wider if titles break too soon.
+
+**Your own buttons?** Any view can be one. **Edit**, at the foot of the strip, adds a button, moves it with the arrows or takes it off (nothing is deleted; Overview stays), and **Back to the starting buttons** puts the row as it was. Every change has **Undo**. After **Save as a view** there is **Put it at the left**. A view with a button leaves the row over the list. Renaming or deleting a view takes its button along. The same from a terminal: `gi buttons`, `gi buttons --add Work --place 2`, `gi buttons --take-off Messages`, `gi buttons --reset`.
 
 ![Buttons at the left, with Sessions open](pictures/overview-rail.png)
 
