@@ -190,6 +190,7 @@ export default class NeedsMe extends View {
   keepOpen({ pick: id, topic, key }) {
     if (!this.railed) return;
     this.keptOpen[rail.lit(this)] = id ? { pick: id } : { topic, key };
+    rail.forget(this);
     this.save();
   }
 
@@ -906,6 +907,7 @@ export default class NeedsMe extends View {
     if (next !== this.word) { this.talk = lib.TALK; this.menu2 = null; }
     this.topics.look(this.topics.open, cx); // left: what came while it was open was in sight
     if (!this.topics.open && (!this.picked || this.word === "topics")) this.topics.lookOn(this.topics.proj, cx); // a pick under another word: its page wasn't in sight
+    if (this.views.there?.work) this.views.there = null;
     this.word = next; this.pick = null; this.topics.open = null; this.topics.trail = [];
     this.views.sync();
     if (tasks) this.topics.proj = null;
@@ -1076,6 +1078,7 @@ export default class NeedsMe extends View {
    *  is open stays open. One with words in its box stays too, so they are seen. */
   settle(cx) {
     pick.check(this);
+    rail.forget(this);
     if (this.data && this.handsOver(this.pick)) { // it is read in Details: only one whose answer is on its way stays, with its Undo
       const c = lib.card(this.data, this.pick, null);
       if (!c || !this.sends(c)) this.pick = null;
@@ -1319,7 +1322,7 @@ export default class NeedsMe extends View {
       box.child(pick);
     }
     if (this.said && this.status?.lines?.length) {
-      const lines = v_flex().id("said-lines").max_h(200).overflow_y_scrollbar().gap(1).px(10).py(6).border_b(1).border_color(t.border).bg(t.surface);
+      const lines = v_flex().id("said-lines").max_h(200).overflow_y_scroll().gap(1).px(10).py(6).border_b(1).border_color(t.border).bg(t.surface);
       for (const l of this.status.lines) lines.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(lib.clip(l, 300)));
       box.child(lines);
     }

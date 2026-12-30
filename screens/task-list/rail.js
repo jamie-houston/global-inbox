@@ -26,23 +26,52 @@ function number(view, key) {
   const p = view.picked;
   const all = lib.perDraw("rail.needs", () => (p ? lib.needsByLine(view.data, view.topics.data, { gone: (l) => view.gone(l) }).get(p) ?? [] : lib.needs(view.data))); // once for both buttons
   const n = key === "tasks" ? all.filter((l) => l.kind === "task").length : all.length;
-  const short = key === "topics" && !p && Object.keys(view.data.failed ?? {}).length; // as the word: a list that didn't load
+  const short = Object.keys(view.data.failed ?? {}).length; // as the word: a list that didn't load
   return n || short ? `${n}${short ? "?" : ""}` : "";
 }
 
-/** What was open under a button, in Details again; one that is gone or answered opens nothing. */
+/** Can it be shown again? null: its list isn't read yet. A private one isn't: a button must not bring its words up by itself. */
+function opens(view, { pick: id, topic }) {
+  const { data } = view, glance = view.topics.data;
+  if (id) {
+    if (!data || !lib.wasRead(data, id)) return null;
+    const marked = (glance?.projects ?? []).flatMap((p) => [...p.cards, ...p.topics.flatMap((t) => t.cards ?? [])]).some((c) => c.private && `c:${c.id}` === id);
+    const c = lib.card(data, id, null);
+    return !!c && !c.item?.private && !marked;
+  }
+  if (topic === lib.JOBS || topic?.startsWith(lib.TALKPAGE) || topic?.startsWith(lib.DEC)) return true;
+  const t = glance && lib.topicOf(glance, topic);
+  return glance ? !!t && !t.private : null;
+}
+
+/** After each reading: what is gone, answered or private now isn't kept any longer. */
+export function forget(view) {
+  const old = Object.entries(view.keptOpen).filter(([, was]) => opens(view, was) === false);
+  for (const [key] of old) delete view.keptOpen[key];
+  if (old.length) view.save();
+}
+
+/** What was open under a button, in Details again. */
 function reopen(view, key) {
   const was = view.main && view.keptOpen[key];
-  if (!was) return;
-  if (was.pick) {
-    if (lib.card(view.data, was.pick, null)) view.toDetails({ pick: was.pick, order: view.word === "topics" ? view.topics.ids() : [] });
-  } else if (was.topic === lib.JOBS || was.topic?.startsWith(lib.TALKPAGE) || was.topic?.startsWith(lib.DEC) || lib.topicOf(view.topics.data, was.topic)) view.toDetails(was);
+  if (was && opens(view, was)) view.toDetails(was.pick ? { pick: was.pick, order: view.word === "topics" ? view.topics.ids() : [] } : was);
 }
 
 function press(view, key, cx) {
   if (Date.now() - view.railMoved < 500) return;
+  go(view, key, cx);
+  reopen(view, key);
+}
+
+/** Another project is picked, or none, while Work is open: it stays Work. */
+export function pickWork(view, project, cx) {
+  view.topics.proj = project;
+  view.views.there = project ? { key: project, work: true } : null;
+  go(view, "tasks", cx);
+}
+
+function go(view, key, cx) {
   const { views } = view, p = view.picked;
-  if (views.there?.work) views.there = null;
   view.choose(key, cx);
   if (key === "tasks" && p) { // the table is of all projects: under a pick it is that project's page, with its tasks only
     views.there = { key: p, work: true };
@@ -52,7 +81,6 @@ function press(view, key, cx) {
     view.save();
     cx.notify();
   }
-  reopen(view, key);
 }
 
 /** The strip, and beside it what was drawn without it. */
@@ -67,7 +95,7 @@ export function draw(view, content) {
       .bg(lights ? t.selected : t.background).text_color(lights ? t.foreground : t.muted).hover((s) => s.bg(t.raised)).text_size(10.5)
       .child(div().child(label))
       .child(div().h(14).flex_none().font_semibold().text_color(key === "messages" ? t.accent : key === "mail" ? t.dim : t.blocked).child(n))
-      .on_click((_e, cx) => press(view, key, cx));
+      .on_click((e, cx) => { if (!(e?.click_count > 1)) press(view, key, cx); });
     if (lights) b.font_semibold();
     strip.child(b);
   }

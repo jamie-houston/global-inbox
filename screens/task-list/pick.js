@@ -4,6 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
 import * as lib from "./lib.js";
+import * as rail from "./rail.js";
 
 /** The picked project's label, or null. A page of an area or of no project is no pick. Details narrows nothing. */
 export function picked(view) {
@@ -74,6 +75,7 @@ function set(view, key, cx) {
   view.choosingPick = false;
   view.pickGone = null;
   view.topics.open = null; // a topic of the last project doesn't stay under the new one
+  if (view.railed && !view.sought && rail.lit(view) === "tasks") return rail.pickWork(view, key, cx);
   if (view.word === "topics" && !view.sought) view.topics.show(null, cx, key, true);
   else {
     view.topics.proj = key;

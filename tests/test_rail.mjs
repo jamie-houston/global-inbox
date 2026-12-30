@@ -123,6 +123,78 @@ test("in Details, what was open under a button is shown again; one that is gone 
   assert.deepEqual(sent, []);
 });
 
+test("in Details, one that turned private since opens nothing, and nothing of it is kept; nor before the first reading", async () => {
+  const p = await tab({ herdr: { options: { details: "main" } } });
+  const sent = [];
+  p.view.toDetails = function (what) { sent.push(what); this.keepOpen(what); };
+  p.view.main = true;
+  p.view.topics.data = { ...p.view.topics.data, projects: [{ ...page("garden"), topics: [{ name: "green-door", title: "Green door", cards: [], sessions: [], steps: [], state: "works", private: false }] }] };
+  p.view.open("c:q:garden:a", p.cx);
+  await press(p, "messages");
+  p.view.toDetails({ topic: "green-door", key: "garden" });
+  assert.deepEqual(saved().under, { topics: { pick: "c:q:garden:a" }, messages: { topic: "green-door", key: "garden" } });
+  const mark = (x) => ({ ...x, private: true });
+  p.view.data = { ...p.view.data, cards: { ...p.view.data.cards, items: p.view.data.cards.items.map(mark) } };
+  p.view.topics.data = { ...p.view.topics.data, projects: p.view.topics.data.projects.map((x) => ({ ...x, topics: x.topics.map(mark) })) };
+  p.view.settle(p.cx); // as after each reading
+  assert.equal("under" in saved(), false);
+  sent.length = 0;
+  p.view.open("c:q:garden:a", p.cx); // opened while private: shown, as today, and not kept
+  assert.equal(sent.length, 1);
+  assert.equal("under" in saved(), false);
+  p.view.keptOpen = { topics: { pick: "c:q:garden:b" }, messages: { topic: "green-door", key: "garden" } };
+  sent.length = 0;
+  p.view.data = p.view.topics.data = null; // just after a restart
+  await press(p, "messages");
+  await press(p, "topics");
+  assert.deepEqual(sent, []);
+});
+
+test("a double-click presses a button once", async () => {
+  const p = await tab({ herdr: { options: { details: "main" } } });
+  const sent = [];
+  p.view.main = true;
+  p.view.toDetails = (what) => sent.push(what);
+  p.view.keptOpen = { messages: { pick: "c:q:garden:a" } };
+  p.ids(); p.view.railMoved = 0;
+  p.click("rail-messages");
+  p.click("rail-messages", 2);
+  assert.equal(sent.length, 1);
+});
+
+test("a list that didn't load: Overview and Work say that their number may be short, under a pick too", async () => {
+  for (const pick of [null, "garden"]) {
+    const p = await tab({ pick });
+    p.view.data = { ...p.view.data, failed: { queue: "no" } };
+    assert.deepEqual([number(p, "topics"), number(p, "tasks")], pick ? ["2?", "1?"] : ["3?", "1?"]);
+  }
+});
+
+test("a project picked or let go while Work is open: Work stays, with that project's tasks or all", async () => {
+  const p = await tab({ view: { pickOne: true } });
+  await press(p, "tasks");
+  p.click("pick-open");
+  p.view.pickMoved = 0;
+  p.click("pick-garden");
+  assert.deepEqual([p.view.picked, lit(p)], ["garden", ["rail-tasks"]]);
+  assert.ok(p.text().includes("Water the beans") && !p.text().includes("Green door?"));
+  p.click("pick-clear");
+  assert.deepEqual([p.view.picked, lit(p), p.view.list], [null, ["rail-tasks"], "tasks"]);
+});
+
+test("Work under a pick doesn't mark the project's page as looked at", async () => {
+  const p = await tab({ pick: "garden", view: { word: "messages" } });
+  const saw = [];
+  p.view.topics.sawIt = (name) => saw.push(name);
+  p.view.topics.data = { ...p.view.topics.data, projects: [{ ...page("garden"), new: 1, since: 1, read: 2 }, page("kitchen")] };
+  await press(p, "tasks");
+  await press(p, "messages");
+  assert.deepEqual(saw, []);
+  await press(p, "topics");
+  await press(p, "messages");
+  assert.ok(saw.includes("?garden"), "its page was in sight");
+});
+
 test("switch off: no strip, the words as before, and nothing of it saved", async () => {
   const p = await tab({ rail: false });
   assert.deepEqual(strip(p), []);
