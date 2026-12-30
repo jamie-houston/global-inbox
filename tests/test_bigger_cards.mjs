@@ -147,3 +147,24 @@ test("a topic's card runs what its page runs", async () => {
   await p.settle();
   assert.deepEqual(ran(), [["topic", "--", "start", t.name]]);
 });
+
+test("a task's card runs what its opened card runs", async () => {
+  const items = answers.cards.items.filter((i) => i.id === "t:tdate"), first = await tab({ items });
+  assert.equal(items.length, 1);
+  const pick = first.ids().find((x) => x.startsWith("card:c:t:tdate "))?.split(" ")[0].slice("card:".length);
+  const names = onCard(first, pick);
+  assert.ok(names.includes("done") && names.length > 2, names.join(" "));
+  const after = async (p) => { await p.settle(); for (const t of globalThis.fake.timers ?? []) t.fire(); await p.settle(); return JSON.stringify(globalThis.fake.ran.map(([, a]) => a).filter((a) => !["cards", "projects-at-a-glance", "messages", "status", "board", "questions", "queue", "jobs", "mail", "show"].includes(a[0]))); };
+  for (const what of names.filter((n) => n !== "more")) {
+    const card = await tab({ items });
+    press(card, `${pick} ${what}`);
+    const got = [await after(card), card.view.snoozing];
+    assert.ok(got[0] !== "[]" || got[1], `${what} did nothing`);
+    const opened = await tab({ items });
+    opened.view.open(pick, opened.cx);
+    const button = opened.ids().find((x) => x === `s-${what === "doing" ? "alone" : what}` || x === `s-${what}` || x === `show-${what}` || x === what || x.endsWith(`-${what}`) && !x.startsWith("card:"));
+    assert.ok(button, `${what}: ${opened.ids().join(" ")}`);
+    opened.click(button);
+    assert.deepEqual(got, [await after(opened), opened.view.snoozing], what);
+  }
+});
