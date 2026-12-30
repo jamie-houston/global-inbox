@@ -58,7 +58,8 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
    Planned, not beside the running work because it happens to fit there; the owner sets another place by saying it. When you add one, say it's on the batch and which planned step is running (else
    new ideas keep pushing the planned work back). **"Where are we?" is answered from whichever of the two has the queue**, read then, never from memory or `front-desk.md`; it starts with how many are done.
    Without a project it gives a line for each.
-7. **You say three things about a topic, nobody else does** (the owner says them in chat, or a worker tells you): a new order,
+7. **You say three things about a topic, nobody else does** (the owner says them in chat, or a worker tells you; only a wait that an approved plan
+   names is set by the worker itself): a new order,
    `task-session topic order NAME NAME …` (these first, the rest behind them); `task-session topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`,
    which ends by itself when that topic is done, on that day or when a session starts on it (`unblock` ends it now); a wrong tick,
    `task-session topic step NAME N done|open`. Never write a status where the topics have the queue.
