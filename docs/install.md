@@ -113,6 +113,9 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
 - `project_servers`: `{"LABEL": "NAME"}`. A session started for that project also gets your MCP server NAME (one you added for yourself, `~/.claude.json`): a lane leaves
   your own settings out, and its servers didn't come with it. The server's address goes into a file only you can read. A run
   that only reads, or that nobody watches (`unattended`), doesn't get it.
+- `front_desk`: what your front desk is called, a session that you talk to about what to work on. Only for a Mac without a server, where nothing starts one for you. With it, what
+  takes work is typed to the Claude session whose terminal has the label `role=boss` (`hc label ADDRESS role=boss`), and "Send to the front desk" works
+  ([how](sessions.md)). Way back: take the line out.
 - `unusual_weeks`, for `cost-facts`: `"FROM..TO"` (two days, YYYY-MM-DD) for weeks that are never a yardstick, or `"none"`.
 - `page_title`, on the server only: what the browser calls the phone's page.
 - `ask`: the one person outside who may be asked, `{"name", "from", "note", "page"}` ([what it does](ask.md#asking-and-answers)). Without it, or without `hub`, nobody can be.
