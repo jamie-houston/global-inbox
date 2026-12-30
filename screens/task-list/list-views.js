@@ -53,7 +53,11 @@ export class Views extends Saved {
     if (this.reds?.key === key && this.reds.data === data && this.reds.glance === glance) return;
     const n = {}, kinds = new Map(), whole = this.whole(), seen = this.seen(), place = p && this.projects().find((x) => x.project === p);
     const needs = lib.needs(data).filter((l) => lib.visible(l, view.whose) && !view.gone(l)), short = Object.keys(data.failed ?? {}).length;
-    const things = (what) => kinds.get(what) ?? kinds.set(what, lines.thingsOf(whole, at, rules.kinds(what)).filter(seen)).get(what);
+    const waits = new Set(needs.map((l) => l.id)); // only what can be red is held against each view: Herdr stops what takes long
+    // made at most three times, not for each kind of view: a task that is asked about is the question only where questions are, and sessions change their topic
+    const sort = (what) => ["question", "session"].find((k) => rules.kinds(what).includes(k)) ?? "";
+    const made = (key) => lines.thingsOf(whole, at, [...new Set(on.filter((v) => sort(v.what) === key).flatMap((v) => rules.kinds(v.what)))]).filter((x) => (x.status === "needs" || waits.has(x.pick)) && seen(x));
+    const things = (what) => (kinds.get(sort(what)) ?? kinds.set(sort(what), made(sort(what))).get(sort(what))).filter((x) => rules.kinds(what).includes(x.what));
     for (const one of on) {
       const v = p ? rules.inProject(one, { project: p, area: place?.area ?? "", active: !!place?.active }) : rules.tidy(one);
       if (!v) { n[one.name] = ""; continue; } // it means nothing on that project's page
