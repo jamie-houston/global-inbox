@@ -2487,12 +2487,18 @@ def start_line(name):
             f"What {OWNER} decides, also in chat: `task-session decide {label} \"what counts now\" --under HEADING` with `--from KEY` (an answered card) or `--by WHO --where WHERE`.")
 
 
-def decide(name, what, under=None, key=None, by=None, where=None, instead=None):
+def decide(name, what, under=None, key=None, by=None, where=None, instead=None, via=None):
     """Write one decision in the project's file, and say which open cards it may settle and which notes still say the old thing."""
     p, what = decisions_project(name), re.sub(r"^[-*+] ", "", " ".join(what.split()))
     path, at = decisions_path(p), datetime.datetime.now()
     if not what:
         raise Stop("the decision is empty")
+    if via:  # Change on the project's page: the one road that says the user's name without a card
+        if any_session():
+            raise Stop(f"--via screen is {OWNER}'s own press on the page: a session says --from KEY, or --by and --where")
+        if key or by or where or not instead:
+            raise Stop("--via screen goes with --instead the whole line, and nothing else")
+        by, where = Owner, "Overview"
     if bool(key) == bool(by and where) or key and (by or where):
         raise Stop("say where it comes from: --from KEY, or --by WHO with --where WHERE")
     if not under and not instead:
@@ -2509,23 +2515,27 @@ def decide(name, what, under=None, key=None, by=None, where=None, instead=None):
             raise Stop("not written: that answer is private, so it stays in Overview. `task-session took KEY` needs no line for it")
         by, where, at = (guest_page() or {}).get("name") or "They" if card.get("ask") == "heard" else Owner, f"card `{card_name(card, cards)}`", datetime.datetime.fromtimestamp(m["at"])
     by, where = " ".join(by.split()), " ".join(where.split())
-    if private_rules.names_private([what, by, where, under or ""]) or private_rules.is_private(os.path.realpath(path)):
+    if private_rules.names_private([what, by, where, under or "", *([instead] if via else [])]) or private_rules.is_private(os.path.realpath(path)):
         raise Stop("not written: it names a private note")
 
     def how(text):
         new = text if text is not None else record_decided.start(p["name"], at.year)
         line = f"- {record_decided.sentence(what)} {by}, {record_decided.day(new, at)}, {where}."
         if instead:
-            new, old = record_decided.replaced(new, instead, line)
+            new, old = record_decided.replaced(new, instead, line, whole=bool(via))
             return new, (line, old)
         return record_decided.added(new, line, under), (line, None)
     try:
         line, old = record_decided.change(path, f"{STATE}/decisions.lock", how)
     except record_decided.NotOne as e:
+        if via:
+            raise Stop("Nothing changed: that line was changed or taken away meanwhile. The page shows what stands there now")
         raise Stop("Nothing changed: " + str(e) + (". Give more of it:\n" if e.found else "; see `task-session decided PROJECT \"WORDS\"`") + "\n".join(f"- line {n}: {w[:SHOWN_ANSWER]}" for n, w in e.found[:5]))
     except OSError as e:
         raise Stop(f"not written: {e}")
     out = [f"written in {path}:\n{line}"]
+    if old:
+        note_changed(p, line[2:], old)
     late = record_decided.stale(old, what, note_lines(p)) if old else []
     if late:
         out.append("These notes may still say the old thing. Put it right, or link to the decision:\n" + "\n".join(f"- {w}: {t}" for w, t in late))
@@ -2534,6 +2544,54 @@ def decide(name, what, under=None, key=None, by=None, where=None, instead=None):
     if settles:
         out.append("Still open, and near to it. If it answers one: `task-session settle KEY \"<why>\"`\n" + "\n".join(f"- {k}: {record_cards.gist(t)}" for k, t in settles))
     return "\n".join(out)
+
+
+def note_changed(p, new, old):
+    """One line in the record of who changed which decision, and who is to hear it: the front desk and every open session on a topic of that
+    project, but the one that did it."""
+    me, kept, lines = own_id(), topics_kept()[0], session_lines()
+    to = [sid for sid, name in record_topics.on_topics(lines, kept).items() if kept[name].get("project") == p["label"] and sid != me
+          and lines[sid]["state"] in record_topics.ALIVE and not lines[sid].get("helper") and not is_desk(sid)]
+    if not (ALONE or me and is_desk(me)):
+        to.append("desk")
+    note_said("decided", f"Decision changed: {new} (was: {old})", by=me, project=p["label"], private=False, to=to)
+    if to:
+        tell_beside([])
+
+
+def changed_untold():
+    """[(its line, who hasn't heard)] of the changed decisions of the last day. After that the file says it to whoever reads it."""
+    events, heard, since = book().events(), {}, time.time() - 86400
+    for e in events:
+        if e["ev"] == "passed" and e["how"] == "told":
+            heard.setdefault(e["said"], set()).add(e.get("sid"))
+    found = [(e, [to for to in e.get("to", ()) if to not in heard.get(e["id"], ())]) for e in events if e["ev"] == "said" and e["kind"] == "decided" and e["at"] > since]
+    return [(e, left) for e, left in found if left]
+
+
+def tell_changed():
+    """By the road an answer takes: typed into a session that is open and at no dialog. The others hear it at a later go."""
+    told = 0
+    for mid, to in [(e["id"], to) for e, left in changed_untold() for to in left]:
+        with as_owner(), once(f"tell {mid} {to}") as free:
+            left = next((left for e, left in changed_untold() if e["id"] == mid), ()) if free else ()
+            if to not in left:
+                continue
+            text = next(e["text"] for e, _ in changed_untold() if e["id"] == mid)
+            try:
+                if to == "desk":
+                    if not to_front_desk(mid, text):
+                        continue
+                else:
+                    up, term = app.running(to)
+                    if not (up and term and app.state_of(term) != "blocked"):
+                        continue
+                    type_into(term["address"], lambda: text)
+                note_passed(mid, "told", sid=to)
+                told += 1
+            except Exception as e:  # the others are still told
+                print(f"task-session: not told yet: {gist_of(e) if isinstance(e, (Stop, subprocess.TimeoutExpired)) else type(e).__name__}", file=sys.stderr)
+    return told
 
 
 NOTHING_NEAR = "Nothing near it in the decisions, the answers so far or the notes."
@@ -4916,12 +4974,12 @@ def tell_beside(ids):
 
 
 def untold():
-    return [m["id"] for m in said_log() if record_answers.untold(m)]
+    return [m["id"] for m in said_log() if record_answers.untold(m)] + [e["id"] for e, _ in changed_untold()]
 
 
 def tell(ids):
     """Tell the sessions of these answers, once: one that can't be told now waits as any other does. And of every Discuss nobody was told of yet."""
-    told = 0
+    told = tell_changed()
     for mid in dict.fromkeys([*ids, *untold()]):
         with as_owner(), once(f"tell {mid}") as free:
             find = lambda: next((m for m in said_log() if m["id"] == mid), None)
@@ -5631,12 +5689,15 @@ def start_run(key):
                      stderr=subprocess.DEVNULL, start_new_session=True)
 
 
-def topic_ask(label, words, mid=None, later=None, after=None):
+def topic_ask(label, words, mid=None, later=None, after=None, on=None):
     """A quick question: words with no topic, answered by a run that only reads. On a project's page it has that project (`label`). With no
     `label` it is one from Messages: its project is the one its words name, if any, and its run reads the notes of all areas (`box`)."""
     text = " ".join(words.split())
     if in_session():
         raise Stop(f"only {OWNER} asks on a project's page")
+    on = " ".join((on or "").split())
+    if on and any_session():
+        raise Stop(f"only {OWNER} asks on a line of the decisions")
     if not text:
         raise Stop("nothing written")
     head = after and next((m for m in book().log() if m["id"] == after), None)
@@ -5649,8 +5710,9 @@ def topic_ask(label, words, mid=None, later=None, after=None):
     with locked("topics.lock"):
         if any(m["kind"] == "say" and run_key(m) == key and m["text"] == text and m.get("after") == after and say_waits(m) for m in book().log()):
             return "already on its way"
-        secret = bool(private_rules.names_private(text))
-        mid = note_said("say", text, mid=mid, project=label, private=secret, after=after, **({"box": True} if box else {}))
+        secret = bool(private_rules.names_private(text) or on and private_rules.names_private(on))
+        mid = note_said("say", text, mid=mid, project=label, private=secret, after=after, **({"box": True} if box else {}),
+                        **({"on": {"kind": "decision", "id": on}} if on else {}))
         if secret:
             note_passed(mid, "failed", why="These words are private, so they were given to nobody and stay on this Mac. To ask them, start a private "
                         "session: launch task --private" if box else "These words are private, so no answering run gets them.")
@@ -5824,6 +5886,9 @@ def answer_one(name, say, log):
         facts = "\n".join([f"A quick question on the project {project}, on no topic.", *(["Its open topics:", *open_] if open_ else []),
                             *([f"Its code: {repo}"] if repo else [])])
     plan = on_plan(say.get("about") or "") if say.get("key") else ""
+    on = next((m for m in log if m["id"] == start), say).get("on")  # asked on a line of the decisions: the talk's first one says which
+    if on:
+        plan = f" on this line of the project's decisions, “{on['id']}”"
     asked = f"{facts}\n\n{said_before(say['id'], log, REPLY_MOST if box else 600)}" f"{Owner} writes now{' ' + plan.strip() if plan else ''}: {say['text']}"
     with at_hand.folder(STATE) if box and not ALONE else contextlib.nullcontext() as sees:
         missing, read_at = put_at_hand(sees) if sees else ((), None)
@@ -7886,7 +7951,7 @@ def topic_command(a):
     if verb in ("ask", "change") and len(a.words) < 3:
         raise Stop('say which and what: task-session topic ask LABEL "words", or topic change ID "words"')
     if verb == "ask":
-        return topic_ask(None if a.words[1] == "-" else a.words[1], " ".join(a.words[2:]))
+        return topic_ask(None if a.words[1] == "-" else a.words[1], " ".join(a.words[2:]), on=a.on)
     if verb == "change":
         return topic_change(a.words[1], " ".join(a.words[2:]))
     if verb == "unfile":
@@ -8159,6 +8224,7 @@ def main(argv):
     de.add_argument("--from", dest="key")
     for name in ("under", "by", "where", "instead"):
         de.add_argument(f"--{name}")
+    de.add_argument("--via", choices=("screen",))  # Change on the project's page
     hp = sub.add_parser("handover").add_mutually_exclusive_group()
     hp.add_argument("--take", action="store_true")
     hp.add_argument("--close", action="store_true")
@@ -8350,7 +8416,7 @@ def main(argv):
             print(decided(a.project, " ".join(a.words), a.missing))
             return 0
         if a.cmd == "decide":  # the file's own lock
-            print(decide(a.project, a.what, a.under, a.key, a.by, a.where, a.instead))
+            print(decide(a.project, a.what, a.under, a.key, a.by, a.where, a.instead, a.via))
             return 0
         if a.cmd == "projects":  # no lock: it only reads, and must not hold up a button
             print(projects_json())

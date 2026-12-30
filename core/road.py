@@ -173,8 +173,8 @@ def outgoing(events, skipped, dates={}):
                 continue
             private = cards[e["card"]]
         elif ev == "said":
-            if e["kind"] == "say":
-                continue  # what is written in a topic stays on this machine until the phone's page draws it
+            if e["kind"] in ("say", "decided"):
+                continue  # what is written in a topic, and who changed a decision, stay on this machine
             if i < before and not (e["kind"] == "report" and e["at"] >= since):
                 continue
             said[e["id"]] = private

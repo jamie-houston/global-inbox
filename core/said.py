@@ -174,7 +174,7 @@ def fold(events):
     """Every message, oldest first, with what became of it."""
     out = {}
     for e in events:
-        if e["ev"] == "said" and e["id"] not in out:
+        if e["ev"] == "said" and e["id"] not in out and e["kind"] != "decided":  # a changed decision is no message: a line of who changed what
             if e["kind"] == "reply":  # it answers everything the user said on that card so far
                 for m in out.values():
                     if m["kind"] == "discuss" and thread(m) == thread(e) and not m["came"]:
