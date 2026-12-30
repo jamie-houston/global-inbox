@@ -50,7 +50,7 @@ for (const plan of PLANS) {
     if (!plan.parts) assert.equal(p.find("mark-0-OK"), undefined);
     p.click("plan-send");
     await p.settle();
-    assert.deepEqual(p.sent(), [["answer", "paint:plan-7", plan.answer]]);
+    assert.deepEqual(p.sent(), [["answer", "r1", plan.answer]]);
   });
 }
 
@@ -101,7 +101,7 @@ test("with only questions marked, Approve stays beside Send my questions and tak
   p.click("mark-1-Change");
   p.click("plan-approve");
   await p.settle();
-  assert.deepEqual(p.sent(), [["answer", "paint:plan-7", `Approved. ${PLANS[1].choices[0][0]} red. Questions: part 1, ask: why this wall?`]]);
+  assert.deepEqual(p.sent(), [["answer", "r1", `Approved. ${PLANS[1].choices[0][0]} red. Questions: part 1, ask: why this wall?`]]);
 });
 
 test("marks, typed words and picked choices are still there after a refresh, another card, and closing and opening the tab", async () => {
@@ -138,7 +138,7 @@ test("words in sight are never sent past: the whole plan's box and the parts' bo
   p.view.inputs.get(ID).fire("submit", p.cx); // Enter in the plan's box is Change
   for (const t of p.view.holds.values()) t.fire(); // its 4 s
   await p.settle();
-  assert.deepEqual(p.sent(), [["answer", "paint:plan-7", "Change: all of it"]]);
+  assert.deepEqual(p.sent(), [["answer", "r1", "Change: all of it"]]);
 });
 
 test("an answer that was taken forgets the marks and the next card opens; one that was refused keeps them", async () => {
@@ -279,7 +279,7 @@ for (const [place, go] of Object.entries(places)) {
     atEnd(p);
     p.click("plan-send-end");
     await p.settle();
-    assert.deepEqual(p.sent(), [["answer", "paint:plan-7", `Approved. ${PLANS[1].choices[0][0]} red`]]);
+    assert.deepEqual(p.sent(), [["answer", "r1", `Approved. ${PLANS[1].choices[0][0]} red`]]);
   });
 }
 
@@ -340,7 +340,7 @@ test("with a change marked there are two buttons, and either sends the words: an
     assert.match(p.text(), /^Send answers sends your marks and notes\. It isn't a yes yet\.$/m);
     p.click(button);
     await p.settle();
-    assert.deepEqual(p.sent(), [["answer", "paint:plan-7", sends]]);
+    assert.deepEqual(p.sent(), [["answer", "r1", sends]]);
   }
 });
 

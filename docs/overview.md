@@ -160,7 +160,7 @@ Press a topic. From the top:
 5. **Talks:** what was asked about it. Type in the box under them to ask something; the reply comes there.
 6. **Who worked on it:** the sessions.
 7. **Start,** at the bottom, hands the next step to the front desk, which runs it in the background. With no plan yet it says **Make a plan**. Without a front
-   desk it opens a session.
+   desk the press is the go: a session begins at once, without a tab, and asks on cards. **Go to session** shows it.
 
 In the picture the topic waits for an answer, so its buttons are on the question.
 
@@ -223,7 +223,8 @@ For a Mac without a server: what waits for you, on a page in the same Mac's own 
 
 1. **You press.** Overview runs one command for it, `task-session`.
 2. **It is written down** in the record: a file on your Mac that lines are only ever added to. Every screen is worked out from it.
-3. **The session hears it.** Your answer is typed into its tab. Is that tab closed? Then the answer waits until you reopen it.
-4. **The session reports.** Its step gets a tick once it has reported and its tab is closed.
+3. **The session hears it.** Your answer is typed into it, with a tab or without. Is it closed? Then the answer waits until you reopen it.
+4. **The session reports.** Its step gets a tick once it has reported and is closed. One that Start began without a tab is closed for you, unless you opened it.
+   Is it stuck where no card can come from, such as "Trust this folder?"? Then it gets a tab within a minute.
 
 There is also `gi`: it gives a task to an agent that works alone, in a copy of your code. Its questions come up in Overview too. `gi --help` has the commands.

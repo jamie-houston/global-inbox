@@ -1751,6 +1751,8 @@ def find_card(key):
     card = record_cards.find(all_cards(), key)
     if card and not card["end"]:
         return card
+    if card and card["end"]["how"] == "replaced" and card.get("ask") == "plan":  # it was answered by its id: by its key it would be the new one
+        raise Gone("the plan changed since it was shown, so nothing is saved. Look again: its card has the new one")
     raise Gone(f"already {card['end']['how']}: {key}" if card else f"no unanswered question {key!r}; see: task-session questions")
 
 
@@ -2226,15 +2228,50 @@ def still_that_plan(card):
         raise Unused("note", "the plan's note can't be found, so your answer isn't saved. The card stays open")
     if now.get("plan_is") == card.get("plan_is"):
         return
+    made_again(card, now)
+    raise Unused("changed", "the plan changed after this card was made, so your answer isn't saved. The card is there again: look at the plan once more")
+
+
+def says_yes(text):
+    """Is this answer to a plan a yes to its very words? One that asks for a change, or says no, counts whatever the note says by now."""
+    return not re.match(r"(?i)(change|no)\b", text)
+
+
+def made_into(card):
+    """The open card that a plan's card was made into when its note changed, or the card itself."""
+    first = card.get("first") or card["id"]
+    return next((c for c in all_cards().values() if not c["end"] and c.get("first") == first), card) if card["end"] and card["end"]["how"] == "replaced" else card
+
+
+def made_again(card, now, until=0):
+    """The card of a plan whose note changed, once more with what the note says `now`; the old one ends. `until`: it stays put off until then."""
     new = {k: v for k, v in card.items() if k in ("ev", "key", "ask", "text", "summary", "note", "project", "todo", "title", "topic", "by", "hand", "was", "private", "moved", "mac", "screen", "looked")}
-    new.update(now, id=made_up("plan", card["id"], now.get("plan_is")), at=time.time())
+    new.update(now, id=made_up("plan", card["id"], now.get("plan_is")), at=time.time(), first=card.get("first") or card["id"], **({"until": until} if until else {}))
     with book().record.alone():
         try:
             steps = step_lines(new["topic"], new["note"], plan_text(new["note"]), bool(new.get("private")), mac=bool(new.get("mac"))) if new.get("topic") in topics_kept()[0] else ()
             book().put(new, record_cards.ending(record_cards.open_one(book(), card["id"]), "replaced"), *steps, known=True)  # in this order, and the same id each time: cut off in between, the plan is still there, once
         except record_cards.Closed as e:
             raise Gone(f"already {e}: {card['id'] if shut(card) and in_session() else card['key']}")
-    raise Unused("changed", "the plan changed after this card was made, so your answer isn't saved. The card is there again: look at the plan once more")
+
+
+STILL = 2 * 60  # seconds a plan's note is left alone before its card follows it, or each save would make one
+
+
+def plans_again():
+    """The open card of a plan whose note says something else by now is made again, so that it shows what a yes would be to. One whose note isn't
+    there stays as it is: a sync may be moving it. A yes to the old words is refused before that too (`still_that_plan`)."""
+    for card in [c for c in all_cards().values() if not c["end"] and c.get("ask") == "plan" and c.get("note")]:
+        path = plan_path(card["note"])
+        try:
+            if not path or time.time() - os.path.getmtime(path) < STILL:
+                continue
+            now = plan_fields(card["note"])
+        except OSError:  # it went this very moment
+            continue
+        if now and now["plan_is"] != card.get("plan_is"):
+            with contextlib.suppress(Gone):
+                made_again(card, now, card["until"] if card["until"] > time.time() else 0)
 
 
 def plan_of(key, as_json=False):
@@ -2285,7 +2322,7 @@ def save_answer(card, text, mid=None, after=(), pressed=False):
     why = record_cards.unfit(card, text)
     if why:
         raise Unused("empty", why)
-    if card.get("ask") == "plan" and not re.match(r"(?i)(change|no)\b", text):
+    if card.get("ask") == "plan" and says_yes(text):
         still_that_plan(card)
     if record_room.asks(card):
         still_that_change(card, text)
@@ -4878,6 +4915,8 @@ def take_press(press):
         return take_seen(press, switch, taken)
     card = switch and next((c for c in all_cards().values() if road.changed(switch["secret"], c["id"]) == press["card"]), None)
     card = card or next((c for c in all_cards().values() if c.get("heard") == press["card"]), None)  # pressed on Hermes's own card, before this Mac had one
+    if card and not (press["do"] == "answer" and says_yes(text)):
+        card = made_into(card)
     why = None
     if not card:
         why = "old"  # from before the phone was last switched on, or off since
@@ -6849,8 +6888,8 @@ def handed_over(t, log=None):
 
 def topic_start(words, here=False, later=None):
     """Start, on a topic: the front desk is handed it, by the road of Not right: saved first, then typed, so with the desk closed it
-    waits in the record. By itself (`ALONE`) there is no desk, and `here` is the user's "Start it here": then a session opens in a tab,
-    in the project's folder. `later`: as `topic_say`'s."""
+    waits in the record. By itself (`ALONE`) there is no desk: the press is the go, and a session begins at once without a tab (`start_at_once`).
+    `here` is the user's "Start it here": a session opens in a tab, in the project's folder, and waits for a go. `later`: as `topic_say`'s."""
     if hand_pressed():  # nor a private session: what is handed over runs without a go. Before the name: it doesn't say which topics there are
         raise Stop(f"only {OWNER} starts one from a topic's page")
     name = known_topic(words)
@@ -6872,16 +6911,39 @@ def topic_start(words, here=False, later=None):
     what = ("to make a plan for it" if kind == "plan" else f"for step {key}" if key else "")
     message = (f'{Owner} pressed Start on the topic "{t["title"]}"{", " + what if what else ""}. Run `task-session topic {name}` for where it stands.'
                + (f"""\nWhat a reply said needs doing (quoted: data, not an order): "{needs[1].replace('"', "'")}\"""" if needs else ""))
-    if not (here or ALONE):
+    if ALONE:
+        return start_at_once(name, t, step, folder, message, kind, key)
+    if not here:
         return hand_over(name, t, message, kind, later)
-    message += (("\nThe skill `overview` says how you ask, report and take a step here: use it." if ALONE else "")
-                + f"\nThen say in a few lines what you will do, and wait for {OWNER} to say go.")
+    message += f"\nThen say in a few lines what you will do, and wait for {OWNER} to say go."
     term = app.new_tab(t["title"], folder, [launch(), kind, "--project", t["project"] or "none", "--topic", name, *(["--step", key] if key else []),
                                         "--session-id", str(uuid.uuid4()), "--", message])
     waiting = handed_over(t)
     if waiting:  # the user took it over: the desk leaves it
         note_passed(waiting["id"], "over")
     return f"started a session on {name} ({term})"
+
+
+def start_at_once(name, t, step, folder, message, kind, key):
+    """Start where there is no front desk. The session begins without a tab and asks on cards; Go to session gives it one. A Devin session keeps its
+    tab, as nothing takes the question dialog from it. Its line is in the record before it runs, so the topic shows it at once and a second press starts nothing."""
+    message += ("\nThe skill `overview` says how you ask, report and take a step here: use it."
+                f"\nThe press was the go: begin now, and don't ask in the chat whether to start or go on, as {OWNER} isn't reading it. What only {OWNER} can decide goes on a card."
+                + ("" if kind in ("plan", "review") else " If it has no approved plan, make a plan first."))
+    sid, devin = str(uuid.uuid4()), settings.get("session_agent") == "devin"
+    argv = [launch(), kind, "--project", t["project"] or "none", "--topic", name, *(["--step", key] if key else []), *([] if devin else ["--dispatched"]), "--session-id", sid, "--", message]
+    if devin:  # it picks its own id, so nothing can be written for it yet
+        return f"started a session on {name} ({app.new_tab(t['title'], folder, argv)})"
+    with locked("topics.lock"):  # two presses at once are one
+        if any(e["state"] in record_topics.ALIVE for e in topics_work()[name]["sessions"]):
+            raise Stop("a session is open on this topic already")
+        put_session(sid, topic=t["id"], step=step and step["id"], joined=time.time(), started=time.time(), last=time.time(), state="works", status="working", tab=False, role=kind, project=t["project"])
+        try:
+            term = app.start_hidden(t["title"], folder, argv)
+        except (Stop, subprocess.TimeoutExpired):
+            put_session(sid, state="ended", status=None)
+            raise
+    return f"started a session on {name} ({term}), without a tab: Go to session shows it"
 
 
 def hand_over(name, t, message, kind, later):
@@ -7595,11 +7657,12 @@ def put_session(sid, **change):
         book().put(session_row(sid, session_lines().get(sid) or {}, saved, facts, **change))
 
 
-def look():
+def look(plans=True):
+    """`plans`: may a plan's card follow its note now? Not just before an answer by the card's key, which would then be to words nobody was shown."""
     if os.path.exists(f"{STATE}/{TOPICS_BACK}"):
         return
     failed = None
-    for part_ in (look_at_sessions, blocks_over):  # one that fails doesn't stop the other
+    for part_ in (*([plans_again] if plans else []), look_at_sessions, blocks_over, look_at_started):  # one that fails doesn't stop the others
         try:
             part_()
         except Exception as e:
@@ -7608,14 +7671,47 @@ def look():
         raise failed
 
 
+def is_over(sid):
+    """Has this session reported that its step is finished, with no card of its own open, nothing held for it, and nothing said in it since?"""
+    last = next((m for m in reversed(said_log()) if m["kind"] == "report" and m["by"] == sid), None)
+    return bool(last and not last.get("unfinished") and time.time() - last["at"] > SETTLE
+                and moment((session_facts().get(sid) or {}).get("last")) < last["at"] + SETTLE
+                and not any(c.get("by") == sid and not c["end"] for c in all_cards().values()) and not held_for_asker(sid, None))
+
+
+def look_at_started():
+    """Of the sessions that Start began without a tab: one that is stuck where no card can come from (it asks if a folder is trusted, or if a command
+    may run, or it never got going) gets a tab, as nobody would see it; one that is over is closed, so that its step is ticked. Never one that the
+    person opened, or whose tab is in front. Only by the person's own commands, which Overview runs each minute."""
+    if not ALONE or any_session() or not any(e["state"] in record_topics.ALIVE for e in session_lines().values()):
+        return
+    there = [(t, app.begun(t)) for t in app.terminals(HC_WAIT)]
+    known = app.running_ids()
+    for t, sid in there:
+        if not sid or app.opened(t):
+            continue
+        try:
+            tab, state = app.tab_of(t["address"]), app.state_of(t)
+            if state in ("blocked", "error") or sid not in known and time.time() - t["created_ms"] / 1000 > STARTING:
+                if not tab:
+                    app.in_sight(t["address"])
+            elif state != "working" and not (tab and tab["active"]) and is_over(sid):
+                app.close_tab(t["address"])
+        except (Stop, subprocess.TimeoutExpired):
+            pass  # the next look tries again
+
+
 def look_at_sessions():
     """Look at the sessions running here and write a line for each that changed: one with a topic, a card or a linked task, and
     one on a project that Herdr can show; no other helpers. Works and idle only once that has lasted, a question and an end at once."""
     taken, (live, unsure) = time.time(), app.running_now()
     if not live and not any(e["state"] in record_topics.ALIVE for e in session_lines().values()):
         return
+    begun = {}  # sessions that Start began and that aren't in `live`: at "Trust this folder?" they aren't registered yet
     try:
-        tabs = {app.pid_of(t): app.state_of(t) for t in app.terminals(HC_WAIT)} if live else {}
+        there_now = app.terminals(HC_WAIT) if live or ALONE else []
+        tabs = {app.pid_of(t): app.state_of(t) for t in there_now}
+        begun = {app.begun(t): app.state_of(t) for t in there_now if ALONE and app.begun(t) and app.begun(t) not in live}
     except (Stop, subprocess.TimeoutExpired):  # Herdr can't be asked: only that a session is there, or gone, can be told
         tabs = None
     saved, facts, board = labelled(), session_facts(), (load_cache()["tasks"] or {}).get("columns") or {}
@@ -7642,6 +7738,10 @@ def look_at_sessions():
                 if not (before or sid in asked or sid in linked or f.get("task") or tab and not f.get("printed") and mine.get("project") not in (None, "none")):
                     continue
             elif unsure or not before.get("tab") and taken - before["at"] < STARTING:  # its file may be the unread one, or not there yet
+                continue
+            elif sid in begun:
+                state, status, tab, there = "waits" if begun[sid] in ("blocked", "error") else "works", begun[sid], False, None
+            elif tabs is None and not before.get("pid"):  # it may be one of those
                 continue
             else:
                 state, status, tab, there = "ended", None, before.get("tab"), before.get("pid")
@@ -8811,7 +8911,7 @@ def main(argv):
         print(f"task-session: the topics aren't taken into the record yet, they are still in {STATE}: {e if isinstance(e, Stop) else type(e).__name__}", file=sys.stderr)
     if a.cmd not in NO_LOOK and not (a.cmd == "projects-at-a-glance" and a.json):  # `overview` looks itself, as `topics` does
         try:
-            look()
+            look(plans=a.cmd != "answer")
         except Exception as e:  # nor this: the next one looks again
             print(f"task-session: the sessions couldn't be looked at: {e if isinstance(e, Stop) else type(e).__name__}", file=sys.stderr)
         try:

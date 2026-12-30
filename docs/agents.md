@@ -232,7 +232,9 @@ open-project refusals stay. `core/mixes.py` reads the filters as the Overview ta
   Enable Telemetry (`agy`, then `/config`), which lets Google use what it sees to improve its products. `gi` can't read
   that switch. Its runs stay in `agy`'s own list of conversations.
 - `devin` is Devin's own `devin -p`, on the sign-in it keeps itself, for a computer that has it; where it isn't installed, a task named for it says so and stays queued. It is
-  `OPEN_ONLY`, has no shell, and `gi` runs the tests after it. What it reads goes to Cognition and to whoever runs the model. Run `gi try devin` before its first task.
+  `OPEN_ONLY`, has no shell, and `gi` runs the tests after it. What it reads goes to Cognition and to whoever runs the model. So it gets no real task until
+  its name is in `cleared` in the settings: the owner says first that it may. Then run `gi try devin` before its first task. The sessions a person opens are another setting,
+  `session_agent`.
   - **Its fence** is macOS's: it writes only in its run's `work`, `job` and `tmp` and can't move them, of the home and temp folders reads only the run and its sign-in,
     starts no program but itself, and reaches only Cognition's server, through the gatekeeper.
   - **Weaker than the others:** that it doesn't search the web (that runs at Cognition) and leaves its own sign-in alone are its own rules, not macOS's. So are

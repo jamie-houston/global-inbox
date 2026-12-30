@@ -452,6 +452,17 @@ class NotUsed(Presses):
         self.look()
         self.assertEqual((self.became(name), self.answers()), (("taken", None), ["Change: smaller"]))
 
+    def test_what_was_pressed_on_a_plans_card_before_it_was_made_again_counts_if_it_is_no_yes(self):
+        self.plan()
+        names = [self.press("Plan 7", words) for words in ("Approved", "Change: smaller")]
+        note = f"{self.vault}/areas/home/paint/07-x.md"
+        for words in ("Sell the house\n", "Sell the boat\n"):
+            self.put(note, words)
+            os.utime(note, (time.time() - 600,) * 2)
+            self.ts.plans_again()
+        self.look()
+        self.assertEqual(([self.became(n) for n in names], self.answers()), ([("unused", "changed"), ("taken", None)], ["Change: smaller"]))
+
     def test_a_plan_whose_note_is_gone_stays_open(self):
         self.plan()
         name = self.press("Plan 7", "Approved")

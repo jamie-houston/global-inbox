@@ -762,15 +762,16 @@ export function command(action, c, words) {
     }
   }
   const key = c.key, task = c.task, id = c.item?.id ?? `t:${task}`;
+  const shown = key && (c.record ?? key); // a plan's answer names the very version on the screen, so a yes never goes to a newer one
   switch (action) {
     case "unblock": return c.item?.topic ? ["topic", "--", "unblock", c.item.topic] : null;
     case "snooze": return w ? ["snooze", id, w] : null; // `words` is the chosen time: hour, day, week or month
-    case "approve": return key ? ["answer", key, "Approved"] : null;
+    case "approve": return key ? ["answer", shown, "Approved"] : null;
     case "took": return c.item?.took ? ["took", c.item.took] : null;
     // the card goes to the phone as any plan's: a plan that names people too, by its owner's own choice
     case "plan-card": return c.item?.note && c.item.under ? planCard(c.item.under, c.title, c.item.note, c.item.topic) : null;
-    case "answer": return key && w ? ["answer", key, w] : null;
-    case "change": return key && w ? ["answer", key, `Change: ${w}`] : null;
+    case "answer": return key && w ? ["answer", shown, w] : null;
+    case "change": return key && w ? ["answer", shown, `Change: ${w}`] : null;
     case "discuss": return key ? ["talk", key, w] : task ? ["talk-task", task, w] : null; // words or none
     case "pics": return key ? ["person", "pictures", key] : null;
     case "see": return key ? ["room-see", key] : null;

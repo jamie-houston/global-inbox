@@ -88,6 +88,9 @@ class Install(unittest.TestCase):
         for name in ("task-session", "gi", "job", "session-start-hook", "private-guard"):
             self.assertTrue(os.access(f"{self.home}/.local/bin/{name}", os.X_OK), name)
         self.assertFalse(os.path.islink(f"{self.home}/{self.panel}/lib-plan.js"))  # Herdr follows no link out of the folder
+        details = f"{self.home}/.config/herdr-app/mods/view-details"
+        self.assertEqual([n for n in os.listdir(details) if os.path.islink(f"{details}/{n}")], [])
+        self.assertIn("main.js", os.listdir(details))
         self.assertIn("name: overview", self.read(".claude/skills/overview/SKILL.md"))
         self.run_it()
         self.assertEqual(self.tree(), first)

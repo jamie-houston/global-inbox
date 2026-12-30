@@ -14,7 +14,7 @@ import shutil
 import sys
 
 from adapters import fence_mac
-import practice_lock
+from core import settings
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 MODEL = "swe-2-1-medium"  # `devin models list` has the others; which there are depends on the account
@@ -22,6 +22,8 @@ OPEN_ONLY = True
 SHELL = False
 CANT_ENFORCE = ("what it reads goes to Cognition, and to whoever runs the model; that it doesn't search the web (that runs at Cognition, not here) and leaves its "
                 "own sign-in alone are its own rules, not macOS's; settings the account's team made still count")
+WAITS = (f"{settings.owner(start=True)} hasn't said yet that what it reads may go to Cognition; then "
+         '`"cleared": ["devin"]` in ~/.config/gi/settings.json')
 KEEP = ("USER", "LOGNAME", "LANG", "TERM")  # no keys, and not HOME: it gets one of its own
 HOSTS = "server.codeium.com"  # the model, who is signed in, the team's settings
 SIGN_IN = "~/.local/share/devin/credentials.toml"
@@ -45,17 +47,17 @@ def fence(argv, folder):
         "(deny process-exec*)", f'(allow process-exec* {paths("literal", argv[0])})',
         "(deny network*)", '(allow network-outbound (remote tcp (param "GATE")))',
         *fence_mac.shut("com.apple.trustd.agent")))  # the one that knows which certificates are good
-    return [practice_lock.SANDBOX, "-D", "GATE=", "-p", profile, *argv]
+    return fence_mac.by_rules(profile, argv, GATE="")
 
 
 def start(run):
     folder, sign_in = os.path.realpath(run["folder"]), os.path.realpath(os.path.expanduser(SIGN_IN))
-    settings, state = f"{folder}/devin/devin", f"{folder}/tmp/data/devin"  # the settings are where it can't write
-    for path in (f"{settings}/cli", state, f"{folder}/tmp/home"):
+    own, state = f"{folder}/devin/devin", f"{folder}/tmp/data/devin"  # its settings are where it can't write
+    for path in (f"{own}/cli", state, f"{folder}/tmp/home"):
         os.makedirs(path, exist_ok=True)
     os.symlink(sign_in, f"{state}/credentials.toml")  # no copy of it stays with a run that is kept
     apart = [f"{do}({path})" for do in ("Read", "Write") for path in (f"{folder}/tmp/**", f"{folder}/devin/**", sign_in)]
-    with open(f"{settings}/config.json", "w", encoding="utf-8") as f:
+    with open(f"{own}/config.json", "w", encoding="utf-8") as f:
         json.dump({"version": 1, "shell": {"setup_complete": True}, "auto_update": False, "subagents_enabled": False, "attribution": False,
                    "read_config_from": dict.fromkeys(OTHERS, False),
                    "permissions": {"allow": ["exec", "Read(/**)", "Write(/**)"], "deny": ["web_search", "webfetch", "Fetch(*)", "mcp__*", *apart]}}, f)
@@ -63,7 +65,7 @@ def start(run):
              "You have no shell and no web here: use only your read, grep, find, edit and write tools. Work alone. "
              # task.md says it too, and once it still wrote its ending somewhere else
              f'To finish, write the file {folder}/job/said.jsonl, at that path and no other: one JSON object per line, ending with exactly one "end" or "ask", as task.md shows.')
-    argv = [os.path.realpath(shutil.which("devin") or "/opt/homebrew/bin/devin"), "--config", f"{settings}/config.json", "--permission-mode", "accept-edits",
+    argv = [os.path.realpath(shutil.which("devin") or "/opt/homebrew/bin/devin"), "--config", f"{own}/config.json", "--permission-mode", "accept-edits",
             "--respect-workspace-trust", "false", "--model", MODEL, "-p", "--", words]
     env = {k: os.environ[k] for k in KEEP if k in os.environ}
     env.update(PATH="/usr/bin:/bin:/usr/sbin:/sbin", HOME=f"{folder}/tmp/home", TMPDIR=f"{folder}/tmp", XDG_CONFIG_HOME=f"{folder}/devin",

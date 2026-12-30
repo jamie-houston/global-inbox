@@ -90,7 +90,7 @@ def card_row(c, machine, thread, now, takes=road.VERSION):
         return {"id": c["id"], "rec": True, "private": True, "machine": machine, "at": iso(c["at"]), "until": c["until"]}
     return {"id": c["id"], "rec": True, "private": False, "machine": machine, "at": iso(c["at"]), "until": c["until"],
             "kind": c.get("ask") or "write", "title": c.get("title"), "text": c.get("text", ""), "short": cards.gist(c.get("text")), "size": cards.size({**c, "kind": "plan" if c.get("ask") == "plan" else "question"}, c.get("plan")), "choices": c.get("choices") or [],
-            "recommended": c.get("recommended"), "summary": c.get("summary") or [], "project": c.get("project"), "plan": bool(c.get("plan")), **({"heard": c["heard"]} if c.get("heard") else {}), **({"quiet": True} if c.get("quiet") else {}), **({"looked": c["looked"]} if c.get("looked") else {}),
+            "recommended": c.get("recommended"), "summary": c.get("summary") or [], "project": c.get("project"), "plan": bool(c.get("plan")), **({"heard": c["heard"]} if c.get("heard") else {}), **({"quiet": True} if c.get("quiet") else {}), **({"first": c["first"]} if c.get("first") else {}), **({"looked": c["looked"]} if c.get("looked") else {}),
             "thread": topics.spoken(thread),
             # the person spoke last, within a day: a session has it, so it isn't in the number (as `task-session cards` has it)
             "waiting": said.owed(thread, now), "replied": said.replied(thread),

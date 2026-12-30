@@ -11,6 +11,8 @@ HOME = os.path.expanduser("~")
 MADE = f"{HOME}/.local/share/overview"
 RECORD, BEFORE = f"{MADE}/made.json", f"{MADE}/claude-settings.before.json"
 PANEL = f"{HOME}/.config/herdr-app/mods/task-list"
+DETAILS = f"{HOME}/.config/herdr-app/mods/view-details"  # the tab where a card opens large
+PANELS = {PANEL: "task-list", DETAILS: "view-details"}
 HERDRS = ("gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json")  # Herdr writes these into every panel's folder
 CLAUDE = f"{HOME}/.claude/settings.json"
 SETTINGS = f"{HOME}/.config/gi/settings.json"
@@ -119,16 +121,18 @@ def ours(path):
 
 
 def install():
-    panel = {f"{PANEL}/{n}": read(f"{HERE}/screens/task-list/{n}") for n in sorted(os.listdir(f"{HERE}/screens/task-list"))  # read through links:
-             if n not in HERDRS and not n.startswith(".")}  # Herdr follows none out of a panel's folder
+    panel = {f"{at}/{n}": read(f"{HERE}/screens/{name}/{n}") for at, name in PANELS.items() for n in sorted(os.listdir(f"{HERE}/screens/{name}"))
+             if n not in HERDRS and not n.startswith(".")}  # read through links: Herdr follows none out of a panel's folder
     settings, wrong = claude_settings()
     if wrong:
         stop([wrong])
     if not has_hook(settings) and not os.access(os.path.realpath(CLAUDE) if os.path.lexists(CLAUDE) else HOME, os.W_OK):
         stop([f"{short(CLAUDE)} can't be written. Something else manages it: see 'If something goes wrong' in README.md"])
     in_the_way = []
-    if os.path.islink(PANEL) or not made["files"] and os.path.isdir(PANEL) and set(os.listdir(PANEL)) - set(HERDRS):
-        in_the_way.append(f"{short(PANEL)} is there and isn't ours")
+    for at in PANELS:
+        ran = any(os.path.dirname(p) == at for p in made["files"])
+        if os.path.islink(at) or not ran and os.path.isdir(at) and set(os.listdir(at)) - set(HERDRS):
+            in_the_way.append(f"{short(at)} is there and isn't ours")
     for path, to in LINKS.items():
         if os.path.lexists(path) and not ours(path) and not (os.path.islink(path) and os.readlink(path) == to):
             in_the_way.append(f"{short(path)} is there and isn't ours")
@@ -200,8 +204,9 @@ def remove():
             os.remove(path)
         elif os.path.lexists(path):
             left.append(path)
-    if os.path.isdir(PANEL) and not set(os.listdir(PANEL)) - set(HERDRS):
-        shutil.rmtree(PANEL)
+    for at in PANELS:
+        if os.path.isdir(at) and not set(os.listdir(at)) - set(HERDRS):
+            shutil.rmtree(at)
     if made["hook"] and has_hook(settings):
         groups = settings["hooks"]["SessionStart"]
         for g in [g for g in groups if any(h.get("command") == HOOK for h in g.get("hooks", []))]:

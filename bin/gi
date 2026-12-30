@@ -948,8 +948,9 @@ def views_shown(record):
 
 def push_list(record, address):
     """What the server's check `phone-waiting` needs for the push that opens the page: the cards that can be answered there, each by its
-    id, since when and put off until when; and when the person last used a machine that says so. No words, and no private card."""
-    cards = [[c.get("heard") or c["id"], int(datetime.datetime.fromisoformat(c["at"]).timestamp()), int(c.get("until") or 0)]
+    id, since when and put off until when; and when the person last used a machine that says so. No words, and no private card.
+    A plan's card that was made again goes by the id it began with, so it is told once."""
+    cards = [[c.get("heard") or c.get("first") or c["id"], int(datetime.datetime.fromisoformat(c["at"]).timestamp()), int(c.get("until") or 0)]
              for c in for_phone(record)["cards"] if not c["private"] and not c.get("waiting") and not c.get("quiet")]
     return {"url": address, "cards": cards, "touched": max((c.heard["touched"] for c in copies(record) if c.heard.get("touched") is not None), default=None)}
 

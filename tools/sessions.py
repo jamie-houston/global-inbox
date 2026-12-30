@@ -124,9 +124,66 @@ def pane_of(terminal):
     return None
 
 
+# A session that Start began without a tab has two labels: STARTED, which holds what its tab is called, and OPENED once the person opened it.
+STARTED, OPENED = "overview", "overview-opened"
+
+
+def start_hidden(name, folder, argv):
+    """Start it without a tab. -> its terminal. `show` and `in_sight` give it one, and it goes on when what started it ends."""
+    own = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:20] or "session"
+    return json.loads(run(["hc", "run", "--bg", "--no-parent", "--json", "--name", f"{own}-{os.urandom(3).hex()}", "--cwd", folder,
+                           "--label", f"{STARTED}={' '.join(name.split())[:40]}", *argv]))["address"]
+
+
+def begun(t):
+    """The id of the session that `start_hidden` began in this terminal, or None."""
+    argv = t.get("argv") or []
+    own = argv[:argv.index("--")] if "--" in argv else argv
+    return own[own.index("--session-id") + 1] if STARTED in (t.get("labels") or {}) and "--session-id" in own[:-1] else None
+
+
+def opened(t):
+    """Did the person open this one? Then only they close it."""
+    return OPENED in (t.get("labels") or {})
+
+
+def called(address):
+    """What the tab of a session that Start began is called, or None for any other terminal."""
+    return (terminal(address).get("labels") or {}).get(STARTED)
+
+
+def tab_of(terminal):
+    """The tab this terminal is in, or None."""
+    return next((tab for space in json.loads(run(["herdr-app", "ls"]))["spaces"] for tab in space["tabs"]
+                 if any(t["terminal"] == terminal for t in tab["terminals"])), None)
+
+
+def give_tab(terminal, name=None):
+    """A tab for one that has none. Herdr calls it after the terminal; `name`: what it is called instead."""
+    herdr("terminal.keep", terminal=terminal, place="tab")
+    for _ in range(20 if name else 0):  # Herdr answers before the tab is there
+        tab = tab_of(terminal)
+        if tab:
+            herdr("tab.rename", id=tab["id"], name=name)
+            return
+        time.sleep(0.1)
+
+
+def in_sight(terminal):
+    """A tab for one that is stuck without one. Herdr shows a new tab at once, so the one that was in front is put back there."""
+    front = next((tab["id"] for space in json.loads(run(["herdr-app", "ls"]))["spaces"] if space["active"] for tab in space["tabs"] if tab["active"]), None)
+    give_tab(terminal, called(terminal))
+    if front:
+        herdr("tab.select", id=front)
+
+
 def show(terminal):
+    """In front, with a tab if it has none. One that Start began is the person's from then on."""
+    name = called(terminal)
     if not pane_of(terminal):
-        herdr("terminal.keep", terminal=terminal, place="tab")
+        give_tab(terminal, name)
+    if name:
+        label(terminal, f"{OPENED}=1")
     if FOCUS:
         herdr("agent.focus", terminal=terminal)
 
