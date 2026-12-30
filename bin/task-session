@@ -885,8 +885,12 @@ def not_right(mid, words, new_id=None, later=None):
 
 def waiting_reports(log=None):
     """What waits for the front desk: reports no desk took, and the user's words on a finished one."""
-    return [m for m in (said_log() if log is None else log)
-            if (m["kind"] == "report" and m["held"] or m.get("on_report")) and not m["sent"] and not m["over"] or takes_work(m) or sent_waits(m)]
+    found = said_log() if log is None else log
+    topics = {t["id"]: t for t in topics_work().values()} if any(m.get("handed") and not m["over"] for m in found) else {}
+    # a Start that was handed over stays after it was typed, so a new desk finds it too, until something takes the topic
+    return [m for m in found
+            if (m.get("handed") in topics and record_topics.handed_waits(topics[m["handed"]], m) if m.get("handed") else
+                (m["kind"] == "report" and m["held"] or m.get("on_report")) and not m["sent"] and not m["over"] or takes_work(m) or sent_waits(m))]
 
 
 def silent(m):
@@ -4897,7 +4901,7 @@ def page_press(press, broke, later):
         if any(p.get("ev") == "press" and p.get("do") == "start" and p.get("card") == press["card"] and p.get("id") in done
                for copy in hub.copies(book().record) for p in copy.events):
             return "moved"  # one was started a moment ago, and its session may not be in the record yet
-        topic_start(name)
+        topic_start(name, later=later)
         return None
     if do == "show-plan":  # as the Mac's button does it: `planCard` in Overview's lib.js
         with locked():
@@ -5038,7 +5042,7 @@ def tell_talk(m):
 
 TOPICS = "topics.jsonl"  # where topics were kept before they were in the record, and where `back topics` puts them for an older version
 TOPICS_BACK = "topics.back"  # while this is there, an older version uses that file and sessions.json: they are left alone, and nothing is looked at
-TOPIC_VERBS = ("describe", "say", "note", "start", "new", "join", "add", "done", "reopen", "step", "steps", "order", "blocked", "unblock", "queue", "take-in", "seen", "put", "ask", "make", "unfile", "change", "room", "ok", "not-right", "result", "picture", "more")
+TOPIC_VERBS = ("describe", "say", "note", "start", "start-here", "new", "join", "add", "done", "reopen", "step", "steps", "order", "blocked", "unblock", "queue", "take-in", "seen", "put", "ask", "make", "unfile", "change", "room", "ok", "not-right", "result", "picture", "more")
 BUILDS = ("impl", "task", "unattended")  # the kinds of session that take up a topic's next step without being told which
 ON_TASK = "on_task.json"  # not in state.json, which an older version's check knows key by key
 LOOKED = "looked.json"  # {session: [state, since when]}: a change between works and idle that hasn't lasted long enough to be written
@@ -6525,8 +6529,15 @@ def topic_note(words, note):
     return text
 
 
-def topic_start(words):
-    """The button under a reply that says something needs work: a session on this topic, in the project's folder."""
+def handed_over(t, log=None):
+    """The Start of this topic that the front desk was handed and nothing has taken yet (`handed_waits` in core/topics.py), or None."""
+    return next((m for m in (book().log() if log is None else log) if m.get("handed") == t["id"] and record_topics.handed_waits(t, m)), None)
+
+
+def topic_start(words, here=False, later=None):
+    """Start, on a topic: the front desk is handed it, by the road of Not right: saved first, then typed, so with the desk closed it
+    waits in the record. By itself (`ALONE`) there is no desk, and `here` is the user's "Start it here": then a session opens in a tab,
+    in the project's folder. `later`: as `topic_say`'s."""
     name = known_topic(words)
     if in_session():
         raise Stop(f"only {OWNER} starts one from a topic's page")
@@ -6547,12 +6558,34 @@ def topic_start(words):
     key = record_topics.step_key(step) if step else None
     what = ("to make a plan for it" if kind == "plan" else f"for step {key}" if key else "")
     message = (f'{Owner} pressed Start on the topic "{t["title"]}"{", " + what if what else ""}. Run `task-session topic {name}` for where it stands.'
-               + (f"\nWhat they were told needs doing: {needs[1]}" if needs else "")
-               + ("\nThe skill `overview` says how you ask, report and take a step here: use it." if ALONE else "")
-               + f"\nThen say in a few lines what you will do, and wait for {OWNER} to say go.")
+               + (f"\nWhat they were told needs doing: {needs[1]}" if needs else ""))
+    if not (here or ALONE):
+        return hand_over(name, t, message, later)
+    message += (("\nThe skill `overview` says how you ask, report and take a step here: use it." if ALONE else "")
+                + f"\nThen say in a few lines what you will do, and wait for {OWNER} to say go.")
     term = app.new_tab(t["title"], folder, [launch(), kind, "--project", t["project"] or "none", "--topic", name, *(["--step", key] if key else []),
                                         "--session-id", str(uuid.uuid4()), "--", message])
+    waiting = handed_over(t)
+    if waiting:  # the user took it over: the desk leaves it
+        note_passed(waiting["id"], "over")
     return f"started a session on {name} ({term})"
+
+
+def hand_over(name, t, message, later):
+    message += ("\nStart it in the background, without a tab and without asking for a go; no approved plan: a plan first. "
+                "It waits here until a session is on the topic.")
+    if private_rules.names_private(message):
+        raise Stop("what would be sent names a private note, so it isn't sent")
+    with locked("topics.lock"):  # two presses at once are one
+        if handed_over(t):
+            return "handed over already"
+        new = said_line("discuss", message, project=t["project"], mark=message.split("\n")[0], private=False,
+                        topic=name, on_topic=t["id"], on_report=t["id"], handed=t["id"])
+        book().add(new)
+    if later is not None:
+        later["typed"].append(lambda: to_front_desk(new["id"], message))
+        return "on its way"
+    return "The front desk has it." if to_front_desk(new["id"], message) else "Saved: the front desk gets it when it opens."
 
 
 def blocks_over():
@@ -7997,8 +8030,8 @@ def topic_command(a):
         return topic_note(a.words[1], " ".join(a.words[2:]))
     if verb == "desk":
         return talk_to_desk(rest)
-    if verb == "start":
-        return topic_start(rest)
+    if verb in ("start", "start-here"):
+        return topic_start(rest, here=verb == "start-here")
     if verb in ("step", "steps", "blocked", "put", "more") and len(a.words) < {"step": 4, "steps": 3, "blocked": 2, "put": 3, "more": 3}[verb]:
         raise Stop({"step": "say which topic, step and what: task-session topic step NAME N done", "steps": "say which topic and note: task-session topic steps NAME NOTE",
                     "blocked": 'say which topic and why: task-session topic blocked NAME "why"', "put": "say which message and topic: task-session topic put ID NAME", "more": 'say which talk and what: task-session topic more ID "words"'}[verb])
@@ -8493,7 +8526,7 @@ def main(argv):
             return 0
         if a.cmd == "topic":  # its own lock around a change, which checks first and then adds
             # `say` takes the lock itself, only while it writes: typing into a session can take minutes
-            with locked("topics.lock") if a.words[0] in TOPIC_VERBS and a.words[0] not in ("say", "note", "start", "ask", "change", "more") and not (a.words[0] == "add" and (a.off or names_item(" ".join(a.words[2:])))) else contextlib.nullcontext():
+            with locked("topics.lock") if a.words[0] in TOPIC_VERBS and a.words[0] not in ("say", "note", "start", "start-here", "ask", "change", "more") and not (a.words[0] == "add" and (a.off or names_item(" ".join(a.words[2:])))) else contextlib.nullcontext():
                 print(topic_command(a))
             return 0
         if a.cmd == "answer-run":  # started by `topic say`, apart from it

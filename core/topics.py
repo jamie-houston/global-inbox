@@ -535,6 +535,12 @@ def all_ok(topics, until, ids):
     return signs, [t for t in open_still if t not in signs]
 
 
+def handed_waits(t, m):
+    """A Start the front desk was handed (the message `m`) that nothing has taken: not dealt with, and since then no session began on
+    the topic, nor was it finished or put off."""
+    return not m["over"] and max(t["begun"], t["finished"] or 0, (t["blocked"] or {}).get("at") or 0) <= m["at"]
+
+
 def stands(t, now, today_done):
     """(where it stands, the line that says why, what words the line is made of or None). `t`: from `work`, with its open `cards`.
     `today_done(id)`: is that topic done? One that is asked something, or being worked on, isn't Done whatever its steps say."""
@@ -544,7 +550,8 @@ def stands(t, now, today_done):
     stuck = next((e for e in live if e["state"] == "waits"), None)
     step = lambda e: next((s for s in t["steps"] if s["id"] == e.get("step")), None)
     works = max((e for e in active if e["state"] == "works"), key=lambda e: (bool(step(e)), since(e)), default=None)  # the last to begin, one on a step first
-    if t["finished"] and not (asks or stuck or t.get("change") or works or any(since(e) > t["finished"] for e in active)):
+    handed = t.get("handed")
+    if t["finished"] and not (handed or asks or stuck or t.get("change") or works or any(since(e) > t["finished"] for e in active)):
         last = (t["counts"] or t["reports"] or [None])[-1]
         return "done", (last["result"] or gist(last["text"])) if last else "", last
     if asks:
@@ -556,6 +563,8 @@ def stands(t, now, today_done):
         return "needs", "Your change to the plan isn't read yet", None
     if works:
         return "works", step(works), None
+    if handed:
+        return "planned", "Handed over to the front desk" if handed["sent"] else "Handed over: the front desk gets it when it opens", None
     r = t["room"] if t["room"] and (t["room"]["is"] == "runs" and not t["room"].get("dead") or t["begun"] <= t["room"]["at"]) else None  # a session that begins on it takes it over
     if r and r["is"] == "runs" and not r.get("dead"):
         return "works", "It is being looked at, as there was room", None
@@ -745,6 +754,10 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
     link, by_id = for_task(topics.values()), {t["id"]: t for t in topics.values()}
     threads = said.talk([m for m in log if not answers.untold(m)], now)
     loose, texts = {}, {m["id"]: m["text"] for m in log}
+    for m in log:
+        t = m.get("handed") and by_id.get(m["handed"])
+        if t and handed_waits(t, m):
+            t["handed"] = m
     agreed = {c["said"] for c in card_lines.values() if c.get("ask") == "plan" and is_yes(texts.get(c["said"]), c.get("plan"))
               and not ASKED.search(texts.get(c["said"]) or "") or room.asks(c) and is_yes(texts.get(c["said"]))}  # a yes makes it Planned: nobody has to take it, unless it asked something
     # The same for an "Approved" from before its card was in the record: nothing says which card it answered, but Plan has been ticked since.
@@ -836,6 +849,8 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             words = cover(out_of, out_of.get("text") or "") if out_of else ""
             project(label)["topics"][-1].update(ended=t["finished"], signed=t["ok"] if t["ok"] >= t["finished"] else 0, came_out=out_of and {
                 "text": words, "see": out_of.get("see") or "" if words == out_of.get("text") else "", "at": out_of["at"]})
+        if t.get("handed"):
+            project(label)["topics"][-1]["handed"] = True  # no second Start
         if state == "blocked":
             project(label)["topics"][-1]["waiting"] = waiting  # what its line says, as facts: a line can't be read back
         if card_off:

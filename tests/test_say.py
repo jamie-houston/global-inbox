@@ -249,7 +249,7 @@ class Words(Talk):
         real = ts.app.new_tab
         self.addCleanup(setattr, ts.app, "new_tab", real)
         ts.app.new_tab = lambda name, folder, argv, focus=True: opened.append(argv) or "t9"
-        self.assertEqual(ts.topic_start("search"), "started a session on search (t9)")
+        self.assertEqual(ts.topic_start("search", here=True), "started a session on search (t9)")
         argv = opened[0]
         self.assertEqual((argv[1], argv[argv.index("--topic") + 1]), ("impl", "search"))
         self.assertIn("run the tests", argv[-1])
@@ -323,7 +323,7 @@ class Private(Talk):
         self.does(reply="No.\n\nNEEDS WORK: read private/lighthouse.md")
         self.writes()
         self.answered()
-        ts.topic_start("search")
+        ts.topic_start("search", here=True)
         self.assertNotIn("lighthouse", " ".join(opened[0]))
 
     def test_no_follow_up_goes_on_after_a_private_reply(self):
