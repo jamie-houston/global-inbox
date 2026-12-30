@@ -375,12 +375,13 @@ const phoneViews = (() => {
   function everything() {
     const things = thingsOf(data), waits = things.filter((x) => x.id.startsWith("wait:")), row = (t) => taskItem(t, false);
     const once = new Set(things.filter((x) => x.what === "task").map((x) => x.raw.id)), rest = tasks().filter((t) => !t.needs && !putOff(t) && once.has(t.id)); // a question stands for its task
-    const mine = rest.filter((t) => t.state !== "backlog"), back = rest.filter((t) => t.state === "backlog"), { asks, due } = needsMe(waits.length > 0);
+    const stopped = projects().flatMap((p) => p.topics.filter((t) => t.state === "stopped" && !t.taking));
+    const mine = rest.filter((t) => t.state !== "backlog"), back = rest.filter((t) => t.state === "backlog"), { asks, due } = needsMe(waits.length + stopped.length > 0);
     // by where they stand, as on the Mac: fifty at first, over all of them
     const states = Object.keys(rules.TASK_STATES), inOrder = [...mine].sort((a, b) => states.indexOf(a.state) - states.indexOf(b.state)), by = (s) => inOrder.filter((t) => t.state === s);
     const todo = () => capped("rest", inOrder, (t) => [...(by(t.state)[0] === t ? [sect(`rest:${t.state}`, `${rules.TASK_STATES[t.state]} · ${by(t.state).length}`, 0)] : []), row(t)]).flat();
     return [...asks, ...(waits.length ? [sect("waits", `Waits for you ${ON_MAC}`, waits.length), ...waits.map((x) => line(x, { ...rules.PLAIN, group: "none" }))] : []),
-      ...due, ...(noTasks() ? [empty(noTasks())] : []), ...taskFold("rest", "All other tasks", inOrder, back, row, todo)];
+      ...due, ...(stopped.length ? [sect("stopped", `Stopped · ${stopped.length}`, 0), ...stopped.map((t) => topicLine(t))] : []), ...(noTasks() ? [empty(noTasks())] : []), ...taskFold("rest", "All other tasks", inOrder, back, row, todo)];
   }
 
   /** All of All projects under its name: what wasn't used is on top whatever is pressed, and what is folded is under it. */

@@ -177,3 +177,33 @@ test("after two draws in a row that Herdr broke off, what is unfolded folds, and
   assert.match(p.text(), /^▸ Waiting/m);
   assert.equal(p.view.cut, 0);
 });
+
+test("All projects: a stopped topic stands under what needs the user, with Reopen session", async () => {
+  const p = await tab(world({ items: [ask(1)] }));
+  p.view.sized(400, p.cx); p.view.pick = null; p.click("project-all"); await p.settle();
+  const text = p.text();
+  assert.match(text, /^Stopped · 1$/m);
+  assert.ok(text.indexOf("Question 1?") < text.indexOf("Stopped · 1"), "after what is asked");
+  assert.deepEqual(p.names(), ["broken-one"]);
+  const before = globalThis.fake.ran.length;
+  p.click("live-s-broken"); await p.settle();
+  assert.deepEqual(globalThis.fake.ran.slice(before).map(([, a]) => a).find((a) => a[0] === "resume"), ["resume", "s-broken"]);
+  p.click("topic-broken-one");
+  assert.equal(p.view.topics.open, "broken-one");
+});
+
+test("All projects: a topic whose answer the front desk is about to take isn't called stopped yet", async () => {
+  const now = world({ items: [ask(1)] });
+  now["projects-at-a-glance"].projects.flatMap((p) => p.topics).filter((t) => t.state === "stopped").forEach((t) => { t.taking = true; });
+  const p = await tab(now);
+  p.view.sized(400, p.cx); p.view.pick = null; p.click("project-all"); await p.settle();
+  assert.doesNotMatch(p.text(), /Stopped/);
+});
+
+test("a project's page: what is in progress with nothing running has a group of its own", async () => {
+  const works = (name, more) => ({ ...wait(name, null), state: "works", line: "x", ...more });
+  const p = await page({ more: [works("done-its-part", { quiet: true })] }), text = p.text();
+  assert.match(text, /^In progress · 1$/m);
+  assert.match(text, /^Open, not running · 1$/m);
+  assert.deepEqual(p.names(), ["broken-one", "worker-repairs", "done-its-part"]);
+});

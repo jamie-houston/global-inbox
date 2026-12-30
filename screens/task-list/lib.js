@@ -1322,6 +1322,7 @@ function messageCard(data, pick, now) {
 
 const STAND_DOT = { needs: "red", stopped: "red", works: "green", blocked: "yellow", planned: "ring", idea: "ring", done: "ring", signed: "ring" };
 const NONE = "No project";
+const QUIET = "Open, not running";
 const SESSION_WORDS = { works: "working", waits: "waits for you", idle: "idle", paused: "paused", ended: "ended" };
 const doneOf = (p) => `${p.done} of ${p.topics.length} done`;
 const stepsOf = (t) => (t.steps.length && t.state !== "done" ? `${t.steps.filter((s) => s.done).length} of ${t.steps.length} steps` : "");
@@ -1493,12 +1494,15 @@ export const topicsOf = (data, lines) => new Set((data.cards?.items ?? []).filte
 export function projectView(data, key, shows = () => true) {
   const p = projectsShown(data, shows).find((x) => keyOf(x) === key);
   if (!p) return null;
-  const open = data.open ?? Object.keys(data.stands), of = (state) => p.topics.filter((t) => t.state === state);
+  const open = data.open ?? Object.keys(data.stands);
+  // in progress with nothing running is a group of its own, after what runs
+  const of = (group) => p.topics.filter((t) => (t.state === "works" && t.quiet ? "quiet" : t.state) === group);
+  const names = Object.entries(data.stands).flatMap(([state, word]) => (state === "works" ? [[state, word], ["quiet", QUIET]] : [[state, word]]));
   // the rows are made when they are drawn: most groups are folded, and one can have a hundred topics
-  const groups = Object.entries(data.stands).map(([state, word]) => ({
-    state, name: word, n: of(state).length, open: open.includes(state), tail: stateTail(state, of(state)), waits: state === "blocked" ? () => waitRows(p.topics) : null,
+  const groups = names.map(([state, word]) => ({
+    state, name: word, n: of(state).length, open: open.includes(state === "quiet" ? "works" : state), tail: stateTail(state, of(state)), waits: state === "blocked" ? () => waitRows(p.topics) : null,
     made: null,
-    get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, ...timedRow(t, state), dot: STAND_DOT[state], nr: state === "planned" && p.queue ? n + 1 : 0,
+    get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, ...timedRow(t, t.state), dot: STAND_DOT[t.state], nr: state === "planned" && p.queue ? n + 1 : 0,
       live: sessionRows(t.sessions, []).live.map((e) => ({ ...e, state: SESSION_WORDS[t.sessions.find((x) => x.id === e.id).state] })) }))); },
   })).filter((g) => g.n);
   return { key: keyOf(p), name: p.project ?? NONE, count: p.topics.length ? doneOf(p) : "", cards: p.cards, sessions: sessionRows(p.sessions, []),
