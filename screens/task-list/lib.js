@@ -1496,7 +1496,7 @@ const waitRows = (topics) => waitGroups(topics).map(({ name, rows }) => ({ name,
 /** Sessions as rows: {live, earlier}; each has its words and either a button (`args` for `task-session`) or a note in its place. */
 function sessionRows(sessions, steps) {
   const step = (e) => { const s = e.step === null || e.step === undefined ? null : steps.find((x) => x.n === e.step); return s ? `“${s.name}”` : ""; };
-  const row = (e) => ({ id: e.id, name: e.name, on: e.state === "works" || e.state === "waits",
+  const row = (e) => ({ id: e.id, name: e.name, on: e.state === "works" || e.state === "waits", ...(e.private && { private: true }),
     words: [SESSION_WORDS[e.state] ?? e.state, step(e) && `on ${step(e)}`, e.role && e.role !== e.name && `(${e.role})`].filter(Boolean).join(" "),
     button: e.button ?? null, args: e.args ?? null, note: e.note ?? "" });
   const live = (e) => ["works", "waits", "idle"].includes(e.state);
@@ -1514,7 +1514,7 @@ export function newsList(data, shows = () => true, open = null, page = null) {
 }
 
 /** What a topic's button runs, by its id in `core/buttons.py`; `days`: of Put off. One that goes to a session brings its own. */
-function topicCommand(t, b, now, days) {
+export function topicCommand(t, b, now, days) {
   const topic = (...more) => ["topic", ...more.slice(0, -1), "--", more.at(-1), t.name];
   switch (b.id) {
     case "start": case "done": case "reopen": case "unblock": case "room": return topic(b.id);
@@ -1706,3 +1706,69 @@ export function ageWords(ms) {
 
 /** A task list with no long text, small enough to keep between openings of the tab. */
 export const lean = (board) => ({ ...board, columns: Object.fromEntries(Object.entries(board.columns).map(([k, l]) => [k, l.map(({ description, fields, folder, note, ...t }) => t)])) });
+
+// --- bigger cards: what stands on one, without opening it. Which buttons a thing has is still `core/buttons.py`'s ---
+
+export const READ = "Read it", CARD_MORE = "More";
+export const CARDS_MOST = 30; // on one page; what comes after stays lines, as Herdr breaks off a long draw
+export const CARD_WORDS = { narrow: 64, wide: 100 }; // letters that fit whole in a card's two rows, in the column and wider
+
+/** Are these all the words, and do they fit? In doubt: no. */
+export function wholeWords(text, most) {
+  const s = String(text ?? "").replaceAll("**", "").trim();
+  return !!s && s.length <= most && !s.includes("\n") && !s.includes("](");
+}
+
+/** A card's buttons, from the thing's `buttons`: those in sight, less a box and what stands beside it, then "More". Where a press would
+ *  be a yes to words that aren't in sight (`plan`, a small change, not `whole`): "Read it" and Put off only. */
+export function cardButtons(buttons, { plan = false, whole = true } = {}) {
+  const show = buttons?.show ?? [], inSight = show.filter((b, n) => !("box" in b) && !(n && "box" in show[n - 1]));
+  const yes = inSight.some((b) => b.id === "approve" || (b.id === "answer" && /^approve/i.test(b.value)));
+  if (plan || yes || !whole) return [{ id: "read", label: READ }, ...inSight.filter((b) => b.id === "off")];
+  return [...inSight, ...(buttons?.more?.length ? [{ id: "more", label: CARD_MORE }] : [])];
+}
+
+/** What a card's button is on the opened card: the same answer or button there, by what it runs. */
+export function onOpened(c, b) {
+  const action = b.id === "doing" ? "alone" : ACTIONS[b.id] ?? b.id;
+  return [...(c.answers ?? []), ...(c.standard ?? []), ...(c.rows?.show ?? [])]
+    .find((a) => (a.action === "request" ? a.value === b.id : a.action === action && (b.id !== "answer" || a.value === b.value)));
+}
+
+const cardIndex = (data, glance) => {
+  const secret = (glance?.projects ?? []).flatMap((p) => p.topics).filter((t) => t.private !== false);
+  return {
+    cards: new Map((data.cards?.items ?? []).map((i) => [i.id, i])), board: new Map(boardTasks(data.board).map((t) => [t.id, t])),
+    questions: new Map((data.questions ?? []).map((q) => [q.id, q])), topics: new Set(secret.flatMap((t) => [t.id, t.name])), tasks: new Set(secret.flatMap((t) => t.tasks ?? [])),
+  };
+};
+const fits = (buttons, most) => (buttons.show ?? []).filter((b) => b.id === "answer").map((b) => b.label).join("  ").length <= most;
+const aTask = (buttons) => ({ show: (buttons?.show ?? []).map((b) => (NAMED[b.id] ? { ...b, label: NAMED[b.id] } : b)), more: buttons?.more ?? [] });
+
+/** The line `pick` as a card: {buttons, key: what a press of it is busy under, closes, title: its words whole, or null}; null: it stays a
+ *  line, as everything private does and what has no button. A question or plan that doesn't say it is ordinary is taken as private. */
+export function cardThing(data, glance, pick, most) {
+  const at = perDraw("cards.index", () => cardIndex(data, glance)), id = pick.slice(2);
+  const made = (buttons, more, how = {}) => (buttons?.show?.length || buttons?.more?.length ? { buttons: cardButtons(buttons, how), title: null, ...more } : null);
+  const task = (t) => made(aTask(t.buttons), { key: t.id, closes: t.id });
+  if (pick.startsWith("c:")) {
+    const i = at.cards.get(id), ask = i?.kind === "question" || i?.kind === "plan";
+    if (!i || (ask && i.private !== false) || at.topics.has(i.topic) || at.tasks.has(i.title)) return null;
+    const key = i.key ?? i.task ?? pick, closes = i.task ?? undefined;
+    if (i.kind === "task" || i.kind === "step") return i.request ? made(i.buttons, { key, closes }, { whole: wholeWords(i.title, most) }) : made(aTask(i.buttons), { key, closes });
+    const whole = !ask || (wholeWords(i.text, most) && !i.summary?.length && !i.thread?.length && !i.pics && !i.see && fits(i.buttons ?? {}, most));
+    return made(i.buttons, { key, closes, title: ask && whole ? i.text.replaceAll("**", "").trim() : null }, { plan: i.kind === "plan", whole });
+  }
+  if (pick.startsWith("q:")) {
+    const q = at.questions.get(id), t = q && (data.queue ?? []).find((x) => x.id === q.task);
+    if (!q) return null;
+    const whole = wholeWords(q.title, most) && (!q.text || q.text === q.title) && !t?.report && !t?.proof && fits(q.buttons ?? {}, most);
+    return made(q.buttons, { key: t?.attrs?.ref ?? q.task, closes: `gi:${q.task}`, title: whole ? q.title : null }, { plan: q.kind === "plan", whole });
+  }
+  if (pick.startsWith("b:")) {
+    const t = at.board.get(id);
+    if (!t || at.tasks.has(t.title) || t.state === "done" || tickOf(data, t.id)) return null;
+    return t.request ? made(t.buttons, { key: t.id, closes: t.id }, { whole: wholeWords(t.title, most) }) : task(t);
+  }
+  return null;
+}

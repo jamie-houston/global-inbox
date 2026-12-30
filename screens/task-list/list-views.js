@@ -267,7 +267,11 @@ export class Views extends Saved {
   line(x, r) {
     const view = this.view, right = [r.on, r.side].filter(Boolean).join(" · ");
     if (x.out) return this.over(x, r, right);
-    if (x.open) return view.topics.row(`view-${x.id}`, !!x.open.name && view.there?.topic === x.open.name, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => view.topics.show(x.open.name, cx, x.open.key));
+    if (x.open) {
+      const on = !!x.open.name && view.there?.topic === x.open.name;
+      return (view.asCards && x.what === "topic" && view.topics.topicCard(x.open.name, x.open.key, { dot: lib.STAND_DOTS[x.status], title: r.title, line: r.sub, side: right, on }))
+        || view.topics.row(`view-${x.id}`, on, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => view.topics.show(x.open.name, cx, x.open.key));
+    }
     const dot = x.what === "task" ? { works: "green", blocked: "yellow", needs: "red" }[x.status] ?? "grey" : x.what === "result" ? "green" : x.what === "message" ? "grey" : "red";
     return view.entry({ row: { id: x.pick, dot, title: r.title, sub: r.sub, right, ...(x.size && { note: right }), late: r.late, closes: x.todoist && `t${x.todoist}` } });
   }

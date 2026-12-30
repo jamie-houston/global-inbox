@@ -22,7 +22,8 @@ export function itemsView(held, { got, error } = {}, now = Date.now()) {
     const id = i.ref.slice(i.ref.indexOf(":") + 1), url = /^https?:\/\//.test(i.url ?? "") ? i.url : "";
     if (!i.seen) return { ref: i.ref, title: id, says: "", id: "", url, dot: "grey", when: "" };
     const gone = i.state === "gone", turn = TURNS[i.turn];
-    return { ref: i.ref, title: i.title || id, says: [gone ? "Gone, or no longer visible to you" : i.says || i.state, [turn, i.why].filter(Boolean).join(": ")].filter(Boolean).join(" · "),
+    const open = !gone && i.state !== "done" && !i.private && !held.find((h) => h.ref === i.ref)?.private;
+    return { ref: i.ref, ...(open && { open }), title: i.title || id, says: [gone ? "Gone, or no longer visible to you" : i.says || i.state, [turn, i.why].filter(Boolean).join(": ")].filter(Boolean).join(" · "),
       id: gone ? "" : `${KINDS[i.kind] ?? i.kind} ${id}`, url, dot: i.turn === "me" ? "red" : i.state === "done" || gone ? "ring" : "grey", when: one ? "" : when(i.seen) };
   });
   const notes = error ? [`These can't be read now: ${error}`] : (got?.problems ?? []).map((p) => `${p.source} can't be read now: ${p.why}.${rows.some((r) => r.says) ? " This is how it was." : ""}`);

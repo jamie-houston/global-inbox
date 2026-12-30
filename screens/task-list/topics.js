@@ -436,6 +436,7 @@ export class Topics {
   row(id, on, dot, title, line, side, press, nr, n) {
     const t = theme();
     this.view.rows += 2;
+    this.view.placed.push(id);
     const name = h_flex().gap(6).items_center().w_full().min_w(0).child(div().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(title));
     if (n) name.child(div().flex_none().px(5).rounded(8).bg(t.selected).text_size(11.5).font_semibold().text_color(t.foreground).child(String(n)));
     const words = v_flex().flex_1().min_w(0).child(name);
@@ -445,6 +446,29 @@ export class Topics {
       .child(words)
       .child(div().flex_none().text_size(12).text_color(t.dim).child(side))
       .on_click((e, cx) => { if (!(e?.click_count > 1)) press(cx); });
+  }
+
+  /** A topic's row as a bigger card; null: it stays a line, as a private or a done one does. `key`: its project's. */
+  topicCard(name, key, { dot, title, line, side, on }) {
+    const view = this.view;
+    if (view.cardsDrawn >= lib.CARDS_MOST) return null;
+    const all = lib.perDraw("cards.topics", () => new Map((this.data?.projects ?? []).flatMap((p) => p.topics.map((x) => [x.name, { ...x, project: p.project }]))));
+    const found = all.get(name);
+    if (!found || found.private !== false || found.state === "done" || !found.buttons?.show?.length) return null;
+    view.cardsDrawn++;
+    view.rows += 1;
+    view.placed.push(`topic-${name}`);
+    const t = theme(), open = (cx) => this.show(name, cx, key);
+    const press = (b) => (cx) => {
+      if (b.id === "read" || b.id === "more") return open(cx);
+      if (b.ask || b.words) { open(cx); this.asking = name; return cx.notify(); }
+      if (this.busy) return;
+      this.working = name;
+      this.run(lib.topicCommand(found, b), cx);
+    };
+    const buttons = this.busy && this.working === name ? [div().py(3).text_size(12).text_color(t.working).child("Working…")]
+      : lib.cardButtons(found.buttons).map((b) => view.cardButton(`topic:${name}`, b.id, b.label, press(b), b.main));
+    return view.bigCard({ head: `topic-${name}`, dot: view.dot(dot), title, line, side, on, open, buttons });
   }
 
   /** The list scrolls; under it what stays in sight: the box to add a task, and a plan's button. */
@@ -594,7 +618,9 @@ export class Topics {
     this.ask(box, line);
     if (line.state === "nothing") box.child(div().p(14).text_size(13).text_color(t.dim).child("Nothing open"));
     const topic = (r, { line = r.line, side = r.side } = {}) => {
-      box.child(this.row(`topic-${r.name}`, view.there?.topic === r.name, r.dot, r.title, line, side, (cx) => this.show(r.name, cx, key), r.nr));
+      const on = view.there?.topic === r.name;
+      box.child((view.asCards && this.topicCard(r.name, key, { dot: r.dot, title: r.title, line, side, on }))
+        || this.row(`topic-${r.name}`, on, r.dot, r.title, line, side, (cx) => this.show(r.name, cx, key), r.nr));
       this.openSessions(box, r);
     };
     const groups = own?.groups ?? [], cards = new Set([...asks, ...others.map((c) => ({ id: `c:${c.id}` }))].map((l) => l.id)), at = lib.topicsOf(view.data, cards);
@@ -853,7 +879,7 @@ export class Topics {
   }
 
   sessions(box, key, { live, earlier }, loose) {
-    const t = theme();
+    const t = theme(), view = this.view;
     const line = (e) => {
       const row = h_flex().flex_wrap().gap(10).items_center().px(10).py(3)
         .child(div().flex_none().child(this.view.dot(e.on ? "green" : "ring")))
@@ -861,6 +887,7 @@ export class Topics {
         .child(div().min_w(0).truncate().text_size(12).text_color(t.muted).child(e.words));
       if (e.button) row.child(this.view.button(`session-${e.id}`, e.button, (cx) => this.run(e.args, cx)));
       else if (e.note) row.child(div().flex_none().text_size(12).text_color(t.dim).child(e.note));
+      if (view.asCards && e.button && !e.private && !/^a private /.test(e.name)) row.mx(6).my(3).py(6).border(1).border_color(t.border).rounded(8);
       if (loose === undefined) return box.child(row);
       const picking = this.putting === `s:${e.id}`;
       row.child(this.view.button(`file-${e.id}`, "Put in a project", (cx) => { this.putting = picking ? null : `s:${e.id}`; cx.notify(); }, picking));
@@ -942,6 +969,8 @@ export class Topics {
         .child(div().flex_1().min_w(180).text_size(this.view.big(13)).font_semibold().child(x.title));
       if (x.says) line.child(div().min_w(0).text_size(this.view.big(12.5)).text_color(t.muted).child(x.says));
       if (x.id || x.when) line.child(div().min_w(0).text_size(12).text_color(t.dim).child([x.id, x.when].filter(Boolean).join(" · ")));
+      // a card, with no button: not a private one, nor one that is done or gone
+      if (this.view.asCards && x.open) line.mx(6).my(3).py(6).border(1).border_color(t.border).rounded(8);
       box.child(x.url ? line.cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => cx.spawn(async () => { await exec("open", [x.url]); })) : line);
     }
   }
