@@ -187,3 +187,14 @@ for (const [what, frame] of [["fast", 16], ["slow", 130]]) for (const [where, re
     assert.match(words(kids[heading + 1]), /^Result 13 /);
   });
 }
+
+for (const [what, frame] of [["fast", 16], ["slow", 130]]) {
+  test(`${what} frames, a card that is opened stands with its top at the top of the window`, () => {
+    const t = topics({}), { h, cx, run } = page(30, frame);
+    Object.defineProperty(t, "scroll", { value: h });
+    t.found = { last: 29, at: 10 };
+    t.bring(cx);
+    run(1500);
+    assert.equal(h.y, 10 * 40);
+  });
+}

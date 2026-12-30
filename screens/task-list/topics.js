@@ -503,30 +503,32 @@ export class Topics {
     const found = this.found;
     if (!found) return;
     this.found = this.view.reveal = null;
-    this.scroll.scroll_to_item(found.last);
-    cx.timer.after(50, (cx) => { this.scroll.scroll_to_item(found.at); cx.notify(); });
+    this.byTheEnd(this.scroll, found.last, found.at, cx);
   }
 
   /** To the first new thing on a topic's page, by the same two steps, and it stands out for a moment: also when it was in sight already.
-   *  Herdr takes only the last thing asked for before a frame, so the second step waits until the page has moved: else it stops at the
-   *  window's lower edge. `first`: {key, at}, the place among `kids` of its heading, or its own. */
+   *  `first`: {key, at}, the place among `kids` of its heading, or its own. */
   toNew(name, first, kids, scroll, cx) {
     if (!first) return;
     this.lit = { name, key: first.key };
     this.unlight?.cancel();
     this.unlight = cx.timer.after(LIT, (cx) => { this.lit = null; cx.notify(); });
-    if (kids) {
-      const from = scroll.offset().y;
-      const back = (tries) => (cx) => {
-        const y = scroll.offset().y, moved = y !== from || y + scroll.viewport_size().height >= scroll.content_size().height - 24; // the list's own foot isn't scrolled to
-        if (!moved && tries) return void cx.timer.after(50, back(tries - 1));
-        scroll.scroll_to_item(first.at);
-        cx.notify();
-      };
-      scroll.scroll_to_item(kids.length - 1);
-      cx.timer.after(50, back(20));
-    }
+    if (kids) this.byTheEnd(scroll, kids.length - 1, first.at, cx);
     cx.notify();
+  }
+
+  /** To `last`, the end of the list, and from there to `at`. Herdr takes only the last thing asked for before a frame, so the second
+   *  step waits until the page has moved: else it stops at the window's lower edge. */
+  byTheEnd(scroll, last, at, cx) {
+    const from = scroll.offset().y;
+    const back = (tries) => (cx) => {
+      const y = scroll.offset().y, moved = y !== from || y + scroll.viewport_size().height >= scroll.content_size().height - 24; // the list's own foot isn't scrolled to
+      if (!moved && tries) return void cx.timer.after(50, back(tries - 1));
+      scroll.scroll_to_item(at);
+      cx.notify();
+    };
+    scroll.scroll_to_item(last);
+    cx.timer.after(50, back(20));
   }
 
   /** A picked card that no line of the list stands for: answered with words still in its box, or one that isn't due. */
