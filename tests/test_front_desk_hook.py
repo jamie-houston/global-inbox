@@ -105,6 +105,10 @@ class Hook(unittest.TestCase):
         told = self.turn(1000)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("(listed but not running: gi-b, gi-c, gi-d, gi-e, gi-f, gi-g)", told)
 
+    def test_a_name_with_words_beside_it_is_read(self):
+        rows = "| `gi-a` (its review) | x |\n| `gi-b`, `gi-c` | x |\n| gi-d | x |\n| (no session here) | x |\n"
+        self.assertEqual(fd.listed("## Sessions it manages\n| Name | When it reports |\n|---|---|\n" + rows), {"gi-a", "gi-b", "gi-c", "gi-d"})
+
     def test_the_one_page_note_is_left_in_peace(self):
         with open(self.file, "w") as f:
             f.write(ONE_PAGE)

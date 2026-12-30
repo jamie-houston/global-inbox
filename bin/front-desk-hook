@@ -52,16 +52,15 @@ def level_of(size):
 
 
 def listed(text):
-    """Names in the first column of the `## Sessions it manages` table. A row marked "closed" counts too, by the names in
-    backticks before that word, so it is reported until it is taken out."""
+    """Names in the first column of the `## Sessions it manages` table: what is in backticks there, else the whole cell. Behind
+    the word "closed" nothing counts; a closed row's name does, so it is reported until the row is taken out."""
     section = re.search(r"(?ms)^## Sessions it manages[ \t]*\n(.*?)(?=^## |\Z)", text)
     if not section:
         return None
     rows = [r for r in section[1].splitlines() if r.startswith("|")][2:]  # past the heading and ---
     cells = []
     for cell in (r.split("|")[1] for r in rows):
-        closed = re.split(r"(?<![\w-])closed(?![\w-])", cell)
-        cells += re.findall(r"`([^`]*)`", closed[0]) if len(closed) > 1 else [cell.strip(" `*")]
+        cells += re.findall(r"`([^`]*)`", re.split(r"(?<![\w-])closed(?![\w-])", cell)[0]) or [cell.strip(" *")]
     return {c for c in cells if re.fullmatch(r"[a-z0-9_-]{1,32}", c) and c != "none"}
 
 
