@@ -83,7 +83,7 @@ class Links(base.Buttons):
             ts.topic_new("hush: a private one", self.label)
         ts.topic_log("item", "hush", ref="github:owner/secret#3")
         got = self.to_phone()
-        self.assertIn("github:owner/open#1", got)
+        self.assertIn('{"ref": "github:owner/open#1", "url": "https://github.com/owner/open/issues/1"}', got)
         for ref in ("owner/hidden", "owner/secret"):
             self.assertNotIn(ref, got)
 

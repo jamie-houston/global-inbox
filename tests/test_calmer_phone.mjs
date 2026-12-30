@@ -203,16 +203,17 @@ test("the box on top asks and adds a task once a Mac has written it, and sends t
   assert.deepEqual([at("ask").hidden, at("add").textContent, at("task").placeholder], [true, "Send", "Message agent"]);
 });
 
-test("a topic's page has its issues and pull requests as links: https ones, from the id alone", () => {
+test("a topic's page has its issues and pull requests as links: https ones, as the Mac sends them", () => {
   const d = copy(made.phone), t = d.projects.flatMap((p) => p.topics).find((x) => !x.private);
   const long = `github:example/${"r".repeat(150)}#9`;
-  t.items = [{ ref: "github:example/garden#7" }, { ref: long }, { ref: "local:12" }, { ref: "github:javascript:alert(1)//#1" }];
+  t.items = [{ ref: "github:example/garden#7", url: "https://github.com/example/garden/issues/7" }, { ref: long, url: `https://github.com/example/${"r".repeat(150)}/issues/9` }, { ref: "local:12", url: "" },
+    { ref: "github:example/older#1" }, { ref: "github:example/odd#1", url: "javascript:alert(1)" }];
   const it = phone(d), nodes = flat(it.of(`draw = () => {}; topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`));
   const text = nodes.map((n) => n.textContent).join("\n"), links = nodes.filter((n) => n.tagName === "A");
   assert.ok(text.includes("Issues and pull requests"));
   assert.deepEqual(links.map((a) => a.href), ["https://github.com/example/garden/issues/7", `https://github.com/example/${"r".repeat(150)}/issues/9`]);
   assert.ok(links.every((a) => a.textContent.length <= 80), "a long address is cut");
-  assert.ok(text.includes("local:12"), "what has no address is named by its id");
+  for (const id of ["local:12", "github:example/older#1", "github:example/odd#1"]) assert.ok(text.includes(id), "what has no address to open is named by its id");
   delete t.items;
   const none = phone(d);
   assert.ok(!flat(none.of(`draw = () => {}; topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`)).some((n) => n.textContent === "Issues and pull requests"));
