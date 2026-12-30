@@ -38,7 +38,7 @@ test("only the lines whose words change are named, and one that isn't shown keep
   assert.equal(before.changes.length, 0);
   assert.ok(got.changes.length);
   for (const c of got.changes) assert.notEqual(c.day, c.was);
-  assert.equal(got.rows.find((r) => r.id === "c").day, got.changes.find((c) => c.id === "c").day);
+  assert.equal(got.changes.find((c) => c.id === "b").was, "tomorrow"); // b now waits behind c
 });
 
 test("what waits for the topic moved down is said, and never refused", () => {
