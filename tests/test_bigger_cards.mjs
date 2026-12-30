@@ -2,7 +2,7 @@
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CARDS, P, TOPICS, answers, python } from "./buttons_world.mjs";
+import { AGENT as AGENT_Q, CARDS, P, TOPICS, answers, python } from "./buttons_world.mjs";
 import { open } from "./mail_harness.mjs";
 
 const lib = await import("../screens/task-list/lib.js");
@@ -83,7 +83,8 @@ test("a plan, a small change and a cut question have no yes on them, narrow and 
   }
 });
 
-const press = (p, what, count) => { p.view.shiftedAt = 0; p.click(`card:${what}`, count); };
+const press = (p, what, count) => { p.ids(); p.view.shiftedAt = 0; // drawn, and a moment later
+  p.click(`card:${what}`, count); };
 const ran = () => globalThis.fake.ran.map(([, a]) => a).filter((a) => ["answer", "snooze", "topic", "resume", "done", "ask", "open"].includes(a[0]) && !a.includes("seen"));
 
 test("an answer on a card is held as on the opened card, and runs once", async () => {
@@ -197,4 +198,130 @@ test("the table of tasks is cards too, with no columns over them", async () => {
   p.view.asCards = false;
   assert.ok(p.ids().some((x) => x.startsWith("col-")));
   assert.equal(p.ids().some((x) => x.startsWith("card:")), false);
+});
+
+const BOARD = answers.board, NOISE = ["cards", "projects-at-a-glance", "messages", "status", "board", "questions", "queue", "jobs", "mail", "show", "mixes"];
+const commands = async (p) => { await p.settle(); for (const t of globalThis.fake.timers ?? []) t.fire(); await p.settle(); return JSON.stringify([globalThis.fake.ran.map(([, a]) => a).filter((a) => !NOISE.includes(a[0]) && !a.includes("seen")), globalThis.fake.commands]); };
+
+test("every button of every kind of card runs what it runs on the opened card", async () => {
+  let n = 0;
+  const plain = answers.cards.items.map((i) => ({ ...i, private: false }));
+  const all = plain.filter((i) => i.needs).map((i) => `c:${i.id}`).concat("q:g1");
+  for (const pick of all) {
+    const items = plain.filter((i) => `c:${i.id}` === pick), names = onCard(await tab({ items }), pick);
+    assert.ok(names.length, `${pick} is no card`);
+    for (const what of names.filter((x) => !["more", "read"].includes(x))) {
+      const card = await tab({ items });
+      press(card, `${pick} ${what}`);
+      const got = [await commands(card), card.view.snoozing];
+      const opened = await tab({ items });
+      opened.view.open(pick, opened.cx);
+      const c = lib.card(opened.view.data, pick, null), [id, value] = [what.split(":")[0], what.slice(what.indexOf(":") + 1)];
+      const a = lib.onOpened(c, { id, value }), ids = opened.ids();
+      const button = [`a-${a.id}`, `s-${a.id}`, a.action === "done" ? "a-done" : "", a.value === "close" ? "a-close" : ""].find((x) => ids.includes(x));
+      assert.ok(button, `${pick} ${what}: ${ids.join(" ")}`);
+      opened.click(button);
+      assert.deepEqual(got, [await commands(opened), opened.view.snoozing], `${pick} ${what}`);
+      n++;
+    }
+  }
+  assert.ok(n > 15, String(n));
+});
+
+test("a family request's Do it stands under all of its words", () => {
+  const items = [{ id: "t:r1", kind: "task", task: "r1", title: "W".repeat(60), request: "Pip", needs: true, buttons: { show: [{ id: "do-it", label: "Do it", main: true }], more: [] } }];
+  assert.equal(lib.cardThing({ cards: { items } }, { projects: [] }, "c:t:r1", 64).title, items[0].title);
+});
+
+test("words with a hidden or odd break are read on the opened card", () => {
+  for (const c of ["\r", "\u2028", "\t", "\u202e", "\u200b"]) assert.equal(lib.wholeWords(`Which${c}colour?`, 64), false, JSON.stringify(c));
+});
+
+test("a question's card says what it is about, as the opened one does", () => {
+  const thing = (title) => lib.cardThing({ cards: { items: [question("short", "Shall it go?", { title })] } }, { projects: [] }, id("short"), 64);
+  assert.equal(thing("The old fence").about, "The old fence");
+  assert.equal(thing("Shall it go?").about, "");
+});
+
+test("a task of a private topic stays a line by its id: the one it is for too, and an agent's question on it", () => {
+  const task = { id: "s1", title: "On it", buttons: { show: [{ id: "done", label: "Done" }], more: [] } };
+  const data = { board: { columns: { todo: [task] } }, cards: { items: [{ id: "t:s1", kind: "task", task: "s1", title: "Renamed since", buttons: task.buttons }] },
+    questions: [{ ...AGENT_Q }], queue: [{ id: "a1", attrs: { ref: "s1" } }] };
+  const topic = (more) => ({ projects: [{ topics: [{ id: "x", name: "x", private: true, tasks: [], for: null, made: [], ...more }] }] });
+  for (const pick of ["b:s1", "c:t:s1", "q:g1"]) {
+    assert.ok(lib.cardThing(data, topic({}), pick, 64), pick);
+    for (const how of [{ for: "s1" }, { made: ["s1"] }]) assert.equal(lib.cardThing(data, topic(how), pick, 64), null, `${pick} ${JSON.stringify(how)}`);
+    assert.equal(lib.cardThing(data, null, pick, 64), null, `${pick}: which topics are private isn't known`);
+  }
+});
+
+test("in the table of tasks too a press just after the list moved presses nothing", async () => {
+  const p = await tab({ items: [], narrow: false });
+  p.view.choose("tasks", p.cx);
+  await p.settle();
+  p.view.pick = null;
+  const pick = p.ids().find((x) => x.startsWith("card:b:") && x.endsWith(" done"));
+  p.view.shiftedAt = 0;
+  p.view.data = { ...p.view.data, board: { ...BOARD, columns: { ...BOARD.columns, todo: [{ ...BOARD.columns.todo[0], id: "first", title: "A new one", due: "2020-01-01" }, ...BOARD.columns.todo] } } };
+  p.click(pick);
+  assert.equal(p.view.closing.size, 0);
+});
+
+test("a line that comes in between moves the list as well: a session, Working…, other buttons on a card above", async () => {
+  const p = await tab();
+  p.view.topics.show(null, p.cx, P, true);
+  await p.settle();
+  const [, t] = TOPICS.find(([name]) => name === "Planned"), moved = (change) => { p.ids(); p.view.shiftedAt = 0; change(); p.ids(); return p.view.shiftedAt > 0; };
+  assert.equal(moved(() => {}), false);
+  assert.equal(moved(() => { p.view.topics.busy = "x"; }), true);
+  assert.equal(moved(() => { p.view.topics.busy = null; }), true);
+  const rows = p.view.topics.data.projects[0].topics, own = rows.find((x) => x.name === t.name), was = own.sessions;
+  assert.equal(moved(() => { own.sessions = [{ id: "new1", name: "shed", role: "impl", state: "works", step: 1, note: "open outside Herdr" }]; }), true);
+  own.sessions = was;
+  p.ids();
+  assert.equal(moved(() => { own.buttons = { ...own.buttons, show: [{ id: "done", label: "Done" }] }; }), true);
+});
+
+test("a wait's card has the words its button is about, or Read it", () => {
+  const card = (more) => lib.cardThing({ cards: { items: [{ id: "w:1", kind: "waits", title: "Garden shed", text: "Tell Pip the paint is in", buttons: { show: [{ id: "took", label: "I've passed it on" }], more: [] }, ...more }] } }, { projects: [] }, "c:w:1", 64);
+  assert.deepEqual([card({}).title, card({}).about, card({}).buttons[0].id], ["Tell Pip the paint is in", "Garden shed", "took"]);
+  for (const more of [{ text: "Tell Pip:\nit is in" }, { text: LONG }, { summary: ["And the brush."] }]) assert.deepEqual(card(more).buttons.map((b) => b.id), ["read"]);
+});
+
+test("words with an answer under them are drawn to their end, however wide", async () => {
+  for (const [narrow, most] of [[true, 64], [false, 100]]) for (const text of ["W".repeat(most), "🏡".repeat(most / 2), "Wide words ".repeat(5).trim()]) {
+    const p = await tab({ narrow, items: [question("short", text, { title: "The old fence" }), question("secret", "A made-up secret?", { private: true })] });
+    assert.ok(onCard(p, id("short")).includes("answer:Green"), text);
+    for (const words of [text, "The old fence"]) {
+      const holds = []; walk(p.find(`row-${id("short")}`), (n) => { if (n?.kids?.includes(words)) holds.push(n); });
+      assert.equal(holds.length, 1, words);
+      assert.notEqual(typeof holds[0].max_h_, "number");
+    }
+  }
+});
+
+test("an opened card that gets longer moves what is under it", async () => {
+  const p = await tab({ narrow: false }); // its card stands open in the list
+  assert.ok(p.ids().includes("card"));
+  p.view.shiftedAt = 0;
+  p.ids();
+  assert.equal(p.view.shiftedAt, 0);
+  const items = p.view.data.cards.items.map((i) => (i.id === `q:${P}:secret` ? { ...i, thread: [{ who: "claude", text: "More on it", at: 1 }] } : i));
+  p.view.data = { ...p.view.data, cards: { ...p.view.data.cards, items } };
+  p.ids();
+  assert.ok(p.view.shiftedAt > 0);
+});
+
+test("an agent's question whose task isn't read may have a report or a proof: Read it", () => {
+  const ids = (queue) => lib.cardThing({ questions: [{ ...AGENT_Q, title: "Which nails?", text: "" }], queue }, { projects: [] }, "q:g1", 64).buttons.map((b) => b.id);
+  assert.ok(ids(answers.queue).includes("answer"));
+  assert.equal(ids([])[0], "read");
+});
+
+test("the popup menu, which has no list, draws its buttons", async () => {
+  const p = await tab(), menu = new p.view.constructor();
+  globalThis.fake.props = { menu: { options: lib.whoseOptions(p.view.data), current: lib.ALL } };
+  menu.init({}, p.cx);
+  const ids = []; walk(menu.render(p.cx), (n) => n?.id_ && ids.push(n.id_));
+  assert.ok(ids.includes("whose-all"));
 });

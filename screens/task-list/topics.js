@@ -397,6 +397,7 @@ export class Topics {
 
   head(box, words) {
     this.headAt = box.kids?.length;
+    this.view.placed.push(words);
     return box.child(div().px(10).pt(10).pb(2).text_size(11.5).font_semibold().text_color(theme().dim).child(words));
   }
 
@@ -614,6 +615,7 @@ export class Topics {
       head.child(view.button("decisions", "Decisions", (cx) => this.show(page, cx, key), view.there?.topic === page || this.open === page));
     }
     box.child(head);
+    view.placed.push(!!this.busy);
     if (this.busy) box.child(div().px(10).text_size(12).text_color(t.working).child("Working…"));
     this.ask(box, line);
     if (line.state === "nothing") box.child(div().p(14).text_size(13).text_color(t.dim).child("Nothing open"));
@@ -850,6 +852,7 @@ export class Topics {
   openSessions(box, r) {
     const t = theme();
     for (const e of r.live) {
+      this.view.placed.push(e.id);
       const line = h_flex().flex_wrap().gap(8).items_center().pl(28).pr(10) // where it is narrow the button goes under
         .child(div().flex_none().child(this.view.dot(e.on ? "green" : "ring")))
         .child(div().flex_1().min_w(80).truncate().text_size(12).child(e.name))
@@ -881,6 +884,7 @@ export class Topics {
   sessions(box, key, { live, earlier }, loose) {
     const t = theme(), view = this.view;
     const line = (e) => {
+      view.placed.push(e.id);
       const row = h_flex().flex_wrap().gap(10).items_center().px(10).py(3)
         .child(div().flex_none().child(this.view.dot(e.on ? "green" : "ring")))
         .child(div().flex_1().min_w(80).truncate().text_size(13).child(e.name))

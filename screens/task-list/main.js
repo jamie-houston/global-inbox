@@ -31,6 +31,7 @@ export default class NeedsMe extends View {
   get hands() { return true; } // may it hand a card on to Details?
 
   init(_props, cx) {
+    this.placed = []; // what stands where, in the order it was drawn
     this.menu = checking() ? preview?.menu ?? null : props()?.menu ?? null;
     if (this.menu) return; // a popup (the "whose" choices): it draws them and sets one, and runs nothing else
     this.column = !!props()?.column; // the block at the left of the layout; false: a tab
@@ -70,7 +71,6 @@ export default class NeedsMe extends View {
     this.unfolded = new Map(); // Projects: what is opened up -> how many lines it shows. Kept with the view
     this.order = []; // the lines as they were when the picked one was last among them: the next one comes from here
     this.movedAt = 0; // when a card last opened by itself
-    this.placed = [];
     this.shiftedAt = 0; // when what stands where last changed: a press on a card just after it isn't taken
     this.sought = ""; // what is searched for now; "": no search
     this.kind = ""; // search: the one group shown, or all
@@ -1078,6 +1078,7 @@ export default class NeedsMe extends View {
 
   /** `t`: the draw's theme, where many are made: asking Herdr for it at every button took half of a long plan's draw. */
   button(id, label, onClick, strong, t = theme()) {
+    this.placed.push(`${id} ${label}`);
     return div().id(id).px(10).py(3).rounded(6).border(1).border_color(strong ? t.accent : t.border)
       .text_size(12).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.raised)).child(label)
       .on_click((e, cx) => {
@@ -1302,6 +1303,7 @@ export default class NeedsMe extends View {
     for (const g of got.groups) {
       if (g.name) box.child(div().w_full().px(10).pt(8).pb(2).text_size(11.5).font_semibold().text_color(t.dim).child(`${g.name} · ${g.n}`));
       for (const r of g.rows) {
+        this.placed.push(r.id);
         const on = this.pick === r.id, shut = (cx) => (on ? this.show(null, cx) : this.open(r.id, cx)); // as a line: a second press shuts it
         const card = this.asCards && this.entryCard({ id: r.id, dot: r.dot, title: r.title, sub: [r.project, r.what].filter(Boolean).join(" · "), right: r.deadline || r.when }, on, shut);
         box.child(card || this.row(r, true));
@@ -1538,6 +1540,7 @@ export default class NeedsMe extends View {
   cardBox(c, wide = false) {
     const t = theme();
     this.inPlace = c;
+    this.placed.push(c.title, c.text, c.before?.length, c.said?.length); // what is read later makes it longer
     const box = v_flex().id("card").mx(10).my(3).gap(8).p(10).border(1).border_color(t.accent).rounded(6).bg(t.surface);
     if (!wide) box.max_w(720);
     return this.cardEl = this.fillCard(box, c);
@@ -1712,10 +1715,12 @@ export default class NeedsMe extends View {
 
   /** A thing as a bigger card: the dot, its title and its line, which open it, and under them `buttons`. `whole`: the title is drawn
    *  to its end, as there is an answer on the card. */
-  bigCard({ head, dot, title, line, side, on, whole, open, buttons }) {
+  bigCard({ head, dot, title, about, line, side, on, whole, open, buttons }) {
+    this.placed.push(title, about, !!line, !!side, buttons.length);
     const t = theme(), name = div().w_full().min_w(0).text_size(13).line_height("18px").font_semibold().text_color(t.foreground).child(title);
     if (!whole) name.max_h(36).overflow_hidden(); // two rows at most
     const words = v_flex().flex_1().min_w(0).child(name);
+    if (about) words.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(about));
     if (line) words.child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child(line));
     if (side) words.child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.dim).child(side));
     const card = v_flex().mx(6).my(3).border(1).border_color(on ? t.accent : t.border).rounded(8).bg(on ? t.selected : t.surface)
@@ -1738,8 +1743,8 @@ export default class NeedsMe extends View {
       : this.holds.has(thing.key) ? [this.cardButton(r.id, "undo", "Undo (sending in a moment)", (cx) => this.unhold(thing.key, cx), true)]
       : closing ? [this.cardButton(r.id, "undo", "Undo (closing in a moment)", (cx) => this.undoDone(thing, cx), true)]
       : thing.buttons.map((b) => this.cardButton(r.id, b.id === "answer" ? `answer:${b.value}` : b.id, b.label, (cx) => this.cardPress(r.id, b, cx), b.main));
-    return this.bigCard({ head: `row-${r.id}`, dot: this.dot(r.dot), title: thing.title ?? r.title, line: r.sub, side: r.note ?? r.right, on,
-      whole: thing.buttons.some((b) => b.id === "answer" || b.value !== undefined), open, buttons });
+    return this.bigCard({ head: `row-${r.id}`, dot: this.dot(r.dot), title: thing.title ?? r.title, about: thing.title && thing.about, line: r.sub, side: r.note ?? r.right, on,
+      whole: !!thing.title, open, buttons });
   }
 
   snoozeRow(words, times) {

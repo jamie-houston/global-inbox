@@ -33,7 +33,7 @@ const card = (n, at = OLD) => ({ id: `q${n}`, at, kind: "question", text: `Card 
 const list = (n, make) => Array.from({ length: n }, (_, i) => make(i + 1));
 
 function topics({ cards = [], steps = [], narrow = false, ...page }) {
-  const view = { narrow, inputs: new Map(), holds: new Set(), unfolded: new Map(), big: (x) => x, dot: () => ({}), data: null, page: null, pick: null,
+  const view = { narrow, inputs: new Map(), holds: new Set(), unfolded: new Map(), big: (x) => x, dot: () => ({}), data: null, page: null, pick: null, placed: [],
     button: (id, label, press) => ({ tag: "button", id, label, press, kids: [], set: {} }) };
   const t = new Topics(view);
   t.data = { stands: { waits: "Waits" }, projects: [{ project: "garden", topics: [{ name: "beds", title: "Beds", state: "waits", line: "", cards, steps, tasks: [], sessions: [], notes: [],

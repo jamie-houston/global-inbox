@@ -1716,7 +1716,7 @@ export const CARD_WORDS = { narrow: 64, wide: 100 }; // letters that fit whole i
 /** Are these all the words, and do they fit? In doubt: no. */
 export function wholeWords(text, most) {
   const s = String(text ?? "").replaceAll("**", "").trim();
-  return !!s && s.length <= most && !s.includes("\n") && !s.includes("](");
+  return !!s && s.length <= most && !/[\p{Cc}\p{Bidi_Control}\u200b\u2028\u2029\ufeff]/u.test(s) && !s.includes("](");
 }
 
 /** A card's buttons, from the thing's `buttons`: those in sight, less a box and what stands beside it, then "More". Where a press would
@@ -1736,39 +1736,44 @@ export function onOpened(c, b) {
 }
 
 const cardIndex = (data, glance) => {
-  const secret = (glance?.projects ?? []).flatMap((p) => p.topics).filter((t) => t.private !== false);
+  const secret = glance.projects.flatMap((p) => p.topics).filter((t) => t.private !== false);
   return {
     cards: new Map((data.cards?.items ?? []).map((i) => [i.id, i])), board: new Map(boardTasks(data.board).map((t) => [t.id, t])),
-    questions: new Map((data.questions ?? []).map((q) => [q.id, q])), topics: new Set(secret.flatMap((t) => [t.id, t.name])), tasks: new Set(secret.flatMap((t) => t.tasks ?? [])),
+    questions: new Map((data.questions ?? []).map((q) => [q.id, q])), topics: new Set(secret.flatMap((t) => [t.id, t.name])), tasks: new Set(secret.flatMap((t) => [t.for, ...(t.made ?? []), ...(t.tasks ?? [])])), // ids and titles
   };
 };
 const fits = (buttons, most) => (buttons.show ?? []).filter((b) => b.id === "answer").map((b) => b.label).join("  ").length <= most;
+/** What a question is about, when its words don't say it: the opened card says it over them. */
+const aboutOf = (title, text) => (title && !String(text ?? "").includes(title) ? title : "");
 const aTask = (buttons) => ({ show: (buttons?.show ?? []).map((b) => (NAMED[b.id] ? { ...b, label: NAMED[b.id] } : b)), more: buttons?.more ?? [] });
 
-/** The line `pick` as a card: {buttons, key: what a press of it is busy under, closes, title: its words whole, or null}; null: it stays a
- *  line, as everything private does and what has no button. A question or plan that doesn't say it is ordinary is taken as private. */
+/** The line `pick` as a card: {buttons, key: what a press of it is busy under, closes, title: its words whole, or null, about}; null: it stays
+ *  a line, as everything private does and what has no button. A question or plan that doesn't say it is ordinary is taken as private, and so
+ *  is everything while the topics aren't read. */
 export function cardThing(data, glance, pick, most) {
+  if (!glance?.projects) return null;
   const at = perDraw("cards.index", () => cardIndex(data, glance)), id = pick.slice(2);
   const made = (buttons, more, how = {}) => (buttons?.show?.length || buttons?.more?.length ? { buttons: cardButtons(buttons, how), title: null, ...more } : null);
-  const task = (t) => made(aTask(t.buttons), { key: t.id, closes: t.id });
+  const request = (t, more) => { const whole = wholeWords(t.title, most); return made(t.buttons, { ...more, title: whole ? t.title : null }, { whole }); };
   if (pick.startsWith("c:")) {
     const i = at.cards.get(id), ask = i?.kind === "question" || i?.kind === "plan";
-    if (!i || (ask && i.private !== false) || at.topics.has(i.topic) || at.tasks.has(i.title)) return null;
+    if (!i || i.private || (ask && i.private !== false) || at.topics.has(i.topic) || at.tasks.has(i.task ?? i.title) || at.tasks.has(i.title)) return null;
     const key = i.key ?? i.task ?? pick, closes = i.task ?? undefined;
-    if (i.kind === "task" || i.kind === "step") return i.request ? made(i.buttons, { key, closes }, { whole: wholeWords(i.title, most) }) : made(aTask(i.buttons), { key, closes });
-    const whole = !ask || (wholeWords(i.text, most) && !i.summary?.length && !i.thread?.length && !i.pics && !i.see && fits(i.buttons ?? {}, most));
-    return made(i.buttons, { key, closes, title: ask && whole ? i.text.replaceAll("**", "").trim() : null }, { plan: i.kind === "plan", whole });
+    if (i.kind === "task" || i.kind === "step") return i.request ? request(i, { key, closes }) : made(aTask(i.buttons), { key, closes });
+    const says = ask || i.kind === "waits", about = says ? aboutOf(i.title, i.text) : "";
+    const whole = !says || (wholeWords(i.text, most) && (!about || wholeWords(about, most)) && !i.summary?.length && !i.thread?.length && !i.pics && !i.see && fits(i.buttons ?? {}, most));
+    return made(i.buttons, { key, closes, about, title: says && whole ? i.text.replaceAll("**", "").trim() : null }, { plan: i.kind === "plan", whole });
   }
   if (pick.startsWith("q:")) {
     const q = at.questions.get(id), t = q && (data.queue ?? []).find((x) => x.id === q.task);
-    if (!q) return null;
-    const whole = wholeWords(q.title, most) && (!q.text || q.text === q.title) && !t?.report && !t?.proof && fits(q.buttons ?? {}, most);
+    if (!q || at.tasks.has(t?.attrs?.ref ?? q.task)) return null;
+    const whole = wholeWords(q.title, most) && (!q.text || q.text === q.title) && !!t && !t.report && !t.proof && fits(q.buttons ?? {}, most);
     return made(q.buttons, { key: t?.attrs?.ref ?? q.task, closes: `gi:${q.task}`, title: whole ? q.title : null }, { plan: q.kind === "plan", whole });
   }
   if (pick.startsWith("b:")) {
     const t = at.board.get(id);
-    if (!t || at.tasks.has(t.title) || t.state === "done" || tickOf(data, t.id)) return null;
-    return t.request ? made(t.buttons, { key: t.id, closes: t.id }, { whole: wholeWords(t.title, most) }) : task(t);
+    if (!t || at.tasks.has(t.id) || at.tasks.has(t.title) || t.state === "done" || tickOf(data, t.id)) return null;
+    return t.request ? request(t, { key: t.id, closes: t.id }) : made(aTask(t.buttons), { key: t.id, closes: t.id });
   }
   return null;
 }
