@@ -7075,7 +7075,8 @@ def topic_result(words, text, see=None):
     if len(text) > 300 or len(see) > 200:
         raise Stop("that is long: one plain sentence says what came out, and --see how to see it")
     topic_log("result", name, text=text, see=see or None, hidden=private_caller())
-    return f"said of {name}" + ("" if topics_work()[name]["finished"] else ". It isn't done yet, so nobody sees it: said again once it is, if it was reopened or built on since")
+    missing = "" if see else '. --see is missing: say how the user can see it, task-session topic result NAME "SENTENCE" --see "HOW"'
+    return f"said of {name}" + ("" if topics_work()[name]["finished"] else ". It isn't done yet, so nobody sees it: said again once it is, if it was reopened or built on since") + missing
 
 
 KEPT = os.path.expanduser("~/.local/share/global-inbox/kept")

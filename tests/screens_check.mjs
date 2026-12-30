@@ -381,6 +381,11 @@ const doneList = (more = {}, data = overTopics(200)) => viewed("Done", { topics:
 Object.assign(scenarios, { "done-list": doneList({}, overTopics(12)), "done-200": doneList(), "done-200-narrow": doneList({ narrow: true, inside: true, unfolded: { signed: 50 } }), "done-200-more": doneList({ unfolded: { view: 100, signed: 100 } }), "done-none": doneList({}, overTopics(0)),
   "done-box": doneList({ topics: { data: overTopics(12), wrong: "d0-0" } }), "done-box-narrow": doneList({ narrow: true, inside: true, topics: { data: overTopics(12), wrong: "d0-0" } }), "view-details-done": detail(null, { topics: { data: overTopics(12), open: "d0-0", proj: topics.projects[0].project, wrong: "d0-0" } }) });
 
+// A done topic whose "See it" holds an address
+const seen = overTopics(12);
+Object.assign(seen.projects[0].topics[0], { came_out: { text: "It stands.", see: "Open https://box.example/shed.html, then **Look**", at: now / 1000 } });
+Object.assign(scenarios, { "done-see": topicked({ data: seen, open: "d0-0", proj: seen.projects[0].project }), "column-done-see": column({ topics: { data: seen, open: "d0-0", proj: seen.projects[0].project } }) });
+
 // What was decided on, with the plan's text open
 const decidedRow = (more) => ({ kind: "picture", id: "p1", text: long.slice(0, 190), said: "", at: new Date(now).toISOString(), kept: true, file: "", there: true, why: "", private: false, url: "", ...more });
 const DECIDED = [decidedRow({ kind: "plan", id: "c1", said: long.slice(0, 280) }), decidedRow({ url: "https://box.example/kept-0123456789ab.html" }), decidedRow({ id: "p2", kept: false, why: "changed" })];

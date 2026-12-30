@@ -4,7 +4,7 @@
 // share only what is picked: the project (`proj`), All projects' half (`mode`), the topic (`open`) and the card (the tab's `pick`), which
 // Herdr keeps with the view.
 import { div } from "gpui-kit";
-import { v_flex, h_flex, Input, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, Input, ScrollHandle, TextView } from "gpui-base";
 import { EVERY, itemsView, kept } from "./items.js";
 import { exec, theme } from "herdr";
 import * as lib from "./lib.js";
@@ -1152,6 +1152,14 @@ export class Topics {
 
   /** One topic, into `box`: on top where it stands, then steps and tasks beside your answers, then what came out. `back`: with the way
    *  back to its project, which a search result doesn't have. `whole`: the lists shown whole from the start. `scroll`: what `box` follows. */
+  /** How a done topic can be seen: its addresses pressed, everything else as it was typed. */
+  seeWords(words) {
+    const open = new Set(lib.addresses(words));
+    if (!open.size) return words;
+    return TextView.markdown("topic-see", lib.marked(words)).raw_html(false).selectable(true) // so an address can be copied
+      .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.view.mail.openUrl(to, cx); });
+  }
+
   one(box, name, back = true, whole = new Set(), scroll = this.scroll) {
     if (name.startsWith(lib.DEC)) return this.decisions(box, name, back);
     if (name.startsWith(lib.TALKPAGE)) return this.talkPage(box, name.slice(lib.TALKPAGE.length), back);
@@ -1165,7 +1173,7 @@ export class Topics {
     const text = (x, color = t.foreground, size = 13) => div().px(10).w_full().min_w(0).text_size(this.view.big(size)).text_color(color).child(x);
     box.child(h_flex().gap(8).items_center().px(10).pt(back ? 4 : 10).child(div().flex_1().min_w(0).text_size(this.view.big(16)).font_semibold().child(c.title)).child(div().flex_none().text_size(12).text_color(t.muted).child(c.count)));
     box.child(h_flex().gap(8).items_center().px(10).child(this.view.dot(c.dot)).child(div().flex_1().min_w(0).text_size(this.view.big(13)).child([c.state, c.line].filter(Boolean).join(". "))));
-    if (c.see) box.child(text(c.see, t.muted));
+    if (c.see) box.child(text(this.seeWords(c.see), t.muted));
     if (this.told) box.child(text(this.told, t.working, 12));
     if (c.description) box.child(text(c.description));
     for (const x of c.strip) box.child(text(x));
