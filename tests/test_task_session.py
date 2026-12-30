@@ -1980,6 +1980,17 @@ class Projects(unittest.TestCase):
                 ts.resume(A)
             self.assertEqual(opened[-1][1], [kind, "--resume", A])
 
+    def test_a_session_of_a_project_with_a_server_of_its_own_reopens_with_it(self):
+        opened, _, _ = self.opens()
+        os.makedirs(os.path.join(ts.VAULT, "areas/home"), exist_ok=True)
+        self.session(A, "hello", "areas/home")
+        real = ts.settings.get
+        with unittest.mock.patch.object(ts.settings, "get", lambda name: "lamps" if name == "project_servers.porch" else real(name)):
+            for project, more in (("porch", ["--project", "porch"]), ("shed", []), (None, [])):
+                with unittest.mock.patch.object(ts, "labelled", lambda: {A: {"role": "impl", "project": project}}):
+                    ts.resume(A)
+                self.assertEqual(opened[-1][1], ["task", *more, "--resume", A])
+
     def test_resume_never_opens_a_second_copy(self):
         opened, shown, up = self.opens()
         os.makedirs(os.path.join(ts.VAULT, "areas/home"), exist_ok=True)

@@ -2096,12 +2096,13 @@ def plan_path(file):
 
 
 def plan_paths(file):
-    """Every note of this name, as `plan_path` takes them: one file once, however it was reached."""
+    """Every note of this name, as `plan_path` takes them: one file once, however it was reached. One in an `archive` folder only if no other has the name."""
     if "/" in file:
         return []
     tops = [f"{os.path.realpath(VAULT)}/{top}/" for top in note_tops()]
     found = {os.path.realpath(p): p for p in in_tops(note_tops(), f"{glob.escape(file)}.md")}
-    return [p for real, p in found.items() if any(real.startswith(t) for t in tops) and not private_rules.is_private(real)]
+    notes = [p for real, p in found.items() if any(real.startswith(t) for t in tops) and not private_rules.is_private(real)]
+    return [p for p in notes if "archive" not in os.path.relpath(p, VAULT).split("/")] or notes
 
 
 def check_plan_note(file):
@@ -8276,8 +8277,10 @@ def resume(sid, message=None):
     title = "a private session" if in_session() and why_private(sid, time.time()) else facts["title"]  # `herdr-app ls` shows a tab's name to any session
     words, done = taking(None, sid, lambda: held_for_asker(sid, None) if ALONE else [])
     message, before = "\n\n".join(filter(None, [words(), message])), app.spot(sid)
-    kind = "hand" if (labelled().get(sid) or {}).get("role") == "hand" else "task"  # the user's own gets no lane's limits
-    term = app.new_tab(title, facts["cwd"], [launch(), kind, "--resume", sid, *(["--", message] if message else [])])
+    label = labelled().get(sid) or {}
+    kind = "hand" if label.get("role") == "hand" else "task"  # the user's own gets no lane's limits
+    own = ["--project", label["project"]] if label.get("project") and settings.get(f"project_servers.{label['project']}") else []  # for its server
+    term = app.new_tab(title, facts["cwd"], [launch(), kind, *own, "--resume", sid, *(["--", message] if message else [])])
     done(sid, before)
     return f"reopened the session ({term})"
 
