@@ -255,6 +255,8 @@ export class Shaping {
     });
     const shows = (id, words, on) => view.button(id, words, (cx) => { view.asCards = on; view.save(); cx.notify(); }, !!view.asCards === on, t);
     box.child(h_flex().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("Show as")).child(shows("cards-off", "Lines", false)).child(shows("cards-on", "Cards", true)));
+    const sessions = (id, words, on) => view.button(id, words, (cx) => view.showSessions(on, cx), !!view.listSessions === on, t);
+    box.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("All live sessions")).child(sessions("sessions-off", "Off", false)).child(sessions("sessions-on", "On", true)));
     out.child(box.child(h_flex().child(view.button("edit-done", "Done", (cx) => this.rename(cx, true), true, t))));
   }
 }

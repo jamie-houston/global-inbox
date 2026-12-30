@@ -7951,11 +7951,11 @@ def note_views(idents):
     return out
 
 
-def glance(cover=covered_words, paged=False, numbers=False, labels=None):
+def glance(cover=covered_words, paged=False, numbers=False, labels=None, running=None):
     """Every project with its topics and where each one stands, from the record alone."""
     labels = labels if labels is not None else {os.path.basename(p["folder"]): p["label"] or p["name"] for p in project_notes() if p["only"]}
     seen = record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), labels, cover, paged, numbers,
-                                dead=lambda pid: not app.alive(pid))
+                                dead=lambda pid: not app.alive(pid), running=running)
     with_items = [t for p in seen["projects"] for t in p["topics"] if t.get("items")]
     if with_items:  # another agent isn't kept from private words by `cover`, and a source may have become stricter since
         place = typist.place() if cover is covered_words else "away"
@@ -7966,10 +7966,10 @@ def glance(cover=covered_words, paged=False, numbers=False, labels=None):
     return seen
 
 
-def doors():
+def doors(up=None):
     """How each session can be gone to from this Mac, as a function of its id: a button with what it runs, or words in its place. A running one
     gets "Go to session" if Herdr shows it, one that is over "Reopen session" while its transcript and its folder are there. Nothing is opened here."""
-    up, facts = app.open_now(), session_facts()
+    up, facts = app.open_now() if up is None else up, session_facts()
     board = (load_cache()["tasks"] or {}).get("columns") or {}
     own = {s[0]: t["id"] for name, items in board.items() if name != "done" for t in items for s in [mac_session(t)] if s}  # a task's own session: `continue` hands its answers over too
 
@@ -7993,7 +7993,10 @@ def overview():
     private words: the cards name tasks of private topics, which this list leaves out."""
     read = cards(old_ok=True)
     old = topics(read)  # it looks at the sessions first
-    seen, door = glance(paged=True), doors()
+    up = app.open_now()
+    seen, door = glance(paged=True, running=set(up)), doors(up)
+    # every running one, with its window where Herdr shows it; a helper nobody can open isn't one
+    seen["running"] = [{**e, "at": up[e["id"]].get("at"), **door(e["id"])} for e in seen["running"] if up[e["id"]]["open"] or not e.get("helper")]
     under = {t["name"]: t for t in old["topics"]}
     keys = {c["id"]: "q:" + shown_card(c)["key"] for c in all_cards().values()}  # as `cards` names them
     every = {t["id"]: t for name, items in ((load_cache()["tasks"] or {}).get("columns") or {}).items() if name != "done" for t in items}

@@ -746,11 +746,12 @@ def queues(topic_lines):
 
 
 def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=lambda e, text: text, paged=False, numbers=False,
-           dead=lambda pid: False):
+           dead=lambda pid: False, running=None):
     """Each project with its topics and where each one stands, the most pressing first. `card_lines`: the cards (`core/cards.py`), `log`: the messages
     (`core/said.py`), both whole: what shows is worked out from the real words, and `cover(line, text)` says what may be printed of them.
     `labels`: {the name a card has for its project: the project's label}. `paged`: each topic with its `page`. `numbers`: steps as a command
-    says them. `dead(pid)`: is the answering run of that process gone?"""
+    says them. `dead(pid)`: is the answering run of that process gone? `running`: {session id} of those running now: `open` has each of them,
+    on a topic or not, for the Mac's list of all live sessions."""
     topics = work(topic_lines, session_lines, card_lines, log)
     link, by_id = for_task(topics.values()), {t["id"]: t for t in topics.values()}
     threads = said.talk([m for m in log if not answers.untold(m)], now)
@@ -905,7 +906,15 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         found = [e for e in found if e.get("role") != "desk"]
         if label in out or any(e["state"] in ALIVE for e in found):
             project(label)["sessions"] = [{"id": e["sid"], "name": called(e), "role": e.get("role"), "state": e["state"], "step": None} for e in found]
-    return {"projects": arrange(out.values()), "open": list(OPEN)}
+    also = {} if running is None else {"running": [running_one(e, called) for sid, e in sessions(session_lines).items() if sid in running]}
+    return {"projects": arrange(out.values()), "open": list(OPEN), **also}
+
+
+def running_one(e, called):
+    """One running session for the list of them all. `since`: when it last spoke if it is idle, else when its line last changed."""
+    idle = e["state"] == "idle" and e.get("last")
+    return {"id": e["sid"], "name": called(e), "role": e.get("role"), "state": e["state"], "project": e["project"] if e.get("project") not in (None, "none") else "",
+            "since": e["last"] if idle else e.get("at"), "private": called(e) == "a private session", **({"helper": True} if e.get("helper") else {})}
 
 
 def said_on(topics, session_lines, topic_lines, log, threads={}):

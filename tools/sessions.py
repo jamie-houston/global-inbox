@@ -244,15 +244,15 @@ def open_now():
         except (OSError, ValueError, KeyError):
             continue
     try:
-        shown = {pid_of(t): state_of(t)
+        shown = {pid_of(t): (state_of(t), t.get("address"))
                  for t in terminals()} if live else {}
     except (Stop, subprocess.TimeoutExpired):  # Herdr can't be asked: only the app is certainly not in it
-        shown = {pid: None for _, pid, entry in live if entry != "claude-desktop"}
+        shown = {pid: (None, None) for _, pid, entry in live if entry != "claude-desktop"}
     out = {}
     for sid, pid, entry in sorted(live, key=lambda x: x[1] in shown):  # a copy Herdr has wins
         up = pid in shown
         out[sid] = {"open": up, "elsewhere": None if up else "app" if entry == "claude-desktop" else "other",
-                    "status": shown.get(pid)}
+                    "status": shown[pid][0] if up else None, **({"at": shown[pid][1]} if up and shown[pid][1] else {})}
     return out
 
 
