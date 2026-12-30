@@ -877,7 +877,7 @@ def jobs_shown(server, record):
 def for_phone(record, board=None):
     """What the page shows: `gi`'s open questions, of each other machine what `core/feed.py` reads in its copy (of a private one only that it is
     there), and the tasks of `board`, as the adapter for them read them."""
-    out = {"cards": [], "machines": [], "fin": [], "msgs": [], "pressed": [], "projects": [], "boxes": [], "talked": []}
+    out = {"cards": [], "machines": [], "fin": [], "msgs": [], "pressed": [], "projects": [], "boxes": [], "talked": [], "tasked": []}
     own = record.refresh().events
     asked = set()  # the tasks a shown question is about, by the list's ids
     for before, state, copy in views(record):

@@ -2716,7 +2716,7 @@ def reply(key, text):
         card = find_card(key)
         t, key = None, card["key"]
     tid = card.get("todo") if card else t["id"]
-    note_said("reply", text, by=by, key=key, task=tid, project=project_of(card and as_question(card), t), topic=topic_of(card, tid), **on_card(card or {}, bool(why_private(by, time.time()))))
+    note_said("reply", text, by=by, key=key, task=tid, project=project_of(card and as_question(card), t), topic=topic_of(card, tid), **on_card(card or {}, bool(why_private(by, time.time()) or t and task_private(t))))
     return "on the card; the question is still open" if card else "on the card; the task is unchanged"
 
 
@@ -2766,8 +2766,13 @@ def taking(tid, sid, found=None):
     return words, done
 
 
-def talk_task(tid, text):
-    """Discuss a task: the user's words, if any, go to the task's session, else to the main one. Nothing about the task changes."""
+def task_private(t):
+    """Does this task name what is private, or is its topic private? Then what is said on it is too."""
+    return bool(private_rules.names_private(f"{t['title']}\n{t.get('description') or ''}") or (topics_kept()[0].get(topic_of(None, t["id"])) or {}).get("private"))
+
+
+def talk_task(tid, text, mid=None):
+    """Discuss a task: the user's words, if any, go to the task's session, else to the main one. Nothing about the task changes. `mid`: pressed on the phone."""
     text = " ".join(text.split())
     t = task(tid)
     reply_with = f'task-session reply t:{tid} "<your reply>"'
@@ -2777,7 +2782,7 @@ def talk_task(tid, text):
                f"Reply with `{reply_with}`; it shows on the task's card.")
     session = mac_session(t)
     up, term = app.running(session[0]) if session else (False, None)
-    return send_words(message, session[0] if term else None, term, "discuss", text or NO_WORDS, key="t:" + tid, task=tid,
+    return send_words(message, session[0] if term else None, term, "discuss", text or NO_WORDS, {"private": task_private(t)}, mid=mid, key="t:" + tid, task=tid,
                       project=project_of(None, t), about=t["title"], mark=told if text else reply_with, topic=topic_of(None, tid))
 
 
@@ -4875,6 +4880,13 @@ def page_press(press, broke, later):
         if do == "box-on":  # "area home | words"; a result has a line of its own and is asked on there
             on, _, asked = words.partition(" | ")
             kind, _, ident = on.partition(" ")
+            if kind == "task" and ident and asked.strip():  # as Ask on the Mac's task: its session gets the words, else the front desk
+                if broke:
+                    return "broke"  # they may have been typed already
+                if task_private(task(ident)):
+                    return "private"
+                talk_task(ident, asked, mid)
+                return None
             if kind not in ("area", "job") or not ident or not asked.strip() or kind == "area" and ident not in {p.get("area") for p in project_notes()}:
                 return "old"
             ask_thing(kind, ident, asked, None, mid, later)
@@ -7843,10 +7855,11 @@ def turned_since(saved, seen_vault, told=frozenset()):
     # a later card may have the same key: it was said on the newest there was by then
     on_card_ = lambda m: next((c["id"] for c in reversed(by_key.get(m.get("key"), ())) if c["at"] <= m["at"]), None)
     begun = {}  # {a talk's first line: the result it was asked on}
+    tasks_ = {t["id"] for items in ((load_cache()["tasks"] or {}).get("columns") or {}).values() for t in items if private_rules.names_private(f"{t['title']}\n{t.get('description') or ''}")}
     for m in book().log():  # oldest first, so what a Not right or a question is about was looked at before it
         if m["kind"] == "say" and m.get("on"):
             begun[m["id"]] = m["on"]["id"]
-        if not m.get("private") and (m.get("by") in turned or on_shut(m) or m["id"] in answers_ or on_card_(m) in out or m.get("on_report") in out or begun.get(record_talks.first(m)) in out
+        if not m.get("private") and (m.get("by") in turned or on_shut(m) or m.get("todo") in tasks_ or m.get("task") in tasks_ or m["id"] in answers_ or on_card_(m) in out or m.get("on_report") in out or begun.get(record_talks.first(m)) in out
                                      or m["kind"] == "say" and any((m[k] or {}).get("sid") in turned for k in ("sent", "came"))):  # a report is its writer's, and an answer its card's, whoever it was typed to
             out.add(m["id"])
     return out

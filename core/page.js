@@ -1422,6 +1422,14 @@ function taskButtons(t) {
   return put(el("div", undefined, "go"), ...row(show, more.length ? moreButton(rest) : null), ...(open.has(rest) ? row(more) : []));
 }
 
+const talkOnTask = (id) => (data.tasked ?? []).filter((x) => x.id === id).flatMap((x) => x.thread);
+
+/** What was said on it, and Ask. The words go to its session, else to the front desk, as those of Ask on the Mac. */
+function taskFoot(id) {
+  const said = talkOnTask(id);
+  return [...said.map((m, i) => fixed(`said:task:${id}:${i}`, m, () => bubble(m.you ? "You" : "Reply", m.text))), ...thingFoot("task", id, said)];
+}
+
 /** Two lines, no columns. A press opens it in its place, with its buttons. `noProject`: under its project's own name. */
 function taskItem(t, noProject = true) {
   const key = `task:${t.id}`, on = open.has(key), name = noProject ? "" : lineName(t), p = presses.get(t.id);
@@ -1429,7 +1437,7 @@ function taskItem(t, noProject = true) {
   const asleep = (t.asleep ?? 0) > Date.now() ? `put off until ${new Date(t.asleep).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
   const sub = [did, name, WHERE[t.context] ?? t.context, t.minutes && `${t.minutes} min`, t.when, STATE[t.state], asleep, t.request && `from ${t.request}`].filter(Boolean).join(" · ");
   const parts = foldsOf(t).map((k) => open.has(k)), its = on && itsTopic((x) => x.made?.includes(t.id));
-  return fixed(key, [t, data.tasks.buttons?.[t.buttons], on, sub, p?.sent, p?.why, parts, its?.id, its?.title], () => {
+  return fixed(key, [t, data.tasks.buttons?.[t.buttons], on, on && [sentFrom[`on:task:${t.id}`], data.ask, talkOnTask(t.id)], sub, p?.sent, p?.why, parts, its?.id, its?.title], () => {
     const b = button(undefined, toggle(key), "row"), words = el("span", undefined, "t");
     b.dataset.id = t.id;
     words.append(t.title);
@@ -1448,6 +1456,7 @@ function taskItem(t, noProject = true) {
     if (p?.why) out.append(el("p", p.why, "st no go"));
     if (its) out.append(put(el("div", undefined, "go"), topicLink(its, { id: t.id, type: "task" })));
     if (on && !did) out.append(taskButtons(t));
+    if (on) out.append(...inside_(taskFoot(t.id)));
     return out;
   });
 }
@@ -1741,12 +1750,12 @@ function thingTalks(kind, id) {
 }
 const inside_ = (rows) => rows.map((x) => x.make()); // a list's rows, inside a card
 
-/** Ask on an area or a job, and its talks: the box on Messages takes the words, with what they are asked on before them. */
-function thingFoot(kind, id) {
+/** Ask on an area, a job or a task, and its talks: the box on Messages takes the words, with what they are asked on before them. `said`: a press that is there already isn't drawn twice. */
+function thingFoot(kind, id, said = []) {
   if (LOCAL || !data.ask?.on) return [];
   const key = `on:${kind}:${id}`, start = `${kind} ${id} | `;
   return [fixed(key, [data.ask.id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(data.ask.id, "box-on", start + words, key, words)]])),
-    ...(data.ask.pressed ?? []).filter((p) => p.do === "box-on" && p.text.startsWith(start)).map(pressRow), ...thingTalks(kind, id)];
+    ...(data.ask.pressed ?? []).filter((p) => p.do === "box-on" && p.text.startsWith(start) && !said.some((m) => m.you && m.text === p.text.slice(start.length) && Date.parse(m.at) >= Date.parse(p.at))).map(pressRow), ...thingTalks(kind, id)];
 }
 
 const newestReply = (rows) => rows.map((x) => x.reply_at ?? "").sort().at(-1) ?? "";

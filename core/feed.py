@@ -287,7 +287,7 @@ def boxes(events, here):
 
 
 def show(own, copy, now=None):
-    """{cards, fin, msgs, pressed, projects, boxes, ask} of one copy. `own`: the hub's own lines, which have the presses."""
+    """{cards, fin, msgs, pressed, projects, boxes, ask, tasked} of one copy. `tasked`: what was said on a task. `own`: the hub's own lines, which have the presses."""
     now = now or time.time()
     events = lines(copy)
     book, log = with_visits(own, copy, events), said.fold(sorted(of(events, *said.SAID), key=lambda e: e["at"]))
@@ -318,6 +318,7 @@ def show(own, copy, now=None):
             # what wasn't used is said on the first page too: who pressed may not come back to this one
             out["pressed"] += [{**x, "card": t["id"], "project": p["project"], "title": t["title"]} for x in t["pressed"] if x["state"] == "unused"]
     out["pressed"] += [{**x, "card": b["id"], "project": b["project"], "title": None} for b in out["boxes"] for x in b["pressed"] if x["state"] == "unused"]
+    out["tasked"] = [{"id": k[2:], "thread": topics.spoken(t)} for k, t in threads.items() if k.startswith("t:")]
     talk = talks.ids(log)
     for m in reversed(log):
         row = {"id": m["id"], "at": iso(m["at"]), "kind": m["kind"], "private": bool(m.get("private")), "project": m.get("project")}

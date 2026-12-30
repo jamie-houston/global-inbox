@@ -19,7 +19,7 @@ ON_TOPIC = ("say", "start", "room", "room-now", "room-off", "done", "reopen", "f
 ON_PROJECT = ("ask", "new", "room", "ok")  # `ok` carries a time and ids: `all_ok` in core/topics.py
 ON_RESULT = ("not-right", "ask")  # and on something that came out; "ask" since 9
 ON_TALK = ("more", "make", "desk", "unfile")  # and on a talk, by the `of` of its lines: go on with it, make a topic of it (road 6), send it to the front desk (7), or take it off its project (8)
-ON_BOX = ("box", "box-on")  # and in the box on top of Messages, on the one picture of kind "box": ask (8), or ask on an area or a job, "area home | words" (9)
+ON_BOX = ("box", "box-on")  # and in the box on top of Messages, on the one picture of kind "box": ask (8), or ask on an area, a job or a task, "area home | words" (9)
 ON_PAGE = frozenset((*ON_TOPIC, *ON_PROJECT, *ON_RESULT, *ON_TALK, *ON_BOX))
 WORDED = ("say", "ask", "new", "not-right", "box", "box-on")  # these carry words of the person's, and `room` does on a project; `off` carries one of PUT_OFF, the others nothing
 PUT_OFF = ("1", "7", "30")  # days
@@ -31,7 +31,7 @@ LIST = {
     "card": ("id", ("ask", "text", "choices", "recommended", "summary", "plan", "project", "until", "title", "heard", "quiet", "looked"), ("until",)),  # `looked`: what who asks looked at first. `heard`: the hub's own name for a visit (`core/guest.py`). `quiet`: no push for it. And `called`, for its link
     "card_end": ("card", ("how",), ("how",)),
     "snooze": ("card", ("until",), ("until",)),  # of a private card too, so the phone shows it put off
-    "said": ("id", ("kind", "text", "result", "left", "project"), ("kind",)),  # and `card`, the id of the card it was said on; of Not right `on_report`, the result's, and `look`, the bare words
+    "said": ("id", ("kind", "text", "result", "left", "project"), ("kind",)),  # and `card`, the id of the card it was said on; of Not right `on_report`, the result's, and `look`, the bare words; of what was said on a task `key`, which is the list's own id for it
     "passed": ("said", ("how", "text", "is"), None),  # `is` and `text` of `stands`: what Messages says of an answer (`stands` in core/answers.py)
     # a topic or a project as `core/topics.py` gives it. It is made with everything private covered; here its ids are changed
     "view": ("of", ("what",), None),
@@ -195,6 +195,8 @@ def outgoing(events, skipped, dates={}):
             new["what"] = renamed(e["what"], switch["secret"])
         if ev == "said" and e.get("key") and keys.get(e["key"]) in cards:
             new["card"] = changed(switch["secret"], keys[e["key"]])
+        if ev == "said" and (e.get("key") or "").startswith("t:"):
+            new["key"] = e["key"]
         if ev == "said" and e.get("on_report"):
             new.update(on_report=changed(switch["secret"], e["on_report"]), look=e.get("look"))
         if ev == "passed" and e["how"] not in ("came", "stands"):

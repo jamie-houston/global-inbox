@@ -136,7 +136,7 @@ class Said:
 
 
 def thread(m):
-    """The card it was said on: by its key, or, on the hub, which never gets that, by the id it has there. Of Not right the report, or the topic, it was said of."""
+    """The card it was said on: by its key, or, on the hub, which gets that of a task only, by the id it has there. Of Not right the report, or the topic, it was said of."""
     return m.get("key") or m.get("card") or m.get("on_report")
 
 

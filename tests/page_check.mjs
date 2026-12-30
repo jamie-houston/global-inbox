@@ -28,6 +28,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let pressedTasks = [], taskReply = null; // what a button on a task sent, and [ok, words] to answer it with (null: it is done)
 let onMessages = null; // the box on top of Messages, as `ask` of the list
+let tasked = []; // what was said on a task
 let board = null, asked = [], cards, plans, sent, answering, holding, held, adds, addReply, talk, noList, projects, fin, pressed, msgs;
 let views = [], viewsFailed = null, changed = [], refuse = null; // the phone's list, what was sent to change it, and why the next change is refused
 let slow = 0, refused = {}; // An answer takes this long; and of these cards it is refused, with these words
@@ -48,7 +49,7 @@ const lines = () => {
   const given = openSync(GIVEN, "r");
   try { return JSON.parse(execFileSync("python3", ["-c", LINES, new URL("..", CORE).pathname], { stdio: [given, "pipe", "inherit"], maxBuffer: 1 << 28 })); } finally { closeSync(given); }
 };
-const list = () => ({ ...(onMessages && { ask: onMessages }), machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...lines() });
+const list = () => ({ ...(onMessages && { ask: onMessages }), tasked, machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...lines() });
 // what may be in a view is the server's own too
 const CHANGED = "import json,sys; sys.path.insert(0, sys.argv[1]); from core import views as v; was, words = json.load(sys.stdin); print(json.dumps(v.changed(was, words)))";
 const changedView = (was, words) => JSON.parse(execFileSync("python3", ["-c", CHANGED, new URL("..", CORE).pathname], { input: JSON.stringify([was, words]) }));
@@ -2207,6 +2208,32 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.match(await text("#left"), /All projects\s*2/);
       await tap("#left .pl", "All projects");
       assert.match(await inside(), /Pip asks for tape[\s\S]*Due · 1[\s\S]*Order the roof/);
+    });
+
+    test("Ask on a task: its opened line has its talk and one box, and a press is drawn once", async () => {
+      const at = new Date().toISOString();
+      withTasks([task("t1", "todo", { title: "Order the roof", due: day(0) }), task("t2", "todo", { title: "Pick the lens", due: day(0) })]);
+      cards = [];
+      onMessages = { id: "box1", on: true, quick: [], pressed: [] };
+      tasked = [{ id: "t1", thread: [{ you: true, text: "Which tiles?", at }, { you: false, text: "The red ones.", at }] }];
+      await start();
+      await allTasks();
+      assert.doesNotMatch(await inside(), /Which tiles/); // folded: two lines a task
+      await js("open.add('task:t1'), open.add('task:t2'), draw()");
+      assert.equal((await inside()).split("The red ones.").length, 2); // on its own task alone
+      assert.equal(await js(`document.querySelectorAll('[data-k^="on:task:"]').length`), 2);
+      await type("on:task:t1", "How many?");
+      await js(`[...document.querySelector('[data-k="on:task:t1"]').closest(".task").querySelectorAll("button")].find((b) => b.textContent === "Ask").click()`);
+      await until("document.querySelector('[data-k=\"on:task:t1\"]').value === ''");
+      assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["box1", "box-on", "task t1 | How many?"]]);
+      assert.match(await inside(), /You: How many\?/);
+      tasked[0].thread.push({ you: true, text: "How many?", at: new Date(Date.now() + 1000).toISOString() });
+      await js("load()");
+      await until(`!document.body.innerText.includes("You: How many?")`);
+      assert.equal((await inside()).split("How many?").length, 2);
+      assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+      onMessages = null;
+      tasked = [];
     });
 
     test("due tasks and subtasks are in the number and on top of All projects, a snoozed one is not", async () => {
