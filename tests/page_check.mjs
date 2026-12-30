@@ -290,6 +290,8 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     const at = new Date().toISOString(), now = Math.floor(Date.now() / 1000);
     const row = (id, kind, on) => ({ id, of: id, box: true, project: null, at, text: `Asked on the ${kind}`, state: "done", reply: `Reply on the ${kind}`, reply_at: at, thing: { kind, id: on, said: on } });
     onMessages = { id: "box1", on: true, quick: [row("k1", "result", "f1"), row("k2", "job", "Sort new mail"), row("k3", "area", "home")], pressed: [] };
+    onMessages.quick[1].read = new Date(Date.parse(at) - 60000).toISOString(); // its reply came after it was read, the area's before
+    onMessages.quick[2].read = new Date(Date.parse(at) + 60000).toISOString();
     fin = [{ id: "f1", at, kind: "report", private: false, project: null, title: "Painted", text: "Painted it.", left: null, thread: [], pressed: [], asks: true, buttons: { show: [{ box: "What is wrong?" }, { id: "not-right", label: "Not right" }], more: [] } }];
     jobsShown = { server: { at: now, failed: false, list: [{ id: "Sort new mail", name: "Sort new mail", group: "do", what: "Sorts it.", result: "", link: "", when: "0 8 * * *", last: now, status: "ok", error: "", ai: false, cost: null }] }, macs: [] };
     await start();
@@ -307,6 +309,8 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await sleep(600);
     await press("● Sort new mail");
     await only("job", ["result", "area"]);
+    const fresh = (kind, id) => js(`thingFoot("${kind}", "${id}").map((x) => x.make()).filter((x) => x.classList.contains("fresh")).length`);
+    assert.deepEqual([await fresh("job", "Sort new mail"), await fresh("area", "home")], [1, 0]);
     await sleep(600);
     await type("on:job:Sort new mail", "How often?");
     await press("Ask");

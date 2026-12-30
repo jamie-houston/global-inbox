@@ -389,7 +389,8 @@ class Sessions(unittest.TestCase):
             ts.answer(held, f"w{sid}heldw")
             real, ts.hermes = ts.hermes, lambda *a: json.dumps({"email": {"groups": [{"items": [{"id": "abc", "title": "x"}]}]}}) if a[0] == "reviewlib.py" else real(*a)
             ts.discuss(["abc"], f"w{sid}mailw")
-            self.kept(sid, private, *(f"w{sid}{what}w" for what in ("card", "own", "desk", "answer", "held", "mail")))
+            self.kept(sid, private, *(f"w{sid}{what}w" for what in ("card", "own", "desk", "answer", "held")))
+            self.kept(f"{sid}, an email", True, f"w{sid}mailw")  # whoever got it: the phone gets nothing on an email
         self.plan("clean", "Paint the door", "08-paint")
         self.desk("other").answer("paint:plan-08-paint", "wnobodyw")  # An ordinary card nobody is told of: only the card counts
         self.kept("no session", False, "wnobodyw")

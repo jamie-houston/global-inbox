@@ -1731,9 +1731,10 @@ function talkLines(project, b, t) {
 
 /** The talks on a result, an area or a job (`thing` in core/talks.py), the newest five, a line each. They are among those of the project or topic they went to. */
 function thingTalks(kind, id) {
-  const all = [...(data.ask?.quick ?? []), ...(data.boxes ?? []).flatMap((b) => b.quick), ...projects().flatMap((p) => p.topics.flatMap((t) => t.page?.talk ?? []))];
-  return viewRules.talks(all).filter(({ rows }) => rows[0].thing?.kind === kind && rows[0].thing.id === id).slice(0, 5).map(({ id: of, rows, last }) => fixed(`talk:${kind}:${id}:${of}`, [rows, when(last)], () => {
-    const x = rows[rows.length - 1], out = put(el("button", undefined, "talk"), el("b", rows[0].text), el("span", viewRules.didWords(x) || viewRules.needsWords(x) || x.reply || viewRules.sayWords(x) || x.text, "st"), el("span", when(last), "st"));
+  const from = (rows, since) => (rows ?? []).map((x) => ({ ...x, since })), of = (b) => projects().find((p) => p.project === b.project)?.since;
+  const all = [...from(data.ask?.quick), ...(data.boxes ?? []).flatMap((b) => from(b.quick, of(b))), ...projects().flatMap((p) => p.topics.flatMap((t) => from(t.page?.talk, t.page?.since)))];
+  return viewRules.talks(all).filter(({ rows }) => rows[0].thing?.kind === kind && rows[0].thing.id === id).slice(0, 5).map(({ id: of, rows, last }) => [of, rows, last, !(lookedAt[of] >= newestReply(rows)) && rows.some((r) => viewRules.unread(r, r.since))]).map(([of, rows, last, unread]) => fixed(`talk:${kind}:${id}:${of}`, [rows, unread, when(last)], () => {
+    const x = rows[rows.length - 1], out = put(el("button", undefined, unread ? "talk fresh" : "talk"), el("b", rows[0].text), el("span", viewRules.didWords(x) || viewRules.needsWords(x) || x.reply || viewRules.sayWords(x) || x.text, "st"), el("span", when(last), "st"));
     out.onclick = () => openTalk(talkAt(of)?.key, of);
     return out;
   }));
