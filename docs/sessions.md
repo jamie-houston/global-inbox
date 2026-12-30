@@ -17,7 +17,10 @@ and the desk's other commands go as without one. Its own program sets the label.
 
 - **The session app** is one file, `tools/sessions.py` (`app` in the code): the only one that runs `hc` and Herdr and reads what Claude keeps of its sessions. It lists, finds, opens, shows,
   labels, types into and closes a session and reads what was said in it. What a session is *for* (its task, topic, card) stays in `task-session`, as do the
-  locks around typing. Two messages to a session name an `hc` command; those words are there too. `launch` starts Claude and isn't part of it.
+  locks around typing. Two messages to a session name an `hc` command; those words are there too. `launch` starts Claude or Devin and isn't part of it.
+- **Which AI** a new session runs is `session_agent` in the settings: `claude`, the value without it, or `devin`. A session that is reopened keeps its own. The front desk, a
+  task's session, `unattended` and the runs that only read are always Claude's. Devin gets only the first message: model and permissions are what the person set in Devin, and it
+  asks before a command until they allow it there. What is read of its sessions is in `tools/sessions_devin.py`. A Devin session is never written down as guarded, and `launch --private` refuses Devin.
 - **State** is in `~/.local/state/task-session/`. `projects-cache.json` there is safe to delete.
 - **Starting a session** goes through `launch KIND` (`skills/project/bin/launch`), the one list of model, effort and cache
   time per kind of session.
@@ -77,6 +80,32 @@ and the desk's other commands go as without one. Its own program sets the label.
 
 To try things without touching real sessions, use [practice](testing.md#the-lock). `TASK_SESSION_STATE`,
 `TASK_SESSION_ROLE_LABEL` and `TASK_SESSION_NO_FOCUS` do the same for state, labels and the window.
+
+## Areas
+
+A project names one area (`area:` in its note). An area is never finished: it holds a workspace, its repos and shared notes. It can have a note of its
+own, which stands where project notes stand:
+
+```
+---
+type: area
+repo: garden-workspace
+---
+# Garden
+```
+
+The file name is its label, the first heading its name on screen. `repo:` is optional and follows the rules it has in a project's note. An area
+without a note still works. Without any area note, everything is as it was. With one (`core/areas.py`), the areas are those with a note and the other
+words in use by a project or task, by name; `gi view` takes them in `area=` (and the five old words still), and says of a saved view that its area
+isn't there. The five words stay what a task's area can be (`set`, the server's task app).
+
+**Where a project's sessions start**, the first that is there: `repo:` in its note (`repo: none`: the note's own folder), the repo with the name of
+its folder, `repo:` in its area's note, the note's folder. An area's `repo:` that can't be used stops the start and names the area's note. A session
+started by hand in an area's folder is in no project, as several can share it. A session on a project is told where its area's note is
+(`decided PROJECT --start`, the SessionStart hook's line).
+
+`task-session project new "NAME: goal" --area garden` writes `areas/garden/NAME/NAME.md`, and `task-session area new "NAME" --repo FOLDER` writes
+`areas/NAME/NAME.md`. Neither writes over a note or moves one.
 
 ## Messages
 

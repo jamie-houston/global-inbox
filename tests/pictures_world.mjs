@@ -11,12 +11,12 @@ const day = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString("sv-SE
 const HOUR = 60;
 
 // --- the plan ------------------------------------------------------------------
-export const PLAN = `Dark colours for the recipe pages, so they are easy to read in the evening.
+export const PLAN = `Dark colors for the recipe pages, so they are easy to read in the evening.
 
 ## Parts
 
-### Chunk 1: the colours
-Two sets of colours in one file. Nothing on the pages changes yet.
+### Chunk 1: the colors
+Two sets of colors in one file. Nothing on the pages changes yet.
 
 ### Chunk 2: the switch
 A button at the top right. It keeps what you picked.
@@ -45,8 +45,8 @@ const searchBox = topic("search-box", "Search box", "needs", "Find a recipe by w
     talk: [{ id: "t1", text: "Does it find plurals too?", at: ago(3 * HOUR), state: "done", why: "", reply: "Yes: “tomato” also finds “tomatoes”.", reply_at: ago(3 * HOUR - 1), needs: "" }] } });
 const topicsOf = {
   "recipe-site": [searchBox,
-    topic("dark-colours", "Dark colours", "needs", "Easy to read in the evening", { line: "Plan waits for your yes", steps: steps(0, "Plan", "The colours", "The switch"),
-      cards: [{ id: "q:recipe-site:dark", kind: "plan", text: "The plan for Dark colours is ready", needs: true, waits_for_reply: false }], page: { next: "Plan", waits: "your yes to its plan" } }),
+    topic("dark-colors", "Dark colors", "needs", "Easy to read in the evening", { line: "Plan waits for your yes", steps: steps(0, "Plan", "The colors", "The switch"),
+      cards: [{ id: "q:recipe-site:dark", kind: "plan", text: "The plan for Dark colors is ready", needs: true, waits_for_reply: false }], page: { next: "Plan", waits: "your yes to its plan" } }),
     topic("shopping-list", "Shopping list", "works", "What to buy for the picked recipes", { line: "Add up the amounts", steps: steps(2, "Plan", "Pick recipes", "Add up the amounts"),
       sessions: [sitting("s-list", "Shopping list", "works", 2)], page: { next: "Add up the amounts" } }),
     topic("print-view", "Print view", "planned", "One recipe on one page", { line: "The page", steps: steps(1, "Plan", "The page"), page: { next: "The page" } }),
@@ -65,8 +65,8 @@ const card = (project, key, kind, ask, text, more = {}) => ({ id: `q:${project}:
   choices: [], actions: ["answer", "talk", "snooze", "go"], thread: [], private: false, at: ago(12), ...more });
 const cardItems = [
   card("recipe-site", "notes", "question", "choose", SEARCH, { choices: ["Yes, everywhere", "Only in the recipes"], recommended: 0 }),
-  card("recipe-site", "dark", "plan", "plan", "The plan for Dark colours is ready", { record: "r1", asked_by: "11111111-2222-3333-4444-555555555555", file: "dark-colours", at: ago(40),
-    summary: ["Dark colours for the evening, with a switch.", "Two chunks, about an evening each."], actions: ["approve", "change", "discuss", "snooze", "go"] }),
+  card("recipe-site", "dark", "plan", "plan", "The plan for Dark colors is ready", { record: "r1", asked_by: "11111111-2222-3333-4444-555555555555", file: "dark-colors", at: ago(40),
+    summary: ["Dark colors for the evening, with a switch.", "Two chunks, about an evening each."], actions: ["approve", "change", "discuss", "snooze", "go"] }),
   card("recipe-site", "print", "question", "todo", PRINT, { at: ago(90) }),
   card("photo-book", "cover", "question", "choose", "Which photo goes on the cover?", { choices: ["The lake", "The long table"], at: ago(3 * HOUR) }),
 ];

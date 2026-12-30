@@ -324,8 +324,11 @@
   const NOUN = { "": "Everything to do", project: "Projects", topic: "Topics", asks: "Questions, plans and things to try", plan: "Plans", question: "Questions", try: "Things to try", task: "Tasks",
     message: "Messages", result: "What came out in the last week", work: "Topics and sessions" };
   const THAT = { needs: "that need you", stopped: "that stopped", works: "in progress", blocked: "that wait", planned: "that are planned", idea: "with no plan yet", tasks: "with only tasks", nothing: "with nothing open", done: "that are done", signed: "that you signed off" };
+  /** {label: name} of the five old areas: what `areas` is where no screen hands in a list of its own (`core.areas.known`). */
+  const FIVE = Object.fromEntries(AREAS.map((a) => [a, a[0].toUpperCase() + a.slice(1)]));
+
   /** The view as a sentence. `names`: {label: a project's name}. */
-  function words(view, names = {}) {
+  function words(view, names = {}, areas = FIVE) {
     const one = statuses(view.what).length < 2, approve = view.what === "plan" || view.status === "needs" && view.step === "plan";
     const w = [NOUN[view.what]];
     if (approve) w.push("waiting for your approval");
@@ -334,7 +337,7 @@
       if (view.step) w.push(`at ${STEPS[view.step]}`);
     }
     if (view.project) w.push(view.project !== ACTIVE ? (view.what === "project" ? `called ${names[view.project] ?? view.project}` : `in ${names[view.project] ?? view.project}`) : view.what === "project" ? "with an active note" : "in active projects");
-    if (view.area) w.push(`in ${cap(view.area)}`);
+    if (view.area) w.push(areas[view.area] ? `in ${areas[view.area]}` : `in ${cap(view.area)} (that area isn't there)`);
     if (view.due) w.push(`due ${DUE[view.due]}`);
     if (view.place) w.push(PLACES[view.place]);
     if (view.minutes) w.push(`of ${view.minutes} minutes or less`);
@@ -345,7 +348,7 @@
   /** The picks that mean something for this view: [{key, name, now, options: [{label, set, on}]}]. `set` is what a press changes; pass
    *  `tidy({...view, ...set})`. A row with one answer isn't there. `projects`: [{project, name}], those that can be named. `steps`: the step is a
    *  row of its own, for a screen that shapes views; else it is one of the states, "Waiting for approval". */
-  function picks(view, projects = [], { steps = false } = {}) {
+  function picks(view, projects = [], { steps = false, areas = FIVE } = {}) {
     const may = allowed(view.what, view), out = [];
     const row = (key, name, options) => {
       if (options.length < 2) return;
@@ -355,7 +358,7 @@
     const each = (key, names) => may[key].map((v) => [names(v), { [key]: v }]);
     row("what", "What", WHATS.map(([k, label]) => [label, { what: k }]));
     const known = projects.some((p) => p.project === view.project) || !view.project || view.project === ACTIVE ? projects : [...projects, { project: view.project, name: view.project }];
-    row("project", "Project", [["all", { project: "", area: "" }], ["active ones", { project: ACTIVE, area: "" }], ...AREAS.map((a) => [`${cap(a)} (area)`, { project: "", area: a }]), ...known.map((p) => [p.name, { project: p.project, area: "" }])]);
+    row("project", "Project", [["all", { project: "", area: "" }], ["active ones", { project: ACTIVE, area: "" }], ...Object.entries(areas).map(([a, name]) => [`${name} (area)`, { project: "", area: a }]), ...known.map((p) => [p.name, { project: p.project, area: "" }])]);
     // a plan has one state and a question too: nothing to pick
     const alone = steps ? {} : { step: "" };
     if (statuses(view.what).length > 1) row("status", "State", [["any", { status: "", ...alone }], ...(!steps && may.step.includes("plan") ? [["Waiting for approval", { status: "needs", step: "plan" }]] : []),

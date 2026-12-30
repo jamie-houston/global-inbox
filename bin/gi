@@ -57,7 +57,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # on Hermes
 sys.path[1:1] = [ROOT, f"{ROOT}/tools"]
 import adapters
 from adapters import ask_folder, person
-from core import buttons, cards as asked_of, compare, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, unsaved, views as shaped
+from core import areas, buttons, cards as asked_of, compare, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, unsaved, views as shaped
 from core.hub import SENT, Hub, as_sent, copies, ident, named, repaired, split, take as keep
 from core.record import CLOSE, NotTaken, Record, clean, clock, held as is_held, spoken
 from core.routes import Routes
@@ -162,6 +162,17 @@ def shaped_views(record):
         raise Refused(e)
     except OSError as e:
         raise Refused(f"the list of views can't be made: {VIEWS} ({e.strerror})")
+
+
+def areas_there():
+    """The areas a view can name: the five old words, and with an area note in the notes those of `core.areas.known`."""
+    try:
+        from core import settings as at_settings  # not on the server, which has no notes
+    except ImportError:
+        return [*areas.FIVE]
+    vault = at_settings.get("vault")
+    listed = vault and areas.known(*areas.read(vault, at_settings.project_folders() or ["areas"]))
+    return [*areas.FIVE, *(a for a in listed or () if a not in areas.FIVE)]
 
 
 @contextlib.contextmanager
@@ -295,8 +306,10 @@ def view_here(a, record, screen):
         out = shaped_views(record)
         if a.json:
             return out
+        there = areas_there()
         for n, v in enumerate(out, 1):
-            print(f"{n}. {v['name']}: {' '.join(shaped.fields(v)) or 'everything to do'}")
+            gone = f" (the area {v['area']} isn't there)" if v["area"] and v["area"] not in there else ""
+            print(f"{n}. {v['name']}: {' '.join(shaped.fields(v)) or 'everything to do'}{gone}")
         if not out:
             print("No views. All projects shows everything.")
         return
@@ -329,7 +342,7 @@ def change_views(a, record, screen):
             name = shaped.name_of(a.name if a.rename is None else a.rename)
             if name != a.name and place_of(there, name) is not None:
                 raise Refused(f"there is a view called “{name}” already")
-            made = shaped.changed({**(there[at] if at is not None else {**shaped.PLAIN, **shaped.MORE}), "name": name}, a.fields)
+            made = shaped.changed({**(there[at] if at is not None else {**shaped.PLAIN, **shaped.MORE}), "name": name}, a.fields, areas_there())
             if made["agent"]:
                 known(made["agent"])
             if screen == "phone" and made["what"] == "work":
@@ -1335,7 +1348,7 @@ def jobs(a, s, record, routes):
     """The jobs that run by themselves, for the Mac's screen: the server's, as its dashboard says them, and this machine's own."""
     from adapters import jobs_dashboard, jobs_mac
     if a.press:  # a person's button: a session says what should run, and the person presses
-        if any(os.environ.get(k) for k in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")):
+        if person.inside() or any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")):
             code, said = 403, "Only you can press this, on the screen or the phone."
         elif not a.server or a.press[1] not in jobs_dashboard.DOES:
             code, said = 409, jobs_dashboard.CANT
@@ -1380,7 +1393,7 @@ Fields (left out: everything):
   status   {', '.join(shaped.STATUS)}. needs: waits for the person. A task that is only due isn't in that: due=today
   step     {', '.join(shaped.STEPS)}. Only topics and plans have one: status=needs step=plan is the plans to approve
   project  its label, or {shaped.ACTIVE} for those that are going on
-  area     {', '.join(shaped.AREAS)}
+  area     {', '.join(shaped.AREAS)}, or one that has an area note
   due      today (or late), week (the six days after too)
   place    {', '.join(shaped.PLACES)}
   minutes  the most a task may take, or a question, plan or thing to try

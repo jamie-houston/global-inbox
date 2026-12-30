@@ -5,6 +5,7 @@ import datetime
 import glob
 import json
 import os
+import re
 import time
 
 DECK = os.path.expanduser("~/deck")
@@ -153,6 +154,26 @@ def firing_claude():
 
 
 # --- what was said in one
+
+def is_id(text):
+    return bool(re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", text))
+
+
+def mine():
+    return None
+
+
+def trouble():
+    return None
+
+
+def stamp(path):
+    return os.stat(path).st_mtime_ns
+
+
+def changed(path):
+    return os.path.getmtime(path)
+
 
 def history(sid):
     path = f"{DECK}/said/{sid}.txt"

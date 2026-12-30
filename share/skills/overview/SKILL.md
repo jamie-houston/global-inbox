@@ -73,7 +73,10 @@ closed.
   ---
   ```
 
-  `todoist-label` is the project's label: small letters, digits and dashes. Code in a repo with the same name as the project's folder, inside
-  `repos_folder` of `~/.config/gi/settings.json`, belongs to it: its sessions start there.
-  Has it another name or place, add the line `repo: its-name`: a folder in `repos_folder`, or a link there to one somewhere else. One for each project.
+  `todoist-label` is the project's label: small letters, digits and dashes. Its sessions start in the first of these that is there: the folder that
+  a line `repo: its-name` names (one in `repos_folder` of `~/.config/gi/settings.json`, or a link there to one somewhere else; `repo: none` for the
+  note's own folder), a repo in `repos_folder` with the name of the project's folder, its area's `repo:`, the note's folder.
+  To make one: `task-session project new "NAME: goal" --area AREA`.
+- An area holds projects and is never finished. It has a note of its own if it needs one (`task-session area new "NAME" --repo FOLDER`):
+  `type: area`, maybe `repo:`, and the shared notes. A session on one of its projects is told where that note is.
 - No password, key or card number in a question or a report: such words aren't saved.

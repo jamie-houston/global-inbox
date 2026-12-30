@@ -1969,6 +1969,8 @@ export default class NeedsMe extends View {
       if (this.topics.error && this.topics.data) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh the projects: ${lib.plain(this.topics.error, false)}`));
       const old = lib.todoistAge(this.topics.data);
       if (old) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(old));
+      const mute = this.topics.data?.trouble; // why some sessions show without their words
+      if (mute) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(mute));
       if (this.narrow && this.cardOpen()) return this.cardPage(root);
       return this.topics.draw(root);
     }

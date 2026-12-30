@@ -162,6 +162,7 @@ import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of 
 from sessions import Stop, local_time, records, run
 from adapters import own_tasks
 from core import answers as record_answers
+from core import areas
 from core import at_hand
 from core import buttons
 from core import cards as record_cards
@@ -227,6 +228,12 @@ def tops_said():
 # the copy's own, as a `project` skill there is somebody else's
 LAUNCH = os.path.expanduser(os.environ.get("TASK_SESSION_LAUNCH") or settings.get("launcher")
                             or (f"{ROOT}/skills/project/bin/launch" if ALONE or not private_rules.at_home else "~/.claude/skills/project/bin/launch"))
+
+
+def claude_only():
+    """For a start whose id is written down before the session runs (a task's): Devin picks its own, so it is Claude's whatever
+    `session_agent` says. Nothing where Claude is the one anyway, so that another `launcher` is asked nothing new."""
+    return ["--agent", "claude"] if (settings.get("session_agent") or "claude") != "claude" else []
 
 
 def launch():
@@ -369,7 +376,7 @@ def hermes_session(t):
 def named_code(p):
     """(the folder that `repo:` in a project's note names, why it can't be used or None), or None without that line. Only one in REPOS, or in what a
     link right in REPOS leads to: others can write in a note, and a run that only reads may read all of this folder."""
-    if not p["repo"]:
+    if p["repo"] in ("", "none"):
         return None
     named = os.path.relpath(os.path.join(REPOS, os.path.expanduser(p["repo"])), REPOS)
     path, top = (private_rules.really(os.path.join(REPOS, f)) for f in (named, named.split(os.sep)[0]))
@@ -396,7 +403,10 @@ def folder_for(t):
         return VAULT
     here = [p for p in project_notes() if p["folder"] == t["folder"]]
     p = task_project(t, here) or (here[0] if len(here) == 1 else None)
-    return p and code_of(p) or code_by_name(t["folder"]) or os.path.join(VAULT, t["folder"])
+    note = os.path.join(VAULT, t["folder"])
+    if p and p["repo"] == "none":
+        return note
+    return p and code_of(p) or code_by_name(t["folder"]) or p and area_code(p) or note
 
 
 def code_by_name(folder):
@@ -405,8 +415,25 @@ def code_by_name(folder):
 
 
 def starts_in(p):
-    """Where a project's sessions start: its code, else its note's folder. The repo of the folder's name is its code if the folder is its own."""
-    return code_of(p) or p["own"] and code_by_name(p["folder"]) or os.path.join(VAULT, p["folder"])
+    """Where a project's sessions start: its code, else its area's folder, else its note's. The repo of the folder's name is its code if the
+    folder is its own; `repo: none` says the note's folder, whatever else there is."""
+    note = os.path.join(VAULT, p["folder"])
+    if p["repo"] == "none":
+        return note
+    return code_of(p) or p["own"] and code_by_name(p["folder"]) or area_code(p) or note
+
+
+def area_notes():
+    return areas.notes(VAULT, project_tops())
+
+
+def area_code(p):
+    """The folder that `repo:` in the note of this project's area names, or None. One that can't be used stops it, as a project's does."""
+    a = area_notes().get(p["area"])
+    path, wrong = a and named_code(a) or (None, None)
+    if wrong:
+        raise Stop(f"`repo:` in the area note {os.path.relpath(a['path'], VAULT)} names {a['repo']}, {wrong}: put the right folder there, or take the line out")
+    return path
 
 
 def offer(t):
@@ -987,7 +1014,7 @@ def open_session(tid, brief=None, mode=None):
     message = "\n\n".join(filter(None, [first_message(t, brief), words()]))
     if brief:  # first, so that a brief like `/project x` runs as a command
         message = f"{brief}\n\n{message}"
-    argv = [launch(), "task", *project_arg(t), "--session-id", sid, *(["--permission-mode", mode] if mode else []), "--", message]
+    argv = [launch(), "task", *claude_only(), *project_arg(t), "--session-id", sid, *(["--permission-mode", mode] if mode else []), "--", message]
     # the line is written first: if the tab then fails, `continue` says so and nothing is lost
     hermes("todoist-ops.py", "edit", tid, "--append", f"Continue: mac {sid} {folder}", "--via", "claude")
     out_of_backlog(t)
@@ -1020,7 +1047,7 @@ def go(tid, t=None):
         news = words()
         if not app.transcript(sid):
             # never got a first turn (or the tab failed to open): start it under the same id
-            argv = [launch(), "task", *project_arg(t), "--session-id", sid, "--", "\n\n".join(filter(None, [first_message(t), news]))]
+            argv = [launch(), "task", *claude_only(), *project_arg(t), "--session-id", sid, "--", "\n\n".join(filter(None, [first_message(t), news]))]
         else:
             argv = [launch(), "task", *project_arg(t), "--resume", sid, *(["--", news] if news else [])]
         claim(t, sid, "task", reopen=False)
@@ -1452,7 +1479,7 @@ def agents():
 
 def by_owner(via):
     """Typed at a keyboard or clicked in the tab, and no Claude session: as `gi` tells it (adapters/person.py)."""
-    return "CLAUDECODE" not in os.environ and (sys.stdin.isatty() or via == "screen")
+    return not typist.inside() and (sys.stdin.isatty() or via == "screen")
 
 
 def set_one(tid, what, value, via=None):
@@ -1786,6 +1813,51 @@ def refuse(why, command, text):
     if why:
         unsaved.note(book().record.folder, "task-session", command, text)
         raise Stop(f"Not saved: {why}")
+
+
+def plain_name(name):
+    """The label of a name typed for a new area or project: its folder and file are called so."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 -]*", name.strip()):
+        raise Stop(f"a name is letters, digits, spaces and dashes, not {name!r}")
+    return "-".join(name.lower().split())
+
+
+def new_note(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path, "x", encoding="utf-8") as f:
+            f.write(text)
+    except FileExistsError:
+        raise Stop(f"there is a note at {path} already")
+
+
+def area_new(name, repo=None):
+    label = plain_name(name)
+    if label in area_notes():
+        raise Stop(f"there is an area {label!r} already")
+    if repo:
+        wrong = "\n" in repo and "which is more than one line" or (named_code({"repo": repo}) or (None, "which names no folder"))[1]
+        if wrong:
+            raise Stop(f"--repo names {repo}, {wrong}")
+    path = os.path.join(VAULT, project_tops()[0], label, f"{label}.md")
+    new_note(path, f"---\ntype: area\n{f'repo: {repo}{chr(10)}' if repo else ''}---\n# {' '.join(name.split())}\n")
+    return f"made the area {label}: {path}"
+
+
+def project_new(line, area):
+    name, colon, goal = line.partition(":")
+    goal = " ".join(goal.split())
+    if not colon or not goal:
+        raise Stop('say it as "NAME: goal"')
+    label, projects = plain_name(name), project_notes()
+    if any(label in (p["label"], p["name"].lower(), os.path.basename(p["folder"]).lower()) for p in projects):
+        raise Stop(f"there is a project {label!r} already")
+    there = areas.known(area_notes(), [p["area"] for p in projects]) or areas.FIVE
+    if area not in there or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", area):
+        raise Stop(f"there is no area {area!r}: it is one of {', '.join(there)}")
+    path = os.path.join(VAULT, project_tops()[0], area, label, f"{label}.md")
+    new_note(path, f"---\ntype: project\narea: {area}\nstatus: active\ntodoist-label: {label}\n---\n{goal}\n")
+    return f"made the project {label}: {path}"
 
 
 def asking_project(name):
@@ -2512,13 +2584,17 @@ def decisions_page(name):
 
 
 def start_line(name):
-    """What a session that begins on this project is told, if it has decisions. It only looks if the file is there."""
+    """What a session that begins on this project is told: where its area's note is, and its decisions, if it has them."""
     p = asking_project(name) if name and name != "none" else None
-    path = p and decisions_path(p)
-    if not path or not os.path.isfile(path):
+    if not p:
         return ""
+    a = area_notes().get(p["area"])
+    area = f"Its area's note, with what is shared there: {a['path']}" if a and not private_rules.is_private(os.path.realpath(a["path"])) else ""
+    path = decisions_path(p)
+    if not os.path.isfile(path):
+        return area
     label = shlex.quote(p["label"] or p["name"])
-    return (f"What is decided on this project is in {path}: read the part you work on. Before you ask anything: `task-session decided {label} \"the question\"`. "
+    return (f"{area}{chr(10) if area else ''}What is decided on this project is in {path}: read the part you work on. Before you ask anything: `task-session decided {label} \"the question\"`. "
             f"What {OWNER} decides, also in chat: `task-session decide {label} \"what counts now\" --under HEADING` with `--from KEY` (an answered card) or `--by WHO --where WHERE`.")
 
 
@@ -3140,7 +3216,7 @@ def in_session():
 
 def any_session():
     """Is this run by any agent's session, also one from `launch --private`? Then it isn't the user."""
-    return any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB"))
+    return bool(typist.devin_marks()) or any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB"))
 
 
 def unreadable(e):
@@ -4214,7 +4290,7 @@ def project_notes():
 
 def by_folder(cwd, projects):
     """The project this folder is of: the one whose `repo:` names it or the nearest folder above it, else the one whose own it is."""
-    named = [(p, *named_code(p)) for p in projects if p["repo"]]
+    named = [(p, *named_code(p)) for p in projects if p["repo"] not in ("", "none")]
     named = [(len(path), p) for p, path, wrong in named if cwd and not wrong and inside(cwd, path)]
     if named:
         nearest = [p for n, p in named if n == max(named, key=lambda x: x[0])[0]]
@@ -4268,8 +4344,15 @@ PRIVATE_REPORT = f"reported, and its words are private: {OWNER} reads them in Ov
 
 
 def own_id():
-    """The Claude session this runs in. None inside Codex: a Claude session that started it passes its own id on."""
-    return None if os.environ.get("CODEX_THREAD_ID") else os.environ.get("CLAUDE_CODE_SESSION_ID")
+    """The session this runs in. None inside Codex: a Claude session that started it passes its own id on. Devin gives its commands no id, so
+    its own is found by the process above this one; a Claude session that started it passes its own on too, which isn't Devin's."""
+    if os.environ.get("CODEX_THREAD_ID"):
+        return None
+    if typist.devin_marks():
+        found = app.mine()
+        if found or typist.devin():
+            return found
+    return os.environ.get("CLAUDE_CODE_SESSION_ID")
 
 
 def why_private(sid, at):
@@ -4353,7 +4436,7 @@ def all_sessions(cache):
     for path in app.histories():
         old = cache["sessions"].get(path)
         try:
-            stamp = os.stat(path).st_mtime_ns
+            stamp = app.stamp(path)
             facts = old if old and old["stamp"] == stamp else {**app.read_session(path, VAULT, OWNER, old, project_tops()), "stamp": stamp}
         except OSError:  # deleted while we were looking
             continue
@@ -4698,7 +4781,7 @@ def written_by(items, since=0):
     heads = {f"[{slug}]" for _, slug, _ in wanted}
     for path in app.histories(helpers=True) if wanted else []:
         with contextlib.suppress(FileNotFoundError):  # deleted while we were looking
-            if os.path.getmtime(path) < since:
+            if app.changed(path) < since:
                 continue
             for given, stamp in app.edits(path, heads):
                 for m in ITEM.finditer(re.split(r"(?m)^## ", str(given.get("new_string")))[0]):
@@ -4747,14 +4830,14 @@ def private_count():
 # The user's own if its card is still open, and `taken` says what became of it, in the same write. Telling a session can take minutes, so another process
 # does that beside the command. Who hears it is as for an answer from Overview (`core/answers.py`).
 
-SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB", "CLAUDECODE")
+SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB", "CLAUDECODE", *typist.DEVIN)
 CLOSED_BY = {"answered": "answered", "replaced": "changed"}  # how a card closed -> why a press on it isn't used
 
 
 @contextlib.contextmanager
 def as_owner():
     """What was pressed is the user's, whatever session's command came upon it."""
-    was = {k: os.environ.pop(k) for k in SESSION_ENV if k in os.environ}
+    was = {k: os.environ.pop(k) for k in (*SESSION_ENV, "AI_AGENT") if k in os.environ}  # that one says Devin too
     try:
         yield
     finally:
@@ -5229,7 +5312,7 @@ def topic_log(do, name, **more):
 
 def own_topic():
     """The topic of the session this runs in: what the record says, else the environment's, which any agent's session has."""
-    mine = record_topics.on_topics(session_lines(), topics_kept()[0]).get(os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    mine = record_topics.on_topics(session_lines(), topics_kept()[0]).get(own_id())
     return mine or os.environ.get("GI_TOPIC") or None
 
 
@@ -7164,7 +7247,7 @@ def topic_unblock(words):
 def topic_add(words, what, result=None, left=None, made=False):
     """Hang a note, a task or a session on it. A session's last report can get plain words here."""
     name = known_topic(words)
-    if UUID.fullmatch(what):
+    if UUID.fullmatch(what) or app.is_id(what) and (what in labelled() or what in session_lines() or app.transcript(what)):
         if what not in labelled() and what not in session_lines() and not app.transcript(what):
             raise Stop(f"no saved session {what!r}")
         before = session_lines().get(what) or {}
@@ -7711,7 +7794,8 @@ def topics(data=None):
     loose = [{"key": q["key"], "about": q["text"], "text": m["text"], "at": datetime.datetime.fromtimestamp(m["at"]).astimezone().isoformat(timespec="seconds"), "project": m["project"]}
              for q in answered for m in [last.get(q["key"])]
              if m and m["id"] != made_up("answer", q["card"]["id"], m["text"]) and not q.get("topic") and now - m["at"] > record_topics.IDLE and m["project"] not in busy]
-    return {"topics": out, "loose": loose, "tasks_as_of": data["tasks_as_of"]}
+    trouble = app.trouble()
+    return {"topics": out, "loose": loose, "tasks_as_of": data["tasks_as_of"], **({"trouble": trouble} if trouble else {})}
 
 
 LOOSE = "You answered “{}”, and no session has taken it."
@@ -7731,6 +7815,7 @@ def ago(at):
 
 def topics_text(data):
     out = [todoist_age(data["tasks_as_of"])] if data["tasks_as_of"] else []
+    out += [data["trouble"] + "\n"] if data.get("trouble") else []
     for turn, head in record_topics.TURNS.items():
         rows = [(t["title"], t["line"], t["word"], ago(t["at"])) for t in data["topics"] if t["state"] == turn]
         if turn == "stopped":
@@ -8174,13 +8259,15 @@ def left_side(projects, tasks, data):
     notes = project_notes()
     rows = {c["id"]: c["label"] or c["name"] for c in data["projects"]}
     on = lambda i: {"project": rows.get(i["project"]) or i.get("under"), "task": i.get("task")}
+    listed = areas.known(area_notes(), [p["area"] for p in notes] + [t.get("area") for t in tasks.values()])
     return one_view.lines(projects,
                           [{"id": t["id"], "under": t["under"] if "under" in t else (task_project(t, notes) or {}).get("label"), "area": t.get("area")}
                            for t in tasks.values()],
                           [{**on(i), "id": i["id"]} for i in data["items"] if i["needs"]],
                           {p["label"] or p["name"] for p in notes},
                           {p["label"] or p["name"] for p in notes if p["status"] in ("active", "warm")},
-                          [on(i) for i in data["snoozed"] if i["kind"] != "task"])  # a put-off task is among the tasks
+                          [on(i) for i in data["snoozed"] if i["kind"] != "task"],  # a put-off task is among the tasks
+                          areas=listed)
 
 
 def add_loners(projects, tasks, door):
@@ -8313,7 +8400,7 @@ def topic_command(a):
 def resume(sid, message=None):
     """Show a saved session, reopening it in its own folder only if it isn't running. `message`: what it is told as it reopens. With no
     front desk (ALONE) it is handed the answers that waited for it, too."""
-    if not UUID.fullmatch(sid):
+    if not app.is_id(sid):
         raise Stop(f"not a session id: {sid!r}")
     up, term = app.running(sid)
     if up:
@@ -8353,7 +8440,7 @@ def resume(sid, message=None):
 
 def file_session(sid, name):
     """Put in…: file a saved session under a project for good, as its record. `none` takes it out of its project."""
-    if not UUID.fullmatch(sid) or not app.transcript(sid):
+    if not app.is_id(sid) or not app.transcript(sid):
         raise Stop(f"no saved session {sid!r}")
     if name == "none":
         put_record(sid, "none", "put-in")
@@ -8374,8 +8461,12 @@ def begin(name):
         raise Stop(f"no project note called {name!r}")
     s = state()
     last = s.get("begun", {}).get(name)
-    if last and app.running(last)[0]:  # a second press, before its transcript shows up in the list
+    if last and app.is_id(last) and app.running(last)[0]:  # a second press, before its transcript shows up in the list
         return resume(last)
+    term = app.live_terminal(last) if last and not app.is_id(last) else None  # Devin's: the terminal, as its id isn't chosen here
+    if term and app.runs_claude(term):
+        app.show(last)
+        return f"showing the open session ({last})"
     folder = starts_in(p)
     if p["own"] and not ALONE and os.path.isfile(os.path.join(VAULT, p["folder"], "stories", "README.md")):
         message = f"/project {os.path.basename(p['folder'])}"
@@ -8383,7 +8474,7 @@ def begin(name):
         message = f"Project note: {p['path']}\n\nRead it, say the next step, then wait."
     sid = str(uuid.uuid4())
     term = app.new_tab(name, folder, [launch(), "task", "--project", p["label"] or "none", "--session-id", sid, "--", message])
-    s.setdefault("begun", {})[name] = sid
+    s.setdefault("begun", {})[name] = term if settings.get("session_agent") == "devin" else sid
     save(s)
     return f"started a session for {name} in {folder} ({term})"
 
@@ -8415,7 +8506,7 @@ def unattended(tid):
              f'`task-session leftoff {tid} "finished: …"` or `task-session leftoff {tid} "stuck: …"`. {REPORT_LINE}')
     words, done = taking(tid, sid)
     message, before = "\n\n".join(filter(None, [brief, words(), None if resume else task_text(t)])), app.spot(sid)
-    argv = [launch(), "unattended", *project_arg(t), "--resume" if resume else "--session-id", sid, "--permission-mode", "auto",
+    argv = [launch(), "unattended", *claude_only(), *project_arg(t), "--resume" if resume else "--session-id", sid, "--permission-mode", "auto",
             "--disallowedTools", ",".join(NEVER), "--", message]
     if not session:
         hermes("todoist-ops.py", "edit", tid, "--append", f"Continue: mac {sid} {folder}", "--via", "claude")
@@ -8465,6 +8556,11 @@ def main(argv):
     sub.add_parser("enough").add_argument("message")
     sub.add_parser("mail")
     sub.add_parser("project-of").add_argument("folder")
+    for noun, more in (("project", ("--area",)), ("area", ("--repo",))):
+        sp = sub.add_parser(noun)
+        sp.add_argument("verb", choices=("new",))
+        sp.add_argument("words")
+        sp.add_argument(*more, required=noun == "project")
     sub.add_parser("resume").add_argument("session")
     sub.add_parser("begin").add_argument("project")
     cp = sub.add_parser("captured")
@@ -8738,6 +8834,9 @@ def main(argv):
             return 0
         if a.cmd == "decide":  # the file's own lock
             print(decide(a.project, a.what, a.under, a.key, a.by, a.where, a.instead, a.via))
+            return 0
+        if a.cmd in ("project", "area"):  # no lock: each writes one new note, and never over one that is there
+            print(project_new(a.words, a.area) if a.cmd == "project" else area_new(a.words, a.repo))
             return 0
         if a.cmd == "projects":  # no lock: it only reads, and must not hold up a button
             print(projects_json())

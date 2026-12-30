@@ -84,7 +84,7 @@ screen changed. `how-it-fits.svg` is drawn by hand.
 - What is on them is `tests/pictures_world.mjs`. Only made-up words go in: a picture is read by no check.
 - It needs `magick` (ImageMagick), and says `BIG` for one of 200 KB or more.
 - The prints of those named `overview-*` are in `share/fine.txt`. Look at a new one, then put its print there
-  ([somebody else's Mac](install.md#somebody-elses-mac)). They show no date, and Overview as it is without a server.
+  ([somebody else's Mac](install.md#somebody-elses-mac)). They show Overview as it is without a server. The day on every picture is made up (`tests/pictures_clock.mjs`).
 
 ## The lock
 

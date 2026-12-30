@@ -6,7 +6,7 @@ import json
 import re
 import shlex
 
-from core import mixes
+from core import areas, mixes
 from core.record import clean
 
 PLAIN = {"what": "", "project": "", "area": "", "status": "", "step": "", "due": "", "place": "", "minutes": 0, "show": "", "group": "project", "order": ""}
@@ -19,7 +19,7 @@ HAS = {"plan": ("needs",), "question": ("needs",), "try": ("needs",), "task": ("
        "topic": ("needs", "stopped", "works", "blocked", "planned", "idea", "done", "signed"), "project": STATUS[:-1]}
 STEPS = ("plan", "build", "review", "release", "check")
 PLACES = ("home", "errands", "phone", "computer", "driving", "online")
-AREAS = ("work", "home", "personal", "family", "financial")
+AREAS = areas.FIVE
 DUE = ("today", "week")
 TASK_FIELDS = ("area", "topic", "priority", "minutes", "deadline", "agent")  # what the task table can also group and sort by
 ACTIVE = "*active"  # a `project`: any whose note is active
@@ -67,9 +67,9 @@ def name_of(words):
     return name
 
 
-def changed(view, words):
+def changed(view, words, known=AREAS):
     """The view with these fields changed: ["status=needs", "due="]. ValueError says what is wrong and which there are. What means nothing
-    any more after the change is dropped, so nothing out of sight narrows a list."""
+    any more after the change is dropped, so nothing out of sight narrows a list. `known`: the areas there are."""
     said = {}
     for word in words:
         key, is_, value = word.partition("=")
@@ -79,8 +79,8 @@ def changed(view, words):
     new = {**view, **{k: v or {**PLAIN, **MORE}[k] for k, v in said.items()}}
     if new["what"] not in WHATS:
         raise ValueError(f"“what” is one of: {one_of(WHATS)}")
-    if said.get("area") and new["area"] not in AREAS:
-        raise ValueError(f"“area” is one of: {', '.join(AREAS)}")
+    if said.get("area") and new["area"] not in known:
+        raise ValueError(f"“area” is one of: {', '.join(known)}")
     new["project"] = new["project"].removeprefix("project:")
     for first in ("status", "step"):  # the others go by these two
         settle(new, said, first)
