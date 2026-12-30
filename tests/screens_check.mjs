@@ -349,9 +349,9 @@ const fullTopics = { ...topics, projects: topics.projects.map((p, i) => (i ? p :
 const viewed = (on, more = {}, views = {}) => ({ word: "topics", data: fullDay, status, topics: { data: fullTopics }, views: { list: shownViews, on, ...views }, ...more });
 // Move in the queue, with many planned topics
 const queueView = { ...plain, name: "Queue", what: "topic", group: "queue" };
-const movedTopics = { ...topics, projects: topics.projects.map((p, i) => (i ? p : { ...p, topics: Array.from({ length: 60 }, (_, n) => ({ ...p.topics[0], id: `t-${n}`, name: `t-${n}`, title: long, state: "planned", place: n, waiting: n % 9 ? undefined : "t-1", time: { words: "", walk: [0, 2, 3, 2] } })) })) };
+const movedTopics = { ...topics, projects: topics.projects.map((p, i) => (i ? p : { ...p, topics: Array.from({ length: 60 }, (_, n) => ({ ...p.topics[0], id: `t-${n}`, name: `t-${n}`, title: long, state: n % 9 ? "planned" : "blocked", place: n, waiting: n % 9 ? undefined : { why: "", on: long, until: null }, time: { words: "", walk: [0, 2, 3, 2] } })) })) };
 Object.assign(scenarios, {
-  "queue-move": { word: "topics", data: fullDay, status, topics: { data: movedTopics }, views: { list: [queueView], on: "Queue", move: { was: ["t-0"], ops: [["t-50", "top"], ["t-9", "up"]], pages: 1 } } },
+  "queue-move": { word: "topics", data: fullDay, status, topics: { data: movedTopics }, views: { list: [queueView], on: "Queue", move: { was: ["t-0"], ops: [["t-50", "top"], ["t-10", "up"]], pages: 1 } } },
   "queue-moving": { word: "topics", data: fullDay, status, topics: { data: movedTopics }, views: { list: [queueView], on: "Queue", move: { was: null, ops: [["t-50", "top"]], pages: 1 } } },
 });
 const manyViews = [...shownViews, ...Array.from({ length: 30 }, (_, n) => ({ ...plain, name: `${long.slice(0, 70)}${n}` }))];

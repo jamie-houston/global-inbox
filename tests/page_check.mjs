@@ -396,6 +396,33 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
   for (const at of WIDTHS) describe(`at ${at} px`, () => {
     before(() => { width = at; });
 
+    test("Move in the queue: every row and button fits, also with a very long title, and what it changes stands above Save", async () => {
+      const long = "A made-up topic with a title that goes on and on, and averyveryverylongwordwithoutanyspaceinitatall";
+      const planned = (n, title) => topic(`${n}`.repeat(16), "planned", { title, place: n, time: { left: "", walk: [0, n, 1, 2] } });
+      projects = [{ project: "Recipe site", queue: true, open: OPEN, done: 0, state: "planned", first: "", sessions: [], cards: [], topics: [planned(1, "Print the labels"), planned(2, long), planned(3, "Sort the spoons"), planned(4, "Paint the shelf"),
+        topic("held", "blocked", { title: "Hang the door", waiting: { why: "", on: "Print the labels", until: null } })] }];
+      const own = width;
+      for (width of at < 700 ? [320, at] : [at]) {
+        await start();
+        await js(`localStorage.setItem("gi-view", ${q(JSON.stringify({ on: "", draft: { what: "topic", group: "queue" } }))})`);
+        await start();
+        if (width < 700) await press("All projects");
+        await press("Move");
+        const first = await js("[...document.querySelectorAll('.ed')].map((r) => r.innerText.replace(/\\s+/g, ' '))");
+        assert.equal(first.length, 4);
+        await js("[...document.querySelectorAll('.ed')][3].querySelector('button').click()");
+        assert.match(await js("[...document.querySelectorAll('.save')].find((d) => /Cancel/.test(d.innerText))?.innerText ?? ''"), /Paint the shelf: [\s\S]*, was [\s\S]*Hang the door waits for Print the labels, so it comes later too\.[\s\S]*Save this order[\s\S]*Cancel/);
+        assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+        const out = await js("[...document.querySelectorAll('.ed, .ed *, .save *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 80))");
+        assert.deepEqual(out, []);
+        const small = await js("[...document.querySelectorAll('.ed button, .save button')].map((b) => [b.innerText, Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]).filter(([, w, h]) => w < 36 || h < 40)");
+        assert.deepEqual(small, []);
+        assert.ok(await js("[...document.querySelectorAll('.ed .t')].every((t) => t.getBoundingClientRect().width >= 90)"), "room for the title");
+        if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/move-${width}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
+      }
+      width = own;
+    });
+
     // One card after another
     const PLAIN = "Read me.\n\nThat is all.";
     const seven = () => [card("q1"), card("q2"), card("q3"), card("p1", { kind: "plan", title: "Hall", text: "Plan 1 is ready", choices: [], plan: true }),

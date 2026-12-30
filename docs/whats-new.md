@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Move a topic in the queue
+
+Press Move above the queue list, on the Mac or the phone, then Top, ▲ or ▼. It says which days change and what waits for a topic you moved down. Nothing changes until Save this order.
+On the phone the days sometimes come only after Save. If the order changed in the meantime, nothing is saved and it says so.
+
 ## Small things, seen and mended
 
 - An issue on a topic shows its title and Close in Details also when you put it there while the page is open.
