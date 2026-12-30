@@ -5522,11 +5522,11 @@ def private_words(name, text):
     return bool(topics_kept()[0][name]["private"] or private_rules.names_private(text))
 
 
-def topic_say(words, text, mid=None, later=None, card=None, saved=False, after=None):
+def topic_say(words, text, mid=None, later=None, card=None, saved=False, after=None, thing=None):
     """Save what the user wrote with the topic, then hand it on: to a session at work there, else to an answering run. `mid`: the message's id, for a
     press on the phone. `later`: {"runs", "typed"}, where the handing on is left for the caller: several questions there are one run. `card`: the plan
     it was written on, if it was: the reply stands there too. `saved`: message `mid` is in the record, and nobody has it yet. `after`: the talk
-    it goes on, by the id of its first line."""
+    it goes on, by the id of its first line. `thing`: what of the topic it was asked on (`ask_thing`)."""
     name, text = known_topic(words), " ".join(text.split())
     if in_session():
         raise Stop(f"only {OWNER} writes in a topic: on its page, or from their own terminal")
@@ -5534,10 +5534,11 @@ def topic_say(words, text, mid=None, later=None, card=None, saved=False, after=N
         raise Stop("nothing written")
     t = topics_work()[name]
     with locked("topics.lock"):  # two presses: the second finds the first
-        if not saved and any(m["kind"] == "say" and m.get("topic") == name and m["text"] == text and m.get("after") == after and say_waits(m) for m in book().log()):
+        if not saved and any(m["kind"] == "say" and m.get("topic") == name and m["text"] == text and m.get("after") == after and same_thing(m, thing) and say_waits(m) for m in book().log()):
             return "already on its way"
         to = term = None
-        secret = private_words(name, text)
+        head = next((m for m in book().log() if m["id"] == after), None) if after else None
+        secret = private_words(name, text) or bool(thing and thing["secret"] or head and head.get("on") and unreadable(head))
         for sid in record_topics.hearers(t, asking_on(name), time.time()):
             if secret and not may_have_private(sid) or saved and why_private(sid, time.time()):  # what is saved can't become private any more
                 continue
@@ -5546,7 +5547,7 @@ def topic_say(words, text, mid=None, later=None, card=None, saved=False, after=N
                 to, term = sid, found
                 break
         if not saved:
-            mid = note_said("say", text, mid=mid, topic=name, project=t["project"], after=after, **said_from(card), **on_card(card or {}, bool(secret or to and why_private(to, time.time()))))
+            mid = note_said("say", text, mid=mid, topic=name, project=t["project"], after=after, **on_line(thing), **said_from(card), **on_card(card or {}, bool(secret or to and why_private(to, time.time()))))
         if not to and secret:
             note_passed(mid, "failed", why=HELD_WORDS)
         elif not to:
@@ -5569,7 +5570,9 @@ def said_from(card):
 
 def hand_say(t, text, mid, to, term, card=None):
     """Type it into the session at work there: never at the start of a line, so no word of it is a command there."""
-    message = (f'{Owner} wrote {on_plan(card["text"]) if card else ""}in the topic "{t["title"]}", on its page in Overview. Reply once, with your answer: '
+    m = next((m for m in book().log() if m["id"] == mid), {})
+    on = record_talks.on_words(m.get("on") or next((x.get("on") for x in book().log() if x["id"] == m.get("after")), None))
+    message = (f'{Owner} wrote {on_plan(card["text"]) if card else on and one_line(on, 1500) + " "}in the topic "{t["title"]}", on its page in Overview. Reply once, with your answer: '
                f'`task-session reply say:{mid} "<your reply>"`. It shows there.' "\n" f'{said_before(mid)}{Owner} says: {text}')
     before = app.spot(to)
     try:
@@ -5711,9 +5714,51 @@ def start_run(key):
                      stderr=subprocess.DEVNULL, start_new_session=True)
 
 
-def topic_ask(label, words, mid=None, later=None, after=None, on=None):
+def on_line(thing):
+    return {"on": {k: thing[k] for k in ("kind", "id", "said") if thing.get(k)}} if thing else {}
+
+
+def same_thing(m, thing):
+    """Was this line begun on that thing? One that goes on a talk has none of its own."""
+    on = m.get("on") or {}
+    return (on.get("kind"), on.get("id")) == ((thing or {}).get("kind"), (thing or {}).get("id"))
+
+
+THING_MOST = 1200  # letters of a thing's own words that go with a question on it
+
+
+def ask_thing(kind, ident, words, about=None, mid=None, later=None):
+    """The user asks on a result, a job or an area. It goes where the thing belongs: a result's topic or project, else it is a question from
+    Messages. `about`: what the screen shows of a job, as this command has no list of them. Nothing at the thing changes."""
+    if in_session() or any_session():
+        raise Stop(f"only {OWNER} asks on a {kind if kind in record_talks.THINGS else 'thing'}")
+    ident, m = " ".join((ident or "").split()), None
+    if kind not in record_talks.THINGS or not ident:
+        raise Stop(f"ask on one of these: {', '.join(record_talks.THINGS)}")
+    if kind == "result":
+        m = next((m for m in book().log() if m["id"] == ident and m["kind"] == "report"), None)
+        if not m:
+            raise Stop(f"no result {ident!r}")
+        said = " · ".join(filter(None, (m["text"], m.get("result"), m.get("left") and f"Left: {m['left']}")))
+    elif kind == "area":
+        if ident not in {p.get("area") for p in project_notes()}:
+            raise Stop(f"no area {ident!r}")
+        said = f"the area {ident}"
+    else:
+        said = about or ident
+    said = one_line(said, THING_MOST)
+    thing = {"kind": kind, "id": ident, "said": said, "secret": bool(m and unreadable(m) or private_rules.names_private(f"{ident} {said}"))}
+    name = m and topic_of_say(m)
+    if name in topics_kept()[0]:
+        return topic_say(name, words, mid, later, thing=thing)
+    label = m and m.get("project")
+    return topic_ask(label if label in {p["label"] for p in project_notes()} else None, words, mid, later, thing=thing)
+
+
+def topic_ask(label, words, mid=None, later=None, after=None, on=None, thing=None):
     """A quick question: words with no topic, answered by a run that only reads. On a project's page it has that project (`label`). With no
-    `label` it is one from Messages: its project is the one its words name, if any, and its run reads the notes of all areas (`box`)."""
+    `label` it is one from Messages: its project is the one its words name, if any, and its run reads the notes of all areas (`box`).
+    `on`: the line of the decisions it is asked on; `thing`: what else (`ask_thing`), which never says the project."""
     text = " ".join(words.split())
     if in_session():
         raise Stop(f"only {OWNER} asks on a project's page")
@@ -5725,17 +5770,19 @@ def topic_ask(label, words, mid=None, later=None, after=None, on=None):
     head = after and next((m for m in book().log() if m["id"] == after), None)
     box = bool(head.get("box")) if head else label is None
     if box:  # what goes on a talk stays where the talk is
-        label = head.get("project") if head else record_talks.named(text, project_notes())
+        label = head.get("project") if head else None if thing else record_talks.named(text, project_notes())
     elif label not in {p["label"] for p in project_notes()}:
         raise Stop(f"no project has the label {label!r}")
+    thing = thing or on and {"kind": "decision", "id": on, "said": None, "secret": False}
     key = f"?{label or ''}"
     with locked("topics.lock"):
-        if any(m["kind"] == "say" and run_key(m) == key and m["text"] == text and m.get("after") == after and (m.get("on") or {}).get("id", "") == on and say_waits(m) for m in book().log()):
+        if any(m["kind"] == "say" and run_key(m) == key and m["text"] == text and m.get("after") == after and same_thing(m, thing) and say_waits(m) for m in book().log()):
             return "already on its way"
-        line = on or ((head or {}).get("on") or {}).get("id")  # what goes on a talk is given the line that was begun on
-        secret = bool(private_rules.names_private(text) or line and private_rules.names_private(line))
+        begun = thing or (head or {}).get("on") or {}  # what goes on a talk is given what that was begun on
+        secret = bool(private_rules.names_private(text) or begun.get("secret") or begun and private_rules.names_private(f"{begun['id']} {begun.get('said') or ''}")
+                      or begun.get("kind") in record_talks.THINGS and head and unreadable(head))
         mid = note_said("say", text, mid=mid, project=label, private=secret, after=after, **({"box": True} if box else {}),
-                        **({"on": {"kind": "decision", "id": on}} if on else {}))
+                        **on_line(thing))
         if secret:
             note_passed(mid, "failed", why="These words are private, so they were given to nobody and stay on this Mac. To ask them, start a private "
                         "session: launch task --private" if box else "These words are private, so no answering run gets them.")
@@ -5911,7 +5958,7 @@ def answer_one(name, say, log):
     plan = on_plan(say.get("about") or "") if say.get("key") else ""
     on = next((m for m in log if m["id"] == start), say).get("on")  # asked on a line of the decisions: the talk's first one says which
     if on:
-        plan = f" on this line of the project's decisions, “{on['id']}”"
+        plan = f" {record_talks.on_words(on)}"
     asked = f"{facts}\n\n{said_before(say['id'], log, REPLY_MOST if box else 600)}" f"{Owner} writes now{' ' + plan.strip() if plan else ''}: {say['text']}"
     with at_hand.folder(STATE) if box and not ALONE else contextlib.nullcontext() as sees:
         missing, read_at = put_at_hand(sees) if sees else ((), None)
@@ -8006,6 +8053,8 @@ def topic_command(a):
         return topic_describe(a.words[1], " ".join(a.words[2:]))
     if verb in ("ask", "change") and len(a.words) < 3:
         raise Stop('say which and what: task-session topic ask LABEL "words", or topic change ID "words"')
+    if verb == "ask" and a.kind:
+        return ask_thing(a.kind, a.words[1], " ".join(a.words[2:]), a.about)
     if verb == "ask":
         return topic_ask(None if a.words[1] == "-" else a.words[1], " ".join(a.words[2:]), on=a.on)
     if verb == "change":
@@ -8225,7 +8274,7 @@ def main(argv):
     sub.add_parser("topics").add_argument("--json", action="store_true")
     np = sub.add_parser("topic")
     np.add_argument("words", nargs="+")
-    for name in ("about", "project", "result", "left", "step", "starting", "on", "until", "go", "see"):
+    for name in ("about", "project", "result", "left", "step", "starting", "on", "until", "go", "see", "kind"):
         np.add_argument(f"--{name}")
     for name in ("json", "made", "dispatched", "off", "now"):
         np.add_argument(f"--{name}", action="store_true")

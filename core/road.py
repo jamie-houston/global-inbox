@@ -125,15 +125,16 @@ def shut(e):
 def renamed(what, secret):
     """What a picture says (`view`), with every id in it as the hub has it."""
     out = dict(what)
+    thing = lambda x: {"thing": {**x["thing"], "id": changed(secret, x["thing"]["id"])}} if x.get("thing", {}).get("kind") == "result" else {}  # a message; the others go by a name
     did = lambda x: {"did": [{**d, "id": changed(secret, d["id"])} if "id" in d else d for d in x["did"]]} if "did" in x else {}  # the topic it started
     if what.get("cards"):
         out["cards"] = [changed(secret, c) for c in what["cards"]]
     if what.get("decided"):  # a plan is asked for by its card's id
         out["decided"] = [{**d, "id": changed(secret, d["id"])} for d in what["decided"]]
     if what.get("page"):  # a line that is a message says which, and one written on a plan on which
-        out["page"] = {**what["page"], **{k: [{**x, **{f: changed(secret, x[f]) for f in ("of", "card") if f in x}, **did(x)} for x in what["page"][k]] for k in ("answers", "came", "talk")}}
+        out["page"] = {**what["page"], **{k: [{**x, **{f: changed(secret, x[f]) for f in ("of", "card") if f in x}, **did(x), **thing(x)} for x in what["page"][k]] for k in ("answers", "came", "talk")}}
     if what.get("quick"):  # its talks, by which the page goes on with one
-        out["quick"] = [{**x, **({"of": changed(secret, x["of"])} if "of" in x else {}), **did(x)} for x in what["quick"]]
+        out["quick"] = [{**x, **({"of": changed(secret, x["of"])} if "of" in x else {}), **did(x), **thing(x)} for x in what["quick"]]
     if what.get("topic"):  # a topic's note says which topic, by the id that topic has there
         out["topic"] = changed(secret, what["topic"])
     return out
