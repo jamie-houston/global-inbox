@@ -14,7 +14,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from paths import ROOT, made_up_settings
+from paths import PARTS, ROOT, made_up_settings
 import practice_lock
 
 practice_lock.require()
@@ -76,7 +76,7 @@ class PrivateWord(ps.EveryCommand):
                  "message": {"model": "claude-sonnet-5", "usage": {"input_tokens": 10, "output_tokens": 10}, "content": []}})))
         self.turn("dirty")
         self.put(f"{self.state}/topics.jsonl", json.dumps({"ev": "new", "at": 1, "name": "hall", "title": w("plaintopic"), "about": "Paint it", "project": "paint"}) + "\n")
-        self.put(f"{self.vault}/areas/work/paint/08-{w('plannotename')}.md", f"Paint the shed {w('plantext')}\n\n## Chunk 1: {w('planstep')}\n")
+        self.put(f"{self.vault}/areas/work/paint/08-{w('plannotename')}.md", f"Paint the shed {w('plantext')}\n\n## Chunk 1: {w('planstep')}\n" + PARTS)
         self.board({"id": "t11", "description": f"Continue: mac {ps.IDS['clean']} {self.vault}"}, {"id": "t12"}, {"id": "t13", "title": named("namedtitle")})
         with open(f"{ROOT}/shapes/what-now-board.json") as f:
             self.put(f"{self.home}/board", json.dumps({**json.load(f), **json.loads(self.read(f"{self.home}/board"))}))

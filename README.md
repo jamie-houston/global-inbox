@@ -172,7 +172,7 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 - **Your own skills:** if you have skills that plan, ask or keep lists, give Claude [your-own-skills.md](your-own-skills.md). It says which lines to add so that
   they work together with Overview, and changes nothing before your yes.
 - **The same in your browser:** add `"local_page": true` in `~/.config/gi/settings.json`. Then **Open in the browser** stands at the foot of Projects in Overview. The page is for the
-  browsers on this Mac alone and only shows what waits; you answer in Overview. Take the line out and the page is gone.
+  browsers on this Mac alone: it shows what waits, and you can answer a card or a plan there, or put one off. Take the line out and the page is gone.
 - **Other folders:** change them in `~/.config/gi/settings.json`. `vault` is your notes folder (projects are under `areas/` in it), `repos_folder` where
   your repos are. Add `"me": "sam"` and sessions call you Sam.
 - **Notes in folders of another name:** add `"project_folders": ["projects", "plans"]` there. Projects and plans are then looked for in those folders of your

@@ -645,7 +645,7 @@ export class Mail {
     if (!p.labels) return box.child(this.small("Looking…", t.dim));
     const many = card.items.length > 1 ? `Labels all ${card.items.length} emails. ` : "";
     return box.child(this.small(`${many}Your Gmail labels:`))
-      .child(h_flex().id("labels").flex_wrap().gap(6).max_h(180).overflow_y_scrollbar()
+      .child(h_flex().id("labels").flex_wrap().gap(6).max_h(180).overflow_y_scroll()
         .children(p.labels.map((l, n) => this.button(`tag-${n}`, p.on.includes(l) ? `✓ ${l}` : l, this.fresh && !p.busy, (cx) => this.setLabel(l, cx)))));
   }
 
@@ -664,7 +664,7 @@ export class Mail {
     else {
       const hit = lib.matching(a.titles, a.mode, text);
       box.child(div().child(`Last 30 days: ${hit.length} of ${a.titles.length} reviewed from this sender match.`))
-        .child(v_flex().id("preview").max_h(140).overflow_y_scrollbar().text_color(t.muted).children(hit.map((title) => div().child(`• ${title}`))))
+        .child(v_flex().id("preview").max_h(140).overflow_y_scroll().text_color(t.muted).children(hit.map((title) => div().child(`• ${title}`))))
         .child(this.small(`${a.mode === "sender" ? "Urgent mail and mail" : "Mail"} with a deadline still comes to you.`, t.dim));
     }
     const ok = this.fresh && !!a.titles && lib.ruleOk(a.mode, text, a.item.title);

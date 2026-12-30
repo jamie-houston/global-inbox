@@ -1063,6 +1063,66 @@ class Reviewed(Base):
         self.closed(3)
         self.assertEqual(self.stands("errand")[0], "done")
 
+    def oven(self):
+        """A second topic with two steps, and `search` waiting for its first."""
+        self.planned()
+        self.topic("oven")
+        ts.topic_join("oven", "x", "proj")
+        self.note_says("## Chunk 1: Wire it\n\n## Chunk 2: Heat it\n", "72-oven")
+        ts.topic_steps("oven", "72-oven")
+        self.later(1)
+        ts.topic_blocked("search", "", on="oven", step="1")
+
+    def test_a_wait_for_one_step_ends_when_that_step_is_ticked_and_stays_ended(self):
+        self.oven()
+        self.assertEqual(self.stands(), ("blocked", "waits for Oven, step 1"))
+        self.assertEqual(self.at()["waiting"]["on"], "Oven, step 1")
+        self.later(1)
+        ts.topic_step("oven", "2", "done")  # another step ends nothing
+        self.assertEqual(self.stands()[0], "blocked")
+        self.later(1)
+        ts.topic_step("oven", "2", "open")
+        self.begins(A, topic="oven", step="1")
+        self.says(A)
+        self.closed()
+        self.assertEqual((self.ticks("oven")[1], self.stands()[0]), ("x", "planned"))
+        self.later(1)
+        ts.topic_step("oven", "1", "open")
+        self.assertEqual(self.stands()[0], "planned")
+
+    def test_a_wait_for_one_step_ends_when_the_topic_is_done(self):
+        self.oven()
+        self.later(1)
+        ts.topic_done("oven")
+        self.assertEqual(self.stands()[0], "planned")
+
+    def test_a_step_a_new_plan_dropped_leaves_the_wait_for_the_whole_topic(self):
+        self.oven()
+        self.note_says("## Chunk 1: Plumb it\n\n## Chunk 2: Heat it\n", "72-oven")
+        self.later(1)
+        ts.topic_steps("oven", "72-oven")
+        self.assertEqual(self.stands(), ("blocked", "waits for Oven"))
+        self.later(1)
+        ts.topic_step("oven", "1", "done")
+        self.assertEqual(self.stands()[0], "blocked")
+        self.later(1)
+        ts.topic_done("oven")
+        self.assertEqual(self.stands()[0], "planned")
+
+    def test_a_step_that_is_done_or_not_there_is_not_waited_for(self):
+        self.oven()
+        ts.topic_step("oven", "2", "done")
+        for step, on, words in (("2", "oven", "is done"), ("9", "oven", "no step '9'"), ("1", None, "--on")):
+            with self.assertRaisesRegex(ts.Stop, words):
+                ts.topic_blocked("search", "x", on=on, step=step)
+
+    def test_the_command_takes_the_step_of_a_wait(self):
+        self.oven()
+        ts.topic_unblock("search")
+        self.later(1)
+        ts.main(["topic", "blocked", "search", "--on", "oven", "--step", "2"])
+        self.assertEqual(self.stands(), ("blocked", "waits for Oven, step 2"))
+
     def test_10_an_end_of_blocked_holds(self):
         self.planned()
         self.topic("oven")

@@ -9,6 +9,7 @@ import { EVERY, itemsView, kept, pressArgs, pressSaid } from "./items.js";
 import { exec, home, theme } from "herdr";
 import * as lib from "./lib.js";
 import * as pick from "./pick.js";
+import * as rail from "./rail.js";
 import { bubble, freshLine, note } from "./talks.js";
 
 const LIT = 2000; // ms that the new thing gone to stands out
@@ -236,6 +237,7 @@ export class Topics {
 
   /** Say that the user has looked at a project's page, where a quick question got its reply. */
   lookOn(key, cx) {
+    if (key && key === this.proj && rail.lit(this.view) === "tasks") return; // Work, a button at the left: only its tasks are in sight
     const p = key && this.data?.projects.find((p) => p.project === key);
     if (!p || !p.new && (p.since || !p.quick?.length)) return;
     if (this.wasOn?.key !== key || p.new) this.wasOn = { key, since: p.since };

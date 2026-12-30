@@ -24,7 +24,7 @@ export class Views extends Saved {
   get now() {
     const here = this.here;
     if (!here) return this.shape?.what === "task" ? null : this.shape;
-    const v = this.there?.key === here.project && this.list?.find((x) => x.name === this.there.name); // of a project's page: tasks too are lines there
+    const v = this.there?.key === here.project && (this.there.work ? shape.TASKS : this.list?.find((x) => x.name === this.there.name)); // of a project's page: tasks too are lines there; `work`: the button at the left
     return v ? rules.inProject(v, here) : null;
   }
 

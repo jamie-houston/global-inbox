@@ -72,7 +72,7 @@ function ago(iso) {
 
 const the = (machine) => `the ${machine.charAt(0).toUpperCase()}${machine.slice(1)}`;
 const away = (m) => !m.at || Date.now() - Date.parse(m.at) > 180000; // it says something every minute while it is awake
-const waits = () => (data.machines.some(away) ? "Saved. The Mac is shut or offline; it goes in when it is back." : "Saved. The Mac takes it within a minute.");
+const waits = () => (LOCAL ? LOCAL.saved : data.machines.some(away) ? "Saved. The Mac is shut or offline; it goes in when it is back." : "Saved. The Mac takes it within a minute.");
 
 function say(text, bad = false) {
   const e = at("said");
@@ -246,7 +246,7 @@ function send(card, words, what = "answer", keys = []) {
   if (mine.some((h) => h.what === what && h.words === words)) return; // pressed twice
   if (what !== "discuss" && mine.some((h) => h.what === "answer")) return say("It is answered already, and on its way.", true);
   release(); // the one before goes now
-  const h = { n: ++presses_, card, words, what, keys, typed: keys.map((k) => drafts[k]), name: cardName(card), row: rowNow()?.row ?? null,
+  const h = { n: ++presses_, ...(LOCAL && { press: pressName() }), card, words, what, keys, typed: keys.map((k) => drafts[k]), name: cardName(card), row: rowNow()?.row ?? null,
     from: { proj, topic, leaf: leaf && structuredClone(leaf) } };
   held.push(h);
   if (lostPress?.id === card.id) lostPress = null; // of another card it stays, or a quick next answer would hide it
@@ -278,7 +278,7 @@ function deliver(h) {
     let why = null;
     try {
       const r = await fetch("/answer", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, keepalive: true,
-        body: JSON.stringify({ id: h.card.id, words: h.words, do: h.what }), signal: AbortSignal.timeout(LIMIT) });
+        body: JSON.stringify({ id: h.card.id, words: h.words, do: h.what, ...(LOCAL && { press: h.press }) }), signal: AbortSignal.timeout(LIMIT) });
       const reply = await r.json();
       if (!reply.ok) why = reply.text;
     } catch {
@@ -714,11 +714,16 @@ const choicesRow = (list, press, now) => put(el("div", undefined, "btns"), ...li
 // this page is still open and the server was put back to before the table: it draws, and a reload brings the older page
 const NO_BUTTONS = { show: [], more: [], say: "" };
 
+/** A card's buttons that this page draws. The page for this Mac sends an answer and put off, and draws no button for another press, whatever came along. */
+const shownOf = (c) => (c.buttons?.show ?? []).filter((b) => !LOCAL || b.box || LOCAL.buttons.includes(b.id));
+/** Here, or in Overview only? */
+const mayPress = (c) => !LOCAL || shownOf(c).length > 0;
+
 /** A card's buttons as the server gives them (`core/buttons.py`), in their order: its own answers, the box with the button beside it, and the rest.
  *  `key`: the box's. `before(press)`: what holds a press of the one beside the box back. */
 function cardButtons(c, key, before = (press) => press()) {
-  if (LOCAL) return { answers: (c.choices?.length ?? 0) > 1 ? put(el("ul"), ...c.choices.map((x) => el("li", x))) : null, words: null, foot: [el("p", LOCAL.only, "st wait")] };
-  const all = c.buttons?.show ?? [], at = all.findIndex((b) => b.box), beside = at < 0 ? null : all[at + 1];
+  if (!mayPress(c)) return { answers: (c.choices?.length ?? 0) > 1 ? put(el("ul"), ...c.choices.map((x) => el("li", x))) : null, words: null, foot: [el("p", LOCAL.only, "st wait")] };
+  const all = shownOf(c), at = all.findIndex((b) => b.box), beside = at < 0 ? null : all[at + 1];
   const best = (b, i) => { const out = button(b.label, unless([key], () => send(c, b.value)), b.main ? "main" : ""); if (c.recommended === i) out.append(el("span", "recommended", "rec")); return out; };
   const answers = all.filter((b) => b.id === "answer").map(best), rest = all.slice(at + 2), off = rest.find((b) => b.ask), fold = `snooze:${c.id}`;
   const said = (words) => send(c, beside.id === "change" ? `Change: ${words}` : words, "answer", [key]);
@@ -776,7 +781,7 @@ function guestNodes(c) {
 }
 
 function planNodes(c) {
-  const key = `w:${c.id}`, text = plans[c.id], out = [c.title ? el("h3", `Plan: ${c.title}`) : linked(el("h3"), headline(c.text))];
+  const key = `w:${c.id}`, text = plans[c.id], may = mayPress(c), out = [c.title ? el("h3", `Plan: ${c.title}`) : linked(el("h3"), headline(c.text))];
   if (c.title) out.push(linked(el("p", undefined, "words"), c.text));
   if (c.summary.length) out.push(put(el("ul"), ...c.summary.map((s) => linked(el("li"), s))));
   const talk = thread(c);
@@ -787,7 +792,7 @@ function planNodes(c) {
   if (text === undefined) return [...out, el("p", "Loading the plan…", "st"), change, ...foot];
   if (text === null) return [...out, el("p", "Can't fetch the plan's text now.", "st wait"), link("Try again", () => { delete plans[c.id]; draw(); }), change, ...foot];
   const form = inParts(text);
-  if (!form) return [...out, markdown(text), change, approveBar("Read it to the end, then approve", "Approve", unless([key], () => send(c, "Approved", "answer", [key])), null, false, [], c.title), ...foot];
+  if (!form) return [...out, markdown(text), change, may ? approveBar("Read it to the end, then approve", "Approve", unless([key], () => send(c, "Approved", "answer", [key])), null, false, [], c.title) : null, ...foot].filter(Boolean);
 
   const mine = (marks[c.id] ??= {}), chosen = (picks[c.id] ??= {}), note = (i) => `v:${c.id}:${i}`;
   out.push(el("h4", "What is in it"));
@@ -798,7 +803,7 @@ function planNodes(c) {
     for (const word of ["OK", "Change", "Ask"]) {
       three.append(button(word, () => { mine[i] = mine[i] === word ? undefined : word; draw(); }, mine[i] === word ? "on" : ""));
     }
-    if (!LOCAL) part.append(three);
+    if (may) part.append(three);
     if (mine[i] === "Change" || mine[i] === "Ask") part.append(box(note(i), mine[i] === "Ask" ? "What do you want to know?" : "What should be different?"));
     if (shown) part.append(put(el("div", undefined, "d"), markdown(body)));
     out.push(part);
@@ -809,7 +814,7 @@ function planNodes(c) {
     options.forEach((option, j) => {
       const b = button(option, () => { chosen[i] = j; draw(); }, (chosen[i] ?? 0) === j ? "on" : "");
       if (!j) b.append(el("span", "recommended", "rec"));
-      b.disabled = !!LOCAL;
+      b.disabled = !may;
       row.append(b);
     });
     out.push(linked(el("p"), question), row);
@@ -819,7 +824,7 @@ function planNodes(c) {
     out.push(link(open.has(fold) ? "Hide the rest of the plan" : "Read the rest of the plan", toggle(fold)));
     if (open.has(fold)) out.push(markdown(form.rest));
   }
-  if (LOCAL) return [...out, ...foot];
+  if (!may) return [...out, ...foot];
   const notes = form.parts.map((_, i) => note(i));
   const reply = () => planReply(form, (i) => mine[i], (i) => drafts[note(i)], (i) => chosen[i]); // at the press: typing draws nothing
   const goes = (which) => unless([key], () => (reply().missing ? say(reply().missing, true) : send(c, reply()[which], "answer", notes)));
@@ -829,7 +834,7 @@ function planNodes(c) {
 }
 
 /** `lead`: the second button is the main one. */
-const approveBar = (words, label, press, yes, lead, notes = [], plan = null) => LOCAL ? null : put(el("div", undefined, "bar"), put(el("span", words), ...[plan && `Plan: ${plan}`, ...notes].filter(Boolean).map((n) => el("small", n))),
+const approveBar = (words, label, press, yes, lead, notes = [], plan = null) => put(el("div", undefined, "bar"), put(el("span", words), ...[plan && `Plan: ${plan}`, ...notes].filter(Boolean).map((n) => el("small", n))),
   button(label, press, lead ? "" : "main"), yes ? button(...yes, lead ? "main" : "") : null);
 
 function finNode(f) {

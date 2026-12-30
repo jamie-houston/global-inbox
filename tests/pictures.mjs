@@ -33,6 +33,7 @@ const MAC = { // name: [width, height, panel, state, how the state goes in]; the
   "overview-sessions": [1180, 430, "task-list", () => sessionsShown()],
   "overview-pick": [1180, 520, "task-list", () => mac.alone({ pickOne: true, choosingPick: true, pick: NOTES }, { proj: "recipe-site" })],
   "home-projects": [1180, 700, "task-list", () => mac.full({ views: { list: views.list, on: "" } })],
+  "overview-rail": [1180, 430, "task-list", () => ({ ...sessionsShown(), rail: true })],
   "home-tasks": [1180, 700, "task-list", () => mac.full({ word: "tasks", views: picking, pick: "b:b1" })],
   "home-views": [1180, 420, "task-list", () => mac.full({ views, pick: "c:q:recipe-site:dark" })],
   "home-mail": [1180, 700, "task-list", () => mac.full({ word: "mail", mail: { ...mac.full().mail, pick: "window" } })],
@@ -54,6 +55,7 @@ for (const w of [280, 300, 374, 600, 1100]) {
     return state;
   }];
 }
+for (const w of [280, 300, 374, 600, 1100]) MAC[`try-rail-${w}`] = [w, TALL, "task-list", () => ({ ...mac.alone({ rail: true, sessions: true, pickOne: true, cards: true }, { proj: "recipe-site" }), column: w < 700, narrow: w < 700 })];
 for (const w of [280, 300, 374, 600, 1100]) MAC[`try-sessions-${w}`] = [w, TALL, "task-list", () => ({ ...sessionsShown(" WWWWMMMMWWWWMMMMWWWWMMMM and more"), column: w < 700, narrow: w < 700 })];
 for (const n of ["try-phone-messages", "try-phone-asleep"]) PHONE[n] = ["#Messages"];
 

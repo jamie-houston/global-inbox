@@ -316,6 +316,12 @@ def step_key(s):
     return closing_of(s) or str(s["n"] or "plan")
 
 
+def step_said(s):
+    """A step as a wait names it: "step 2", or "review"."""
+    key = step_key(s)
+    return f"step {key}" if key.isdigit() else key
+
+
 def closed(steps, names=()):
     """The chunks, then the closing steps: those among them and those `names` adds."""
     return [s for s in steps if not closing_of(s)] + [{"words": k.capitalize(), k: True} for k in CLOSING if k in names or any(s.get(k) for s in steps)]
@@ -542,9 +548,9 @@ def handed_waits(t, m):
     return not m["over"] and max(t["begun"], t["finished"] or 0, t["reopened"], t["put_off"]) <= m["at"]
 
 
-def stands(t, now, today_done):
+def stands(t, now, today_met):
     """(where it stands, the line that says why, what words the line is made of or None). `t`: from `work`, with its open `cards`.
-    `today_done(id)`: is that topic done? One that is asked something, or being worked on, isn't Done whatever its steps say."""
+    `today_met(wait)`: has what that wait names happened (`met`)? One that is asked something, or being worked on, isn't Done whatever its steps say."""
     asks = [c for c in t["cards"] if c["needs"]]
     live = [e for e in t["sessions"] if e["state"] in ALIVE]
     active = [e for e in live if not e["reopened"]]
@@ -571,7 +577,7 @@ def stands(t, now, today_done):
         return "works", "It is being looked at, as there was room", None
     if t.get("wrong_words") and t["begun"] <= t["reopened"] and not (t["blocked"] and t["blocked"]["at"] > t["reopened"]) and not (r and r["at"] > t["reopened"]):
         return "planned", f"Not right: {t['wrong_words']['look']}", t["wrong_words"]  # until a session begins on it, or it is put off or handed over
-    if waits_for_you(t, now, today_done):
+    if waits_for_you(t, now, today_met):
         until = put_off_until(t, now)
         if until:
             return "blocked", {"why": "Put off", "until": until, "card_off": True}, None
@@ -585,7 +591,7 @@ def stands(t, now, today_done):
     if any(now - max(e.get("last") or 0, since(e)) < IDLE for e in waiting):
         return "works", step(waiting[-1]) or "Its session is idle", None
     b = t["blocked"]
-    if b and b.get("you") is None and holds(t, now, today_done):
+    if b and b.get("you") is None and holds(t, now, today_met):
         return "blocked", b, None  # before Stopped: said after its last session began, it explains why nobody is on it
     if r and r["is"] == "waits":
         days = max(0, int((now - r["at"]) // 86400))  # by the day: the phone gets this line at every change
@@ -614,17 +620,22 @@ def stands(t, now, today_done):
     return "planned" if planned or waits else "idea", (left or {}).get("left") or ("" if planned or not waits else STANDS["idea"]), left if left and left["left"] not in (UNSAID, LOOKED_AT) else None
 
 
-def holds(t, now, today_done):
+def met(wait, steps, done):
+    """Has what this wait names happened? `steps` and `done`: of the topic waited for. A step a new plan dropped leaves the whole topic."""
+    return done or any(s["id"] == wait.get("step") and s["done"] for s in steps)
+
+
+def holds(t, now, today_met):
     """Is it still blocked: nothing has ended that, and no session began on it since?"""
     b = t["blocked"]
-    return bool(b and not b.get("over") and t["begun"] <= b["at"] and not (b.get("on") and today_done(b["on"])) and not (b.get("until") and now >= b["until"]))
+    return bool(b and not b.get("over") and t["begun"] <= b["at"] and not (b.get("on") and today_met(b)) and not (b.get("until") and now >= b["until"]))
 
 
-def waits_for_you(t, now, today_done=lambda other: False):
+def waits_for_you(t, now, today_met=lambda wait: False):
     """Is it blocked because the user is waited for (`blocked --needs-me`), with no card yet that asks? A plan card filed since asks in its place;
     one that came to nothing doesn't count, so then the wait is back."""
     b = t["blocked"]
-    return bool(b and b.get("you") is not None and holds(t, now, today_done) and t["planned_at"] <= b["at"])
+    return bool(b and b.get("you") is not None and holds(t, now, today_met) and t["planned_at"] <= b["at"])
 
 
 def put_off_until(t, now):
@@ -803,11 +814,15 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
 
     def done(ident):
         t = by_id.get(ident)
-        return bool(t) and stands(t, now, lambda other: False)[0] == "done"
+        return bool(t) and stands(t, now, lambda wait: False)[0] == "done"
+
+    def today_met(wait):
+        other = by_id.get(wait["on"])
+        return bool(other) and met(wait, other["steps"], done(wait["on"]))
 
     if paged:
         for t in topics.values():
-            t["stood"] = stands(t, now, done)[0]
+            t["stood"] = stands(t, now, today_met)[0]
         here = said_on(topics, session_lines, topic_lines, log, threads)
         seen_at, first_look = looked(topic_lines)
         read_talks = reads(topic_lines)
@@ -821,14 +836,16 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
     seen = lambda t, text, instead: text if cover({"private": t["private"], "moved": t["from_before"], "by": t.get("said_by")}, text) == text else instead  # `said_by`: whose words these are
     called = lambda e: "a private session" if cover(e, "x") != "x" else e.get("name") or e.get("role") or "session"
     for t in topics.values():
-        state, why, line = stands(t, now, done)
+        state, why, line = stands(t, now, today_met)
         idle = line.get("since") if line else None
         card_off = state == "blocked" and why.get("card_off")
         if state == "blocked":
             other = by_id.get(why.get("on"))
-            waiting = {"why": one_line(cover(why, why["why"])) if why.get("why") else "", "on": seen(other, other["title"], "a private topic") if other else None,
+            step = next((s for s in other["steps"] if s["id"] == why.get("step")), None) if other else None
+            after = lambda: seen(other, other["title"], "a private topic") + (f", {step_said(step)}" if step else "")
+            waiting = {"why": one_line(cover(why, why["why"])) if why.get("why") else "", "on": after() if other else None,
                        "until": f"{datetime.datetime.fromtimestamp(why['until']):%Y-%m-%d}" if why.get("until") else None}
-            why = " · ".join(filter(None, [why.get("why") and cover(why, why["why"]), other and f"waits for {seen(other, other['title'], 'a private topic')}",
+            why = " · ".join(filter(None, [why.get("why") and cover(why, why["why"]), other and f"waits for {after()}",
                                            why.get("until") and f"until {datetime.datetime.fromtimestamp(why['until']):%Y-%m-%d}"]))
         elif isinstance(why, dict):
             why = step_name(why, cover, numbers)
@@ -874,7 +891,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
                 row["asks"] = "plan" if asks.get("ask") == "plan" else "question"  # whose card has the buttons
             if state == "needs" and t.get("change") and not any(c["needs"] for c in t["cards"]):
                 row["wait"] = {"at": iso(t["change"]["at"]), "note": "", "took": t["change"]["card"]}
-            elif state == "needs" and not any(c["needs"] for c in t["cards"]) and waits_for_you(t, now, done):
+            elif state == "needs" and not any(c["needs"] for c in t["cards"]) and waits_for_you(t, now, today_met):
                 row["wait"] = {"at": iso(b["at"]), "note": cover(b, b.get("note") or "") if b.get("note") else ""}
             row["decided"] = decided(t, cover)
             row["page"] = page(t, state, row["line"], here[t["name"]], seen_at.get(t["id"], first_look), cover, now, dead, over, by_id)

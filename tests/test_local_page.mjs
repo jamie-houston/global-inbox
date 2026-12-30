@@ -1,5 +1,5 @@
-// The page for the browsers on this Mac, as the phone's own files draw it with core/page.local.js before them: it only shows. Whatever is pressed on it,
-// nothing is sent. And how a browser gets its key. The page runs on a stand-in for a document (page_fixture.mjs). Made-up words only.
+// The page for the browsers on this Mac, as the phone's own files draw it with core/page.local.js before them: only a card's buttons send, an answer, a plan's
+// answers and notes, and put off. Whatever else is pressed on it, nothing is sent. And how a browser gets its key. The page runs on a stand-in for a document (page_fixture.mjs). Made-up words only.
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -61,19 +61,19 @@ const local = async (change = () => {}, strip = bare) => {
   return phone({ before: flag, list: strip(list) });
 };
 
-test("a card shows its choices as a list, a plan its parts and choices, and both say where to answer", async () => {
+test("a card without buttons shows its choices as a list, a plan its parts and choices, and both say where to answer", async () => {
   const p = await local();
   const words = (code) => p.nodes(p.run(code)).filter((n) => !["SECTION", "DIV", "UL"].includes(n.tagName)).map((n) => n.textContent);
   const card = p.nodes(p.run("card('c1')"));
   assert.deepEqual(card.filter((n) => n.tagName === "LI").map((n) => n.textContent), ["Blue", "Green"]);
   assert.deepEqual(card.filter((n) => ["BUTTON", "TEXTAREA", "INPUT"].includes(n.tagName)).map((n) => n.textContent).filter((t) => !t.startsWith("Topic: ")), []);
-  assert.ok(words("card('c1')").includes("This page only shows. Answer it in Overview."));
+  assert.ok(words("card('c1')").includes("Answer this one in Overview."));
   p.run("fetchPlan('c2')");
   await p.settle();
   const plan = p.nodes(p.run("card('c2')")), buttons = plan.filter((n) => n.tagName === "BUTTON");
   assert.deepEqual(buttons.map((b) => [b.textContent, !!b.disabled]), [["1The wall ▾", false], ["2The floor ▾", false], ["redrecommended", true], ["blue", true]]);
   assert.ok(!plan.some((n) => n.tagName === "TEXTAREA"));
-  assert.ok(words("card('c2')").includes("This page only shows. Answer it in Overview."));
+  assert.ok(words("card('c2')").includes("Answer this one in Overview."));
   assert.doesNotMatch(words("card('c2')").join("\n"), /Approve|Or change the plan/);
 });
 
@@ -82,7 +82,7 @@ test("a private card is there and says nothing", async () => {
   assert.match(p.run("card('c9')").textContent, /A private cardIts words aren't on this page. Open Overview to read and answer it.$/);
 });
 
-test("whatever is pressed on it, also were the buttons sent along, it only asks", async () => {
+test("whatever is pressed on it, also were all buttons sent along, only an answer and put off are sent", async () => {
   for (const strip of [bare, (x) => x]) {
     const p = await local((d) => {
       d.fin = [{ id: "f1", at: d.cards[0].at, kind: "report", private: false, project: "paint", text: "It is up", title: "It is up", left: null, pressed: [], replied: false, thread: [{ you: true, text: "Is it?", none: "no reply" }], buttons: { show: [{ id: "box", box: "What isn't right?" }, { id: "not-right", label: "Not right" }] } }];
@@ -109,9 +109,49 @@ test("whatever is pressed on it, also were the buttons sent along, it only asks"
     p.run("release(); markSeen(projects()[0].topics[0]); for (const k of signs.keys()) sendSign(k)");
     await p.settle();
     assert.ok(pressed > 8, String(pressed));
-    assert.deepEqual(p.take().filter(([how]) => how !== "GET"), []);
+    const sends = p.take().filter(([how]) => how !== "GET");
+    for (const [how, url, , body] of sends) {
+      assert.deepEqual([how, url], ["POST", "/answer"]);
+      const given = JSON.parse(body);
+      assert.ok(["answer", "snooze"].includes(given.do), given.do);
+      assert.match(given.press, /^[0-9a-f]{24}$/);
+    }
+    if (strip === bare) assert.deepEqual(sends, []);
     assert.doesNotMatch(places.map((x) => p.nodes(p.run(x)).map((n) => n.textContent).join("\n")).join("\n"), /on the Mac|Send again|Edit views|Copy link/);
   }
+});
+
+// as core/local_page.py gives a card: the buttons for what may be pressed, and no other
+const kept = (x) => {
+  const list = bare(x);
+  list.cards.forEach((c, i) => {
+    const all = x.cards[i].buttons?.show;
+    if (all) c.buttons = { show: all.filter((b) => b.box || ["answer", "send", "change"].includes(b.id) || b.id === "off" && b.ask), more: [], say: "" };
+  });
+  return list;
+};
+
+test("an answer waits for Undo, goes with a name of its own, and put off goes the same way", async () => {
+  const p = await local(undefined, kept);
+  await p.press("card('c1')", "Green");
+  assert.deepEqual(p.take().filter(([how]) => how !== "GET"), []); // ten seconds for Undo
+  p.run("release()");
+  await p.settle();
+  const [[how, url, headers, body]] = p.take().filter(([how]) => how !== "GET");
+  assert.deepEqual([how, url, headers["Content-Type"]], ["POST", "/answer", "application/json"]);
+  const { press, ...given } = JSON.parse(body);
+  assert.deepEqual(given, { id: "c1", words: "Green", do: "answer" });
+  assert.match(press, /^[0-9a-f]{24}$/);
+  assert.ok(!p.nodes(p.run("card('c1')")).some((n) => /Answer this one in Overview/.test(n.textContent)));
+});
+
+test("a plan with buttons can be answered part by part", async () => {
+  const p = await local(undefined, kept);
+  p.run("fetchPlan('c2')");
+  await p.settle();
+  const plan = p.nodes(p.run("card('c2')")), words = plan.filter((n) => n.tagName === "BUTTON").map((n) => n.textContent);
+  assert.ok(["OK", "Change", "Ask"].every((w) => words.includes(w)), words.join());
+  assert.deepEqual(plan.filter((n) => n.tagName === "BUTTON" && /^(red|blue)/.test(n.textContent)).map((n) => !!n.disabled), [false, false]);
 });
 
 test("on top it says what it is, and from when once the topics can't be read anew", async () => {

@@ -12,7 +12,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from paths import made_up_settings, ROOT
+from paths import PARTS, made_up_settings, ROOT
 import practice_lock
 
 practice_lock.require()
@@ -39,7 +39,7 @@ class Sessions(unittest.TestCase):
         self.inbox = f"{self.vault}/areas/work/paint/paint inbox.md"
         self.put(f"{self.vault}/areas/work/paint/paint.md", "---\ntype: project\narea: work\nstatus: active\ntodoist-label: paint\n---\n")
         self.put(self.inbox, "## FOR JORDY\n\n## FROM JORDY\n")
-        self.put(f"{self.vault}/areas/work/paint/07-paint.md", "Paint the hall\n")
+        self.put(f"{self.vault}/areas/work/paint/07-paint.md", "Paint the hall\n" + PARTS)
         self.put(f"{self.vault}/private/Diary/a.md", f"{SECRET}\n")
         self.put(f"{self.home}/.local/bin/hc", HC, 0o755)
         self.put(f"{self.home}/.local/bin/ssh", "#!/bin/sh\ncat \"$HOME/board\" 2>/dev/null || echo '{\"columns\": {}}'\n", 0o755)
@@ -97,7 +97,7 @@ class Sessions(unittest.TestCase):
         self.assertIn("stays on the Mac: other sessions don't get its words. A left-off line doesn't stay", words)
 
     def plan(self, sid, words, file="07-paint", **env):
-        self.put(f"{self.vault}/areas/work/paint/{file}.md", "Paint the hall\n")
+        self.put(f"{self.vault}/areas/work/paint/{file}.md", "Paint the hall\n" + PARTS)
         return self.run_it("task-session", "ask", "paint", words, "--plan", "--summary", f"{words} first", "--file", file, sid=sid, **env)
 
     def ask(self, where, words, sid):
@@ -587,7 +587,7 @@ class EveryCommand(Sessions):
             "projects-at-a-glance": [[], ["paint"], ["nope"]],
             "reports": [[], ["--ids"]], "report": [["All done", "--result", "it is red", "--left", "nothing"]], "tell": [["The run passed"]], "presses": [[], ["--tell"], ["--tell", answered]],
             "answers": [["paint"], [], ["--ids"]], "took": [[answered], [answered, "--nothing-decided"]], "told": [["say:nope", "--batch"], ["hall", "Which colour?", "It is painted."]], "decided": [["paint"], ["paint", "Which wall is it?"], ["paint", "--missing"], ["paint", "--start"]], "decide": [["paint", "So it is", "--under", "Walls", "--from", answered], ["paint", "So it is", "--under", "Walls", "--by", "desk", "--where", "here"]], "again": [[lost]], "enough": [[lost]], "project-of": [[f"{self.vault}/areas/work/paint"]],
-            "resume": [[IDS["dirty"]]], "begin": [["paint"]], "captured": [["abc", "paint"]], "file": [[IDS["dirty"], "paint"]], "looked": [[]], "local-page": [["open"], ["forget"], ["read"], ["serve"], ["off"]], "review": [[]], "release": [[]],
+            "resume": [[IDS["dirty"]]], "begin": [["paint"]], "captured": [["abc", "paint"]], "file": [[IDS["dirty"], "paint"]], "looked": [[]], "local-page": [["open"], ["forget"], ["read"], ["serve"], ["off"], ["press"]], "review": [[]], "release": [[]],
             "not-right": [["nope", "Not so"]], "handover": [[], ["--take"], ["--close"]], "main": [[]], "discuss": [["19abc"]], "mail": [[]], 
             "settle": [[c, "asked again"] for c in cards + [answered]], "later": [[c, "week"] for c in cards + [answered]],
             **{name: [[c, "And then?"] for c in cards + [answered]] for name in ("answer", "talk", "reply")}, "talk-task": [["t11", "Hm"]],
@@ -604,7 +604,7 @@ class EveryCommand(Sessions):
         self.start("dirty")
         self.turn("dirty")
         self.put(f"{self.state}/topics.jsonl", json.dumps({"ev": "new", "at": 1, "name": "hall", "title": "Hall", "about": "Paint it", "project": "paint"}) + "\n")
-        self.put(f"{self.vault}/areas/work/paint/08-{SECRET}.md", f"Paint the shed\n\n## Chunk 1: {SECRET} step\n")
+        self.put(f"{self.vault}/areas/work/paint/08-{SECRET}.md", f"Paint the shed\n\n## Chunk 1: {SECRET} step\n" + PARTS)
         self.board({"id": "t11", "description": f"Continue: mac {IDS['clean']} {self.vault}"}, {"id": "t12"})
         with open(f"{ROOT}/shapes/what-now-board.json") as f:
             self.put(f"{self.home}/board", json.dumps({**json.load(f), **json.loads(self.read(f"{self.home}/board"))}))

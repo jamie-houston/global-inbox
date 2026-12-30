@@ -6,7 +6,8 @@ description: How a Claude session works with Overview, the Herdr tab with this M
 # Overview
 
 The person sees every session, question and result in one tab, Overview. `task-session` is how you put them there. Where it says "the user", or their
-name, and also where it says "front desk", it means the person you work for: there is no front desk on this Mac.
+name, it means the person you work for. The "front desk" is a session of theirs, if `~/.config/gi/settings.json` has `front_desk`; without that it is the person
+too. Either way you ask on cards and report as below: nothing goes to the desk by hand.
 
 Does `~/.config/gi/settings.json` have `project_folders`? Then projects and plans go under the folders it lists, wherever this says `areas/` or `resources/`.
 
@@ -23,8 +24,8 @@ When only the person can decide, ask on a card, one thing per card, then end you
 - `--yesno` for yes or no, `--todo` for something they must do or try, none of these for an answer in words.
 - A plan: write it as a note under `areas/` or `resources/`, its parts headed `## Chunk 1: words`, then
   `task-session ask PROJECT "What it is" --plan --summary "First line" --file "Note name"`. Its chunks become the topic's steps.
-  To let them change or ask part by part, the note also has `## Parts` (a `### one plain line` and its text for each) and, if they have to pick,
-  `## Choices` (a `### question?` and two or more `-` answers, the recommended one first). Without `## Parts` it is shown whole.
+  So that they can change or ask part by part, the note also has `## Parts` (a `### one plain line` and its text for each) and, if they have to pick,
+  `## Choices` (a `### question?` and two or more `-` answers, the recommended one first). A note without `## Parts` is refused.
 
 PROJECT is the project's label. The answer is typed to you as a message. If they answer in the chat instead, save it first:
 `task-session answer KEY "their words"`. A question that no longer matters: `task-session settle KEY "why"`.
@@ -59,6 +60,8 @@ closed.
 
 - A topic is one thing being worked on: `task-session topic new "Name: what it is" --project LABEL`. Its steps from a note:
   `task-session topic steps NAME "Note name"`.
+- If an approved plan says a topic comes after another, or after one step of it, set that wait before you report:
+  `task-session topic blocked NAME "why" --on OTHER [--step N]`. It ends by itself.
 - A project is a note anywhere under `areas/` in the notes folder, one folder per project, that begins like this:
 
   ```

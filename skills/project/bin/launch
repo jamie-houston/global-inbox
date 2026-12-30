@@ -213,6 +213,27 @@ def pin(args, env, now=None, kind=None):
     return ["--settings", copy, "--setting-sources", "project,local", *skills_dir(env)]
 
 
+def project_server(env):
+    """`--mcp-config` for the one server of the user's that the setting `project_servers` names for this session's project: a lane leaves the
+    user's own settings out (`pin`), and it came without that server's tools. Its address and key go into a file only the user can read,
+    never the command line."""
+    found, project = settings(), env.get("GI_PROJECT")
+    name = found and project and found.get(f"project_servers.{project}")
+    if not name:
+        return []
+    try:
+        with open(os.path.join(env.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~"), ".claude.json")) as f:
+            server = json.load(f)["mcpServers"][name]
+    except (OSError, ValueError, KeyError, TypeError):
+        print(f"launch: `project_servers` names {name!r}, which isn't one of your servers, so this session starts without it.", file=sys.stderr)
+        return []
+    folder = os.path.join(env.get("TMPDIR") or tempfile.gettempdir(), "launch-settings")  # `pin` made it, and clears it
+    path = os.path.join(folder, f"{int(time.time())}-{os.getpid()}-server.json")
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump({"mcpServers": {name: server}}, f)
+    return [f"--mcp-config={path}"]
+
+
 def labels(vault=None):
     """The project labels: each `type: project` note's `todoist-label` under the vault's areas/, or where `project_folders` says."""
     out, tops = set(), ["areas"]
@@ -314,7 +335,10 @@ def main(argv):
     for name in ("GI_PROJECT", "GI_ROLE", "GI_TOPIC", "GI_STEP", "GI_PRIVATE"):  # inherited from the session that started this one, they would be its own
         if name not in who:
             env.pop(name, None)
-    cmd[1:1] = pin(args, env, kind=argv[0])
+    own = pin(args, env, kind=argv[0])
+    if own and argv[0] not in (*READS_ONLY, "unattended"):  # nobody is there to see what that one does with it; first, so the option after it ends this variadic one
+        own = project_server(env) + own
+    cmd[1:1] = own
     os.execvpe(cmd[0], cmd, env)
 
 

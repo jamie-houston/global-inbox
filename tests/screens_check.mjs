@@ -493,6 +493,13 @@ Object.assign(scenarios, { "pick-none": { ...scenarios["full-all"], pickOne: tru
   "pick-open": pick(scenarios["full-project-tasks"], { choosingPick: true }), "pick-narrow": pick(scenarios["full-project-tasks"], { narrow: true, column: true }),
   "pick-sessions": pick(listed(40)), "pick-sessions-cards": pick(listed(40, { cards: true })), "pick-messages": pick(scenarios["messages-asked"]),
   "pick-mail": pick({ ...scenarios["full-all"], word: "mail" }), "pick-shape-edit": { ...scenarios["shape-edit"], pickOne: true } });
+// Buttons at the left: alone, and with Sessions, the pick and the bigger cards all on
+const railed = (s, more = {}) => ({ ...s, rail: true, ...more });
+const all3 = (s, more = {}) => railed(pick(s), { sessions: true, cards: true, ...more });
+Object.assign(scenarios, { rail: railed(scenarios["full-all"]), "rail-narrow": railed(scenarios["full-all"], { narrow: true, column: true }), "rail-tasks": railed({ ...scenarios["full-all"], word: "tasks" }),
+  "rail-messages": railed(scenarios["messages-asked"]), "rail-mail": railed({ ...scenarios["full-all"], word: "mail" }), "rail-sessions": railed(listed(40)), "rail-sessions-many": railed(listed(200)),
+  "rail-all": all3(scenarios["full-project-tasks"]), "rail-all-narrow": all3(scenarios["full-project-tasks"], { narrow: true, column: true }), "rail-all-sessions": all3(listed(40)),
+  "rail-all-messages": all3(scenarios["messages-asked"]), "rail-shape-edit": railed(scenarios["shape-edit"]) });
 
 let failed = 0;
 const check = async ([name, state]) => {

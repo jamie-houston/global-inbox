@@ -19,9 +19,9 @@ test("with 15 views, the switches come first and neither they nor Done scroll", 
   };
   const box = p.find("edit-views"), inside = scrolls(box), ids = p.ids();
   assert.ok(!("overflow_y_scrollbar_" in box), "the whole box doesn't scroll");
-  for (const id of [...ids.filter((x) => x?.endsWith("-on")), "cards-on", "sessions-on", "pick-on", "edit-done"]) assert.ok(ids.includes(id) && !inside.includes(id), id);
+  for (const id of [...ids.filter((x) => x?.endsWith("-on")), "cards-on", "sessions-on", "pick-on", "rail-on", "edit-done"]) assert.ok(ids.includes(id) && !inside.includes(id), id);
   assert.ok(inside.includes("delete-14"), "the list of views does");
-  assert.ok(ids.indexOf("pick-on") < ids.indexOf("delete-0"), "switches first");
+  assert.ok(ids.indexOf("rail-on") < ids.indexOf("delete-0"), "switches first");
   // A scrolled box takes its height from `h`: with only a `max_h` it is cut off and doesn't move.
   const list = p.find("saved-views");
   assert.ok("h_" in list && !("max_h_" in list), "the list has a height");

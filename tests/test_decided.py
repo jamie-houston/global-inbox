@@ -9,7 +9,7 @@ import time
 import unittest
 import unittest.mock
 
-from paths import own, THEIRS, ROOT
+from paths import PARTS, own, THEIRS, ROOT
 import practice_lock
 
 practice_lock.require()
@@ -79,7 +79,7 @@ class Decided(Scene):
         self.cmd("ask", "t12", "On a task without a project?", by=WORKER)
         self.cmd("ask", "paint", own("Typed by Jordy?"))
         self.put(self.path, FILE)
-        self.put(f"{self.folder}/07-x.md", "The plan\n\n## Choices\n\n### What colour is the fence?\n- Red (recommended)\n- Blue\n")
+        self.put(f"{self.folder}/07-x.md", "The plan\n" + PARTS + "\n## Choices\n\n### What colour is the fence?\n- Red (recommended)\n- Blue\n")
         out = self.cmd("ask", "paint", "Plan 7", "--plan", "--summary", "One", "--file", "07-x", by=WORKER)
         self.assertIn("filed as", out)
         self.assertIn("The fence is green.", out)

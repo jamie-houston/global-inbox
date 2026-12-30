@@ -12,7 +12,7 @@ import time
 import unittest
 import unittest.mock
 
-from paths import own, ROOT
+from paths import PARTS, own, ROOT
 import practice_lock
 
 practice_lock.require()
@@ -34,7 +34,7 @@ class Scene(unittest.TestCase):
         self.vault = f"{self.top}/vault"
         self.put(f"{self.vault}/areas/home/paint/paint.md", "---\ntype: project\narea: home\nstatus: active\ntodoist-label: paint\n---\n")
         self.put(f"{self.vault}/areas/home/paint/paint inbox.md", own("## FOR JORDY\n\n## FROM JORDY\n"))
-        self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n")
+        self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n" + PARTS)
         self.tasks = [{"id": f"t{n}", "title": f"Task {n}", "description": "Note", "topics": [], "folder": None, "project": None} for n in (11, 12, 13)]
         self.tasks[0]["description"] = f"Continue: mac {OWN} /x"
         self.sent, self.tabs, self.up, self.trouble = [], [], {}, None

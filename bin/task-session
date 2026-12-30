@@ -57,7 +57,7 @@
     task-session topic step NAME N done|open   correct a step
     task-session topic steps NAME NOTE   steps from a note's `## Chunk N: words` (none: one, Build), `## Review`, `## Release`, `## Check` (`ask --plan` too)
     task-session topic order NAME…     these come first in their project, in this order; the others stay behind them as they were
-    task-session topic blocked NAME ["WHY"] [--on NAME] [--until DATE]   until that topic is done, that day, or a session begins on it
+    task-session topic blocked NAME ["WHY"] [--on NAME [--step N]] [--until DATE]   until that topic (or its step) is done, that day, or a session begins on it
     task-session topic unblock NAME    it isn't any more. blocked … --needs-me [NOTE]: it is the user who is waited for, so it is Needs you;
                                        NOTE holds the plan to say yes to
     task-session topic put ID NAME     an answer or a report on no topic shows on this topic's page (`seen NAME`: the screen says the user looked)
@@ -238,6 +238,8 @@ def launch():
 
 DESK = private_rules.at_home.DESK if private_rules.at_home else None  # the front desk's program
 NO_DESK = "there is no front desk on this Mac"  # where ALONE: an answer goes to the session that asked, and a report to its topic's page
+HAS_DESK = not ALONE or bool(settings.get("front_desk"))  # by itself, a Mac may say it has one: it gets what takes work, and answers and reports go as without
+NOT_THE_DESKS = "on a Mac without a server that isn't the front desk's"
 STATE = os.environ.get("TASK_SESSION_STATE") or os.path.expanduser("~/.local/state/task-session")
 MODES = ("default", "acceptEdits", "auto", "plan")  # never one that skips permission checks
 ROLE = os.environ.get("TASK_SESSION_ROLE_LABEL") or "role"  # set it to test without relabelling real terminals
@@ -262,6 +264,7 @@ NEEDS_LIST = ("start", "open", "continue", "pause", "link", "leftoff", "find", "
 ON_OWN = {"doing": "change", "done": "done", "not-now": "change", "bring-back": "change", "set": "change", "waiting": "change"}
 NOT_ON_OWN = "that can't be done with your own tasks yet"
 NEEDS_DESK = ("review", "main", "handover", "release", "not-right", "told")
+ON_ALONE_DESK = ("told",)  # of these, what works for the desk of a Mac without a server
 TOPIC_LINE = re.compile(r"(?m)^Topic:[ \t]*([a-z0-9][a-z0-9-]*)[ \t]*$")
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
@@ -2092,10 +2095,36 @@ def ask_plan(project, text, summary, file, slug=None, topic=None, mac_only=False
 def plan_path(file):
     """The note of this name under `note_tops`, or None. A name has no folders in it, and what a link leads to counts as where it is:
     never anything private, or outside those folders."""
+    return next(iter(plan_paths(file)), None)
+
+
+def plan_paths(file):
+    """Every note of this name, as `plan_path` takes them: one file once, however it was reached. One in an `archive` folder only if no other has the name."""
     if "/" in file:
-        return None
+        return []
     tops = [f"{os.path.realpath(VAULT)}/{top}/" for top in note_tops()]
-    return next((p for p in in_tops(note_tops(), f"{glob.escape(file)}.md") if any(os.path.realpath(p).startswith(t) for t in tops) and not private_rules.is_private(os.path.realpath(p))), None)
+    found = {os.path.realpath(p): p for p in in_tops(note_tops(), f"{glob.escape(file)}.md")}
+    notes = [p for real, p in found.items() if any(real.startswith(t) for t in tops) and not private_rules.is_private(real)]
+    return [p for p in notes if "archive" not in os.path.relpath(p, VAULT).split("/")] or notes
+
+
+def check_plan_note(file):
+    """Stop if two notes have this name: the card would be made from whichever comes first. Or if the note would show whole, without buttons for its parts and choices (`inParts` in core/plan.js).
+    A note that has had a card may be shown again as it is (the Mac's "Show the plan" comes this way). Without a note `ask_plan` says so."""
+    name = file.strip().removeprefix("[[").removesuffix("]]")
+    paths = plan_paths(name)
+    if len(paths) > 1:
+        where = " and ".join(os.path.relpath(p, VAULT) for p in paths)
+        raise Stop(f"not filed: {len(paths)} notes have this name, {where}: give the new plan's note a name of its own")
+    path = next(iter(paths), None)
+    if not path or any(c.get("note") == name for c in all_cards().values()):
+        return
+    text = re.sub(r"(?ms)^\s*```.*?(^\s*```|\Z)", "", note_body(path))
+    parts = re.search(r"(?mis)^##[ \t]+parts[ \t]*$(.*?)(?=^##[ \t]|\Z)", text)
+    missing = "a heading `## Parts`" if not parts else None if re.search(r"(?m)^###[ \t]", parts[1]) else "a `###` line under `## Parts`"
+    if missing:
+        raise Stop(f"not filed: the note lacks {missing}, so it would show whole, with no buttons. Write under `## Parts` a `### one plain line` "
+                   "and its text for each part and, if there is something to pick, `## Choices` with a `### question?` and two or more `-` answers, the recommended one first")
 
 
 def plan_text(file):
@@ -5458,8 +5487,9 @@ def topic_order(names):
     return f"first now: {', '.join(names)}"
 
 
-def topic_blocked(words, why, on=None, until=None, needs_me=None):
-    """`needs_me`: it is the user who is waited for, which makes it Needs you; the note that holds the plan to say yes to, or ""."""
+def topic_blocked(words, why, on=None, until=None, needs_me=None, step=None):
+    """`needs_me`: it is the user who is waited for, which makes it Needs you; the note that holds the plan to say yes to, or "".
+    `step`: it waits for that step of `on`, not for the whole topic."""
     name, why = known_topic(words), " ".join(why.split())
     note = needs_me.removeprefix("[[").removesuffix("]]") if needs_me else needs_me
     if note and plan_text(note) is None:
@@ -5470,6 +5500,8 @@ def topic_blocked(words, why, on=None, until=None, needs_me=None):
     other = known_topic(on) if on else None
     if other == name:
         raise Stop("a topic can't wait for itself")
+    if step and not other:
+        raise Stop("say whose step it is: --on NAME --step N")
     try:
         day = datetime.date.fromisoformat(until) if until else None
     except ValueError:
@@ -5486,7 +5518,10 @@ def topic_blocked(words, why, on=None, until=None, needs_me=None):
             seen.add(at)
             b = work[at]["blocked"]
             at = b.get("on") if b and not b.get("over") else None
-    topic_log("blocked", name, why=why or None, on=kept[other]["id"] if other else None, until=midnight(until) if day else None,
+    mine = the_step(topics_work()[other], step) if step else None
+    if mine and mine["done"]:
+        raise Stop(f"that step of {other} is done, so nothing waits for it")
+    topic_log("blocked", name, why=why or None, on=kept[other]["id"] if other else None, step=mine and mine["id"], until=midnight(until) if day else None,
               you=None if needs_me is None else True, note=note or None)
     return f"blocked: {name}" + ("" if needs_me is None else f", and it needs {OWNER}")
 
@@ -5651,7 +5686,7 @@ def hand_say(t, text, mid, to, term, card=None):
     """Type it into the session at work there: never at the start of a line, so no word of it is a command there."""
     m = next((m for m in book().log() if m["id"] == mid), {})
     on = record_talks.on_words(m.get("on") or next((x.get("on") for x in book().log() if x["id"] == m.get("after")), None))
-    message = (f'{Owner} wrote {on_plan(card["text"]) if card else on and one_line(on, 1500) + " "}in the topic "{t["title"]}", on its page in Overview. Reply once, with your answer: '
+    message = (f'{Owner} wrote {about_plan(card["text"]) if card else on and one_line(on, 1500) + " "}in the topic "{t["title"]}", on its page in Overview. Reply once, with your answer: '
                f'`task-session reply say:{mid} "<your reply>"`. It shows there.' "\n" f'{said_before(mid)}{Owner} says: {text}')
     before = app.spot(to)
     try:
@@ -5663,7 +5698,7 @@ def hand_say(t, text, mid, to, term, card=None):
     return "sent to the session at work on it"
 
 
-def on_plan(about):
+def about_plan(about):
     return f'on the plan "{one_line(about, 200)}" ' if about else ""
 
 
@@ -5747,7 +5782,7 @@ def talk_to_desk(mid):
     """The user's "Send to the front desk" on a talk; `mid`: any line of it. It is saved first: with the desk closed, `reports` has it."""
     if in_session():
         raise Stop(f"that is {OWNER}'s button")
-    if ALONE:
+    if not HAS_DESK:
         raise Stop(NO_DESK)
     start = record_talks.first(say_line(mid))
     with locked("topics.lock"):  # two presses at once are one
@@ -6066,7 +6101,7 @@ def answer_one(name, say, log):
                  for x in p["topics"] if x["state"] != "done" and not x["private"]]
         facts = "\n".join([f"A quick question on the project {project}, on no topic.", *(["Its open topics:", *open_] if open_ else []),
                             *([f"Its code: {repo}"] if repo else [])])
-    plan = on_plan(say.get("about") or "") if say.get("key") else ""
+    plan = about_plan(say.get("about") or "") if say.get("key") else ""
     on = next((m for m in log if m["id"] == start), say).get("on")  # asked on a line of the decisions: the talk's first one says which
     if on:
         plan = f" {record_talks.on_words(on)}"
@@ -6153,7 +6188,7 @@ def note_reply(mid, text, private=False, **more):
 def tell_desk_work(mid):
     """The front desk is told once; with none open it finds it under `reports`. Private words stay where they are."""
     m = next((m for m in said_log() if m["id"] == mid), None)
-    if not m or ALONE or m.get("private") or m["came"].get("private"):
+    if not m or not HAS_DESK or m.get("private") or m["came"].get("private"):
         return
     if m["came"].get("run") is None and is_desk(m["came"].get("sid")):
         return note_passed(mid, "desk")  # it wrote that itself
@@ -6752,7 +6787,7 @@ def hand_over(name, t, message, kind, later):
 
 
 def blocks_over():
-    """A topic that waits for one that is done now, or until a day that has come, isn't blocked any more: write it down, so it stays so if
+    """A topic that waits for one that is done now (or for a step of one that is ticked), or until a day that has come, isn't blocked any more: write it down, so it stays so if
     that one is opened again. A day that has come is also a look for the front desk, unless a session began on the topic or it was done
     with before that day."""
     now = time.time()
@@ -6760,17 +6795,18 @@ def blocks_over():
                      and (t["blocked"].get("on") or t["blocked"].get("until") and now >= t["blocked"]["until"])}
     if not any(e["do"] == "blocked" and (e.get("on") or e.get("until")) for e in topic_lines()) or not waits():
         return
-    done, work = set(), {}
+    rows, work = {}, {}
     if any(b.get("on") for b in waits().values()):
         seen = record_topics.glance(now, topic_lines(), book().lines("session"), all_cards(), book().log())  # no names of projects: no note is read
-        done = {t["id"] for p in seen["projects"] for t in p["topics"] if t["state"] == "done"}
+        rows = {t["id"]: t for p in seen["projects"] for t in p["topics"]}
     if any(b.get("until") and now >= b["until"] for b in waits().values()):
         work = {t["id"]: t for t in topics_work().values()}
     with book().record.alone():
         dated, over = [], []
         for ident, b in waits().items():
             reached = b.get("until") and now >= b["until"] and ident in work
-            if not reached and b.get("on") not in done:
+            other = rows.get(b.get("on"))
+            if not reached and not (other and record_topics.met(b, other["steps"], other["state"] == "done")):
                 continue
             over.append(topic_line_of(ident, "blocked", **{"is": "over"}))
             if reached and not (b["at"] < work[ident]["begun"] < b["until"] or (work[ident]["finished"] or 0) > b["at"]):
@@ -7810,10 +7846,63 @@ def write_views():
     write_stands(since_then)
 
 
-def local_page(what):
+def local_press(keys, given):
+    """What was pressed on a card on this Mac's own page, saved as `task-session answer` or `snooze` would, as the person's own. `given`: {id: the card as
+    the page has it, words, do: answer or snooze, press: the page's name for this press}. Refused unless the page would show that button now."""
+    given = {k: str(given[k]) for k in ("id", "words", "do", "press")}
+    words = " ".join(clean(given["words"]).split())
+    refuse(unsaved.told(words), "local-page", words)
+    mark = hashlib.sha256(json.dumps([given["id"], given["do"], words]).encode()).hexdigest()
+    with keys.pressing() as saved:
+        if given["press"] in saved:
+            if saved[given["press"]][1] != mark:
+                raise Stop("that was pressed already, with something else. Look again")
+            return "Saved."
+        local_page("read")  # a look of its own: what turned private since the page was drawn counts
+        secret = keys.secret()
+        views_file = f"{os.path.dirname(settings.file())}/views.json"
+        row = next((c for c in local.shows(local.Mirror(book().record, keys.folder, secret), views_file)["cards"] if c["id"] == given["id"]), None)
+        with locked():
+            card = next((c for c in all_cards().values() if road.changed(secret, c["id"]) == given["id"]), None)
+            if card and card["end"]:
+                if card["end"]["how"] == "replaced":
+                    raise Stop("the card changed since it was shown, so nothing is saved. Look again")
+                raise Stop("it was already answered, or nobody needs an answer any more")
+            if not card or not row:
+                raise Stop("that card isn't there any more")
+            if row["private"]:
+                raise Stop("it is a private card, so nothing is saved. Answer it in Overview")
+            buttons = row.get("buttons", {}).get("show", ())
+            if given["do"] == "snooze" and words in record_cards.SNOOZE and any(b.get("id") == "off" for b in buttons):
+                put_off(card["id"], record_cards.snooze_end(words))
+            elif given["do"] == "answer" and any("box" in b for b in buttons) and not card.get("hermes"):  # one left from a server: that one is Overview's
+                if card.get("ask") == "plan":
+                    if not card.get("plan") and not re.match(r"(?i)(change|no)\b", words):
+                        raise Stop("read this one in Overview")
+                    still_that_plan(card)  # also before a "Change": it is about the plan that was shown
+                mid, gets, *_ = save_answer(card, words)
+                if gets is not None:
+                    tell_beside([mid])  # typing it can take minutes, and the page waits
+            else:
+                raise Stop("that can't be answered here. Answer it in Overview")
+        saved[given["press"]] = [time.time(), mark]
+    return "Saved."
+
+
+def local_page(what, given=None):
     """The page for this Mac's own browsers (`core/local_page.py`). `open`: in the browser, with a key for it. `forget`: no browser has one any more.
-    Both are the person's own, on the screen. `off`: take it away. `serve` and `read` are what launchd and that page run."""
+    Both are the person's own, on the screen. `off`: take it away. `serve`, `read` and `press` are what launchd and that page run; `press` reads
+    what was pressed from `given`, else from its input."""
     keys = lambda: local.Keys(f"{book().record.folder}/local-page")
+    if what == "press":
+        if any(os.environ.get(k) for k in SESSION_ENV):
+            raise Stop("only the page presses this way: a session answers with `task-session answer`")
+        if not settings.local_page():
+            raise Stop("the page isn't on")
+        try:
+            return local_press(keys(), json.load(sys.stdin) if given is None else given)
+        except (ValueError, KeyError, TypeError):
+            raise Stop("that isn't a press")
     if what in ("open", "forget"):
         if typist.place() != "screen":
             raise Stop("only you can do this, with the button in Overview or in a terminal of your own")
@@ -7834,7 +7923,9 @@ def local_page(what):
             folder = keys().folder  # once: `keys` makes it, and it may be taken away while this looks
             told = road.covered(book().record.events) | local.covered(folder)[0]
             now, _, gone, _ = shown_there(told, road.VERSION)
-            local.keep(folder, now, gone)
+            # macOS can keep a background program out of a notes folder: such a plan can't be compared with its note here, so it is answered in Overview
+            unread = [c["id"] for c in all_cards().values() if not c["end"] and c.get("ask") == "plan" and c.get("note") and not plan_fields(c["note"])]
+            local.keep(folder, now, gone, unread)
         return ""
     if what == "serve":
         try:
@@ -7843,7 +7934,8 @@ def local_page(what):
             raise Stop(str(e))
         look = lambda: subprocess.run([sys.executable, os.path.realpath(__file__), "local-page", "read"], stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
         folder, machine, mine = book().record.folder, book().record.machine, keys()
-        shown = local.Shown(lambda: record_file.Record(folder, machine), mine.folder, mine.secret(), f"{os.path.dirname(settings.file())}/views.json", look)
+        press = lambda given: local.ask_command([sys.executable, os.path.realpath(__file__), "local-page", "press"], given)
+        shown = local.Shown(lambda: record_file.Record(folder, machine), mine.folder, mine.secret(), f"{os.path.dirname(settings.file())}/views.json", look, press)
         if local.serve(sockets, settings.LOCAL_PORT, shown, mine, settings.local_page) == "idle":
             return ""
     keys().forget()
@@ -8161,6 +8253,8 @@ def glance_text(name=None):
 
 def topic_command(a):
     verb, rest = a.words[0], " ".join(a.words[1:])
+    if verb == "desk" and len(a.words) == 2:  # not one of TOPIC_VERBS: a topic may be called that. It takes the topics' lock itself
+        return talk_to_desk(rest)
     if verb not in TOPIC_VERBS:
         return topic_text(" ".join(a.words), a.json)
     if verb == "add":
@@ -8203,8 +8297,6 @@ def topic_command(a):
         return topic_say(a.words[1], " ".join(a.words[2:]))
     if verb == "note":
         return topic_note(a.words[1], " ".join(a.words[2:]))
-    if verb == "desk":
-        return talk_to_desk(rest)
     if verb in ("start", "start-here"):
         return topic_start(rest, here=verb == "start-here")
     if verb in ("step", "steps", "blocked", "put", "more") and len(a.words) < {"step": 4, "steps": 3, "blocked": 2, "put": 3, "more": 3}[verb]:
@@ -8213,7 +8305,7 @@ def topic_command(a):
     return {"new": lambda: topic_new(rest, a.project, a.kind), "join": lambda: topic_enter(rest, a.about, a.project, a.step, a.starting, a.dispatched),
             "step": lambda: topic_step(" ".join(a.words[1:-2]), a.words[-2], a.words[-1]), "steps": lambda: topic_steps(a.words[1], " ".join(a.words[2:])),
             "take-in": lambda: topic_take_in(a.words[1:], a.go),
-            "order": lambda: topic_order(a.words[1:]), "blocked": lambda: topic_blocked(a.words[1], " ".join(a.words[2:]), a.on, a.until, a.needs_me),
+            "order": lambda: topic_order(a.words[1:]), "blocked": lambda: topic_blocked(a.words[1], " ".join(a.words[2:]), a.on, a.until, a.needs_me, a.step),
             "seen": lambda: topic_seen(rest, a.until), "put": lambda: topic_put(a.words[1], " ".join(a.words[2:])), "more": lambda: topic_more(a.words[1], " ".join(a.words[2:])), "unblock": lambda: topic_unblock(rest), "queue": lambda: topic_queue_off(rest) if a.off else topic_queue(rest),
             "done": lambda: topic_done(rest), "reopen": lambda: topic_reopen(rest)}[verb]()
 
@@ -8251,8 +8343,10 @@ def resume(sid, message=None):
     title = "a private session" if in_session() and why_private(sid, time.time()) else facts["title"]  # `herdr-app ls` shows a tab's name to any session
     words, done = taking(None, sid, lambda: held_for_asker(sid, None) if ALONE else [])
     message, before = "\n\n".join(filter(None, [words(), message])), app.spot(sid)
-    kind = "hand" if (labelled().get(sid) or {}).get("role") == "hand" else "task"  # the user's own gets no lane's limits
-    term = app.new_tab(title, facts["cwd"], [launch(), kind, "--resume", sid, *(["--", message] if message else [])])
+    label = labelled().get(sid) or {}
+    kind = "hand" if label.get("role") == "hand" else "task"  # the user's own gets no lane's limits
+    own = ["--project", label["project"]] if label.get("project") and settings.get(f"project_servers.{label['project']}") else []  # for its server
+    term = app.new_tab(title, facts["cwd"], [launch(), kind, *own, "--resume", sid, *(["--", message] if message else [])])
     done(sid, before)
     return f"reopened the session ({term})"
 
@@ -8430,7 +8524,7 @@ def main(argv):
     sub.add_parser("room-again").add_argument("card")
     sub.add_parser("room-see").add_argument("key")
     sub.add_parser("back").add_argument("what", choices=("said", "held", "cards", "topics"))
-    sub.add_parser("local-page").add_argument("what", choices=("open", "forget", "off", "serve", "read"))
+    sub.add_parser("local-page").add_argument("what", choices=("open", "forget", "off", "serve", "read", "press"))
     sub.add_parser("look").add_argument("--quick", action="store_true")  # the once-a-minute timer: write down what became of the sessions
     ap = sub.add_parser("answers")
     ap.add_argument("project", nargs="?")
@@ -8599,8 +8693,8 @@ def main(argv):
                 print(f"task-session: what was pressed on the phone's topics isn't taken in yet: {type(e).__name__}", file=sys.stderr)
     HIDE = a.cmd in SHOWS_SAID and in_session()
     try:
-        if ALONE and a.cmd in (*NEEDS_LIST, *NEEDS_DESK) and not (OWN and a.cmd in ON_OWN):
-            raise Stop(NO_DESK if a.cmd in NEEDS_DESK else NOT_ON_OWN if OWN else NO_LIST)
+        if ALONE and a.cmd in (*NEEDS_LIST, *NEEDS_DESK) and not (HAS_DESK and a.cmd in ON_ALONE_DESK) and not (OWN and a.cmd in ON_OWN):
+            raise Stop((NOT_THE_DESKS if HAS_DESK else NO_DESK) if a.cmd in NEEDS_DESK else NOT_ON_OWN if OWN else NO_LIST)
         if OWN and (a.cmd in ON_OWN or a.cmd == "snoozes" or a.cmd in ("snooze", "unsnooze") and not re.match("[qea]:", a.item)):
             may_change_own(ON_OWN.get(a.cmd, "change"))
         if a.cmd == "board" and not ALONE and own_tasks.refused():
@@ -8817,6 +8911,8 @@ def main(argv):
             elif a.cmd == "ask":
                 if not a.who and (a.why or a.link or a.title or a.group):
                     raise Stop("--why, --link, --title and --group go with --for NAME")
+                if a.kind == "plan" and not a.who:
+                    check_plan_note(a.file or "")
                 print(ask_person(a.id, a.text, a.who, a.choice, a.why, a.link, a.title, a.group, a.slug, a.topic, a.looked) if a.who else ask_plan(a.id, a.text, a.summary, a.file, a.slug, a.topic, a.mac_only) if a.kind == "plan" else ask(a.id, a.text, a.kind, a.choice, a.slug, a.topic, a.looked))
                 if own_id() and "\n" not in a.text and len(a.text) > WALL and not (a.who and a.text.startswith("[")):
                     print("It is asked as it is, but it is one long paragraph, which is hard to read on a card. Next time: the question first, "

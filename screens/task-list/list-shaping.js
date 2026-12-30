@@ -211,8 +211,7 @@ export class Shaping {
     box.child(h_flex().w_full().flex_wrap().gap(6).children(rows.map((r) => view.button(`drop-${r.key}`, `${r.name}: ${lib.clip(r.now, 40)} ${r === open ? "▴" : "▾"}`, () => { this.menu = r === open ? "" : r.key; this.showAll = false; this.number(); }, r === open || !r.plain, t))));
     if (open) {
       const { some, more } = shape.offered(open, this.counts?.menu === open.key ? this.counts.n : null, this.showAll);
-      const choices = div().id("choices").w_full();
-      if (some.length > 24) choices.h(170).overflow_y_scrollbar(); // a height, as for the list of views below
+      const choices = div().id("choices").w_full().max_h(170).overflow_y_scroll(); // not `…scrollbar()`, which needs a height: see the list of views below
       box.child(choices.child(h_flex().w_full().flex_wrap().gap(6)
         .children(some.map((o) => view.button(`choice-${o.i}`, o.label, (cx) => { this.menu = ""; views.put({ ...v, ...o.set }, cx); }, o.on, t)))
         .children(more ? [view.button("choices-all", "Show all", () => { this.showAll = true; }, false, t)] : [])));
@@ -259,6 +258,8 @@ export class Shaping {
     box.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("All live sessions")).child(sessions("sessions-off", "Off", false)).child(sessions("sessions-on", "On", true)));
     const once = (id, words, on) => view.button(id, words, (cx) => view.showPick(on, cx), !!view.pickOne === on, t);
     box.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("Pick a project once")).child(once("pick-off", "Off", false)).child(once("pick-on", "On", true)));
+    const strip = (id, words, on) => view.button(id, words, (cx) => view.showRail(on, cx), !!view.rail === on, t);
+    box.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("Buttons at the left")).child(strip("rail-off", "Off", false)).child(strip("rail-on", "On", true)));
     head("Views on this Mac");
     this.list.forEach((v, n) => {
       const input = this.names.get(v.name), row = h_flex().w_full().gap(6).items_center();

@@ -48,6 +48,10 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 ![A picked project, its list of projects open, and what waits elsewhere](pictures/overview-pick.png)
 
+**Buttons at the left?** **Edit views** has **Buttons at the left: Off or On**. On puts **Overview, Sessions, Work, Messages** and **Mail** in a narrow strip in place of the words on top. **Work** is all your tasks, or the picked project's. A red number says how many there need you. Sessions is there only with **All live sessions** on. It takes a little room, so drag the column wider if titles break too soon.
+
+![Buttons at the left, with Sessions open](pictures/overview-rail.png)
+
 ![Every open session in one list, those that wait first](pictures/overview-sessions.png)
 
 Six are there from the start:
