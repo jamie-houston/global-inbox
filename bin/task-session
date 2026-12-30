@@ -7763,6 +7763,8 @@ def shown_there(told, knows):
     for what in now.values():
         for d in what.get("decided", ()):
             d["url"] = f"{DASHBOARD.rstrip('/')}/{d['file']}" if DASHBOARD and d["there"] else ""
+        for i in what.get("items", ()):
+            i["url"] = on_topics.address(i["ref"]) or ""
     idents = [t["id"] for p in seen["projects"] for t in p["topics"] if not t["private"]]
     now.update(note_views(idents) if seen_vault else {})
     return unsaved.cut(now), idents, since_then, seen_vault  # as the record keeps it, or a line with a cut value is written at every look

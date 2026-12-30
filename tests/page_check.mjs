@@ -2896,7 +2896,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     });
 
     test("a topic's issues and pull requests are links on its page, and a long name sticks out of neither width", async () => {
-      await donePage([over("a", 100, { items: [{ ref: "github:example/garden#7" }, { ref: `github:example/${"a-long-name-".repeat(12)}#8` }] })]);
+      await donePage([over("a", 100, { items: ["garden/issues/7", `${"a-long-name-".repeat(12)}/issues/8`].map((x) => ({ ref: `github:example/${x.replace("/issues/", "#")}`, url: `https://github.com/example/${x}` })) })]);
       await tap(`${where} button.row`, "Topic a");
       await sleep(600);
       assert.match(await inside(), /Issues and pull requests/);
