@@ -89,27 +89,27 @@ const TABLE = `
 | Topic | Done | **OK** · Not right | none |
 | Topic | Done, signed off | Take the OK back | none |
 | Topic | Private | none | First · Put off · Done |
-| Plan | Waits for your yes | **Approve all** · ‹What should be different?› · Change · Discuss · Put off · Go to session (Mac) | none |
-| Question | Pick one | **Green** · Brown · ‹Or type an answer› · Send · Discuss · Put off · Go to session (Mac) | none |
-| Question | Yes or no | Yes · No · ‹Or type an answer› · Send · Discuss · Put off · Go to session (Mac) | none |
-| Question | Your own words | ‹Your answer› · **Send** · Discuss · Put off · Go to session (Mac) | none |
+| Plan | Waits for your yes | **Approve all** · ‹What should be different?› · Change · Ask · Put off · Go to session (Mac) | none |
+| Question | Pick one | **Green** · Brown · ‹Or type an answer› · Send · Ask · Put off · Go to session (Mac) | none |
+| Question | Yes or no | Yes · No · ‹Or type an answer› · Send · Ask · Put off · Go to session (Mac) | none |
+| Question | Your own words | ‹Your answer› · **Send** · Ask · Put off · Go to session (Mac) | none |
 | Question | Put off | **Bring it back** | none |
-| Question | May a small change go in? | **Approve** · No · ‹Or type an answer› · Send · Discuss · Put off · See the change (Mac) | none |
+| Question | May a small change go in? | **Approve** · No · ‹Or type an answer› · Send · Ask · Put off · See the change (Mac) | none |
 | Question | An answer no session read | **Send again** (Mac) · No answer needed (Mac) · Put off (Mac) · Go to session (Mac) | none |
 | Question | From an agent of the queue | Long · Short · ‹Or type an answer› · Send | none |
-| Thing to try | Waits for you | **It works** · ‹What is wrong?› · Not right · Discuss · Put off | none |
-| Task | To do | **Done** · I'm on it · Put off · Start with Claude (Mac) | Move to backlog · Wait until · Date · Place · Hand to the front desk (Mac) · Run unattended (Mac) · Discuss (Mac) · Open in Todoist |
-| Task | To do, with a date | **Done** · I'm on it · Put off · Start with Claude (Mac) | Wait until · Date · Place · Hand to the front desk (Mac) · Run unattended (Mac) · Discuss (Mac) · Open in Todoist |
-| Task | To do, repeats | **Done** · I'm on it · Put off · Start with Claude (Mac) | Place · Hand to the front desk (Mac) · Run unattended (Mac) · Discuss (Mac) · Open in Todoist |
-| Task | To do, put off | **Done** · I'm on it · Bring it back · Start with Claude (Mac) | Move to backlog · Wait until · Date · Place · Hand to the front desk (Mac) · Run unattended (Mac) · Discuss (Mac) · Open in Todoist |
-| Task | You are on it | **Done** · Not on it · Put off · Start with Claude (Mac) | Wait until · Date · Place · Hand to the front desk (Mac) · Discuss (Mac) · Open in Todoist |
-| Task | A session is on it | **Done** · Put off · Go to session (Mac) · Pause (Mac) | Wait until · Date · Place · Discuss (Mac) · Open in Todoist |
-| Task | Waiting | **Done** · Bring it back | Wait until · Date · Place · Discuss (Mac) · Open in Todoist |
-| Task | Backlog | **Bring it back** · Done | Place · Start with Claude (Mac) · Discuss (Mac) · Open in Todoist |
+| Thing to try | Waits for you | **It works** · ‹What is wrong?› · Not right · Ask · Put off | none |
+| Task | To do | **Done** · I'm on it · Put off · Start with Claude (Mac) | Move to backlog · Wait until · Date · Place · Hand to the front desk (Mac) · Run unattended (Mac) · Ask (Mac) · Open in Todoist |
+| Task | To do, with a date | **Done** · I'm on it · Put off · Start with Claude (Mac) | Wait until · Date · Place · Hand to the front desk (Mac) · Run unattended (Mac) · Ask (Mac) · Open in Todoist |
+| Task | To do, repeats | **Done** · I'm on it · Put off · Start with Claude (Mac) | Place · Hand to the front desk (Mac) · Run unattended (Mac) · Ask (Mac) · Open in Todoist |
+| Task | To do, put off | **Done** · I'm on it · Bring it back · Start with Claude (Mac) | Move to backlog · Wait until · Date · Place · Hand to the front desk (Mac) · Run unattended (Mac) · Ask (Mac) · Open in Todoist |
+| Task | You are on it | **Done** · Not on it · Put off · Start with Claude (Mac) | Wait until · Date · Place · Hand to the front desk (Mac) · Ask (Mac) · Open in Todoist |
+| Task | A session is on it | **Done** · Put off · Go to session (Mac) · Pause (Mac) | Wait until · Date · Place · Ask (Mac) · Open in Todoist |
+| Task | Waiting | **Done** · Bring it back | Wait until · Date · Place · Ask (Mac) · Open in Todoist |
+| Task | Backlog | **Bring it back** · Done | Place · Start with Claude (Mac) · Ask (Mac) · Open in Todoist |
 | Task | Family request | **Do it** · Not now · Done · Can't | none |
 | Message | Answered, or on its way | Go to session (Mac) | none |
 | Message | Its session ended without an answer | **Send again** (Mac) · No answer needed (Mac) · Reopen session (Mac) | none |
-| Result | Came out | ‹What is wrong?› · Not right · Go to session (Mac) | none |
+| Result | Came out | ‹What is wrong?› · Not right · Go to session (Mac) · Ask (Mac) | none |
 | Session | Open | Go to session (Mac) | none |
 | Session | Ended | Reopen session (Mac) | none |
 | Project | Any state | ‹A question or a new topic› · **Ask** · New topic | Add as a task · When there is room |`;

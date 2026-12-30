@@ -71,8 +71,10 @@ const ofCard = (p, pick) => {
   assert.ok(c, pick);
   p.view.pick = pick;
   p.view.fillCard(box, c);
-  const all = walk(box).filter((x) => !/^(OK|Ask|\*?Change ▾|Read the rest of the plan)$/.test(x)), bar = p.view.planBar(c);
-  if (!bar) return { show: all, more: [] };
+  const drawn = walk(box), bar = p.view.planBar(c);
+  if (!bar) return { show: drawn, more: [] };
+  // OK, Change and Ask above the box are the parts'; the card's own Ask stands under it
+  const all = drawn.filter((x, i) => !/^(OK|\*?Change ▾|Read the rest of the plan)$/.test(x) && (x !== "Ask" || i > drawn.indexOf("[]")));
   // each part of a plan has a Change of its own: the last one is the card's
   return { show: [...walk(bar), ...all.slice(all.indexOf("[]"))], more: [] };
 };
