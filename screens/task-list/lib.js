@@ -1544,6 +1544,7 @@ function talksFrom(rows, since, now) {
     return { id, last,
       get title() { return oneLine(raw[0].text); },
       get on() { return raw[0].about ? `On “${clip(raw[0].about, 60)}”` : ""; },
+      line: raw[0].on, // the line of the decisions it was asked on
       get newest() { const x = newest(); return oneLine(x.newestDid || x.needs || x.reply || x.words || x.text); },
       get when() { return when(last); },
       get fresh() { return raw.some((r) => rules.unread(r, since)); },

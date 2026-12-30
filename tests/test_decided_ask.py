@@ -94,6 +94,12 @@ class Ask(Page):
         row, = json.loads(self.cmd("messages"))["messages"]
         self.assertEqual(row["project"], "paint")
 
+    def test_the_same_words_on_two_lines_are_two_questions_and_twice_on_one_is_one(self):
+        self.ask_on()
+        self.ask_on()
+        self.ask_on(on=LESSON)
+        self.assertEqual([m["on"]["id"] for m in self.says()], [FENCE, LESSON])
+
     def test_a_session_may_not_ask_on_a_line(self):
         self.assertIn("only", self.ask_on(by=WORKER, ok=False))
         self.assertEqual(self.says(), [])

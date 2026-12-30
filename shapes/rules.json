@@ -98,7 +98,7 @@
   ]
  },
  "task-session-glance": {
-  "optional": ["at", "asked_by", "looked", "record", "summary", "file", "request", "room", "until", "card_off", "done", "args", "mac", "words", "short", "size", "waiting", "replied", "none", "thread", "unopened", "card", "about", "quick", "since", "new", "new_at", "read", "buttons", "talk", "desk", "nothing", "send", "did", "topic", "id", "title", "older_quick", "put", "slow", "took", "theirs"],
+  "optional": ["at", "asked_by", "looked", "record", "summary", "file", "request", "room", "until", "card_off", "done", "args", "mac", "words", "short", "size", "waiting", "replied", "none", "thread", "unopened", "card", "about", "quick", "since", "new", "new_at", "read", "buttons", "talk", "desk", "nothing", "send", "did", "topic", "id", "title", "older_quick", "put", "slow", "took", "theirs", "on"],
   "free": ["chips"]
  },
  "task-session-messages": {

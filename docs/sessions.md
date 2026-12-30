@@ -121,6 +121,11 @@ What is decided on a project and still counts is in `decisions.md` in its folder
   How it was dealt with is a line in the record (`written` or `nothing`), so a later change of the file doesn't make an answer missing again. The user's own press is never refused.
 - `decided PROJECT --missing` lists the answers with no such line. What is decided only in chat can't be checked.
 - **Private:** an answer on a private card, one kept on this Mac, or from a session that has read private notes is never written there nor printed: `decided` says only how many there are. A session that counts as private can't use `decide`.
+- **On the project's page** each line has **Ask** and **Change** behind its ⋯, and a table **Ask about this table**. Only the user presses them: a session is refused `topic ask --on` and `decide --via screen`.
+  Ask is a quick question that carries the line (`on` in the record); the run that only reads gets it, and the reply stands under the line. Change waits 4 seconds with Undo, then puts the new line in the old one's
+  place only if that is still there to the letter; else nothing is written, and the typed words stay in the box. Private words are refused. Under the subjects stand the project's open questions and plans.
+- **A changed line is told**, whoever changed it: the front desk, and every open session on a topic of that project but the one that did it, once each, as "Decision changed: … (was: …)". One stopped at a
+  dialog hears it at a later go of `presses`, for a day. The record keeps one line of who changed what (`decided`), which is in neither Messages nor the phone.
 - The file is written under a lock of this Mac, whole, and read again just before: an edit in Obsidian in between is kept. Two devices in the same seconds give Syncthing's own second file.
 - `session-start-hook` prints one line for a session on a project that has the file; `route` prints the headings.
 

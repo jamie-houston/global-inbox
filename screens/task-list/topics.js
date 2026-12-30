@@ -974,20 +974,32 @@ export class Topics {
       const words = v_flex().flex_1().min_w(0).child(view.plans.text(id, x.words, find));
       const source = lib.wasWords(x);
       if (source) words.child(div().w_full().min_w(0).text_size(view.big(11.5)).text_color(t.dim).child(lib.shownText(source).replaceAll("`", "")));
-      const key2 = `dec:${id}`, open = this.more === key2, n = id.replace(/^dec-/, "");
+      const key2 = `dec:${id}`, open = this.more === key2, n = id.replace(/^(dec-)?/, "");
       const line = h_flex().gap(8).items_start().px(10).py(2).w_full().min_w(0).child(div().flex_none().text_size(view.big(13)).text_color(t.dim).child("•")).child(words);
       if (x.words === this.linkedLine) line.bg(t.raised);
-      if (!view.page) return line; // ⋯ holds only Copy link
-      line.child(div().id(`dec-more-${n}`).flex_none().cursor_pointer().text_color(t.dim).hover((h) => h.text_color(t.accent)).child("⋯")
+      if (x.line || view.page) line.child(div().id(`dec-more-${n}`).flex_none().cursor_pointer().text_color(t.dim).hover((h) => h.text_color(t.accent)).child("⋯")
         .on_click((_e, cx) => { this.more = open ? null : key2; view.copied = view.linkOpen = null; cx.notify(); }));
-      if (!open) return line;
-      return v_flex().w_full().child(line).child(h_flex().px(10).child(view.button(`dec-copy-${n}`, view.copied === ["decision", key, x.words].join("\n") ? "Copied" : "Copy link", (cx) => view.copyLink("decision", [key, x.words], cx))));
+      const menu = open && h_flex().gap(8).px(10);
+      if (menu && x.line) menu.child(view.button(`dec-ask-${n}`, "Ask", (cx) => this.edit(name, "ask", id, x.line, "", cx)))
+        .child(view.button(`dec-change-${n}`, "Change", (cx) => this.edit(name, "change", id, x.line, x.words, cx)));
+      if (menu && view.page) menu.child(view.button(`dec-copy-${n}`, view.copied === ["decision", key, x.words].join("\n") ? "Copied" : "Copy link", (cx) => view.copyLink("decision", [key, x.words], cx)));
+      return this.under(name, id, x.line, menu ? v_flex().w_full().child(line).child(menu) : line);
     };
+    const table = (id, x) => {
+      const words = lib.tableMarkdown(x).replace(/\s+/g, " ").trim(), n = id.replace(/^(dec-)?/, "");
+      return this.under(name, id, words, v_flex().w_full().child(item(id, x))
+        .child(h_flex().flex_wrap().gap(8).items_center().px(10).child(view.button(`dec-table-${n}`, "Ask about this table", (cx) => this.edit(name, "ask", id, words, "", cx)))
+          .child(div().text_size(12).text_color(t.dim).child("It is changed in Obsidian."))));
+    };
+    const drawn = (id, x) => (x.rows ? table(id, x) : item(id, x));
+    const editing = this.editing?.name === name ? this.editing : null;
+    // a line that was taken away under an open box: the box, with what was typed, stands on top
+    if (editing && !got.subjects.some((s) => s.items.some((x) => this.lineOf(x) === editing.line))) box.child(this.editBox("That line isn't there any more. Your words are here."));
     if (find) {
       const { groups, more } = lib.decisionsFound(got, find);
       groups.forEach((g, i) => {
         if (g.name) box.child(say(lib.shownText(g.name), t.muted).pt(8).font_semibold());
-        g.items.forEach((x, j) => box.child(item(`found-${i}-${j}`, x)));
+        g.items.forEach((x, j) => box.child(drawn(`found-${i}-${j}`, x)));
       });
       if (!groups.length) box.child(say("No decision has that word."));
       if (more) box.child(say(`${more} more: type a longer word.`));
@@ -1006,9 +1018,132 @@ export class Topics {
           .child(div().flex_none().text_size(12).text_color(t.dim).child(s.n ? String(s.n) : ""))
           .on_click((_e, cx) => { view.unfolded.set(fold, !open); view.save(); cx.notify(); }));
       }
-      if (open) s.items.forEach((x, j) => box.child(item(`dec-${i}-${j}`, x)));
+      if (open) s.items.forEach((x, j) => box.child(drawn(`dec-${i}-${j}`, x)));
     });
+    this.openQuestions(box, key);
     return box;
+  }
+
+  lineOf(x) { return x.rows ? lib.tableMarkdown(x).replace(/\s+/g, " ").trim() : x.line; }
+
+  /** `el`, with what hangs under this line: the box that is open on it, and what was asked on it with the replies. */
+  under(name, id, line, el) {
+    if (!line) return el;
+    const t = theme(), view = this.view, key = name.slice(lib.DEC.length), asked = lib.talksOn(this.data, key).filter((x) => x.line === line);
+    const open = this.editing?.name === name && this.editing.line === line;
+    if (!open && !asked.length) return el;
+    const all = v_flex().w_full().min_w(0).child(el);
+    const say = (x, color) => div().w_full().min_w(0).text_size(view.big(12.5)).text_color(color).child(x);
+    for (const talk of asked) {
+      for (const r of talk.rows) {
+        const got = v_flex().pl(22).pr(10).py(2).w_full().min_w(0).child(say(r.text, t.muted).id(`asked-${r.id}`).cursor_pointer().on_click((_e, cx) => this.showTalk(talk.id, key, cx)))
+          .child(say(r.reply || r.words, r.reply ? t.foreground : t.working));
+        if (r.again) got.child(h_flex().child(view.button(`again-${r.id}`, "Send again", (cx) => this.run(r.again, cx))));
+        all.child(got);
+      }
+      all.child(h_flex().pl(22).child(view.button(`make-${talk.id}`, "Make it a topic", (cx) => this.run(["topic", "--", "make", talk.id], cx))));
+    }
+    if (open) all.child(this.editBox());
+    return all;
+  }
+
+  /** Ask or Change was pressed on a line. Words typed on a line that has gone go along to the next one. */
+  edit(name, mode, id, line, words, cx) {
+    const view = this.view, box = `dec-${mode}:${name}`, was = this.editing;
+    view.box(box, mode === "ask" ? "Your question" : "What counts now", (cx) => this.sendEdit(cx));
+    const lost = was && was.name === name && was.mode === mode && was.lost;
+    if (was?.name === name && was.line === line && was.mode === mode) this.editing = null;
+    else {
+      this.editing = { name, mode, id, line, words };
+      if (!lost) view.inputs.get(box).set_value(words);
+    }
+    this.more = null;
+    view.save();
+    cx.notify();
+  }
+
+  editBox(gone) {
+    const t = theme(), view = this.view, e = this.editing, box = `dec-${e.mode}:${e.name}`, input = view.inputs.get(box);
+    const all = v_flex().w_full().min_w(0).px(10).py(3);
+    if (gone) { e.lost = true; all.child(div().w_full().min_w(0).text_size(12).text_color(t.working).child(gone)); }
+    const button = view.holds.has(box) ? view.button("dec-undo", "Undo (sending in a moment)", (cx) => view.unhold(box, cx), true)
+      : this.sendingEdit ? div().flex_none().text_size(12).text_color(t.working).child(e.mode === "ask" ? "On its way…" : "Changing…")
+        : gone ? null : view.button("dec-send", "Send", (cx) => this.sendEdit(cx), true);
+    const row = h_flex().gap(8).items_center().w_full().child(div().flex_1().min_w(0).border(1).border_color(t.accent).rounded(6).px(8).py(2).child(Input.new(input)));
+    if (button) row.child(button);
+    return all.child(row);
+  }
+
+  /** Send a question at once; a change in 4 seconds, unless Undo is pressed. */
+  sendEdit(cx) {
+    const view = this.view, e = this.editing;
+    if (!e || e.lost || this.sendingEdit) return;
+    const box = `dec-${e.mode}:${e.name}`, text = view.inputs.get(box)?.value().trim(), key = e.name.slice(lib.DEC.length);
+    if (!text || e.mode === "change" && text === e.words) return;
+    const args = e.mode === "ask" ? ["topic", `--on=${e.line}`, "--", "ask", key, text] : ["decide", `--instead=${e.line}`, "--via", "screen", "--", key, text];
+    const send = (cx) => this.sendNow(cx, e, box, text, args);
+    if (e.mode === "ask") send(cx);
+    else view.hold(box, cx, (cx) => { view.holds.delete(box); send(cx); });
+  }
+
+  sendNow(cx, e, box, text, args) {
+    const view = this.view;
+    this.sendingEdit = true;
+    view.notice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let failed = null;
+      try {
+        const r = await view.session(args, 90000);
+        if (r.code !== 0) failed = (r.stderr || r.stdout).trim() || `task-session ${args[0]} exited ${r.code}`;
+      } catch (x) {
+        failed = x?.message ?? x;
+      }
+      this.sendingEdit = false;
+      if (failed) view.notice = lib.plain(failed);
+      else {
+        const input = view.inputs.get(box);
+        if (input?.value().trim() === text) input.set_value("");
+        if (this.editing === e) this.editing = null;
+        view.save();
+      }
+      this.readDecided(cx);
+      if (failed && e.mode === "change") cx.spawn((cx) => this.aimAgain(cx, e));
+      cx.notify();
+      view.refresh(cx);
+    });
+  }
+
+  /** After a change that was refused: the box moves to the line that stands in the old one's place, if one clearly does, so that
+   *  a second Send replaces that one. */
+  async aimAgain(cx, e) {
+    const r = await this.view.session(["decided", e.name.slice(lib.DEC.length), "--json"]).catch(() => null);
+    if (r?.code !== 0 || this.editing !== e) return;
+    const lines = JSON.parse(r.stdout).subjects.flatMap((s) => s.items).filter((x) => x.line);
+    if (lines.some((x) => x.line === e.line)) return;
+    const of = (words) => new Set(words.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []), old = of(e.words);
+    const near = (x) => { const now = of(x.words), same = [...old].filter((w) => now.has(w)).length; return same / (old.size + now.size - same); };
+    const [best, next] = lines.map((x) => [x.was.includes(e.words) ? 1 : near(x), x]).sort((a, b) => b[0] - a[0]);
+    if (!best || best[0] < 0.5 || next?.[0] === best[0]) return;
+    this.editing = { ...e, line: best[1].line, words: best[1].words };
+    cx.notify();
+  }
+
+  /** The project's cards that wait for an answer: questions and plans, drawn as on its page. A private one is that word alone. */
+  openQuestions(box, key) {
+    const t = theme(), view = this.view;
+    if (!this.data) return;
+    const need = lib.needsByLine(view.data, this.data, { whose: view.whose, gone: (l) => view.gone(l) }).get(key) ?? [];
+    const asks = (k) => k === "question" || k === "plan";
+    const lines = this.needOn(key, need).asks.filter((l) => asks(l.kind));
+    const others = this.others(key, need).filter((c) => asks(view.data?.cards?.items.find((i) => i.id === c.id)?.kind));
+    if (!lines.length && !others.length) return;
+    const marked = [...this.data.projects.flatMap((p) => [...p.cards, ...p.topics.flatMap((t) => t.cards ?? [])]), ...view.data?.cards?.items ?? []].filter((c) => c.private);
+    const secret = new Set(marked.map((c) => c.id)), shut = (id) => secret.has(id.replace(/^c:/, ""));
+    const hidden = (id) => h_flex().id(`secret-${id}`).px(10).py(3).w_full().cursor_pointer().text_size(13).child("Private").on_click((_e, cx) => view.open(id, cx));
+    box.child(div().px(10).pt(10).w_full().border_t(1).border_color(t.border).text_size(view.big(13)).font_semibold().child("Open questions"));
+    for (const l of lines) box.child(shut(l.id) ? hidden(l.id) : view.entry(lib.listRow(l)));
+    for (const c of others) if (secret.has(c.id)) box.child(hidden(`c:${c.id}`)); else this.card(box, c);
   }
 
   /** One topic, into `box`: on top where it stands, then steps and tasks beside your answers, then what came out. `back`: with the way

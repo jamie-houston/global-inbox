@@ -5708,7 +5708,7 @@ def topic_ask(label, words, mid=None, later=None, after=None, on=None):
         raise Stop(f"no project has the label {label!r}")
     key = f"?{label or ''}"
     with locked("topics.lock"):
-        if any(m["kind"] == "say" and run_key(m) == key and m["text"] == text and m.get("after") == after and say_waits(m) for m in book().log()):
+        if any(m["kind"] == "say" and run_key(m) == key and m["text"] == text and m.get("after") == after and (m.get("on") or {}).get("id", "") == on and say_waits(m) for m in book().log()):
             return "already on its way"
         secret = bool(private_rules.names_private(text) or on and private_rules.names_private(on))
         mid = note_said("say", text, mid=mid, project=label, private=secret, after=after, **({"box": True} if box else {}),

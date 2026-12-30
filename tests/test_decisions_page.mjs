@@ -168,3 +168,135 @@ test("the saved example of what `task-session decided --json` gives is drawn who
   for (const s of got.subjects) for (const item of s.items) assert.ok(text.includes(item.words ?? item.smaller ?? item.text ?? item.rows[0][0]), JSON.stringify(item));
   assert.ok(text.includes(got.conflicts[0]));
 });
+
+// --- Ask, Change and the open questions ------------------------------------
+
+const full = (words, src, whole = `${words} ${src}`.trim()) => ({ words, src, was: "", line: whole });
+const EDIT = { ...PAGE_OF, total: 3, subjects: [{ name: "Walls", n: 3, items: [full("The walls are white.", "Jordy, 12-02, chat."), full("No window.", "Sam, 12-03, the sheet."), { head: ["What", "Now"], rows: [["Door", "$50"]] }] }] };
+const WALLS = "The walls are white. Jordy, 12-02, chat.";
+const sent = () => globalThis.fake.ran.filter(([, a]) => a[0] === "decide" || a[0] === "topic").map(([, a]) => a);
+
+/** The page with its box open on the first line: "ask" or "change". `refuse`: what task-session says instead of doing it. */
+async function editing(mode, { refuse, ...more } = {}) {
+  const p = await tab({ got: EDIT, ...more });
+  const exec = globalThis.fake.exec;
+  globalThis.fake.exec = async (cmd, args, o) => (refuse && args[0] === "decide" ? { code: 1, stdout: "", stderr: refuse } : exec(cmd, args, o));
+  await go(p);
+  p.click("dec-more-0-0");
+  p.click(`dec-${mode}-0-0`);
+  const box = () => p.view.inputs.get(`dec-${mode}:dec:bandroom`);
+  return { ...p, box };
+}
+
+for (const column of [false, true]) {
+  const where = column ? "the column" : "Details";
+
+  test(`${where}: Ask sends the question with the line it is on`, async () => {
+    const p = await editing("ask", { column });
+    assert.equal(p.box().value(), "");
+    p.box().set_value("-why white?");
+    p.click("dec-send");
+    await p.settle();
+    assert.deepEqual(sent(), [["topic", `--on=${WALLS}`, "--", "ask", "bandroom", "-why white?"]]);
+    assert.ok(!p.ids().includes("dec-send"));
+  });
+
+  test(`${where}: Change waits 4 seconds, and Undo sends nothing`, async () => {
+    const p = await editing("change", { column });
+    assert.equal(p.box().value(), "The walls are white.", "without who said it");
+    p.box().set_value("The walls are green.");
+    globalThis.fake.holding = true;
+    p.click("dec-send");
+    p.click("dec-undo");
+    for (const t of globalThis.fake.timers) t.fire();
+    await p.settle();
+    assert.deepEqual(sent(), []);
+    assert.equal(p.box().value(), "The walls are green.");
+    globalThis.fake.holding = false;
+    p.click("dec-send");
+    await p.settle();
+    assert.deepEqual(sent(), [["decide", `--instead=${WALLS}`, "--via", "screen", "--", "bandroom", "The walls are green."]]);
+  });
+
+  test(`${where}: a line edited meanwhile keeps the typed words, and a second Send replaces the new line`, async () => {
+    const p = await editing("change", { column, refuse: "Nothing changed: that line was changed" });
+    p.box().set_value("The walls are green.");
+    const now = "The walls are white and tall. Jordy, 12-02, chat.";
+    p.now.decided = { ...EDIT, subjects: [{ name: "Walls", n: 2, items: [full("The walls are white and tall.", "Jordy, 12-02, chat."), EDIT.subjects[0].items[1]] }] };
+    p.click("dec-send");
+    await p.settle();
+    assert.match(p.text(), /Nothing changed/);
+    assert.match(p.text(), /white and tall/);
+    assert.equal(p.box().value(), "The walls are green.");
+    p.click("dec-send");
+    await p.settle();
+    assert.equal(sent().at(-1)[1], `--instead=${now}`);
+  });
+
+  test(`${where}: a line that went altogether leaves the words on top, for another line`, async () => {
+    const p = await editing("change", { column, refuse: "Nothing changed" });
+    p.box().set_value("The walls are green.");
+    p.now.decided = { ...EDIT, subjects: [{ name: "Walls", n: 1, items: [EDIT.subjects[0].items[1]] }] };
+    p.click("dec-send");
+    await p.settle();
+    assert.match(p.text(), /isn't there any more/);
+    assert.equal(p.box().value(), "The walls are green.");
+    assert.ok(!p.ids().includes("dec-send"));
+    p.click("dec-more-0-0");
+    p.click("dec-change-0-0");
+    assert.equal(p.box().value(), "The walls are green.");
+    assert.ok(p.ids().includes("dec-send"));
+  });
+
+  test(`${where}: what was asked on a line stands under it, with its reply`, async () => {
+    const quick = [{ id: "m1", talk: "m1", on: WALLS, text: "Why white?", at: "2026-01-02T10:00:00+00:00", state: "done", reply: "It was cheapest.", reply_at: "2026-01-02T10:01:00+00:00", why: "", needs: "" },
+      { id: "m2", talk: "m2", on: "No window. Sam, 12-03, the sheet.", text: "Not even one?", at: "2026-01-02T10:00:00+00:00", state: "none", reply: "", reply_at: null, why: "", needs: "" }];
+    const p = await tab({ got: EDIT, column });
+    p.now["projects-at-a-glance"] = { ...p.now["projects-at-a-glance"], projects: p.now["projects-at-a-glance"].projects.map((x) => (x.project === "bandroom" ? { ...x, quick } : x)) };
+    p.click("refresh");
+    await p.settle();
+    await go(p);
+    const text = p.text();
+    assert.match(text, /The walls are white[\s\S]*Why white\?[\s\S]*It was cheapest\.[\s\S]*No window[\s\S]*Not even one\?[\s\S]*No answer came/);
+    assert.ok(p.ids().includes("make-m1") && p.ids().includes("again-m2"));
+    p.click("again-m2");
+    await p.settle();
+    assert.deepEqual(sent().at(-1), ["topic", "--", "more", "m2", "Not even one?"]);
+  });
+
+  test(`${where}: a table is asked about, and is changed in Obsidian`, async () => {
+    const p = await tab({ got: EDIT, column });
+    await go(p);
+    assert.match(p.text(), /It is changed in Obsidian\./);
+    p.click("dec-table-0-2");
+    p.view.inputs.get("dec-ask:dec:bandroom").set_value("Why $50?");
+    p.click("dec-send");
+    await p.settle();
+    assert.equal(sent()[0][1], "--on=| What | Now | | --- | --- | | Door | $50 |");
+  });
+
+  test(`${where}: the open questions are the project's cards, and a private one is that word`, async () => {
+    const p = await tab({ got: EDIT, column });
+    await go(p);
+    assert.match(p.text(), /Open questions/);
+    assert.ok(p.ids().some((id) => id.includes("q:bandroom:colour")));
+    const glanced = p.now["projects-at-a-glance"];
+    p.now["projects-at-a-glance"] = { ...glanced, projects: glanced.projects.map((x) => (x.project === "bandroom" ? { ...x, cards: [...x.cards, { id: "q:bandroom:colour", text: "x", private: true }] } : x)) };
+    p.click("refresh");
+    await p.settle();
+    assert.match(p.text(), /Open questions[\s\S]*Private/);
+    assert.doesNotMatch(p.text().split("Open questions")[1], /colour for the walls/);
+  });
+
+  test(`${where}: a card answered elsewhere leaves the page at the next read`, async () => {
+    const p = await tab({ got: EDIT, column });
+    await go(p);
+    assert.match(p.text().split("Open questions")[1], /colour for the walls/);
+    const answered = (q) => !q.id.endsWith("q:bandroom:colour");
+    p.now.questions = p.now.questions.filter(answered);
+    p.now.cards = { ...p.now.cards, items: p.now.cards.items.filter(answered) };
+    p.click("refresh");
+    await p.settle();
+    assert.doesNotMatch(p.text().split("Open questions")[1], /colour for the walls/);
+  });
+}

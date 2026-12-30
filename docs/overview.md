@@ -101,7 +101,11 @@ The button is there once the project has a `decisions.md` in its folder, which c
 
 1. Press a subject to open or shut it. The first is open.
 2. Looking for one? Type a word in **Search these decisions**. It looks in every subject.
-3. Want to change one? Press **Open in Obsidian**: this page only reads. A change shows here within seconds.
+3. Press **⋯** on a line. **Ask** puts a question about it: an answer comes under the line, usually in half a minute. **Change** gives you the line's words to rewrite; **Send** waits 4 seconds, and **Undo** stops it.
+4. A table has **Ask about this table**. Change a table in Obsidian: **Open in Obsidian** is on top. A change shows here within seconds.
+5. At the foot are the project's **Open questions**: the same cards as on its page. A private one is only the word "Private".
+
+If a line was changed or taken away while you typed, nothing is written and your words stay in the box. Press **Send** again to replace what stands there now.
 
 "Syncthing kept two versions" on top means a second copy of the file lies beside it, under the name shown: compare them and delete one.
 

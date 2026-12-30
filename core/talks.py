@@ -83,7 +83,7 @@ def talked(said, cover, now, dead, gone=lambda sid: False, topics=None):
             needs = NEEDS.search(reply)
             reply = NEEDS.sub("", reply).strip() if needs else reply
             covered = {**m, **(came or {})}
-            out.append({"id": m["id"], **({"card": m["card"], "about": cover(m, gist(m.get("about") or ""))} if m.get("card") else {}), **({"box": True} if m.get("box") else {}), "text": cover(m, m["text"]), "at": iso(m["at"]), "state": state,
+            out.append({"id": m["id"], **({"card": m["card"], "about": cover(m, gist(m.get("about") or ""))} if m.get("card") else {}), **({"box": True} if m.get("box") else {}), **({"on": cover(m, m["on"]["id"])} if m.get("on") else {}), "text": cover(m, m["text"]), "at": iso(m["at"]), "state": state,
                         "why": cover(failed, failed.get("why") or "") if state == "none" and failed else "",
                         "reply": cover(covered, reply) if reply else "", "reply_at": iso(came["at"]) if came else None,
                         "needs": cover(covered, needs[1]) if needs else "", "talk": first(m),
