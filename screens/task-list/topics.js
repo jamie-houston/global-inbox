@@ -123,9 +123,9 @@ export class Topics {
   apply(s) { Object.assign(this, s, s.folds && { folds: new Set(s.folds) }, s.decided && { decided: new Map(Object.entries(s.decided)) }); }
 
   /** The left side, as `lib.leftSide` lays it out. */
-  side() {
+  side() { // asked many times in one draw, by each line that wants to know which project is picked
     const v = this.view;
-    return lib.leftSide(v.data ?? {}, this.data, { whose: v.whose, gone: (l) => v.gone(l), open: v.unfolded, pick: this.proj });
+    return lib.perDraw(`side:${this.proj}`, () => lib.leftSide(v.data ?? {}, this.data, { whose: v.whose, gone: (l) => v.gone(l), open: v.unfolded, pick: this.proj }));
   }
 
   /** The picked line's key; null for All projects, and when the picked one isn't there any more or Filter hides it. */

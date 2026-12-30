@@ -143,6 +143,13 @@ export function oneDraw(draw) {
   try { return draw(); } finally { drawn = null; }
 }
 
+/** What `make` returns, worked out once in a draw for each `key`; outside a draw, each time. */
+export function perDraw(key, make) {
+  if (!drawn) return make();
+  if (!drawn.has(key)) drawn.set(key, make());
+  return drawn.get(key);
+}
+
 function needLines(data, now) {
   const seen = new Set(), today = localToday();
   return [...(data.questions ?? []).map((q) => askLine(data, q, now)), ...todays(data).map((i) => cardLine(data, i, today)), ...(data.stopped ?? []).map((s) => stoppedLine(data, s))]
@@ -920,7 +927,8 @@ export function planText(words) {
     const found = trimmed(all);
     return openable(found) ? `<${found}>${all.slice(found.length)}` : all;
   });
-  return { text, open: new Set(addresses(text.replace(/\]\(\s*\S*|\]:\s*\S*/g, " "))) };
+  let open; // asked for on a press only: a long page has hundreds of texts, and a draw has a time limit
+  return { text, get open() { return (open ??= new Set(addresses(text.replace(/\]\(\s*\S*|\]:\s*\S*/g, " ")))); } };
 }
 
 // --- the user's real tasks. `data.board` is `task-session board`, the command the Tasks panel reads. ---------------
