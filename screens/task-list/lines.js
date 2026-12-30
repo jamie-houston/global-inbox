@@ -174,7 +174,7 @@ const IS = { needs: ["needs you", "need you"], stopped: ["stopped", "stopped"], 
 /** A view with nothing in it may still have topics that fit its other picks: they are in no view that doesn't ask for them, so nothing stands twice.
  *  -> {words, view}: how many, and the view that shows them; null: none, or a pick that no topic has. `keep`: may this one be seen? */
 export function instead(view, data, { now = Date.now(), today = lib.localToday(new Date(now)), keep = () => true } = {}) {
-  if (["topic", "project", "message", "result"].includes(view.what) || view.due || view.place || view.minutes || view.filters?.length) return null;
+  if (["topic", "work", "project", "message", "result"].includes(view.what) || view.due || view.place || view.minutes || view.filters?.length) return null;
   if (!(view.status || view.step || view.project || view.area)) return null; // nothing else picked: any topic fits
   const topics = rules.tidy({ ...view, what: "topic" }), n = thingsOf(data, now, ["topic"]).filter((t) => rules.fits(topics, t, today) && keep(t)).length;
   return n ? { words: `${n} topic${n === 1 ? "" : "s"} ${IS[view.status]?.[n === 1 ? 0 : 1] ?? (n === 1 ? "fits this" : "fit this")}. Show topics`, view: topics } : null;

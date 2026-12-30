@@ -134,6 +134,12 @@ test("a private session that isn't on its project's page is on no project here",
   assert.deepEqual(await has({ area: "work" }), [false, ""]);
 });
 
+test("with nothing in it, it doesn't offer the topics that are done", async () => {
+  const p = await tab({ views: [{ ...WORK, project: "garden" }], glance: { ...GLANCE, running: [], projects: [project("garden", [topic("old", "Old finished work", "done", [], { signed: 0, ended: now - 9000, came_out: null })])] }, live: [] });
+  assert.ok(p.text().includes("Nothing here now."));
+  assert.ok(!p.text().includes("Show topics"));
+});
+
 test("a topic that moves up counts as a move: a press just after it goes nowhere", async () => {
   const p = await tab();
   p.ids(); p.view.shiftedAt = 0;
