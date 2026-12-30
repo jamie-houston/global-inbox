@@ -167,6 +167,15 @@ def trusted(key, runner):
     return record, ""
 
 
+def keep_seconds(took, seconds):
+    """A whole run passed: a line with each file's seconds stays, as the run's own output doesn't. Only for counting
+    (where the building time goes); nothing decides by it."""
+    path = f"{os.path.expanduser('~')}/.local/state/global-inbox/whole-runs.jsonl"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a") as f:
+        f.write(json.dumps({"at": round(time.time()), "seconds": round(seconds), "sid": os.environ.get("CLAUDE_CODE_SESSION_ID"), "files": took}) + "\n")
+
+
 def files(copy, folder, only=None):
     there = os.listdir(f"{copy}/{folder}") if os.path.isdir(f"{copy}/{folder}") else []
     return sorted(f for f in there if f.startswith("test_") and f.endswith((".py", ".mjs")) and (not only or f in only))
@@ -245,8 +254,8 @@ def ran_none(name, out):
     return total <= skipped(name, out)
 
 
-def run(copy, folder, names, node, said, stand_ins):
-    """Run these test files of `copy`; `stand_ins`: the commands that fail in their homes. A line each as it ends. -> ({file: what `said(file, output)` gives} of those that failed, how many tests were skipped)."""
+def run(copy, folder, names, node, said, stand_ins, took):
+    """Run these test files of `copy`; `stand_ins`: the commands that fail in their homes. `took` is filled: {file: its seconds}. A line each as it ends. -> ({file: what `said(file, output)` gives} of those that failed, how many tests were skipped)."""
     going, failed, stopping, missed = set(), {}, threading.Event(), []
 
     def one(name):
@@ -288,7 +297,8 @@ def run(copy, folder, names, node, said, stand_ins):
                 failed[name] = (f"{file} {why}.\n" if why else "") + said(file, out)
             left_out = skipped(name, out)
             missed.append(left_out)
-            print(f"{'FAIL' if name in failed else 'ok  '} {time.monotonic() - began:6.1f}s  {file}"
+            took[name] = round(time.monotonic() - began, 1)
+            print(f"{'FAIL' if name in failed else 'ok  '} {took[name]:6.1f}s  {file}"
                   + (f"  ({left_out} skipped)" if left_out else ""), flush=True)
 
     def stop(signum, _):

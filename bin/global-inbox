@@ -316,12 +316,14 @@ def run_tests(copy, only=None, folder="tests", also=(), part=None):
         print(f"part {part[0]} of {part[1]}: {len(names)} test file(s).", flush=True)
     if not node and any(n.endswith(".mjs") for n in names):
         raise Stop("node isn't on PATH, so the tests can't run")
-    began = time.monotonic()
-    failed, missed = one_run.run(copy, folder, names, node, said_of, stand_ins=("hc", at_home.DESK, "ssh", "claude", "herdr", "herdr-app"))
+    began, took = time.monotonic(), {}
+    failed, missed = one_run.run(copy, folder, names, node, said_of, ("hc", at_home.DESK, "ssh", "claude", "herdr", "herdr-app"), took)
     print(f"{len(names)} test file(s) in {time.monotonic() - began:.0f} seconds, {len(failed)} failed.", flush=True)
     if failed:  # the person reads the end: what failed, then the names
         raise Stop("\n\n".join(failed[n] for n in sorted(failed))
                    + f"\n\nA test failed: {', '.join(f'{folder}/{n}' for n in sorted(failed))}. Nothing live changed.")
+    if folder == "tests" and not only and not part:
+        one_run.keep_seconds(took, time.monotonic() - began)
     return len(names), missed
 
 

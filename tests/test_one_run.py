@@ -329,6 +329,21 @@ class PassedRun(Scene):
             self.assertIsNone(install.poll(), install.said())
         self.assertEqual(install.wait(timeout=60), 0, install.said())
 
+    def test_a_passed_whole_run_keeps_each_files_seconds(self):
+        self.suite()
+        kept = f"{self.home}/.local/state/global-inbox/whole-runs.jsonl"
+        self.assertEqual(self.begin("test", "--part", "1/1", cwd=self.repo).wait(60), 0)
+        self.assertFalse(os.path.exists(kept))  # a part is no whole run
+        for _ in range(2):
+            self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
+        runs = [json.loads(line) for line in self.read(kept).splitlines()]
+        self.assertEqual([sorted(r["files"]) for r in runs], [["test_a.py"]] * 2)
+        self.assertLessEqual({"at", "seconds", "sid"}, set(runs[0]))
+        self.write(f"{self.repo}/tests/test_b.py", "raise SystemExit('no')\n")
+        self.commit("a bad one")
+        self.assertEqual(self.tool("test", cwd=self.repo).returncode, 1)
+        self.assertEqual(len(self.read(kept).splitlines()), 2)
+
     def test_one_byte_more_and_the_install_runs_everything(self):
         self.suite()
         self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
