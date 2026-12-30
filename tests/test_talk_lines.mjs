@@ -37,6 +37,16 @@ test("a thing's foot has the talks begun on it, wherever they stand, and what go
   assert.deepEqual(lib.thingTalks(null, "job", "r1"), []);
 });
 
+test("a result has Ask on the Mac if its words may be answered there, and its box says both", () => {
+  const from = { name: "session", kind: "agent" }, row = { id: "r1", tool: "task-session", kind: "report", at: at(9), from, to: from, text: "Up.", result: "It holds.", state: "",
+    buttons: { show: [{ box: "What is wrong?" }, { id: "not-right", label: "Not right" }], more: [] } };
+  const card = (asks) => lib.card({ said: { mine: { me: "jordy", messages: [], finished: [{ ...row, asks }] }, agents: [], failed: {} } }, "m:s:r1", null);
+  assert.equal(card(true).asked, "on:result:r1");
+  assert.equal(card(true).words?.placeholder, rules.RESULT_BOX);
+  assert.equal(card(false).asked, undefined);
+  assert.equal(card(false).words?.placeholder, "What is wrong?");
+});
+
 test("what is written on a thing goes to that thing, in a talk to the talk, else to the topic", () => {
   assert.deepEqual(lib.sayArgs("on:job:gi:sync", "-- why?", "Sync: failed"), ["topic", "--kind=job", "--about=Sync: failed", "--", "ask", "gi:sync", "-- why?"]);
   assert.deepEqual(lib.sayArgs("on:area:home", "What?"), ["topic", "--kind=area", "--", "ask", "home", "What?"]);

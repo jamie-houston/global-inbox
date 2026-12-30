@@ -156,8 +156,8 @@ const scenarios = {
     "search-from-mail": { search: "a", word: "mail", board }, "search-no-board": { search: "a" },
     "search-plan-unread": { search: "a", board, plans: { "rec-x": { error: "that plan is private" } } },
   }).map(([k, { board: b, said: s = said, word = "needs", ...more }]) => [k, { word, data: { ...real, ...(b && { board: b }), said: s }, status, ...more }])),
-  "not-right": talk({ word: "needs", pick: "m:s:fin" }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", result: long, left: long, text: long }] } } }),
-  "not-right-told": talk({ word: "needs", pick: "m:s:fin", told: { pick: "m:s:fin", words: "No front desk is open. It gets your words when it opens." } }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", result: "Done", left: "nothing" }] } } }),
+  "not-right": talk({ word: "needs", pick: "m:s:fin" }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", asks: true, result: long, left: long, text: long }] } } }),
+  "not-right-told": talk({ word: "needs", pick: "m:s:fin", told: { pick: "m:s:fin", words: "No front desk is open. It gets your words when it opens." } }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", asks: true, result: "Done", left: "nothing" }] } } }),
   "waiting-for-reply": { word: "needs", data: { ...real, cards: waits }, status, pick: "c:q:bandroom:colour" },
   "waiting-for-reply-only": { word: "needs", data: { ...real, questions: [], cards: { ...waits, items: waits.items.filter((i) => i.waits_for_reply) } }, status },
   ...Object.fromEntries([["card-send", sendOne], ["card-send-two", sendTwo], ["card-heard", heard]].map(([name, c]) => [name, { word: "needs", pick: "c:q:bandroom:quote", data: { ...real,
@@ -249,7 +249,7 @@ const scenarios = {
 // Needs you as one list: 13 of one project beside one of another, and as much as it has to draw at once.
 const card = (i, project = "bandroom") => ({ id: `q:${project}:${i}`, kind: "question", project: `project:${project}`, needs: true, title: project, text: `${i} ${long}`, key: `${project}:${i}`,
   ask: "yesno", choices: [], actions: ["answer", "talk", "snooze"], thread: [], at: new Date(now - i * 3600000).toISOString() });
-const report = (i, project = "bandroom") => ({ id: `r${i}`, at: new Date(now - i * 600000).toISOString(), kind: "report", from: { name: "session", kind: "agent" }, to: { name: "front desk", kind: "agent" }, text: `${long}\n${long}`,
+const report = (i, project = "bandroom") => ({ id: `r${i}`, at: new Date(now - i * 600000).toISOString(), kind: "report", asks: true, from: { name: "session", kind: "agent" }, to: { name: "front desk", kind: "agent" }, text: `${long}\n${long}`,
   about: "", key: null, task: null, project, state: "", says: "", over: false, session: null, came: null, result: `${i} ${long}`, left: long });
 const reports = (n, spread = 1) => Array.from({ length: n }, (_, i) => report(i, spread === 1 ? "bandroom" : `made-up-${i % spread}`));
 const one = (items, finished, more = {}) => ({ word: "needs", status, data: { questions: [], queue: [], cards: { ...cards, items }, failed: {}, said: { mine: { me: "jordy", messages: said.mine.messages, finished }, agents: [], failed: {} } }, ...more });

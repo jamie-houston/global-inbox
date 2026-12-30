@@ -831,7 +831,7 @@ function finNode(f) {
   const [ask, no] = !LOCAL && f.buttons?.show || [], key = `fin:${f.id}`, on = f.thread ?? [];
   for (const m of on) out.append(bubble(m.you ? "You" : "Reply", m.text));
   if (!(f.pressed ?? []).some(going_)) out.append(...awaited(on, () => act(f.id, "not-right", on.at(-1).text)));
-  if (no) out.append(wordsRow(key, f.asks ? "Ask, or say what isn't right" : ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main, f.asks && ["Ask", (words) => act(f.id, "ask", words, key)]));
+  if (no) out.append(wordsRow(key, f.asks ? viewRules.RESULT_BOX : ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main, f.asks && ["Ask", (words) => act(f.id, "ask", words, key)]));
   if (f.asks) out.append(...inside_(thingTalks("result", f.id)));
   for (const p of f.pressed ?? []) out.append(pressEntry(p));
   return out;

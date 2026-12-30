@@ -1,6 +1,7 @@
 """Ask on a thing that is no topic and no project: a result, a job, an area. Made-up vault and clock."""
 import json
 import unittest
+from unittest import mock
 
 import test_talks
 from core import buttons, road, talks
@@ -66,6 +67,14 @@ class Things(test_talks.Base):
         sent = json.dumps(ts.shown_there(set(), 8)[0])  # as `write_views` gets it
         for words in ("secret shelf", "diary"):
             self.assertNotIn(words, sent, sent[max(0, sent.find(words) - 300):][:400])
+
+    def test_the_mac_offers_ask_on_a_private_result_only_if_someone_there_may_answer(self):
+        plain, secret, named = self.result(), self.result("A secret shelf.", private=True), self.result("See private/diary.md")
+        asks = lambda: {m["id"]: m["asks"] for m in ts.messages()["finished"]}
+        self.assertEqual(asks(), {plain: True, secret: False, named: False})
+        with mock.patch.object(ts, "who_hears", lambda t, name, secret: ("s1", "w1") if secret else (None, None)), mock.patch.object(ts, "topic_of_say", lambda m: "t"), \
+                mock.patch.object(ts, "topics_kept", lambda: ({"t": {}}, None)):
+            self.assertTrue(ts.asked_here(next(m for m in ts.book().log() if m["id"] == secret)))
 
     def test_unknown_things_are_refused_and_nothing_is_saved(self):
         before = len(ts.book().log())

@@ -52,7 +52,7 @@ const msg = (id, state, more = {}) => ({ id, at: ago(30), kind: "answer", from: 
 export const SAID = [
   ["Message", "Answered, or on its way", msg("m1", "answered")],
   ["Message", "Its session ended without an answer", { ...msg("m9", "ended", { task: "b9" }), session: { id: "s-m9", title: "shed", alive: false }, back: true }],
-  ["Result", "Came out", msg("f1", "", { kind: "report", from: session, to: { name: "front desk", kind: "agent" }, text: "The walls stand.", result: "The walls stand", left: "the roof" })],
+  ["Result", "Came out", msg("f1", "", { kind: "report", asks: true, from: session, to: { name: "front desk", kind: "agent" }, text: "The walls stand.", result: "The walls stand", left: "the roof" })],
 ];
 
 const DAY = new Date().toLocaleDateString("en-CA");

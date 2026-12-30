@@ -411,6 +411,7 @@ export default class NeedsMe extends View {
     if (this.savedWords[id]) input.set_value(this.savedWords[id]); // what was half typed when the user left
     // Enter on an empty box sends nothing: Ask without words takes its button
     input.on("submit", (_e, cx) => {
+      if (c.asked) return this.topics.sayBeside(c.asked, input, cx); // Ask changes nothing, "Not right" does
       if (c.words.id === "send" || input.value().trim()) this.press(BESIDE[c.words.id], cx); // as the button beside it
     });
     input.on("change", () => this.save()); // kept as it is typed, so closing the tab loses none of it

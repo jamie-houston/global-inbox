@@ -730,7 +730,13 @@ export class Topics {
     if (all.length > THING_TALKS) box.child(div().px(10).text_size(12).text_color(t.dim).child(`${all.length - THING_TALKS} older: in Messages, or Search`));
     if (!beside) return this.writeBox(box, name, "Ask");
     if (this.onItsWay(name)) return box.child(div().px(10).text_size(12).text_color(t.working).child("On its way…"));
-    box.child(h_flex().px(10).child(this.view.button("thing-ask", "Ask", (cx) => { const words = beside.value().trim(); this.say(name, cx, words, () => { if (beside.value().trim() === words) { beside.set_value(""); this.view.save(); } }); })));
+    box.child(h_flex().px(10).child(this.view.button("thing-ask", "Ask", (cx) => this.sayBeside(name, beside, cx))));
+  }
+
+  /** Ask with the words of a box that stands there for more than Ask. It is emptied once they were taken. */
+  sayBeside(name, input, cx) {
+    const words = input.value().trim();
+    this.say(name, cx, words, () => { if (input.value().trim() === words) { input.set_value(""); this.view.save(); } });
   }
 
   /** Open a talk's own page; Back comes to where this was, with the line it was opened from in sight. */

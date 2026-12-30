@@ -3220,9 +3220,10 @@ def messages():
     still, todos = {m["id"] for m in finished}, {t["id"] for name, items in ((load_cache()["tasks"] or {}).get("columns") or {}).items() if name != "done" for t in items}
     threads, says = said_threads(whole, ended_session()), {m["id"]: m["says"] for m in out}
     waits_on = {m["on_report"]: m["id"] for m in log if m.get("on_report")}  # the last words said of each report
+    asks = {m["id"]: asked_here(m) for m in log if m["kind"] == "report"}
     for m in [*out, *finished]:
         if m["kind"] == "report":  # what the user said of it, and the reply
-            m["thread"] = threads.get(m["id"], [])
+            m["thread"], m["asks"] = threads.get(m["id"], []), asks[m["id"]]
             m["replied"] = bool(m["thread"]) and m["thread"][-1]["who"] != ME
             m["waits"] = says.get(waits_on.get(m["id"]), "") if m["thread"] and not m["replied"] and "none" not in m["thread"][-1] else ""
         back = m["kind"] == "answer" and m["state"] == "ended" and m["task"] in todos and datetime.datetime.fromisoformat(m["at"]).timestamp() > time.time() - SAID_DAYS * 86400  # as `lost` has it
@@ -5543,16 +5544,9 @@ def topic_say(words, text, mid=None, later=None, card=None, saved=False, after=N
     with locked("topics.lock"):  # two presses: the second finds the first
         if not saved and any(m["kind"] == "say" and m.get("topic") == name and m["text"] == text and m.get("after") == after and same_thing(m, thing) and say_waits(m) for m in book().log()):
             return "already on its way"
-        to = term = None
         head = next((m for m in book().log() if m["id"] == after), None) if after else None
         secret = private_words(name, text) or bool(thing and thing["secret"] or head and head.get("on") and unreadable(head))
-        for sid in record_topics.hearers(t, asking_on(name), time.time()):
-            if secret and not may_have_private(sid) or saved and why_private(sid, time.time()):  # what is saved can't become private any more
-                continue
-            found = app.running(sid)[1]
-            if found and app.state_of(found) != "blocked":
-                to, term = sid, found
-                break
+        to, term = who_hears(t, name, secret, saved)
         if not saved:
             mid = note_said("say", text, mid=mid, topic=name, project=t["project"], after=after, **on_line(thing), **said_from(card), **on_card(card or {}, bool(secret or to and why_private(to, time.time()))))
         if not to and secret:
@@ -5568,6 +5562,17 @@ def topic_say(words, text, mid=None, later=None, card=None, saved=False, after=N
         later["typed"].append(lambda: hand_say(t, text, mid, to, term, card))
         return "on its way"
     return hand_say(t, text, mid, to, term, card)
+
+
+def who_hears(t, name, secret, saved=False):
+    """(session, terminal) at work on topic `t` that gets what is written there, or (None, None). What is private goes only to one that may have it."""
+    for sid in record_topics.hearers(t, asking_on(name), time.time()):
+        if secret and not may_have_private(sid) or saved and why_private(sid, time.time()):  # what is saved can't become private any more
+            continue
+        found = app.running(sid)[1]
+        if found and app.state_of(found) != "blocked":
+            return sid, found
+    return None, None
 
 
 def said_from(card):
@@ -5734,6 +5739,20 @@ def same_thing(m, thing):
 THING_MOST = 1200  # letters of a thing's own words that go with a question on it
 
 
+def result_words(m):
+    """What goes with a question on a result, and whether it is private."""
+    said = one_line(" · ".join(filter(None, (m["text"], m.get("result"), m.get("left") and f"Left: {m['left']}"))), THING_MOST)
+    return said, bool(unreadable(m) or private_rules.names_private(f"{m['id']} {said}"))
+
+
+def asked_here(m):
+    """Would anybody on this Mac answer a question on this result? On a private one only a session on its topic that may have private words."""
+    if not result_words(m)[1]:
+        return True
+    name = topic_of_say(m)
+    return name in topics_kept()[0] and bool(who_hears(topics_work().get(name), name, True)[0])
+
+
 def ask_thing(kind, ident, words, about=None, mid=None, later=None):
     """The user asks on a result, a job or an area. It goes where the thing belongs: a result's topic or project, else it is a question from
     Messages. `about`: what the screen shows of a job, as this command has no list of them. Nothing at the thing changes."""
@@ -5746,7 +5765,7 @@ def ask_thing(kind, ident, words, about=None, mid=None, later=None):
         m = next((m for m in book().log() if m["id"] == ident and m["kind"] == "report"), None)
         if not m:
             raise Stop(f"no result {ident!r}")
-        said = " · ".join(filter(None, (m["text"], m.get("result"), m.get("left") and f"Left: {m['left']}")))
+        said = result_words(m)[0]
     elif kind == "area":
         if ident not in {p.get("area") for p in project_notes()}:
             raise Stop(f"no area {ident!r}")
