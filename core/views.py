@@ -12,8 +12,8 @@ from core.record import clean
 PLAIN = {"what": "", "project": "", "area": "", "status": "", "step": "", "due": "", "place": "", "minutes": 0, "show": "", "group": "project", "order": ""}
 MORE = {"agent": None, "filters": []}  # of tasks only: the usual agent, and filters by any other field of a task, as a mix has them
 ASKS = ("plan", "question", "try")
-KINDS = {"": (*ASKS, "task"), "asks": ASKS}
-WHATS = ("", "project", "topic", "asks", "plan", "question", "try", "task", "message", "result")
+KINDS = {"": (*ASKS, "task"), "asks": ASKS, "work": ("topic", "session")}
+WHATS = ("", "project", "topic", "asks", "plan", "question", "try", "task", "message", "result", "work")
 STATUS = ("needs", "stopped", "works", "planned", "blocked", "idea", "tasks", "nothing", "done", "signed")
 HAS = {"plan": ("needs",), "question": ("needs",), "try": ("needs",), "task": ("needs", "works", "blocked", "planned", "idea", "done"),
        "topic": ("needs", "stopped", "works", "blocked", "planned", "idea", "done", "signed"), "project": STATUS[:-1]}
@@ -34,6 +34,8 @@ RETIRED = (("What everything did", {"what": "topic", "show": "last", "group": "n
 
 def may(what, status="", step=""):
     """What each field may be in a view of this kind, as `allowed` in view.js; the first is what it is when nobody said."""
+    if what == "work":  # topics and sessions together: picked by project and area only
+        return {"status": [""], "step": [""], "due": [""], "place": [""], "show": [""], "group": ["work"], "order": [""]}
     kinds = KINDS.get(what, (what,))
     states = [s for s in STATUS if any(s in HAS.get(k, ()) for k in kinds)]
     tasks = "task" in kinds and not step

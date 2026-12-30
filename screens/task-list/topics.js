@@ -948,6 +948,18 @@ export class Topics {
     return row;
   }
 
+  /** A session of `lib.sessionList` as a line, pressed to go there, and under it `about` and since when. A press just after the list moved
+   *  isn't taken: it was aimed at what stood there before. */
+  liveLine(e, about = []) {
+    const t = theme(), view = this.view;
+    const row = this.sessionLine(e, (cx) => {
+      if (Date.now() - view.shiftedAt < 500) return;
+      if (e.window) { if (view.liveSessions().live?.some((x) => x.address === e.at)) view.goWindow(e.at); } else this.run(e.args, cx);
+    });
+    const words = [...about, e.since && lib.ago(new Date(e.since).toISOString())].filter(Boolean).join(" · ");
+    return words ? row.gap_y(1).child(div().w_full().min_w(0).pl(18).text_size(12).text_color(t.dim).child(words)) : row;
+  }
+
   /** The word "Sessions": every open one, under how it stands. A press just after the list moved was aimed at what stood there before. */
   drawSessions(root) {
     const t = theme(), view = this.view, box = v_flex().id("all-sessions").flex_1().min_h(0).w_full().overflow_y_scrollbar().pb(10);
@@ -958,12 +970,7 @@ export class Topics {
     for (const g of groups) {
       this.head(box, g.name);
       for (const e of g.rows) {
-        const row = this.sessionLine(e, (cx) => {
-          if (Date.now() - view.shiftedAt < 500) return;
-          if (e.window) { if (view.liveSessions().live?.some((x) => x.address === e.at)) view.goWindow(e.at); } else this.run(e.args, cx);
-        });
-        const about = [e.project && lib.place(view.data ?? {}, e.project).project, e.topic ?? "on no topic", e.since && lib.ago(new Date(e.since).toISOString())].filter(Boolean).join(" · ");
-        box.child(row.gap_y(1).child(div().w_full().min_w(0).pl(18).text_size(12).text_color(t.dim).child(about)));
+        box.child(this.liveLine(e, [e.project && lib.place(view.data ?? {}, e.project).project, e.topic ?? "on no topic"]));
       }
     }
     return root.child(box);

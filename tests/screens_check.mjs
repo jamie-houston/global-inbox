@@ -487,6 +487,16 @@ const listed = (n, more = {}) => ({ word: "sessions", sessions: true, data: { ..
 Object.assign(scenarios, { sessions: listed(5), "sessions-narrow": listed(5, { narrow: true, column: true }), "sessions-many": listed(200), "sessions-cards": listed(40, { cards: true }),
   "sessions-none": listed(0, { data: real }), "sessions-loading": listed(0, { topics: {} }), "sessions-unread": listed(0, { topics: { error: away } }) });
 
+// The view of topics and sessions: 115 topics, each fifth with a session, and 20 sessions, half of them on no topic
+const workAll = (more = {}, extra = {}) => { // `extra`: what else the view says
+  const rows = allOf(20), states = ["needs", "works", "stopped", "planned", "blocked", "idea"];
+  const many = { ...topics, running: rows, projects: topics.projects.map((p, i) => ({ ...p, topics: i ? [] : Array.from({ length: 115 }, (_, k) => ({ ...p.topics[0], id: `w${k}`, name: `w${k}`, title: `${k} ${long.slice(0, 120)}`, state: states[k % 6], cards: [],
+    sessions: k < 50 && !(k % 5) ? [{ id: rows[k / 5].id, name: rows[k / 5].name, state: rows[k / 5].state }] : [] })) })) };
+  return { word: "topics", sessions: false, data: { ...real, live: rows.map((r) => ({ address: r.at[0], state: r.state, name: "" })) }, status, topics: { data: many }, views: { list: [{ ...plain, name: "Work", what: "work", group: "work", ...extra }], on: "Work" }, ...more };
+};
+Object.assign(scenarios, { work: workAll(), "work-narrow": workAll({ narrow: true, inside: true }), "work-column": workAll({ narrow: true, column: true, inside: true }),
+  "work-unfolded": workAll({ unfolded: { "queue:Planned": 50, "queue:Waiting": 50, "queue:No plan yet": 50 } }), "work-cards": workAll({ cards: true }), "work-area": workAll({}, { area: "home" }) });
+
 // Pick a project once, its switch on: each list under a pick, the drop-down open, narrow, and Edit views
 const pick = (s, more = {}) => ({ ...s, pickOne: true, topics: { data: topics, ...s.topics, proj: "bandroom" }, ...more });
 Object.assign(scenarios, { "pick-none": { ...scenarios["full-all"], pickOne: true }, "pick-project": pick(scenarios["full-project-tasks"]),

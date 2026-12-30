@@ -54,6 +54,10 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 ![Every open session in one list, those that wait first](pictures/overview-sessions.png)
 
+**Topics and sessions in one list?** Ask for the view **Work** (`gi view Work what=work`), then press its button. Every open topic is there once, with its sessions under it, and so is every session on no topic. **Needs you** comes first (a session that asks brings its topic there by itself), then what is **In progress**, then **Sessions on no topic**. **Planned**, **Waiting** and **No plan yet** are folded: press one to open it. Done isn't in it. Filter narrows it by project or area; a session on no project has no area, and a line says how many that leaves out. It is on the Mac only.
+
+![Topics and their sessions in one list, what needs you first](pictures/overview-work.png)
+
 Six are there from the start:
 
 - **Waiting on me:** what needs an answer from you.

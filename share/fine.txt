@@ -674,3 +674,4 @@ tests/test_topic_items.mjs | https://name:word@example.com/x | a made-up address
 tests/test_topic_items.mjs | https://name@example.com/x | the same
 tests/page_check.mjs | https://github.com/example/${x} | an address of a made-up repo
 tests/test_links_and_reviews.py | https://github.com/owner/open/issues/1 | the same
+docs/pictures/overview-work.png | b09e3456e1c7 | looked at: Overview with made-up projects (tests/pictures.mjs)

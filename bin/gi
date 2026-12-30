@@ -208,12 +208,17 @@ def view(a, s, record, routes):
             raise Refused("this machine has the phone's views and no others")
         return view_here(a, record, "phone")
     if a.on == "phone":
+        if "what=work" in a.fields:
+            raise Refused(f"not on the phone: {WORK_NOT_PHONE}")
         if not has_hub(s):
             raise Refused(f"no hub in {CONFIG}/settings.json, so there is no phone page")
         return view_there(a, s, record, change)
     if a.on == "mac" or not has_hub(s) or not change or a.json:
         return view_here(a, record, "mac" if has_hub(s) else None)
     return view_both(a, s, record)
+
+
+WORK_NOT_PHONE = "a view of topics and sessions is for the Mac only, as the phone's list of sessions runs minutes behind"
 
 
 def kept_from_phone(a, s, record):
@@ -271,7 +276,7 @@ def view_there(a, s, record, change):
 
 def view_both(a, s, record):
     """A new one is made on both; one that is there is changed where it is, and nowhere else. The Mac's half stands, whatever keeps the phone's from being done."""
-    here, there, why = place_of(shaped_views(record), a.name) is not None, False, kept_from_phone(a, s, record)
+    here, there, why = place_of(shaped_views(record), a.name) is not None, False, WORK_NOT_PHONE if "what=work" in a.fields else kept_from_phone(a, s, record)
     if not why:
         try:
             there = place_of(on_phone(s, record, []), a.name) is not None
@@ -340,6 +345,8 @@ def change_views(a, record, screen):
             made = shaped.changed({**(there[at] if at is not None else {**shaped.PLAIN, **shaped.MORE}), "name": name}, a.fields, areas_there())
             if made["agent"]:
                 known(made["agent"])
+            if screen == "phone" and made["what"] == "work":
+                raise Refused(f"not on the phone: {WORK_NOT_PHONE}")
             unknown = screen == "phone" and shaped.only_a_table_has(made)
             if unknown:
                 raise Refused(f"the phone can't show a view by {unknown}: only the Mac's table of tasks can")
@@ -1382,6 +1389,7 @@ The Mac and the phone each have their own list. Without --on a new one is made o
 
 Fields (left out: everything):
   what     {', '.join(w for w in shaped.WHATS if w)}. Left out: every plan, question, thing to try and task. asks: the first three. result: what came out in the last week
+           work: every open topic with its sessions, and the sessions on no topic; on the Mac only, picked by project or area
   status   {', '.join(shaped.STATUS)}. needs: waits for the person. A task that is only due isn't in that: due=today
   step     {', '.join(shaped.STEPS)}. Only topics and plans have one: status=needs step=plan is the plans to approve
   project  its label, or {shaped.ACTIVE} for those that are going on
