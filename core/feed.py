@@ -391,6 +391,17 @@ def looked(record, copies, topic, newest):
 NAME = re.compile("[0-9a-f]{24}")  # the page's own name for a press, the same when it is sent again
 
 
+def order_words(words):
+    """The queue's Save from the page, "ids as it wants them / where each stood" -> (was, new) as the page's ids, or None."""
+    ids, _, places = words.partition(" / ")
+    ids, places = ids.split(), places.split()
+    if not (ids and len(ids) == len(places) and all(re.fullmatch(r"[0-9a-f]{16}", i) for i in ids) and len(set(ids)) == len(ids)
+            and all(p.isdigit() for p in places) and sorted(map(int, places)) == list(range(len(ids)))):
+        return None
+    was = dict(zip(map(int, places), ids))
+    return [was[i] for i in range(len(ids))], ids
+
+
 def act(record, copies, ident, do, words, name):
     """Write what was pressed on a topic's page or in a project's box. Why it wasn't saved, or None. Only a word on the list, only one
     this topic or project has now by its own machine's picture, and only on one that was sent here: a private topic's line has none."""
@@ -417,6 +428,16 @@ def act(record, copies, ident, do, words, name):
                 return why[0].upper() + why[1:]
             if not words:
                 return "Nothing was written."
+            if not any((p["card"], p["do"], p["text"]) == (ident, do, words) and p["id"] not in {e["press"] for e in of(lines(copy), "taken")} for p in own):
+                record.add({"ev": "press", "id": name, "at": time.time(), "card": ident, "do": do, "text": words})
+            return None
+        if do in road.ON_ORDER:
+            if not what or what.get("private") or what["kind"] != "topic":
+                return "That isn't there any more."
+            if copy.heard.get("road", 0) < 10:
+                return "The Mac has an older version that can't take this yet."
+            if not order_words(words):
+                return "That isn't a button."
             if not any((p["card"], p["do"], p["text"]) == (ident, do, words) and p["id"] not in {e["press"] for e in of(lines(copy), "taken")} for p in own):
                 record.add({"ev": "press", "id": name, "at": time.time(), "card": ident, "do": do, "text": words})
             return None

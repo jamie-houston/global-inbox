@@ -167,6 +167,7 @@ from core import at_hand
 from core import buttons
 from core import cards as record_cards
 from core import decided as record_decided
+from core import feed as record_feed
 from core import guest, hub, on_topics, one_view, road
 from core import local_page as local
 from core import looks as record_looks
@@ -5034,6 +5035,17 @@ def page_press(press, broke, later):
         return press_on_result(press["card"], do, words, switch, mid, later)
     if not what or what["kind"] not in ("topic", "project"):
         return "old"  # nothing the page had, or it had it before the phone was last switched on
+    if do in road.ON_ORDER:
+        found = record_feed.order_words(words)
+        ids = {road.changed(switch["secret"], t["id"]): t["id"] for t in topics_kept()[0].values()}
+        if not found or not all(i in ids for i in found[1]):
+            return "moved"
+        with locked("topics.lock"):
+            try:
+                queue_save(*([ids[i] for i in some] for some in found), page=True)
+            except Stop:
+                return "moved"
+        return None
     if private_rules.names_private(words):
         return "private"
     if any(m["id"] == mid for m in book().log()):
@@ -5559,6 +5571,27 @@ def topic_steps(words, note):
 def first_order(n):
     """The place of the first of `n` topics that come before all others."""
     return min([0, *(t["order"] for t in topics_kept()[0].values() if t["order"] is not None)]) - n
+
+
+def queue_save(was, new, page=False):
+    """Save of the queue's Move: `was` the planned topics' ids as the screen had them when it was pressed, `new` the same as it wants them.
+    Nothing is written when they aren't as `was` any more. A topic the page doesn't have (a private one on the phone) keeps its place among
+    them. The places there are stay; who has which changes."""
+    seen = glance(lambda e, text: text, paged=True)["projects"]
+    planned = sorted((t for p in seen for t in p["topics"] if t["state"] == "planned"), key=lambda t: t["place"])
+    shown = [t["id"] for t in planned if not (page and t["private"])]
+    if list(was) != shown or sorted(new) != sorted(shown):
+        raise Stop("not saved: the order changed meanwhile")
+    place, after = {t["id"]: t["place"] for t in planned}, iter(new)
+    lines, last = [], None
+    for t, spot in zip(planned, [next(after) if t["id"] in shown else t["id"] for t in planned]):
+        at = place[t["id"]] if last is None or place[t["id"]] > last else last + 0.001  # two on one place couldn't be told apart
+        if spot != t["id"] or at != place[t["id"]]:
+            lines.append(topic_line_of(spot, "order", order=at))
+        last = at
+    if lines:
+        book().add(*lines)
+    return "saved"
 
 
 def topic_order(names):
@@ -8392,7 +8425,7 @@ def topic_command(a):
     return {"new": lambda: topic_new(rest, a.project, a.kind), "join": lambda: topic_enter(rest, a.about, a.project, a.step, a.starting, a.dispatched),
             "step": lambda: topic_step(" ".join(a.words[1:-2]), a.words[-2], a.words[-1]), "steps": lambda: topic_steps(a.words[1], " ".join(a.words[2:])),
             "take-in": lambda: topic_take_in(a.words[1:], a.go),
-            "order": lambda: topic_order(a.words[1:]), "blocked": lambda: topic_blocked(a.words[1], " ".join(a.words[2:]), a.on, a.until, a.needs_me, a.step),
+            "order": lambda: queue_save(a.was.split(","), a.words[1:]) if a.was else topic_order(a.words[1:]), "blocked": lambda: topic_blocked(a.words[1], " ".join(a.words[2:]), a.on, a.until, a.needs_me, a.step),
             "seen": lambda: topic_seen(rest, a.until), "put": lambda: topic_put(a.words[1], " ".join(a.words[2:])), "more": lambda: topic_more(a.words[1], " ".join(a.words[2:])), "unblock": lambda: topic_unblock(rest), "queue": lambda: topic_queue_off(rest) if a.off else topic_queue(rest),
             "done": lambda: topic_done(rest), "reopen": lambda: topic_reopen(rest)}[verb]()
 
@@ -8586,6 +8619,7 @@ def main(argv):
     sub.add_parser("topics").add_argument("--json", action="store_true")
     np = sub.add_parser("topic")
     np.add_argument("words", nargs="+")
+    np.add_argument("--was", help="with order: the screen's Save. The planned topics' ids as it had them, with commas; the words are the ids as it wants them")
     for name in ("about", "project", "result", "left", "step", "starting", "on", "until", "go", "see", "kind"):
         np.add_argument(f"--{name}")
     for name in ("json", "made", "dispatched", "off", "now"):

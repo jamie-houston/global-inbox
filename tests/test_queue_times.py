@@ -217,6 +217,11 @@ class ForTheScreen(unittest.TestCase):
         rows = [row("r", state="works", chunks=2), row("b", place=2, chunks=1), row("a", place=1, chunks=3), row("i", state="idea", chunks=0)]
         got = pace.moving(rows, COUNTED, NOW)
         self.assertEqual([x[0] for x in got["rows"]], ["r", "a", "b"])  # those in progress first, then as they are placed
+        said = pace.times(rows, COUNTED, NOW)
+        self.assertEqual(said["a"]["walk"], [0, 3.0, 3.0, 2])
+        self.assertEqual(said["r"]["walk"][0], -75 * MIN)  # nothing says since when: from now on, and the same at the next reading
+        live = [row("r", state="works", live=[("impl", NOW - 10 * MIN)])]
+        self.assertEqual(pace.times(live, COUNTED, NOW)["r"]["walk"], pace.times(live, COUNTED, NOW + 500)["r"]["walk"])
         self.assertEqual(pace.run(got["rows"], got["pace"], got["side"], NOW), pace.walk(rows, COUNTED, NOW))
 
     def test_no_speed_no_rows(self):

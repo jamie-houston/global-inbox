@@ -74,8 +74,9 @@ def _unplanned(left):
 
 def moving(rows, c, now):
     """{"pace", "side", "rows"}: what `run` goes through, so a screen can walk another order; None without a speed. A row is
-    [id, not before, steps of work]: those in progress first, with the moment their step ends and what is left after it; then the planned,
-    as they are placed, with 0. Only those with something to build."""
+    [id, due, steps of work]: those in progress first, with when their step ends and what is left after it; then the planned, as they are
+    placed, with 0. `due` is a moment, or below 0 that many seconds from now when nothing says since when; it stands still from one reading
+    to the next. Only those with something to build."""
     if not c["pace"]:
         return None
     work = lambda r: 0 if _unplanned(_left(r)) else sum(_weight(s["kind"]) for s in _left(r))
@@ -84,20 +85,22 @@ def moving(rows, c, now):
     out = []
     for r in running:
         n, step = _numbers(c, r["project"]), _left(r)[0]["kind"]
-        spent = 0
+        due = -_minutes(step, n) * 60
         if r["live"]:
             role, since = r["live"][0]
-            spent = (now - since) / 60 + (n["build"] if role == "review" and step == "build" else 0)
-        rest = max(LEAST, _minutes(step, n) - spent)
-        out.append([r["id"], now + rest * 60, max(0, work(r) - _weight(step))])
+            before = n["build"] if role == "review" and step == "build" else 0
+            due = since + (_minutes(step, n) - before) * 60
+        out.append([r["id"], due, max(0, work(r) - _weight(step))])
     out += [[r["id"], 0, work(r)] for r in sorted((r for r in have if r["state"] == "planned"), key=lambda r: r["place"])]
     return {"pace": c["pace"], "side": max(SIDE, len(running)), "rows": out}
 
 
 def run(rows, speed, side, now):
-    """{id: the moment it is likely done}. `walkOf` in core/view.js is the same walk; a test holds the two together."""
+    """{id: the moment it is likely done}. A step in work has at least LEAST minutes left, however long it has run. `walkOf` in core/view.js
+    is the same walk; a test holds the two together."""
     queue = [r for r in rows if not r[1]]
-    active = [[ident, left, start] for ident, start, left in rows if start]  # [id, steps still to do, not before]
+    # [id, steps still to do, not before]
+    active = [[ident, left, now - due if due < 0 else max(now + LEAST * 60, due)] for ident, due, left in rows if due]
     out, t = {}, now
     while active or queue:
         while queue and len(active) < side:
@@ -157,8 +160,10 @@ def _words(r, left, n, moment):
 
 
 def times(rows, c, now):
-    """{id: {left?, side?, at?, now?, steps?, counted?, why?}} for the topics that have something to say. `side` stands where a day would."""
-    moments, out = walk(rows, c, now), {}
+    """{id: {left?, side?, at?, now?, steps?, counted?, why?, walk?}} for the topics that have something to say. `side` stands where a day would."""
+    found, out = moving(rows, c, now), {}
+    moments = run(found["rows"], found["pace"], found["side"], now) if found else {}
+    walked = {ident: [due, left, found["pace"], found["side"]] for ident, due, left in found["rows"]} if found else {}
     for r in rows:
         state, left = r["state"], _left(r)
         if state == "done":
@@ -181,6 +186,8 @@ def times(rows, c, now):
                 mine["why"] = f"No times: no built step was ticked in the last {RECENT} days."
             else:
                 mine.update(_words(r, left, {**n, "shared": r["project"] not in c["own"]}, moments.get(r["id"])))
+        if r["id"] in walked:
+            mine["walk"] = walked[r["id"]]
         if mine:
             out[r["id"]] = mine
     return out

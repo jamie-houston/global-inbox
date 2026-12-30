@@ -8,18 +8,23 @@ import * as lines from "../screens/task-list/lines.js";
 
 const { rules } = lines, DAY = 86400, now = new Date(2026, 2, 10, 9, 0).getTime();
 const at = now / 1000;
-const topic = (id, state = "planned", more = {}) => ({ id, title: id.toUpperCase(), state, ...more });
-// 3 steps a day; two side by side
-const walk = { pace: 3, side: 2, rows: [["r", at + 3600, 0], ["a", 0, 3], ["b", 0, 1], ["", 0, 2], ["c", 0, 9]] };
-const planned = [topic("a"), topic("b"), topic("c")];
+// 3 steps a day; two side by side: one in progress, a, b, a private one, c
+const rows = [["r", at + 3600, 0], ["a", 0, 3], ["b", 0, 1], ["p", 0, 2], ["c", 0, 9]];
+const place = { r: 0, a: 1, b: 2, p: 3, c: 4, d: 5, w: 6 };
+const topic = (id, state = "planned", more = {}) => {
+  const r = rows.find((x) => x[0] === id);
+  return { id, title: id.toUpperCase(), state, place: place[id], ...(r && { walk: [r[1], r[2], 3, 2] }), ...more };
+};
+const own = [topic("r", "works"), topic("p", "planned", { hidden: true, title: undefined })];
+const planned = [topic("a"), topic("b"), topic("c")], all = [...own, ...planned];
 
 test("the walk on the screen is the walk of core/pace.py", () => {
   const python = execFileSync("python3", ["-c", `
 import json, sys
 sys.path.insert(0, ".")
 from core import pace
-print(json.dumps(pace.run(json.load(sys.stdin), ${walk.pace}, ${walk.side}, ${at})))`], { input: JSON.stringify(walk.rows) });
-  assert.deepEqual(rules.walkOf(walk, walk.rows, at), JSON.parse(python));
+print(json.dumps(pace.run(json.load(sys.stdin), 3, 2, ${at})))`], { input: JSON.stringify(rows) });
+  assert.deepEqual(rules.walkOf({ pace: 3, side: 2 }, rows, at), JSON.parse(python));
 });
 
 test("top, up and down; a topic that isn't planned any more is passed over", () => {
@@ -30,11 +35,11 @@ test("top, up and down; a topic that isn't planned any more is passed over", () 
 });
 
 test("only the lines whose words change are named, and one that isn't shown keeps its place", () => {
-  const got = rules.moving(planned, walk, { was: ["a", "b", "c"], ops: [["c", "top"]] }, now);
+  const got = rules.moving(all, { was: ["a", "b", "c"], ops: [["c", "top"]] }, now);
   assert.deepEqual(got.order, ["c", "a", "b"]);
   assert.ok(got.changed);
   assert.equal(got.note, "");
-  const before = rules.moving(planned, walk, { was: ["a", "b", "c"], ops: [] }, now);
+  const before = rules.moving(all, { was: ["a", "b", "c"], ops: [] }, now);
   assert.equal(before.changes.length, 0);
   assert.ok(got.changes.length);
   for (const c of got.changes) assert.notEqual(c.day, c.was);
@@ -42,8 +47,8 @@ test("only the lines whose words change are named, and one that isn't shown keep
 });
 
 test("what waits for the topic moved down is said, and never refused", () => {
-  const all = [...planned, topic("w", "blocked", { waiting: { on: "A, Step 1: x" } })];
-  const got = rules.moving(all, walk, { was: ["a", "b", "c"], ops: [["a", "down"]] }, now);
+  const more = [...all, topic("w", "blocked", { waiting: { on: "A, Step 1: x" } })];
+  const got = rules.moving(more, { was: ["a", "b", "c"], ops: [["a", "down"]] }, now);
   assert.deepEqual(got.waits, ["W waits for A, so it comes later too."]);
   assert.ok(got.changed);
 });
@@ -51,15 +56,15 @@ test("what waits for the topic moved down is said, and never refused", () => {
 test("an order that changed meanwhile is said, and the moves are kept", () => {
   const draft = { was: ["a", "b", "c"], ops: [["c", "top"]] };
   const started = [topic("a", "works"), topic("b"), topic("c"), topic("d")];
-  const got = rules.moving(started, walk, draft, now);
+  const got = rules.moving(started, draft, now);
   assert.deepEqual(got.order, ["c", "b", "d"]);
   assert.equal(got.note, "The order changed meanwhile: A was started or ended; D is new.");
-  const other = rules.moving([topic("b"), topic("a"), topic("c")], walk, draft, now);
+  const other = rules.moving([topic("b", "planned", { place: 0.5 }), topic("a"), topic("c")], draft, now);
   assert.equal(other.note, "The order changed meanwhile: somebody moved topics.");
 });
 
 test("a topic in progress has no line to move", () => {
-  const got = rules.moving([topic("r", "works"), ...planned], walk, { was: ["a", "b", "c"], ops: [["r", "top"]] }, now);
+  const got = rules.moving(all, { was: ["a", "b", "c"], ops: [["r", "top"]] }, now);
   assert.deepEqual(got.order, ["a", "b", "c"]);
   assert.ok(!got.rows.some((r) => r.id === "r"));
 });

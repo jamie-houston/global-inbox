@@ -507,3 +507,56 @@ class Around(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QueueOrder(Base):
+    """Save of the queue's Move: one message with the whole order, and never written over one that changed meanwhile."""
+
+    def setUp(self):
+        super().setUp()
+        for name in ("Roof", "Gate"):
+            ts.main(["topic", "new", f"{name}: made up", "--project", "proj"])
+        ts.main(["topic", "order", "shed", "roof", "gate"])
+        self.carry()
+
+    def order(self):
+        rows = [t for p in ts.glance(lambda e, text: text, paged=True)["projects"] for t in p["topics"] if t["state"] == "planned"]
+        return [t["name"] for t in sorted(rows, key=lambda t: t["place"])]
+
+    def saves(self, *titles, was=("Shed", "Roof", "Gate")):
+        """The page's words: the ids as it wants them, and where each stood."""
+        ids = {t: self.the_topic(t)["id"] for t in was}
+        return self.does_press("order", " ".join(ids[t] for t in titles) + " / " + " ".join(str(was.index(t)) for t in titles), title=was[0])
+
+    def test_the_phone_saves_the_whole_order(self):
+        self.assertEqual(self.order(), ["shed", "roof", "gate"])
+        self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+        self.assertEqual((self.minute(), self.became()[-1]), (1, ("taken", None)))
+        self.assertEqual(self.order(), ["gate", "shed", "roof"])
+
+    def test_of_two_saved_at_the_same_time_the_second_is_refused_and_said(self):
+        self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+        ts.main(["topic", "order", "roof", "shed", "gate"])  # the Mac, a moment before the phone's is taken in
+        self.assertEqual((self.minute(), self.became()[-1]), (1, ("unused", "moved")))
+        self.assertEqual(self.order(), ["roof", "shed", "gate"])
+
+    def test_the_mac_says_what_it_was_and_is_refused_when_it_changed(self):
+        ids = {t: ts.topics_kept()[0][t]["id"] for t in ("shed", "roof", "gate")}
+        was = ",".join(ids[t] for t in ("shed", "roof", "gate"))
+        ts.main(["topic", "order", ids["gate"], ids["shed"], ids["roof"], "--was", was])
+        self.assertEqual(self.order(), ["gate", "shed", "roof"])
+        with self.assertRaisesRegex(ts.Stop, "changed meanwhile"):
+            ts.queue_save(was.split(","), [ids["shed"], ids["gate"], ids["roof"]])
+        self.assertEqual(self.order(), ["gate", "shed", "roof"])
+
+    def test_a_private_one_keeps_its_place_and_the_page_does_not_name_it(self):
+        ts.book().add(ts.topic_line_of("t-quiet", "new", name="quiet", title="Quiet", about="made up", project="proj", private=True))
+        ts.main(["topic", "order", "shed", "quiet", "roof", "gate"])
+        self.carry()
+        self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+        self.minute()
+        self.assertEqual(self.order()[1], "quiet")
+        self.assertEqual([x for x in self.order() if x != "quiet"], ["gate", "shed", "roof"])
+
+    def test_words_that_are_no_order_are_not_a_button(self):
+        self.assertEqual(self.does_press("order", "abc / 0", title="Shed"), "That isn't a button.")

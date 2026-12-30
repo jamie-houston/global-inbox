@@ -915,6 +915,8 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
                 if much:
                     s["work"] = much
             row["time"] = {k: v for k, v in mine.items() if k != "steps" and not (k == "now" and row["id"] in unsaid)}
+            if row["id"] in unsaid and "walk" in mine:
+                row["time"]["walk"] = [-pace.LEAST * 60, *mine["walk"][1:]]  # its moment would say since when a private session works
     if paged:  # quick questions: what the user asked on a project's page, on no topic
         put, quick = puts(topic_lines), {}
         for m in log:

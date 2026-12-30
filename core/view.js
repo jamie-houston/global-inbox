@@ -159,7 +159,7 @@
 
   /** The walk of `run` in core/pace.py, for an order that isn't saved yet: {id: the moment it is likely done}. */
   function walkOf({ pace, side }, rows, now) {
-    const queue = rows.filter((r) => !r[1]), active = rows.filter((r) => r[1]).map(([id, start, left]) => [id, left, start]), out = {};
+    const queue = rows.filter((r) => !r[1]), active = rows.filter((r) => r[1]).map(([id, due, left]) => [id, left, due < 0 ? now - due : Math.max(now + 1200, due)]), out = {}; // 1200: LEAST there
     let t = now;
     while (active.length || queue.length) {
       while (queue.length && active.length < side) { const [id, , left] = queue.shift(); active.push([id, left, t]); }
@@ -184,29 +184,28 @@
     return out;
   }
 
-  /** The walk's rows with the planned in `order`. A row of a topic the screen doesn't have (a private one) keeps its place among them. */
-  function reordered(rows, order) {
-    const of = new Map(rows.map((r) => [r[0], r])), seen = new Set(order), next = order.filter((id) => of.has(id));
-    let i = 0;
-    return rows.map((r) => (!r[1] && seen.has(r[0]) ? of.get(next[i++]) : r));
-  }
-
-  /** Moving in the queue. `topics`: {id, title, state, waiting?}, in the order they stand. `walk`: what `moving` in core/pace.py gives, or
-   *  nothing. `draft`: {was: the planned ids when Move was pressed, ops}. Now in ms. ->
+  /** Moving in the queue. `topics`: every topic, {id, title, state, place, walk?, waiting?, hidden?}; `walk` is [due, steps, pace, side] as
+   *  `times` in core/pace.py gives it. `hidden`: the screen doesn't have it (a private one on the phone); it has no line, counts as one build
+   *  if planned and keeps its place among the planned. `draft`: {was: the planned ids when Move was pressed, ops}. Now in ms. ->
    *  {order, was, changed, note: what became of the order meanwhile or "", rows: [{id, nr, title, day, was, moved}], changes: the rows whose day
    *   changes, waits: the sentences about what waits for one moved down}. */
-  function moving(topics, walk, draft, now) {
-    const planned = topics.filter((t) => t.state === "planned"), ids = planned.map((t) => t.id), of = new Map(topics.map((t) => [t.id, t]));
-    const order = moved(ids, draft.ops);
+  function moving(topics, draft, now) {
+    const planned = topics.filter((t) => t.state === "planned").sort((a, b) => a.place - b.place), of = new Map(topics.map((t) => [t.id, t]));
+    const ids = planned.filter((t) => !t.hidden).map((t) => t.id), order = moved(ids, draft.ops);
+    const [, , pace, side] = topics.find((t) => t.walk)?.walk ?? [];
+    const row = (t) => (t.walk ? [[t.id, t.walk[0], t.walk[1]]] : t.hidden && t.state === "planned" ? [[t.id, 0, 1]] : []); // of a hidden one nothing is known: one build
+    const running = topics.filter((t) => t.state === "works").flatMap(row);
     const days = (list) => {
-      const done = walk ? walkOf(walk, reordered(walk.rows, list), now / 1000) : {};
+      let i = 0;
+      const all = planned.map((t) => (t.hidden ? t : of.get(list[i++]))).flatMap(row);
+      const done = pace ? walkOf({ pace, side }, [...running, ...all], now / 1000) : {};
       return (id) => (done[id] ? dayOfGuess(done[id], now) : "");
     };
     const is = days(order), was = days(ids);
     const rows = order.map((id, i) => ({ id, nr: i + 1, title: of.get(id).title, day: is(id), was: was(id), moved: ids[i] !== id }));
     const waits = order.filter((id, i) => i > ids.indexOf(id)).flatMap((id) => {
       const title = of.get(id).title;
-      return topics.filter((t) => t.state === "blocked" && (t.waiting?.on === title || t.waiting?.on?.startsWith(`${title}, `)))
+      return topics.filter((t) => t.state === "blocked" && !t.hidden && (t.waiting?.on === title || t.waiting?.on?.startsWith(`${title}, `)))
         .map((t) => `${t.title} waits for ${title}, so it comes later too.`);
     });
     const gone = draft.was.filter((id) => !ids.includes(id)).map((id) => of.get(id)?.title ?? "a topic"), fresh = ids.filter((id) => !draft.was.includes(id)).map((id) => of.get(id).title);
