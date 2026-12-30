@@ -1596,6 +1596,18 @@ export function thingTalks(data, kind, id, now = Date.now()) {
   return out.sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
 }
 
+/** What was said back and forth on a card, as a talk's line (`talksFrom`), or null. `fresh`: the last word is a reply, and the user has said
+ *  nothing since: the record doesn't say when a card was read. */
+export function cardTalk(c) {
+  const said = c?.said ?? [], all = [...(c?.before ?? []), ...said];
+  if (!said.length) return null;
+  const last = all[all.length - 1];
+  return { id: c.pick, title: oneLine(all[0].text), newest: all.length > 1 ? oneLine(last.text) : "", when: last.when, fresh: last.who !== "You" };
+}
+
+export const askBox = (pick) => `ask:${pick}`; // the box to ask in on a task's card, which has no other
+export const asksHere = (c) => !!c?.taskCard && [...(c.rows?.show ?? []), ...(c.rows?.more ?? [])].some((s) => s.action === "discuss");
+
 export const ON = "on:"; // what is written on a thing goes by this, its kind and its id
 export const onThing = (kind, id) => `${ON}${kind}:${id}`;
 

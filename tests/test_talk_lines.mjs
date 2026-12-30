@@ -47,6 +47,13 @@ test("a result has Ask on the Mac if its words may be answered there, and its bo
   assert.equal(card(false).words?.placeholder, "What is wrong?");
 });
 
+test("what was said on a card is one talk: its first words, the newest, and new while the reply has the last word", () => {
+  const talk = (c) => { const t = lib.cardTalk({ pick: "c:q", ...c }); return t && [t.title, t.newest, t.fresh]; };
+  assert.equal(talk({ said: [], before: [{ who: "You", text: "x" }] }), null);
+  assert.deepEqual(talk({ said: [{ who: "You", text: "Why?" }], before: [] }), ["Why?", "", false]);
+  assert.deepEqual(talk({ said: [{ who: "You", text: "And red?" }, { who: "Reply", text: "Red too." }], before: [{ who: "you", text: "Why?" }] }), ["Why?", "Red too.", true]);
+});
+
 test("what is written on a thing goes to that thing, in a talk to the talk, else to the topic", () => {
   assert.deepEqual(lib.sayArgs("on:job:gi:sync", "-- why?", "Sync: failed"), ["topic", "--kind=job", "--about=Sync: failed", "--", "ask", "gi:sync", "-- why?"]);
   assert.deepEqual(lib.sayArgs("on:area:home", "What?"), ["topic", "--kind=area", "--", "ask", "home", "What?"]);

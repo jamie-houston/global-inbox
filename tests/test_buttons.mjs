@@ -93,6 +93,7 @@ test("every plan, question, thing to try, message and result is as in the table"
 const ofTask = (p, pick) => {
   const c = lib.card(p.view.data, pick, null), draw = () => { const box = el(); p.view.pick = pick; p.view.fillCard(box, c); return walk(box); };
   assert.ok(c, pick);
+  p.view.inputs.delete(lib.askBox(pick)); // with its box, Ask stands beside that (the test below)
   p.view.moreCard = pick;
   const out = cut(draw(), true);
   p.view.moreCard = null;
@@ -105,6 +106,31 @@ test("every task is as in the table, and the same from today's cards, All tasks 
   for (const [state, column, t] of TASKS) {
     assert.deepEqual(ofTask(p, `b:${t.id}`), WANTED[`Task: ${state}`].mac, `${state}, in All tasks`);
     if (["todo", "doing"].includes(column) && !t.asleep) assert.deepEqual(ofTask(p, `c:t:${t.id}`), WANTED[`Task: ${state}`].mac, `${state}, today's card`);
+  }
+});
+
+test("a task has one box to ask in, on its card, and what is typed there goes to its session", async () => {
+  const p = await tab(), said = () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "talk-task");
+  for (const pick of ["b:tdo", "c:t:tdo"]) {
+    globalThis.fake.ran.length = 0;
+    p.view.open(pick, p.cx);
+    p.view.moreCard = pick;
+    await p.settle();
+    const c = lib.card(p.view.data, pick, null), draw = () => { const box = el(); p.view.fillCard(box, c); return walk(box); };
+    assert.equal(draw().filter((x) => x === "Ask").length, 1, "one Ask, not in More too");
+    const input = p.view.inputs.get(lib.askBox(pick));
+    input.emit?.("submit", p.cx);
+    assert.deepEqual(said(), [], "Enter on an empty box");
+    p.view.movedAt = 0;
+    input.set_value("-- which shelf?");
+    p.click("s-discuss");
+    await p.settle();
+    assert.deepEqual(said(), [["talk-task", "tdo", "-- which shelf?"]]);
+    assert.equal(input.value(), "", "taken: the box is empty");
+    p.view.movedAt = 0;
+    p.click("s-discuss");
+    await p.settle();
+    assert.deepEqual(said().at(-1), ["talk-task", "tdo", ""], "with no words it is asked what it is about");
   }
 });
 

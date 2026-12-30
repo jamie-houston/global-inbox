@@ -344,7 +344,6 @@ export default class NeedsMe extends View {
     if (this.topics.open) this.sayBox(this.topics.open);
     this.projectBox(this.topics.proj);
     if (this.topics.proj?.startsWith("area:")) this.sayBox(lib.onThing("area", this.topics.proj.slice(5)));
-    if (this.pick?.startsWith("m:")) { const c = lib.card(this.data, this.pick, null); if (c?.asked && !c.words) this.sayBox(c.asked); }
     for (const id of this.jobs.opened()) this.sayBox(lib.onThing("job", id));
     if (this.pick?.startsWith("p:")) this.sayBox(this.pick.slice(2)); // a topic the search found
   }
@@ -405,7 +404,9 @@ export default class NeedsMe extends View {
   /** The words box of one card, if it takes words. */
   boxFor(id) {
     if (this.inputs.has(id)) return;
-    const c = lib.card(this.data, id, null);
+    const c = lib.card(this.data, id, null), ask = lib.askBox(id);
+    if (lib.asksHere(c)) return this.box(ask, "Ask about this task", (cx) => { if (this.inputs.get(ask).value().trim()) this.press("discuss", cx); });
+    if (c?.asked && !c.words) return this.sayBox(c.asked);
     if (!c?.words) return;
     const input = InputState.new({ placeholder: c.words.placeholder });
     if (this.savedWords[id]) input.set_value(this.savedWords[id]); // what was half typed when the user left
@@ -1107,7 +1108,7 @@ export default class NeedsMe extends View {
     if (this.busy.has(key) || this.holds.has(key) || this.sentThere(c)) return;
     this.looked(cx); // Enter in a box too
     if (c.board && action !== "done" && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
-    const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(c.pick);
+    const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(action === "discuss" && c.taskCard ? lib.askBox(c.pick) : c.pick);
     const words = value ?? input?.value();
     const args = lib.command(action, c, words);
     if (!args) { this.notice = action === "wait" ? lib.WAIT_BAD : "Type something first."; cx.notify(); return; }
@@ -1627,7 +1628,12 @@ export default class NeedsMe extends View {
     if (this.busy.has(this.keyOf(c))) return foot.child(div().text_size(12).text_color(t.working).child("Working…"));
     if (this.holds.has(this.keyOf(c))) return foot.child(h_flex().child(this.button("undo-answer", "Undo (sending in a moment)", (cx) => this.unhold(this.keyOf(c), cx), true)));
     if (this.sentThere(c)) return foot.child(div().text_size(12).text_color(t.working).child("Being sent…"));
-    if (c.taskCard) this.taskButtons(foot, c);
+    if (c.taskCard) {
+      this.taskButtons(foot, c);
+      const asks = lib.asksHere(c) && this.inputs.get(lib.askBox(c.pick)), send = asks && [...c.rows.show, ...c.rows.more].find((s) => s.action === "discuss");
+      if (asks) foot.child(h_flex().flex_wrap().gap(6).items_center().w_full()
+        .child(div().flex_1().min_w(160).border(1).border_color(t.border).rounded(6).px(8).py(2).child(Input.new(asks))).child(this.standardButton(c, send)));
+    }
     else this.cardButtons(foot, c);
     if (c.asked) this.topics.thingFoot(foot, c.asked, c.words && this.inputs.get(c.pick));
     if (!c.taskCard && c.pick?.startsWith("c:q:")) this.cardLink(foot, c);
@@ -1698,7 +1704,7 @@ export default class NeedsMe extends View {
       if (s.action === "show-task") { this.choose("tasks", cx); this.open(`t:${c.task}`, cx); return; }
       if (s.action === "window") return this.goWindow(c.address);
       if (s.action === "store") return void cx.spawn(async () => { await exec("open", [`${TODOIST}${c.task.slice(1)}`]); });
-      this.press(s.action, cx, s.action !== "discuss" ? "-" : c.taskCard ? "" : undefined, given, false); // what is in the box is for Discuss only, and a task has none
+      this.press(s.action, cx, s.action !== "discuss" ? "-" : undefined, given, false); // what is in the box is for Ask only
   }
 
   /** A press on a button of a card in the list: what the same button of the opened card runs. "Read it", More and what asks something
@@ -1763,7 +1769,7 @@ export default class NeedsMe extends View {
   /** A task's card: its buttons, the rest of them behind "More", and under those what one of them asks. */
   taskButtons(side, c) {
     const t = theme();
-    const { show, more } = c.rows, has = (id) => more.some((s) => s.id === id);
+    const { show } = c.rows, more = c.rows.more.filter((s) => s.action !== "discuss" || !this.inputs.has(lib.askBox(c.pick))), has = (id) => more.some((s) => s.id === id);
     const typed = has("wait") && !!this.waitBox?.value(), waits = typed || has("wait") && this.changing === "wait"; // what was typed stays in sight
     const open = more.length > 0 && (this.moreCard === c.pick || typed);
     const row = h_flex().flex_wrap().gap(6), one = (s) => (s.action === "done" ? this.closer(c, "a-done", s.label, "done", "-", s.strong) : this.standardButton(c, s));
@@ -1788,11 +1794,13 @@ export default class NeedsMe extends View {
   /** Under a card: what the user said last and the reply stand open, what was said before is folded. */
   cardEnd(side, c) {
     const t = theme();
-    for (const m of c.said ?? []) side.child(bubble(this, { key: m.id, mine: m.who === "You", who: m.who, when: m.when, text: m.text ?? "" }));
+    const talk = lib.cardTalk(c), open = talk && (this.talkOpen?.pick === c.pick ? this.talkOpen.open : talk.fresh); // a reply stands open till the user says more
+    if (talk) side.child(this.topics.talkLine(h_flex().id("card-talk"), open ? { ...talk, newest: "" } : talk, (cx) => { this.talkOpen = { pick: c.pick, open: !open }; cx.notify(); }));
+    if (open) for (const m of c.said) side.child(bubble(this, { key: m.id, mine: m.who === "You", who: m.who, when: m.when, text: m.text ?? "" }));
     if (c.waits) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.muted).child(c.waits));
     const by = c.again && !this.sends(c) && [c.words, ...c.standard].map((b) => b && (BESIDE[b.id] ?? b.action)).find((a) => a === "discuss" || a === "not-right");
     if (by) side.child(h_flex().child(this.button("say-again", "Send again", (cx) => this.press(by, cx, c.again))));
-    if (c.before.length) {
+    if (c.before.length && (!talk || open)) {
       side.child(h_flex().pt(6).child(this.button("before", `${this.past ? "Hide what" : "What"} came before (${c.before.length})`, (cx) => { this.past = !this.past; cx.notify(); }, this.past)));
       const shown = this.past ? c.before.slice(-lib.SAID_SHOWN) : [];
       if (this.past && shown.length < c.before.length) side.child(div().text_size(11.5).text_color(t.dim).child(`The last ${shown.length} of them:`));

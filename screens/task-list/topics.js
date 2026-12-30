@@ -1091,19 +1091,15 @@ export class Topics {
   /** `el`, with what hangs under this line: the box that is open on it, and what was asked on it with the replies. */
   under(name, id, line, el) {
     if (!line) return el;
-    const t = theme(), view = this.view, key = name.slice(lib.DEC.length), asked = this.asked.get(line) ?? [];
+    const view = this.view, key = name.slice(lib.DEC.length), asked = this.asked.get(line) ?? [];
     const open = this.editing?.name === name && this.editing.line === line;
     if (!open && !asked.length) return el;
     const all = v_flex().w_full().min_w(0).child(el);
-    const say = (x, color) => div().w_full().min_w(0).text_size(view.big(12.5)).text_color(color).child(x);
     for (const talk of asked) {
-      for (const r of talk.rows) {
-        const got = v_flex().pl(22).pr(10).py(2).w_full().min_w(0).child(say(r.text, t.muted).id(`asked-${r.id}`).cursor_pointer().on_click((_e, cx) => this.showTalk(talk.id, key, cx)))
-          .child(say(r.reply || r.words, r.reply ? t.foreground : t.working));
-        if (r.again) got.child(h_flex().child(view.button(`again-${r.id}`, "Send again", (cx) => this.run(r.again, cx))));
-        all.child(got);
-      }
-      all.child(h_flex().pl(22).child(view.button(`make-${talk.id}`, "Make it a topic", (cx) => this.run(["topic", "--", "make", talk.id], cx))));
+      all.child(v_flex().pl(12).w_full().min_w(0).child(this.talkLine(h_flex().id(`asked-${talk.id}`), talk, (cx) => this.showTalk(talk.id, key, cx))));
+      const row = h_flex().flex_wrap().gap(8).pl(22);
+      for (const r of talk.rows) if (r.again) row.child(view.button(`again-${r.id}`, "Send again", (cx) => this.run(r.again, cx)));
+      all.child(row.child(view.button(`make-${talk.id}`, "Make it a topic", (cx) => this.run(["topic", "--", "make", talk.id], cx))));
     }
     if (open) all.child(this.editBox());
     return all;
