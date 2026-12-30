@@ -195,7 +195,7 @@ def outgoing(events, skipped, dates={}):
             new["what"] = renamed(e["what"], switch["secret"])
         if ev == "said" and e.get("key") and keys.get(e["key"]) in cards:
             new["card"] = changed(switch["secret"], keys[e["key"]])
-        if ev == "said" and (e.get("key") or "").startswith("t:"):
+        if ev == "said" and e["kind"] in ("discuss", "reply") and re.fullmatch(r"t:[A-Za-z0-9_-]{1,40}", e.get("key") or ""):  # the phone has that id with its tasks
             new["key"] = e["key"]
         if ev == "said" and e.get("on_report"):
             new.update(on_report=changed(switch["secret"], e["on_report"]), look=e.get("look"))
