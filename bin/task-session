@@ -8560,7 +8560,7 @@ def unattended(tid):
 def personality(name, printed):
     """How the front desk talks (core/personality.py). Where the desk's program has a soul.md of its own, that counts and is left alone."""
     soul = os.path.expanduser(f"~/.config/{DESK}/soul.md") if DESK else None
-    soul = soul if soul and os.path.isfile(soul) and os.path.getsize(soul) else None
+    soul = soul if soul and os.path.isfile(soul) and tones.words(soul)[0] else None
     if printed:
         return tones.printed(ROOT, f"{STATE}/personality-told", OWNER)
     return tones.pick(ROOT, name, soul) if name else tones.listing(ROOT, soul)

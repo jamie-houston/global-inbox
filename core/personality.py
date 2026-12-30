@@ -8,6 +8,7 @@ from core import settings
 
 NAMES, DEFAULT = ("plain", "warm", "dry", "short"), "dry"
 SAMPLES = "\n## Sounds like\n"
+MOST = 100_000  # bytes: it is handed on as one argument, and a longer one could keep the desk from starting
 
 
 def short(path):
@@ -30,11 +31,14 @@ def ready(root, name):
     return tone.strip(), samples.strip()
 
 
-def mine():
-    """(the person's text, None), or (None, why it can't be used); with no file there is nothing to say."""
+def words(path):
+    """(the text in this file, None), or (None, why it can't be used); with no file there is nothing to say."""
     try:
-        with open(file(), encoding="utf-8") as f:
-            text = f.read().strip()
+        with open(path, "rb") as f:
+            data = f.read(MOST + 1)
+        if len(data) > MOST:
+            return None, "is too long"
+        text = data.decode().strip()
     except FileNotFoundError:
         return None, None
     except (OSError, UnicodeDecodeError):
@@ -44,7 +48,7 @@ def mine():
 
 def on(root):
     """(the name of the ready one that counts, or None for the person's own words; those words or that tone)"""
-    text, why = mine()
+    text, why = words(file())
     if why:
         print(f"task-session: {short(file())} {why}, so the front desk talks {DEFAULT.capitalize()}", file=sys.stderr)
     if text is None:
