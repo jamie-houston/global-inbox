@@ -195,6 +195,18 @@ class MailTalk(unittest.TestCase):
         self.assertEqual([(m["who"] == ts.ME, m["text"]) for m in talks["abc"]], [(True, "Is it paid?"), (False, "Yes, on Friday."), (True, ts.NO_WORDS)])
         self.assertEqual([m["text"] for m in talks["def"]], [ts.NO_WORDS])
 
+    def test_what_was_asked_before_the_ids_were_kept_is_on_its_card_too(self):
+        now = time.time()
+        old = ts.said_line("discuss", "Is it paid?", about="1 email(s) from the Review", mark="Message id: abc", private=False, mid="old1")
+        moved, odd = ts.old_said("".join(json.dumps(e) + "\n" for e in (  # from the file that was before the record
+            {"ev": "said", "id": "old2", "at": now - 9, "kind": "discuss", "text": "", "by": None, "key": None, "task": None, "project": None, "about": "", "mark": "Message id: def"},
+            {"ev": "sent", "id": "old2", "at": now - 8, "sid": "desk1", "start": 0}, {"ev": "came", "id": "old2", "at": now - 7, "text": "A bill."})).encode())
+        self.assertEqual(odd, 0)
+        ts.book().add(*moved, old, ts.passed_line("old1", "sent", sid="desk1", start=0), ts.said_line("discuss", "On a task, no mark", key="t:1", task="1", mid="other"))
+        ts.discuss(["dated:abc"], "And now?")
+        talks = json.loads(json.dumps(ts.mail()))["talks"]  # as the screen gets it
+        self.assertEqual({i: [m["text"] for m in t] for i, t in talks.items()}, {"abc": ["Is it paid?", "And now?"], "def": [ts.NO_WORDS, "A bill."]})
+
     def test_none_of_it_goes_to_the_phone(self):
         ts.book().record.write(ts.road.line(True))
         ts.discuss(["def"], "Is the heron paid?")
