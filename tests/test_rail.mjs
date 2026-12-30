@@ -195,6 +195,17 @@ test("Work under a pick doesn't mark the project's page as looked at", async () 
   assert.ok(saw.includes("?garden"), "its page was in sight");
 });
 
+test("the four switches in every mix: one button lit on each list, and with the strip off its words as before", async () => {
+  for (let mix = 0; mix < 16; mix++) {
+    const on = (bit) => !!(mix & bit), sessions = on(1), rail = on(8);
+    const p = await tab({ rail, sessions, view: { ...(on(2) && { pickOne: true, proj: "garden" }), ...(on(4) && { cards: true }) } });
+    const keys = ["topics", ...(sessions ? ["sessions"] : []), "tasks", "messages", "mail"];
+    assert.deepEqual(strip(p), rail ? keys.map((k) => `rail-${k}`) : [], `mix ${mix}`);
+    assert.equal(p.ids().some((id) => id.startsWith("w-")), !rail, `mix ${mix}`);
+    if (rail) for (const key of keys) { await press(p, key); assert.deepEqual(lit(p), [`rail-${key}`], `mix ${mix}`); }
+  }
+});
+
 test("switch off: no strip, the words as before, and nothing of it saved", async () => {
   const p = await tab({ rail: false });
   assert.deepEqual(strip(p), []);
