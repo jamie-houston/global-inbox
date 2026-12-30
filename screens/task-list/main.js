@@ -1278,7 +1278,7 @@ export default class NeedsMe extends View {
   /** What stays above All tasks: the worker's line and the columns' names. */
   taskHead(box) {
     box.child(this.workerStrip());
-    if (!this.narrow) box.child(this.columns(true));
+    if (!this.narrow && !this.asCards) box.child(this.columns(true)); // cards have no columns: the view's order sorts them
   }
 
   /** Is a line one of the table's: in Whose, in the view's project or area, and not just closed? */
@@ -1302,7 +1302,9 @@ export default class NeedsMe extends View {
     for (const g of got.groups) {
       if (g.name) box.child(div().w_full().px(10).pt(8).pb(2).text_size(11.5).font_semibold().text_color(t.dim).child(`${g.name} · ${g.n}`));
       for (const r of g.rows) {
-        box.child(this.row(r, true));
+        const on = this.pick === r.id, shut = (cx) => (on ? this.show(null, cx) : this.open(r.id, cx)); // as a line: a second press shuts it
+        const card = this.asCards && this.entryCard({ id: r.id, dot: r.dot, title: r.title, sub: [r.project, r.what].filter(Boolean).join(" · "), right: r.deadline || r.when }, on, shut);
+        box.child(card || this.row(r, true));
         const c = this.pick === r.id && lib.card(this.data, r.id, this.thread);
         if (c) box.child(this.cardBox(c, true));
       }
@@ -1724,7 +1726,7 @@ export default class NeedsMe extends View {
   }
 
   /** A line of a list as a card; null: it stays a line. */
-  entryCard(r, on) {
+  entryCard(r, on, open = (cx) => this.open(r.id, cx)) {
     if (this.cardsDrawn >= lib.CARDS_MOST) return null; // more would be cut off with the page
     const thing = lib.cardThing(this.data, this.topics.data, r.id, lib.CARD_WORDS[this.narrow ? "narrow" : "wide"]);
     if (!thing) return null;
@@ -1737,7 +1739,7 @@ export default class NeedsMe extends View {
       : closing ? [this.cardButton(r.id, "undo", "Undo (closing in a moment)", (cx) => this.undoDone(thing, cx), true)]
       : thing.buttons.map((b) => this.cardButton(r.id, b.id === "answer" ? `answer:${b.value}` : b.id, b.label, (cx) => this.cardPress(r.id, b, cx), b.main));
     return this.bigCard({ head: `row-${r.id}`, dot: this.dot(r.dot), title: thing.title ?? r.title, line: r.sub, side: r.note ?? r.right, on,
-      whole: thing.buttons.some((b) => b.id === "answer" || b.value !== undefined), open: (cx) => this.open(r.id, cx), buttons });
+      whole: thing.buttons.some((b) => b.id === "answer" || b.value !== undefined), open, buttons });
   }
 
   snoozeRow(words, times) {

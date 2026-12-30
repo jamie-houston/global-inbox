@@ -90,7 +90,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - Bigger cards: "Show as: Lines or Cards" in "Edit views", kept as `cards` in `needs-me.view`, only when on. What needs the owner, tasks and topics are then cards with
   the buttons in sight of the opened thing (`cardThing`, `cardButtons` in `lib.js`, from `core/buttons.py`); a press runs what the opened thing runs, and isn't taken
   in the half second after the list moved. A plan, a small change and words that don't fit whole in two rows get "Read it" and Put off only. Private, done and
-  folded things, messages and search results stay lines; sessions, issues and pull requests only get a border. At most 30 cards on a page (`CARDS_MOST`), the rest
+  folded things, messages and search results stay lines, and the table of tasks has no column names over its cards (the view's order sorts them); sessions, issues and pull requests only get a border. At most 30 cards on a page (`CARDS_MOST`), the rest
   are lines, as Herdr stops a draw that takes about 50 ms. `cards-*` in `tests/screens_check.mjs` draws the heaviest pages so.
 - A project's own page has the same buttons, for the views that can show one project (`inProject` in `core/view.js`, both screens): not a view of
   projects, nor one of another project or area. What is pressed there is kept nowhere; All projects' own stays. Its tasks are lines, on the Mac too (no table).

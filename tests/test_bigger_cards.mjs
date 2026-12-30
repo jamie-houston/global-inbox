@@ -168,3 +168,25 @@ test("a task's card runs what its opened card runs", async () => {
     assert.deepEqual(got, [await after(opened), opened.view.snoozing], what);
   }
 });
+
+test("the table of tasks is cards too, with no columns over them", async () => {
+  const items = answers.cards.items.filter((i) => i.id === "t:tdate");
+  const p = await tab({ items, narrow: false });
+  p.view.choose("tasks", p.cx);
+  await p.settle();
+  p.view.pick = null;
+  const ids = p.ids(), carded = ids.filter((x) => x.startsWith("card:b:"));
+  assert.ok(carded.length, ids.join(" "));
+  assert.equal(ids.some((x) => x.startsWith("col-")), false);
+  const pick = carded[0].split(" ")[0].slice("card:".length);
+  p.click(`row-${pick}`);
+  await p.settle();
+  assert.equal(p.view.pick, pick);
+  p.ids();
+  p.click(`row-${pick}`); // a second press shuts it, as on a line
+  await p.settle();
+  assert.equal(p.view.pick, null);
+  p.view.asCards = false;
+  assert.ok(p.ids().some((x) => x.startsWith("col-")));
+  assert.equal(p.ids().some((x) => x.startsWith("card:")), false);
+});

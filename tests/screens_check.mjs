@@ -456,7 +456,7 @@ Object.assign(scenarios, { "messages-box": talk({}, { said: boxSaid }), "message
 
 // Bigger cards: the heaviest pages with the switch on, a card being twice a line
 const heavy = ["full-all", "full-all-open", "full-project", "full-project-tasks", "calm-all-open", "calm-all-open-narrow", "calm-project-open", "views-more", "views-double", "views-topics", "views-of-tasks",
-  "one-200-finished-60-cards", "one-50-finished-50-projects", "done-200", "search-many", "page-full", "views-late", "column-done-see"];
+  "one-200-finished-60-cards", "one-50-finished-50-projects", "done-200", "search-many", "page-full", "views-late", "column-done-see", "shape-tasks", "shape-double-tasks", "tasks-board"];
 Object.assign(scenarios, Object.fromEntries(heavy.filter((n) => scenarios[n]).map((n) => [`cards-${n}`, { ...scenarios[n], cards: true }])),
   { "cards-shape-edit": { ...scenarios["shape-edit"], cards: true } });
 
