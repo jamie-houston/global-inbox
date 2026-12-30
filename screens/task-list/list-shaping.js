@@ -211,7 +211,9 @@ export class Shaping {
     box.child(h_flex().w_full().flex_wrap().gap(6).children(rows.map((r) => view.button(`drop-${r.key}`, `${r.name}: ${lib.clip(r.now, 40)} ${r === open ? "▴" : "▾"}`, () => { this.menu = r === open ? "" : r.key; this.showAll = false; this.number(); }, r === open || !r.plain, t))));
     if (open) {
       const { some, more } = shape.offered(open, this.counts?.menu === open.key ? this.counts.n : null, this.showAll);
-      box.child(div().id("choices").w_full().max_h(170).overflow_y_scrollbar().child(h_flex().w_full().flex_wrap().gap(6)
+      const choices = div().id("choices").w_full();
+      if (some.length > 24) choices.h(170).overflow_y_scrollbar(); // a height, as for the list of views below
+      box.child(choices.child(h_flex().w_full().flex_wrap().gap(6)
         .children(some.map((o) => view.button(`choice-${o.i}`, o.label, (cx) => { this.menu = ""; views.put({ ...v, ...o.set }, cx); }, o.on, t)))
         .children(more ? [view.button("choices-all", "Show all", () => { this.showAll = true; }, false, t)] : [])));
     }
@@ -244,21 +246,28 @@ export class Shaping {
   }
 
   editor(out, t) {
-    const { view } = this, box = v_flex().id("edit-views").w_full().max_h(260).overflow_y_scrollbar().gap(6).px(10).py(6).bg(t.surface);
-    box.child(div().text_size(12).font_semibold().child("Views on this Mac"));
-    this.list.forEach((v, n) => {
-      const input = this.names.get(v.name), row = h_flex().w_full().gap(6).items_center();
-      row.child(input ? this.field(input) : div().flex_1().min_w(0).child(lib.clip(v.name, 60)));
-      if (n) row.child(view.button(`up-${n}`, "↑", (cx) => this.move(v, -1, cx), false, t));
-      if (n < this.list.length - 1) row.child(view.button(`down-${n}`, "↓", (cx) => this.move(v, 1, cx), false, t));
-      box.child(row.child(view.button(`delete-${n}`, "Delete", (cx) => this.remove(v, cx), false, t)));
-    });
+    const { view } = this, box = v_flex().id("edit-views").w_full().gap(6).px(10).py(6).bg(t.surface);
+    const head = (words) => box.child(div().text_size(12).font_semibold().child(words));
+    // The switches first, and only the list of views scrolls: below a long list they and Done were out of sight.
+    // Herdr's scrolling box takes its size from `h`, not from `max_h`: with a most alone it is cut off and never moves.
+    const saved = v_flex().id("saved-views").w_full().gap(6);
+    if (this.list.length > 4) saved.h(150).overflow_y_scrollbar();
+    head("Switches");
     const shows = (id, words, on) => view.button(id, words, (cx) => { view.asCards = on; view.save(); cx.notify(); }, !!view.asCards === on, t);
     box.child(h_flex().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("Show as")).child(shows("cards-off", "Lines", false)).child(shows("cards-on", "Cards", true)));
     const sessions = (id, words, on) => view.button(id, words, (cx) => view.showSessions(on, cx), !!view.listSessions === on, t);
     box.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("All live sessions")).child(sessions("sessions-off", "Off", false)).child(sessions("sessions-on", "On", true)));
     const once = (id, words, on) => view.button(id, words, (cx) => view.showPick(on, cx), !!view.pickOne === on, t);
     box.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("Pick a project once")).child(once("pick-off", "Off", false)).child(once("pick-on", "On", true)));
+    head("Views on this Mac");
+    this.list.forEach((v, n) => {
+      const input = this.names.get(v.name), row = h_flex().w_full().gap(6).items_center();
+      row.child(input ? this.field(input) : div().flex_1().min_w(0).child(lib.clip(v.name, 60)));
+      if (n) row.child(view.button(`up-${n}`, "↑", (cx) => this.move(v, -1, cx), false, t));
+      if (n < this.list.length - 1) row.child(view.button(`down-${n}`, "↓", (cx) => this.move(v, 1, cx), false, t));
+      saved.child(row.child(view.button(`delete-${n}`, "Delete", (cx) => this.remove(v, cx), false, t)));
+    });
+    box.child(saved);
     out.child(box.child(h_flex().child(view.button("edit-done", "Done", (cx) => this.rename(cx, true), true, t))));
   }
 }
