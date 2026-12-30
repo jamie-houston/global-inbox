@@ -8,10 +8,14 @@ import "./lib-view.js"; // what fits a view: `viewRules` (core/view.js)
 export const WORDS = [["topics", "Projects"], ["messages", "Messages"], ["mail", "Mail"]];
 /** The word on top for a kept or saved one. "needs" (Needs you) and "tasks" are both Projects now: everything on All projects, and its
  *  table of tasks. A page kept from before still says "needs" and "tasks". */
-export const wordOf = (w) => (w === "needs" ? "topics" : WORDS.some(([k]) => k === w) ? w : "topics");
+export const wordOf = (w, sessions = false) => (w === "needs" ? "topics" : words(sessions).some(([k]) => k === w) ? w : "topics");
+/** The words on top. "Sessions", after Projects, only with its switch on in Edit views. */
+export const SESSIONS_WORD = ["sessions", "Sessions"];
+export const words = (sessions) => (sessions ? [WORDS[0], SESSIONS_WORD, ...WORDS.slice(1)] : WORDS);
 
 /** One line under the words: what the picked one shows. */
 export const ABOUT = {
+  sessions: "Every session that is open: those that wait for you first, then those at work, then the idle ones.",
   tasks: "Every open task, yours and the agents', backlog included.",
   topics: "Projects by where they stand. All projects has what needs you now, and every task. A view shows a part of it: press it again for everything. Filter makes one.",
   messages: "What was said between you, your sessions and the agents in the last 30 days.",
@@ -158,10 +162,16 @@ function needLines(data, now) {
 
 // --- a session stopped at a question in its own window: Herdr's live list says which, nothing is recorded ---
 
+const terminalName = (t) => clip(String(t.name || t.title || t.labels?.role || "without a name").replace(/^[^\p{L}\p{N}]+/u, ""), 60);
 /** Of `terminals()`, the live ones that are blocked, a worker's too. */
 export const stoppedSessions = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && t.status === "blocked").map((t) => ({
-  address: t.address, name: clip(String(t.name || t.title || t.labels?.role || "without a name").replace(/^[^\p{L}\p{N}]+/u, ""), 60),
+  address: t.address, name: terminalName(t),
   label: t.labels?.project && t.labels.project !== "none" ? t.labels.project : "" }));
+
+const LIVE_STATE = { working: "works", blocked: "waits", error: "waits" }; // Herdr's status, read as `task-session` reads it; else idle
+/** Of `terminals()`, the live ones with an agent in them, for the list of all sessions. */
+export const liveAgents = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && (t.agent || t.status)).map((t) => ({ address: t.address,
+  state: LIVE_STATE[t.status] ?? "idle", name: t.agent && !t.agent.startsWith("claude") ? terminalName(t) : "a session with no name yet" })); // the record names Claude's, and may cover one
 
 /** The tasks a live session is labelled with. */
 export const labelledTasks = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && t.labels?.todoist).map((t) => t.labels.todoist);
@@ -1507,6 +1517,34 @@ function sessionRows(sessions, steps) {
     button: e.button ?? null, args: e.args ?? null, note: e.note ?? "" });
   const live = (e) => ["works", "waits", "idle"].includes(e.state);
   return { live: sessions.filter(live).map(row), earlier: sessions.filter((e) => !live(e)).map(row) };
+}
+
+const SESSION_GROUPS = [["waits", "Waits for you"], ["works", "Works"], ["idle", "Idle"]];
+
+/** Every open session once: {groups: [{name, rows}], waits}. Two readings, joined by window: the glance's `running` (the record, its names
+ *  covered) and `live` (`liveAgents`), whose state wins. A row's words and button are those of its project's page. One the record
+ *  hasn't read yet is "a session with no name yet" (another make of agent, which it never has, keeps Herdr's name), gone to by its window. In each group the longest first; where the two differ, since when isn't known. */
+export function sessionList(glance, live) {
+  const on = new Map(); // session id -> its entry on a project's page
+  for (const p of glance?.projects ?? []) {
+    for (const entry of p.sessions ?? []) if (!on.has(entry.id)) on.set(entry.id, { entry, project: p.project ?? "" });
+    for (const t of p.topics) for (const entry of t.sessions) if (!on.get(entry.id)?.topic) on.set(entry.id, { entry, project: p.project ?? "", topic: t.title || t.name, steps: t.steps });
+  }
+  const open = new Map((live ?? []).map((t) => [t.address, t])), used = new Set(), all = new Map();
+  for (const r of glance?.running ?? []) {
+    const here = r.at.map((a) => open.get(a)?.state).filter(Boolean); // it can be open in two windows
+    if (r.at.length && live && !here.length) continue; // its window has closed since the glance was read
+    for (const a of r.at) used.add(a);
+    const states = SESSION_GROUPS.map(([s]) => s), found = on.get(r.id);
+    const state = states.find((s) => here.includes(s)) ?? (states.includes(r.state) ? r.state : "idle");
+    const row = sessionRows([{ ...(found?.entry ?? r), state, private: r.private }], found?.steps ?? []).live[0];
+    all.set(r.id, { ...row, state, project: found?.project ?? r.project, topic: found?.topic, since: state === r.state && r.since ? r.since * 1000 : null });
+  }
+  for (const t of open.values()) if (!used.has(t.address)) all.set(t.address, { id: t.address, at: t.address, window: true, name: t.name,
+    state: t.state, on: t.state !== "idle", words: SESSION_WORDS[t.state], button: "Go to session", project: "", since: null });
+  const rows = [...all.values()].sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || a.name.localeCompare(b.name));
+  return { groups: SESSION_GROUPS.map(([state, name]) => ({ name, rows: rows.filter((x) => x.state === state) })).filter((g) => g.rows.length),
+    waits: rows.filter((x) => x.state === "waits").length };
 }
 
 export const PAGE_SHOWN = 10; // answers, or things that came out: the newest, and "N more"

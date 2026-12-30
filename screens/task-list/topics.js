@@ -112,7 +112,7 @@ export class Topics {
     if (open) return lib.clip(lib.topicOf(this.data, open)?.title ?? "Back", 40);
     if (pick) return lib.clip(lib.card(v.data, pick, null)?.title.split("\n")[0] ?? "Back", 40);
     if (sought) return "Search";
-    if (word !== "topics") return lib.WORDS.find(([w]) => w === word)[1];
+    if (word !== "topics") return lib.words(true).find(([w]) => w === word)[1];
     if (proj !== null) return this.side().rows[proj]?.name || proj;
     return v.narrow && !inside ? "Projects" : "All projects";
   }
@@ -913,14 +913,7 @@ export class Topics {
   sessions(box, key, { live, earlier }, loose) {
     const t = theme(), view = this.view;
     const line = (e) => {
-      view.placed.push(e.id);
-      const row = h_flex().flex_wrap().gap(10).items_center().px(10).py(3)
-        .child(div().flex_none().child(this.view.dot(e.on ? "green" : "ring")))
-        .child(div().flex_1().min_w(80).truncate().text_size(13).child(e.name))
-        .child(div().min_w(0).truncate().text_size(12).text_color(t.muted).child(e.words));
-      if (e.button) row.child(this.view.button(`session-${e.id}`, e.button, (cx) => this.run(e.args, cx)));
-      else if (e.note) row.child(div().flex_none().text_size(12).text_color(t.dim).child(e.note));
-      if (view.asCards && e.button && !e.private && !/^a private /.test(e.name)) row.mx(6).my(3).py(6).border(1).border_color(t.border).rounded(8);
+      const row = this.sessionLine(e, (cx) => this.run(e.args, cx));
       if (loose === undefined) return box.child(row);
       const picking = this.putting === `s:${e.id}`;
       row.child(this.view.button(`file-${e.id}`, "Put in a project", (cx) => { this.putting = picking ? null : `s:${e.id}`; cx.notify(); }, picking));
@@ -932,6 +925,41 @@ export class Topics {
     const fold = `earlier:${key}`, shown = this.folds.has(fold);
     if (shown) earlier.forEach(line);
     box.child(h_flex().px(10).pt(4).child(this.fold(`earlier-${key}`, fold, shown ? "Show less" : `${earlier.length} earlier`)));
+  }
+
+  /** One session of a list: its dot, name and words, and the button it has, which does `press`. */
+  sessionLine(e, press) {
+    const t = theme(), view = this.view;
+    view.placed.push(e.id);
+    const row = h_flex().flex_wrap().gap(10).items_center().px(10).py(3)
+      .child(div().flex_none().child(view.dot(e.on ? "green" : "ring")))
+      .child(div().flex_1().min_w(80).truncate().text_size(13).child(e.name))
+      .child(div().min_w(0).truncate().text_size(12).text_color(t.muted).child(e.words));
+    if (e.button) row.child(view.button(`session-${e.id}`, e.button, press));
+    else if (e.note) row.child(div().flex_none().text_size(12).text_color(t.dim).child(e.note));
+    if (view.asCards && e.button && !e.private && !/^a private /.test(e.name)) row.mx(6).my(3).py(6).border(1).border_color(t.border).rounded(8);
+    return row;
+  }
+
+  /** The word "Sessions": every open one, under how it stands. A press just after the list moved was aimed at what stood there before. */
+  drawSessions(root) {
+    const t = theme(), view = this.view, box = v_flex().id("all-sessions").flex_1().min_h(0).w_full().overflow_y_scrollbar().pb(10);
+    const words = (text) => div().px(10).py(6).text_size(12.5).text_color(t.dim).child(text);
+    if (!this.data) return root.child(box.child(words(this.error ? "" : "Loading…")));
+    const { groups } = view.allSessions;
+    if (!groups.length) box.child(words("No session is open."));
+    for (const g of groups) {
+      this.head(box, g.name);
+      for (const e of g.rows) {
+        const row = this.sessionLine(e, (cx) => {
+          if (Date.now() - view.shiftedAt < 500) return;
+          if (e.window) { if (view.liveSessions().live?.some((x) => x.address === e.at)) view.goWindow(e.at); } else this.run(e.args, cx);
+        });
+        const about = [e.project && lib.place(view.data ?? {}, e.project).project, e.topic ?? "on no topic", e.since && lib.ago(new Date(e.since).toISOString())].filter(Boolean).join(" · ");
+        box.child(row.gap_y(1).child(div().w_full().min_w(0).pl(18).text_size(12).text_color(t.dim).child(about)));
+      }
+    }
+    return root.child(box);
   }
 
   looseOne(box, key, back = true) {

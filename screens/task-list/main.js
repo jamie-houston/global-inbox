@@ -109,7 +109,8 @@ export default class NeedsMe extends View {
     this.savedView = JSON.stringify(was);
     this.last = shared(BOARD) ?? null;
     if (!checking()) {
-      this.word = lib.wordOf(was.word);
+      this.listSessions = !!was.sessions;
+      this.word = lib.wordOf(was.word, this.listSessions);
       this.pick = was.pick ?? null;
       if (was.talk) this.talk = { ...lib.TALK, ...was.talk };
       if (!["needs", "questions", "tasks"].includes(was.word)) { // a view kept on Needs you or Tasks opens All projects, whatever was picked before
@@ -245,13 +246,29 @@ export default class NeedsMe extends View {
   /** Which sessions are stopped at a question, and which tasks have a live one. */
   liveSessions() {
     const list = checking() ? this.herdrView?.terminals ?? [] : terminals();
-    return { stopped: lib.stoppedSessions(list), labelled: lib.labelledTasks(list) };
+    return { stopped: lib.stoppedSessions(list), labelled: lib.labelledTasks(list), ...(this.listSessions && { live: lib.liveAgents(list) }) };
   }
+
+  /** The switch of the list of all sessions, in Edit views. Off, nothing of it is read. */
+  showSessions(on, cx) {
+    this.listSessions = on;
+    if (this.data) {
+      const { live, ...rest } = this.data;
+      this.data = on ? { ...rest, ...this.liveSessions() } : rest;
+    }
+    if (!on && this.word === "sessions") this.word = "topics";
+    this.save();
+    cx.notify();
+  }
+
+  /** The list of all sessions, worked out once in a draw: the word on top counts in it. */
+  get allSessions() { return lib.perDraw("sessions.all", () => lib.sessionList(this.topics.data, this.data?.live)); }
 
   watchSessions(cx) {
     if (!window()?.visible || !this.data) return;
     const now = this.liveSessions();
-    if (JSON.stringify(now) === JSON.stringify({ stopped: this.data.stopped, labelled: this.data.labelled })) return;
+    const { stopped, labelled, live } = this.data;
+    if (JSON.stringify(now) === JSON.stringify({ stopped, labelled, ...(this.listSessions && { live }) })) return;
     this.data = { ...this.data, ...now };
     this.makeBoxes();
     this.settle(cx);
@@ -266,7 +283,8 @@ export default class NeedsMe extends View {
   }
 
   apply(s) {
-    this.word = lib.wordOf(s.word);
+    this.listSessions = !!s.sessions;
+    this.word = lib.wordOf(s.word, this.listSessions);
     this.alone = s.alone ?? false;
     lib.nameList(this.own = s.own ?? false);
     if (this.alone && this.word === "mail") this.word = "topics";
@@ -681,7 +699,7 @@ export default class NeedsMe extends View {
   save() {
     this.saveTyped();
     const added = this.added.filter((a) => !this.own || a.bad || !a.done); // on its own list by now: no second copy of the words, as `forget` doesn't reach it
-    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
     if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
   }
 
@@ -1173,10 +1191,10 @@ export default class NeedsMe extends View {
     const t = theme();
     const n = this.data ? lib.counts(this.data) : null; // Projects' number: all of them, whatever Messages is filtered to
     const bar = h_flex().flex_wrap().gap(6).items_center().px(10).pt(8).pb(4);
-    for (const [key, label] of lib.WORDS) {
+    for (const [key, label] of lib.words(this.listSessions)) {
       if (this.alone && key === "mail") continue;
       const on = !this.sought && this.word === key;
-      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "messages" ? label + ask.newWords(this.data) : key === "mail" ? this.mail.label : label; // only what waits for the user has a number
+      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "messages" ? label + ask.newWords(this.data) : key === "mail" ? this.mail.label : key === "sessions" && this.allSessions.waits ? `${label} ${this.allSessions.waits}` : label; // only what waits for the user has a number
       bar.child(div().id(`w-${key}`).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
         .bg(on ? t.selected : t.background).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.raised)).child(text)
         .on_click((_e, cx) => this.choose(key, cx)));
@@ -1875,6 +1893,12 @@ export default class NeedsMe extends View {
       return root.child(div().p(14).text_color(this.error ? t.blocked : t.dim).child(this.error ? `Can't read the queue: ${lib.plain(this.error, false)}` : "Loading…"));
     }
     const projects = this.word === "topics";
+    if (this.word === "sessions" && !this.sought) {
+      for (const [list, why] of [["the projects", this.topics.error], ["the lists", this.error]]) if (why) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh ${list}: ${lib.plain(why, false)}`));
+      this.placed.push(!!this.topics.error, !!this.error); // those lines move the list
+      if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
+      return this.topics.drawSessions(root);
+    }
     if (this.picking && this.word === "messages") root.child(this.whoseRow());
     const lost = this.word === "messages" ? lib.saidFailed(this.data) : lib.failedWords(this.data);
     if (lost) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(lost));

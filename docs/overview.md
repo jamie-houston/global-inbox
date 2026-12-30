@@ -42,6 +42,10 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 ![Overview with bigger cards: each thing with its buttons on it](pictures/overview-cards.png)
 
+**Which sessions are open?** **Edit views** has **All live sessions: Off or On**. On puts **Sessions** on top, after Projects, with the number that waits for you. Every open session is there once: those that wait for you, those at work, then the idle ones, in each the longest first. Each has its project, its topic and **Go to session**. A private one says no more than on its project's page. **Off** takes it away again.
+
+![Every open session in one list, those that wait first](pictures/overview-sessions.png)
+
 Six are there from the start:
 
 - **Waiting on me:** what needs an answer from you.

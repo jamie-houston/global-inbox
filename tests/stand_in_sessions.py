@@ -141,7 +141,7 @@ def running_now():
 
 
 def open_now():
-    return {t["sid"]: {"open": True, "elsewhere": None, "status": t["mood"]} for t in terminals()}
+    return {t["sid"]: {"open": True, "elsewhere": None, "status": t["mood"], "at": [t["address"]]} for t in terminals()}
 
 
 def folder_of(sid):
