@@ -1,5 +1,5 @@
 """What a question from Messages can see besides the notes: the task list and the main calendar, as two files in a folder that is there for one run.
-Titles are written by anybody, also strangers. What is held back is decided here and in `hermes/calendar-ahead.py`, nowhere else."""
+Titles are written by anybody, also strangers. What is held back is decided here and in the server's `calendar-ahead.py`, nowhere else."""
 import contextlib
 import datetime
 import json
@@ -67,7 +67,7 @@ def written(what, lines, out, now):
 
 def tasks(board, private, shut, now):
     """The open tasks as the phone's list has them. `private(item)`: does it name a private note? `shut`: the ids of those on a private topic.
-    A step has the title of the task `above` it in its own, so it is held back with that one, and when an older Hermes doesn't say which that is."""
+    A step has the title of the task `above` it in its own, so it is held back with that one, and when an older server doesn't say which that is."""
     columns, lines = {k: v for k, v in board["columns"].items() if k != "done"}, []
     every = [t for items in columns.values() for t in items]
     gone = {t["id"] for t in every if shut & {t["id"], *(t.get("above") or [])} or t.get("above_private")
