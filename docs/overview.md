@@ -195,6 +195,8 @@ The box on top takes a quick question: **Ask**. With a server it also has **Add 
 - What you asked on a topic, a project or a plan is here too: press it to go there.
 - Did a session end without answering? Then a card comes up with **Send again** and **No answer needed**.
 
+**Do you have a front desk,** one session that you talk to about all the others? It talks Dry unless you pick another: Plain, Warm, Dry or Short. Say "talk like Plain", type `task-session personality` to see all four, or write your own in `~/.config/gi/personality.md`. It counts from the desk's next start.
+
 ## Search
 
 ![Search: everything with the word in it](pictures/overview-search.png)
