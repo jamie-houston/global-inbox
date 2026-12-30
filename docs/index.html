@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Inbox</title>
+<meta name="description" content="One tab on your Mac for your AI sessions: what each is doing, what it needs from you, and what came out.">
+<style>
+:root{color-scheme:light;--ink:#15202d;--soft:#516072;--line:#d8e0e9;--pale:#eef4fb;--blue:#1b5fb8;--deep:#12243a;--red:#d9515c}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.in{max-width:1160px;margin:0 auto;padding:0 24px}
+a{color:var(--blue);text-underline-offset:3px}
+a:focus-visible,.scroll:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:12px;background:#fff;padding:8px 12px;z-index:9}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);z-index:5}
+header .in{display:flex;gap:28px;align-items:center;min-height:60px}
+.name{font-weight:700;color:var(--ink);text-decoration:none;flex:none}
+nav{scrollbar-width:none;display:flex;gap:22px;overflow-x:auto;flex:1;font-size:15px}
+nav a{color:var(--soft);text-decoration:none;flex:none;padding:10px 0}nav a:hover{color:var(--ink)}
+section{padding:80px 0}
+.pale{background:var(--pale)}
+h1,h2,h3{line-height:1.12;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,56px);max-width:19ch}
+h2{font-size:clamp(28px,3.6vw,40px)}
+h3{font-size:21px;letter-spacing:-.01em;line-height:1.3}
+p{margin:12px 0 0;max-width:68ch}
+.lede{font-size:20px;color:var(--soft);max-width:60ch;margin-top:20px}
+.under{color:var(--soft);max-width:64ch}
+.top{padding:72px 0 80px}
+.go{display:flex;flex-wrap:wrap;gap:14px;margin:28px 0 44px}
+.go a{padding:11px 20px;border-radius:8px;font-weight:600;text-decoration:none;border:1.5px solid var(--blue)}
+.go a:first-child{background:var(--blue);color:#fff}
+img{max-width:100%;height:auto;display:block}
+.full{display:block}
+.shot{border-radius:12px;border:1px solid #2c3541;background:#20242b;box-shadow:0 18px 44px rgba(18,36,58,.2)}
+figure{margin:0}figcaption{font-size:15px;color:var(--soft);margin-top:12px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin-top:36px}
+.three>*{border-top:3px solid var(--blue);padding-top:16px}
+.three.four{grid-template-columns:repeat(2,1fr)}
+.row{display:grid;grid-template-columns:5fr 8fr;gap:52px;align-items:center;margin-top:60px}
+.row.flip{grid-template-columns:8fr 5fr}.row.flip figure{order:-1}
+ol.way{list-style:none;counter-reset:n;padding:0;margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+ol.way li{counter-increment:n;background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;font-size:16px;line-height:1.5}
+ol.way li::before{content:counter(n);display:block;font-weight:700;color:var(--blue)}
+ol.way b{display:block}
+.way .you{border-color:var(--red)}.way .you::before{content:counter(n) " · you";color:#b5343f}
+.trip{margin-top:48px}
+.scroll{overflow-x:auto;margin-top:28px}
+table{border-collapse:collapse;width:100%;font-size:16px;min-width:600px}
+th,td{text-align:left;vertical-align:top;padding:13px 18px 13px 0;border-bottom:1px solid var(--line)}
+th{font-size:15px;color:var(--soft);font-weight:600}td:first-child{font-weight:600}
+code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:repeat(2,1fr);gap:30px 52px;margin:36px 0 0}
+dt{font-weight:700}dd{margin:4px 0 0}
+.tag{display:inline-block;background:#fdf0cf;color:#5d4300;border-radius:6px;padding:4px 12px;font-size:15px;font-weight:600;margin-top:16px}
+.phones{display:grid;grid-template-columns:repeat(2,minmax(0,250px));gap:28px}
+.phones .shot{border-radius:20px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:36px}
+.drawing svg{display:block;width:100%;min-width:680px;height:auto}
+.steps{padding-left:22px;margin:16px 0 0}.steps li{margin-top:10px;padding-left:4px}
+footer{background:var(--deep);color:#d5dfeb;padding:52px 0}
+footer a{color:#fff}footer ul{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-wrap:wrap;gap:12px 32px}
+footer p{color:#aebccd;font-size:15px}
+@media(max-width:820px){section{padding:56px 0}.top{padding:44px 0 56px}.three,.three.four,.two,dl,.row,.row.flip{grid-template-columns:1fr}.row{gap:22px;margin-top:48px}.row.flip figure{order:0}.three{gap:26px}header .in{gap:20px}}
+@media(max-width:500px){.in{padding:0 18px}.phones{gap:14px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">To the text</a>
+<header><div class="in">
+  <a class="name" href="#main">Global Inbox</a>
+  <nav aria-label="On this page">
+    <a href="#what">What it does</a><a href="#journeys">Journeys</a><a href="#server">With a server</a><a href="#for-you">Is it for you?</a><a href="#built">How it is built</a><a href="#try">Try it</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<div class="top"><div class="in">
+  <h1>View, manage and work with AI on anything from a task to an epic</h1>
+  <p class="lede">You press Start, and the AI plans and does the work. It asks its questions on a card, you press an answer, and you see what came out.</p>
+  <div class="go"><a href="#try">Try it</a><a href="https://github.com/jamie-houston/global-inbox">GitHub</a></div>
+  <figure>
+    <a class="full" href="pictures/overview-projects.png"><img class="shot" src="pictures/overview-projects.png" width="1770" height="1053" alt="The tab Overview. Left: three projects, two of which need you. Right: what waits for you, with one question open and two answers to press."></a>
+    <figcaption>The tab is called Overview. Everything in the pictures on this page is made up. Press a picture to see it in full.</figcaption>
+  </figure>
+</div></div>
+
+<section class="pale" aria-labelledby="h-why"><div class="in">
+  <h2 id="h-why">What it is for</h2>
+  <div class="three">
+    <div><h3>Several AI sessions at once</h3><p>One waits for an answer, one is done, one stopped. Here you see which is which, without going through the tabs.</p></div>
+    <div><h3>Work that takes days</h3><p>It goes on over many sessions. The steps, your answers and the results stay together, so a new session knows where the last one stopped.</p></div>
+    <div><h3>A say before it is built</h3><p>You read the plan first, change what isn't right, and approve it. The building starts after that.</p></div>
+  </div>
+</div></section>
+
+<section id="what" aria-labelledby="h-what"><div class="in">
+  <h2 id="h-what">What it does</h2>
+  <p class="under">A project holds topics. A topic is one thing being worked on, in one step or in many.</p>
+
+  <div class="row">
+    <div><h3>Every project on one page</h3><p>Each project shows its topics by where they stand: needs you, in progress, planned, waiting, done. Press a topic for its steps, or ask something about it without opening a session.</p></div>
+    <figure><a class="full" href="pictures/overview-project.png"><img class="shot" loading="lazy" src="pictures/overview-project.png" width="1770" height="1296" alt="A project's page: a box to write in, what needs you, and its topics."></a></figure>
+  </div>
+  <div class="row flip">
+    <div><h3>Plans you approve</h3><p>Read a plan part by part. Mark a part to change it or ask about it, pick between the choices, then approve. If you ask for changes only, you get a new version.</p></div>
+    <figure><a class="full" href="pictures/overview-plan.png"><img class="shot" loading="lazy" src="pictures/overview-plan.png" width="1770" height="1188" alt="A plan on a card, with buttons for each part and a choice to make."></a></figure>
+  </div>
+  <div class="row">
+    <div><h3>What came out</h3><p>Each session reports in plain words: what it did, and what is left. The topic keeps that beside its steps and your answers.</p></div>
+    <figure><a class="full" href="pictures/overview-topic.png"><img class="shot" loading="lazy" src="pictures/overview-topic.png" width="1770" height="1202" alt="A topic's page: where it stands, its steps, your answers and what came out."></a></figure>
+  </div>
+  <div class="three four" style="margin-top:72px">
+    <div><h3>Questions on a card</h3><p>Press an answer or type your own. Not sure yet? Discuss it first, or put it off. Pressed the wrong one? Undo is there for 4 seconds.</p></div>
+    <div><h3>Decisions</h3><p>What is decided on a project is in one file, by subject, one line each. A session is told to look there before it asks.</p></div>
+    <div><h3>Search and saved views</h3><p>Find a word in topics, questions, plans, messages and finished work. Keep a filter you use often as a button.</p></div>
+    <div><h3>Adapters for any data source</h3><p>An adapter brings in what you have elsewhere, such as issues, so you can link it to a topic and see how it stands. Two are there: GitHub, and a list of your own tasks. You can write one for any other source.</p></div>
+  </div>
+  <p style="margin-top:40px">There is also <code>gi</code>, for an agent that works alone: it gets a task and a copy of your code, and leaves what it made on a branch of its own. And once you turn it on, a page in your Mac's own browser shows what waits for you. You answer in Overview.</p>
+</div></section>
+
+<section id="journeys" class="pale" aria-labelledby="h-trips"><div class="in">
+  <h2 id="h-trips">Three journeys</h2>
+  <p class="under">All three are about a made-up recipe site. Red is where you come in.</p>
+
+  <div class="trip"><h3>A question on a card</h3>
+    <ol class="way">
+      <li><b>It is stuck</b>A session builds the search box. Should it look in your own notes too?</li>
+      <li><b>It asks</b>The question comes up as a card, with answers to press.</li>
+      <li class="you"><b>You press</b>“Only in the recipes”.</li>
+      <li><b>It goes on</b>Your answer is typed into the session's tab.</li>
+    </ol></div>
+
+  <div class="trip"><h3>From an idea to a result</h3>
+    <ol class="way">
+      <li class="you"><b>An idea</b>Type “Dark colors” in the project's box, press New topic, then Make a plan.</li>
+      <li class="you"><b>The plan</b>It comes on a card. You read it and approve.</li>
+      <li class="you"><b>The steps</b>The plan's parts become the topic's steps. With one, the session goes right on. With more, you start each.</li>
+      <li><b>What came out</b>Each session reports. With the last one closed, the topic is done.</li>
+      <li class="you"><b>Good?</b>Press OK, or put it back on the list.</li>
+    </ol>
+    <p><b>A task or an epic?</b> A task is a topic with one step. An epic is a topic with several steps, or a project with several topics. They work the same way.</p></div>
+
+  <div class="trip"><h3>One session stops, the next goes on</h3>
+    <ol class="way">
+      <li><b>It reports</b>“Finding a recipe by its name works. Left: find by ingredient.”</li>
+      <li class="you"><b>You close its tab</b>The step gets its tick within two minutes.</li>
+      <li class="you"><b>You start the next</b>The topic's page has the button.</li>
+      <li><b>It reads up</b>The new session gets the topic as it stands: the steps, your answers, what came out.</li>
+    </ol></div>
+</div></section>
+
+<section id="server" aria-labelledby="h-server"><div class="in">
+  <h2 id="h-server">Also there: tasks, mail and your phone</h2>
+  <span class="tag">Needs a server of your own</span>
+  <p>The code for these is in the same repository, but the installer sets up none of it. You need a server that is always on, and accounts of your own, such as Todoist and Gmail. A plain list of your own tasks works without a server, with <a href="#adapters">an adapter</a>. The owner's own settings and mail rules aren't included, so you write yours.</p>
+  <div class="two">
+    <figure><a class="full" href="pictures/home-tasks.png"><img class="shot" loading="lazy" src="pictures/home-tasks.png" width="1770" height="1053" alt="Overview with a table of tasks and one task open."></a><figcaption><b>Tasks</b> from Todoist, by where you are and how much time you have.</figcaption></figure>
+    <figure><a class="full" href="pictures/home-mail.png"><img class="shot" loading="lazy" src="pictures/home-mail.png" width="1770" height="1053" alt="Overview with the mail that needs a decision, and a suggestion for each."></a><figcaption><b>Mail</b> that needs you, with a suggestion for each.</figcaption></figure>
+  </div>
+  <div class="row">
+    <div><h3>The same on your phone</h3><p>See what waits, answer a question and approve a plan away from the Mac. If the Mac is asleep, your answer waits until it wakes.</p><p><a href="https://github.com/jamie-houston/global-inbox/blob/main/docs/at-home.md">More on tasks and mail</a>, and <a href="https://github.com/jamie-houston/global-inbox/blob/main/docs/phone.md">on the phone's page</a></p></div>
+    <div class="phones">
+      <a class="full" href="pictures/phone-projects.png"><img class="shot" loading="lazy" src="pictures/phone-projects.png" width="748" height="1520" alt="The phone's page: the list of projects."></a>
+      <a class="full" href="pictures/phone-question.png"><img class="shot" loading="lazy" src="pictures/phone-question.png" width="748" height="1520" alt="The phone's page: a question with its answers."></a>
+    </div>
+  </div>
+</div></section>
+
+<section id="for-you" class="pale" aria-labelledby="h-you"><div class="in">
+  <h2 id="h-you">Is it for you?</h2>
+  <dl>
+    <div><dt>What you need</dt><dd>A Mac with an Apple chip, <a href="https://herdr.dev">Herdr</a>, and Claude Code with an account that includes it.</dd></div>
+    <div><dt>Which AI?</dt><dd>It is meant to work with any AI, and it isn't there yet. Today the installer and the sessions need Claude Code. The agent that works alone runs on Claude, and with limits on Codex or Antigravity.</dd></div>
+    <div><dt>What it costs</dt><dd>Global Inbox is free, under the MIT license. Your sessions use your Claude plan. None starts by itself: you press a button first.</dd></div>
+    <div><dt>What leaves your Mac</dt><dd>Overview itself sends nothing. Claude sends what it reads to Anthropic, as in any Claude Code session.</dd></div>
+    <div><dt>What it reads and changes</dt><dd>It reads your notes folder and what Claude Code keeps of its sessions on this Mac. It adds one line to Claude's settings and one skill. One command takes it all off again, and your notes and answers stay.</dd></div>
+    <div><dt>What it doesn't guard</dt><dd>The cards are no lock. Claude Code's own permissions decide what a session may do, so a session that may change files can do so without a card.</dd></div>
+    <div><dt>What isn't there</dt><dd>Windows, Linux and Macs with an Intel chip. The installers of Apple's tools, Claude Code and Herdr weren't tried on a Mac that an employer manages.</dd></div>
+    <div><dt>Who helps</dt><dd>Nobody promises to. It is one person's own tool, shared as it is.</dd></div>
+  </dl>
+  <p style="margin-top:32px"><a href="https://github.com/jamie-houston/global-inbox#what-it-touches-on-your-mac">All that it touches on your Mac</a></p>
+</div></section>
+
+<section id="built" aria-labelledby="h-built"><div class="in">
+  <h2 id="h-built">How it is built</h2>
+  <p class="under">What is asked, answered and reported goes in one file, the record. Overview draws it.</p>
+  <div class="scroll drawing" tabindex="0" role="region" aria-label="Drawing of the parts">
+  <svg viewBox="0 0 1000 400" role="img" aria-labelledby="d-t" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif" font-size="16" fill="#15202d">
+    <title id="d-t">You press in Overview. Overview runs task-session, which writes to the record and opens and answers the sessions. Sessions ask and report through task-session. Overview draws the record. gi writes to the record too. Adapters bring in items from other sources, such as GitHub. Your notes folder holds projects, plans and decisions.</title>
+    <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#516072"/></marker></defs>
+    <g stroke-width="1.5">
+      <rect x="10" y="40" width="230" height="84" rx="12" fill="#1b5fb8"/>
+      <rect x="385" y="40" width="230" height="84" rx="12" fill="#eef4fb" stroke="#1b5fb8"/>
+      <rect x="760" y="40" width="230" height="84" rx="12" fill="#e9f5ec" stroke="#5d9c70"/>
+      <rect x="385" y="276" width="230" height="84" rx="12" fill="#fdf0cf" stroke="#c79a35"/>
+      <rect x="760" y="276" width="230" height="84" rx="12" fill="#e9f5ec" stroke="#5d9c70"/>
+      <rect x="760" y="158" width="230" height="84" rx="12" fill="#f3eefb" stroke="#8a6fc0"/>
+      <rect x="10" y="276" width="230" height="84" rx="12" fill="#fdf0cf" stroke="#c79a35"/>
+    </g>
+    <g text-anchor="middle" font-weight="650">
+      <text x="125" y="77" fill="#fff">Overview</text><text x="500" y="77">task-session</text><text x="875" y="77">AI sessions</text><text x="875" y="195">Adapters</text>
+      <text x="125" y="313">Your notes folder</text><text x="500" y="313">The record</text><text x="875" y="313">gi</text>
+    </g>
+    <g text-anchor="middle" font-size="14" fill="#435163">
+      <text x="125" y="101" fill="#dce9f9">what you see and press</text><text x="500" y="101">the command behind it</text><text x="875" y="101">tabs you can talk to</text><text x="875" y="219">GitHub, your tasks, any source</text>
+      <text x="125" y="337">projects, plans, decisions</text><text x="500" y="337">asked, answered, reported</text><text x="875" y="337">an agent that works alone</text>
+    </g>
+    <g stroke="#516072" stroke-width="1.7" fill="none" marker-end="url(#m)">
+      <path d="M244 82H380"/><path d="M620 68H755"/><path d="M755 98H620"/><path d="M500 128V271"/><path d="M755 318H620"/><path d="M430 272 212 129"/><path d="M125 272V129"/><path d="M755 200 596 129"/>
+    </g>
+    <g font-size="14" fill="#435163"><text x="312" y="70" text-anchor="middle">a press</text><text x="688" y="56" text-anchor="middle">start, answer</text><text x="688" y="120" text-anchor="middle">ask, report</text><text x="512" y="205">writes it down</text><text x="688" y="306" text-anchor="middle">writes</text><text x="340" y="190">draws it</text><text x="700" y="160">items</text><text x="112" y="205" text-anchor="end">reads</text></g>
+  </svg></div>
+  <p>Overview is a tab in Herdr, a terminal app. <code>gi</code> is started from Terminal, and its questions come up in Overview too. A skill, <code>overview</code>, tells a session how to ask and report.</p>
+
+  <h3 id="adapters" style="margin-top:56px">Adapters: any data source</h3>
+  <p>An adapter is one small program that says what is in a list of yours. Every adapter answers in the same shape, so the rest needn't know where an item came from. You name it in the settings, and say who may read what it brings: any agent, only you and Claude, or only you.</p>
+  <ul class="steps"><li><b>GitHub:</b> your issues and pull requests. It only reads.</li><li><b>Your own tasks:</b> a list in a file on your Mac, for whoever has no task app. Overview shows it, and you can add, change and finish tasks there.</li><li><b>Any other source:</b> write a program that answers the same few calls, in any language. <a href="https://github.com/jamie-houston/global-inbox/blob/main/core/sources.py">What it has to answer</a></li></ul>
+  <p>None is on until you name it. The AI agents of <code>gi</code> have adapters of their own, one file for each.</p>
+
+  <h3 style="margin-top:56px">What it keeps, and where</h3>
+  <div class="scroll" tabindex="0" role="region" aria-label="Table of what is kept where"><table>
+    <thead><tr><th>Thing</th><th>What it is</th><th>Where it lives</th></tr></thead>
+    <tbody>
+      <tr><td>Project</td><td>A note in a folder of its own</td><td>Your notes folder, under <code>areas/</code></td></tr>
+      <tr><td>Topic, step</td><td>One thing being worked on, and its parts</td><td>The record</td></tr>
+      <tr><td>Card, answer</td><td>A question or a plan, and what you pressed</td><td>The record</td></tr>
+      <tr><td>Report</td><td>What a session says came out, and what is left</td><td>The record</td></tr>
+      <tr><td>Plan</td><td>A note, and its text as it was on the card</td><td>Your notes folder, and the record</td></tr>
+      <tr><td>Item</td><td>An issue, a pull request or a task from a source</td><td>In its source. A topic keeps the link to it</td></tr>
+      <tr><td>Decision</td><td>One line that still counts</td><td><code>decisions.md</code> in the project's folder</td></tr>
+    </tbody></table></div>
+  <p>The record is one file on your Mac, <code>~/.local/state/gi/record.jsonl</code>. Lines are only added to it, and where each topic stands is worked out from it.</p>
+</div></section>
+
+<section id="try" class="pale" aria-labelledby="h-try"><div class="in">
+  <h2 id="h-try">Try it</h2>
+  <div class="two">
+    <div><h3>Four things to install</h3>
+      <ol class="steps"><li>Apple's command line tools</li><li>Claude Code, and sign in</li><li>Herdr</li><li>Global Inbox: get the folder and run its <code>install.sh</code></li></ol>
+      <p>The guide has each command, and what you should see after it.</p>
+      <div class="go" style="margin-bottom:0"><a href="https://github.com/jamie-houston/global-inbox#set-it-up">Open the guide</a></div></div>
+    <div><h3>Your first session: a cat poem</h3>
+      <ol class="steps"><li>In the project that is there already, make a topic: four lines about a cat.</li><li>Press Make a plan. A tab opens with Claude in it. Type <code>go</code> there.</li><li>A card asks: is the cat black or orange? Press one.</li><li>Read the plan and approve it.</li><li>The poem is there. Close the tab, and the topic is done.</li></ol>
+      <p><a href="https://github.com/jamie-houston/global-inbox#your-first-session">The same, press by press</a></p></div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="in">
+  <b>Read on</b>
+  <ul>
+    <li><a href="https://github.com/jamie-houston/global-inbox#readme">The guide</a></li>
+    <li><a href="https://github.com/jamie-houston/global-inbox/blob/main/docs/overview.md">Screen by screen</a></li>
+    <li><a href="https://github.com/jamie-houston/global-inbox/blob/main/docs/code.md">The code</a></li>
+    <li><a href="https://github.com/jamie-houston/global-inbox/blob/main/your-own-skills.md">Your own skills</a></li>
+    <li><a href="https://github.com/jamie-houston/global-inbox/blob/main/LICENSE">License: MIT</a></li>
+  </ul>
+  <p>Herdr and Claude Code are other people's, with terms of their own.</p>
+</div></footer>
+</body>
+</html>

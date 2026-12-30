@@ -4,6 +4,8 @@ One tab in [Herdr](https://herdr.dev) that shows your projects, what each Claude
 Overview. You press Start, a session asks its questions on a card, you press an answer, and you see what came out. Global Inbox keeps all of it in files on
 your Mac and has no server. What Claude reads goes to Anthropic, as in any Claude Code session.
 
+New here? [One page with pictures](https://jamie-houston.github.io/global-inbox/) shows what it does and who it is for.
+
 This repository holds all of the code. This page sets up the part that works on any Mac: the tab, its commands and the agent. What the rest is, and
 how to change the code, is in [docs/code.md](docs/code.md).
 
