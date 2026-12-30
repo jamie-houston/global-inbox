@@ -51,5 +51,9 @@ with tempfile.TemporaryDirectory() as root:
         todoist.wait()
     with open(f"{root}/dashboard/index.html", encoding="utf-8") as f:
         page = f.read()
+for n, wrote, made_up in ((0, "%A, %B %-d", "Wednesday, May 15"), (1, "%a %b %-d", "Thu May 16")):  # the day of `pictures_clock.mjs`
+    real = time.strftime(wrote, time.localtime(time.time() + n * 86400))
+    assert real in page, real
+    page = page.replace(real, made_up)
 # the practice Hermes has no calendar, jobs or backups: the pill on top would count them as errors, so it isn't shown
 print(page.replace("</head>", "<style>#status { display: none }</style></head>"))

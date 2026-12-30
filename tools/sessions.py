@@ -1,9 +1,10 @@
 """The sessions the user sits in: list, find, open, message, label and close one, and read what was said in it. The one file that runs `hc`
-and Herdr and reads what Claude keeps of its sessions. `task-session` uses it, and `speed-facts` for where the histories are.
+and Herdr and reads what Claude keeps of its sessions. What Devin keeps of its own is read by `sessions_devin.py`, only through this one. `task-session` uses it, and `speed-facts` for where the histories are.
 Another session app is another file with these functions: `tests/stand_in_sessions.py` is one, and `tests/test_sessions_swap.py` runs `task-session` on it.
 
 A terminal is a dict as `hc get` gives it: address, name, labels, argv (what it was started with), created_ms, parent, die_with_parent. What
-runs in it is asked with `state_of`, `pid_of` and `argv_of`. A session is known by its id, a UUID, and what was said in it by a path."""
+runs in it is asked with `state_of`, `pid_of` and `argv_of`. A session is known by its id, and what was said in it by a path. Claude's id is a
+UUID, chosen before it starts; Devin picks its own, such as `copper-college`."""
 import contextlib
 import datetime
 import glob
@@ -11,10 +12,15 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
+
+sys.path.insert(1, os.path.dirname(os.path.realpath(__file__)))
+import sessions_devin as devin
 
 SESSIONS = os.path.expanduser("~/.claude/sessions")  # a file for each Claude process
 PROJECTS = os.path.expanduser("~/.claude/projects")  # what was said, a file for each session
+UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 FOCUS = not os.environ.get("TASK_SESSION_NO_FOCUS")  # set it to test without moving the window
 
 
@@ -68,7 +74,8 @@ def argv_of(t):
 
 
 def runs_claude(t):
-    return os.path.basename((argv_of(t) or [""])[0]) == "claude"
+    """Is an AI's session in it, so that what is typed there is not run as a command?"""
+    return os.path.basename((argv_of(t) or [""])[0]) in ("claude", "devin")
 
 
 def label(address, *pairs):
@@ -160,6 +167,33 @@ def close_tab(terminal):
         run(["hc", "kill", terminal])
 
 
+# --- Devin's beside Claude's --------------------------------------------------
+
+def is_id(text):
+    """Could this be a session's id? Claude's, or Devin's."""
+    return bool(UUID.fullmatch(text) or devin.ID.fullmatch(text))
+
+
+def mine():
+    """The id of the Devin session this command runs in, or None: Claude gives its sessions theirs, Devin doesn't."""
+    return devin.mine()
+
+
+def trouble():
+    """Why the words of some sessions can't be read now, or None."""
+    return devin.trouble()
+
+
+def stamp(path):
+    """A number that changes when more is said there. OSError if it is gone."""
+    return devin.stamp(path) if path.startswith(devin.PATH) else os.stat(path).st_mtime_ns
+
+
+def changed(path):
+    """When more was said there last, in seconds. OSError if it is gone."""
+    return devin.changed(path) if path.startswith(devin.PATH) else os.path.getmtime(path)
+
+
 # --- which sessions run -----------------------------------------------------
 
 def alive(pid):
@@ -181,18 +215,19 @@ def running(sid):
             continue
         if d.get("sessionId") == sid and alive(d["pid"]):
             pids[d["pid"]] = d
+    pids.update(dict.fromkeys(devin.pids(sid, alive)))
     for t in terminals():
         if pid_of(t) in pids:
             return True, t
-        # just launched: claude has not registered itself yet
+        # just launched: it has not registered itself yet
         if sid in " ".join(t.get("argv") or []) and time.time() * 1000 - t["created_ms"] < 20000:
             return True, t
     return bool(pids), None
 
 
 def running_ids():
-    """{session id} of the Claude processes that are there."""
-    out = set()
+    """{session id} of the AI's processes that are there."""
+    out = devin.running_ids(alive)
     for path in glob.glob(f"{SESSIONS}/*.json"):
         try:
             d = json.loads(_read(path))
@@ -218,8 +253,8 @@ def being_written():
 
 
 def running_now():
-    """({session id: the pids that have it}, was there one that couldn't be read), of the Claude processes that are there."""
-    live, unsure = {}, False
+    """({session id: the pids that have it}, was there one that couldn't be read), of the processes that are there."""
+    live, unsure = devin.running_now(alive), False
     for f in glob.glob(f"{SESSIONS}/*.json"):
         try:
             d = json.loads(_read(f))
@@ -235,7 +270,7 @@ def running_now():
 
 def open_now():
     """Running sessions by id: `open` only if Herdr can show it, else `elsewhere` says where it is."""
-    live = []
+    live = devin.processes(alive)
     for f in glob.glob(f"{SESSIONS}/*.json"):
         try:
             d = json.loads(_read(f))
@@ -260,7 +295,7 @@ def open_now():
 
 def folder_of(sid):
     """The folder a running session was started in, or None."""
-    folder = None
+    folder = devin.folder_of(sid)
     for f in glob.glob(f"{SESSIONS}/*.json"):
         try:
             with open(f) as fh:
@@ -293,17 +328,21 @@ TASK_OPENING = re.compile(r"(?:^|\n)(?:Task (t[A-Za-z0-9]+)\. The text between|R
 
 
 def history(sid):
-    """The path of what was said in this session, or None."""
+    """Where what was said in this session is, or None. Claude's is a file; Devin's is in its database, so only this file's functions read either."""
+    if devin.ID.fullmatch(sid or "") and not UUID.fullmatch(sid):  # a UUID whose first part is all letters looks like both
+        return devin.history(sid)
     return next(iter(glob.glob(f"{PROJECTS}/*/{sid}.jsonl")), None)
 
 
 def histories(helpers=False):
     """The path of each saved session. `helpers`: those of the helpers they started too."""
-    return glob.glob(f"{PROJECTS}/**/*.jsonl", recursive=True) if helpers else glob.glob(f"{PROJECTS}/*/*.jsonl")
+    return (glob.glob(f"{PROJECTS}/**/*.jsonl", recursive=True) if helpers else glob.glob(f"{PROJECTS}/*/*.jsonl")) + devin.histories()
 
 
 def session_of(path):
     """Whose history it is; a helper's is that of the session that started it."""
+    if path.startswith(devin.PATH):
+        return devin.session_of(path)
     return path[len(PROJECTS) + 1:].split(os.sep)[1].removesuffix(".jsonl")
 
 
@@ -347,11 +386,18 @@ def typed_by(line):
     if d.get("type") == "user" and str(content).startswith("<bash-input>"):  # a `!` command
         return "own"
     words = said(d)
-    return ("hc" if words.startswith("<hc from=") else "own") if words else None
+    return sender(words) if words else None
+
+
+def sender(words):
+    return "hc" if words.startswith("<hc from=") else "own"
 
 
 def scan(path, start, vault, tops=("areas",)):
     """From byte `start` on: (touched private/, files under `tops` it edited, who typed in it)."""
+    if path.startswith(devin.PATH):
+        private, edited, words = devin.scan(path, start, vault, tops)
+        return private, edited, {sender(w) for w in words}
     private, edited, typed = False, set(), set()
     vault, tops = re.escape(vault.encode()), b"|".join(re.escape(t.encode()) for t in tops)
     with open(path, "rb") as f:
@@ -370,6 +416,9 @@ def scan(path, start, vault, tops=("areas",)):
 
 def read_session(path, vault, owner, old=None, tops=("areas",)):
     """The facts matching needs, from the start and end of a transcript."""
+    if path.startswith(devin.PATH):
+        found = devin.read(path, vault, tops)
+        return facts(vault=vault, owner=owner, **{**found, "typed": {sender(w) for w in found["typed"]}})
     size = os.path.getsize(path)
     cwd = entry = first = title = custom = last = None
     with open(path, "rb") as f:
@@ -395,13 +444,19 @@ def read_session(path, vault, owner, old=None, tops=("areas",)):
     if seen:
         private, edited = private or old["private"], edited | set(old["edited"])
         typed |= set(old["typed"])
+    return facts(os.path.basename(path).removesuffix(".jsonl"), cwd, size, local_time(last) if last else "", custom or title, custom,
+                 first, private, edited, typed, entry, vault, owner)
+
+
+def facts(sid, cwd, size, last, title, custom, first, private, edited, typed, entry, vault, owner):
+    """What `read_session` gives, from what was read."""
     first = first or ""
     command = COMMAND.search(first[:4000])
     opened = TASK_OPENING.search(first[:4000])
     note = re.search(r"\nProject note folder: (.+)", first)
     words = re.sub(r"<[^>]*>", " ", first).split()
-    return {"sid": os.path.basename(path).removesuffix(".jsonl"), "cwd": cwd or "", "size": size,
-            "last": local_time(last) if last else "", "title": custom or title or " ".join(words)[:80],
+    return {"sid": sid, "cwd": cwd or "", "size": size,
+            "last": last, "title": title or " ".join(words)[:80],
             "custom": custom, "private": private, "edited": sorted(edited), "typed": sorted(typed),
             "empty": not first,
             "command": command[1] if command else None,
@@ -420,11 +475,15 @@ def read_session(path, vault, owner, old=None, tops=("areas",)):
 def spot(sid):
     """(session, how long its transcript is now): what it gets next comes after that."""
     found = history(sid) if sid else None
+    if found and found.startswith(devin.PATH):
+        return sid, devin.size(found)
     return sid, os.path.getsize(found) if found else 0
 
 
 def heard(path, start, mark):
     """(did the words arrive, the session's first finished answer after them or None, when that was), from its transcript."""
+    if path.startswith(devin.PATH):
+        return devin.heard(path, start, mark)
     arrived, mark = False, " ".join(mark.split())
     with open(path, "rb") as f:
         f.seek(start)
@@ -448,6 +507,9 @@ def heard(path, start, mark):
 
 def edits(path, words):
     """(what it was given, its time stamp) for each Edit in this history. Not looked for in one that has none of these `words`."""
+    if path.startswith(devin.PATH):
+        yield from devin.edits(path, words)
+        return
     with open(path, "rb") as f:
         data = f.read()
     if not any(word.encode() in data for word in words):

@@ -11,6 +11,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 
+import { CLOCK } from "./pictures_clock.mjs"; // before the world, which reads the clock
 import { browser, goesWithMe, myTurn } from "./browser.mjs";
 import { cardsTried, mac, macBox, overOnes, phone, phoneBox, picking, sessionsShown, views } from "./pictures_world.mjs";
 
@@ -82,7 +83,7 @@ async function macs(names) {
   write("shared.json", { layout: "pictures", "frame.welcomed": "finished", "workspace.panels": [] });
   write("update-notes.json", { last_run: execFileSync("herdr-app", ["--version"], { encoding: "utf8" }).match(/\d+(\.\d+)+/)[0], presented: [] }); // or it says "Updated" over the picture
   write("settings.json", { zoom: 1, sounds: { enabled: false } });
-  let window = null, wide = 0;
+  let window = null, wide = 0, before = "";
   const close = async () => {
     if (!window) return;
     const it = window, gone = new Promise((r) => it.once("exit", r));
@@ -102,7 +103,8 @@ async function macs(names) {
       // Herdr's own word for "only draw": the panel then shows preview.js and runs nothing. One without the word gets its state in place of `init`
       const drawn = was.replace("import { checking, ", "const checking = () => true;\nimport { ");
       if (drawn === was && !how) throw new Error(`${panel}/main.js no longer takes \`checking\` first from herdr: mend this line`);
-      writeFileSync(main, how ? `import preview from "./preview.js";\n${drawn}\n${how}\n` : drawn);
+      writeFileSync(`${app}/mods/${name}/clock.js`, CLOCK);
+      writeFileSync(main, `import "./clock.js";\n${how ? `import preview from "./preview.js";\n${drawn}\n${how}\n` : drawn}`);
       writeFileSync(`${app}/mods/${name}/preview.js`, `export default ${q(state())};\n`);
       write("layouts/pictures.json", { id: "root", type: "column", titlebar: "none", theme: "atom-one-dark", children: [{ id: "it", type: "block", content: { mod: name } }] });
       if (width !== wide) { // A window for each width; the next picture of that width only changes what is in it
@@ -117,7 +119,14 @@ async function macs(names) {
       for (let i = 0; i < 8 && !wrong; i++) wrong = await sleep(500).then(errors); // busy with a slow draw
       if (!wrong) throw new Error("its window didn't open");
       if (wrong.length) throw new Error(`${name}: ${q(wrong)}`);
-      await herdr("shot", `${home}/${name}.png`);
+      let shot = before;
+      for (let i = 0; i < 12 && shot === before; i++) { // a slow draw still shows the picture before
+        if (i) await sleep(500);
+        await herdr("shot", `${home}/${name}.png`);
+        shot = readFileSync(`${home}/${name}.png`, "base64");
+      }
+      if (shot === before) throw new Error(`${name}: its window still shows the picture before`);
+      before = shot;
       save(name, `${home}/${name}.png`, width * 1.5, `${Math.round((100 * height) / TALL)}%`);
     }
   } finally {
@@ -165,6 +174,8 @@ async function phones(names) {
       if (out.exceptionDetails) throw new Error(out.exceptionDetails.exception?.description ?? out.exceptionDetails.text);
       return out.result.value;
     };
+    await call("Page.enable");
+    await call("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
     const size = (height) => call("Emulation.setDeviceMetricsOverride", { width: 374, height, deviceScaleFactor: 2, mobile: true });
     const shoot = async (name) => {
       const { data } = await call("Page.captureScreenshot", { format: "png" });

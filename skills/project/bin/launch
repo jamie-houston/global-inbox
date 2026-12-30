@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""launch KIND [claude options...]: start claude with that kind's model, effort and cache time.
+"""launch KIND [claude options...]: start claude with that kind's model, effort and cache time. With `session_agent` "devin" in the settings,
+or to reopen a Devin session, the kinds a person steers start Devin instead, with only the session and the first message (`--agent` names one).
 launch --list prints the list. --model or --effort given by the caller wins. --topic NAME puts the session on a topic
 (`task-session topics`); a new name also needs --about "what it is". --step N|plan|review|release|check says which step it does; without it `plan` does Plan,
 `review` does Review and `deploy` and `publish` Release once every chunk is done, `impl`, `task` and `unattended` the next one that isn't done, the others none. A
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from functools import partial
 
 # The one list: kind -> (model, effort, main conversation's cache time, what for)
 KINDS = {
@@ -101,6 +103,9 @@ def command(kind, args, env, dispatched=False):
     env.pop("ENABLE_PROMPT_CACHING_1H", None)
     if env.get(WINDOW_VAR) == str(COMPACT_WINDOW):  # a lane's, not somebody's own choice
         del env[WINDOW_VAR]
+    if "CHISEL_SESSION_DB" in env or "DEVIN_TRACEPARENT" in env:  # started from a Devin session: its marks aren't this one's
+        for name in (*DEVIN_MARKS, "AI_AGENT"):
+            env.pop(name, None)
     env.pop("GI_DISPATCHED", None)
     if dispatched:  # `task-session main` is refused in it
         env["GI_DISPATCHED"] = "1"
@@ -293,6 +298,51 @@ def join_topic(found, project, private, kind, dispatched=False):
     return name, step or None
 
 
+# the kinds that a person or Overview starts and steers, which Devin can be. The front desk, the reading runs and `unattended` are Claude's.
+DEVIN_KINDS = ("plan", "impl", "review", "deploy", "docs", "publish", "task", "hand")
+UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")  # Claude's session ids; Devin's are words
+# what marks one AI's session, and so must not reach the other's when one starts the other
+CLAUDE_MARKS = ("CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "AI_AGENT")
+DEVIN_MARKS = ("CHISEL_SESSION_DB", "DEVIN_TRACEPARENT", "DEVIN_PROJECT_DIR")
+
+
+def resumed_id(args):
+    """The id of the session to reopen, or None."""
+    options = args[:args.index("--")] if "--" in args else args
+    for i, a in enumerate(options):
+        name, eq, value = a.partition("=")
+        if name in ("-r", "--resume"):
+            return value if eq else next(iter(options[i + 1:i + 2]), None)
+    return None
+
+
+def agent(kind, args, chosen=None):
+    """claude or devin. A session that is reopened says itself by its id; else `--agent`, else the setting `session_agent`."""
+    sid = resumed_id(args)
+    if sid:
+        return "claude" if UUID.fullmatch(sid) or kind not in DEVIN_KINDS else "devin"
+    if kind not in DEVIN_KINDS:
+        return "claude"
+    name = chosen or settings() and settings().get("session_agent") or "claude"
+    if name not in ("claude", "devin"):
+        sys.exit(f"launch: `session_agent` in {settings().file()} is {name!r}: give claude or devin")
+    return name
+
+
+def devin_command(args, env, dispatched=False):
+    """The argv and environment to start Devin with. It takes the session to reopen and the first message, and nothing of Claude's options:
+    model and permissions are what the person set in Devin, and it picks a new session's id itself."""
+    env = {k: v for k, v in env.items() if k not in CLAUDE_MARKS and not k.startswith("CLAUDE_CODE_")}
+    for name in DEVIN_MARKS:  # of the session that started this one; it gets its own
+        env.pop(name, None)
+    env.pop("GI_DISPATCHED", None)
+    env.pop("GI_READS_ONLY", None)
+    if dispatched:
+        env["GI_DISPATCHED"] = "1"
+    sid, words = resumed_id(args), args[args.index("--"):] if "--" in args else []
+    return ["devin", *(["--resume", sid] if sid else []), *words], env
+
+
 def identity(kind, args, known):
     """(args without --project/--role, the GI_* variables): who this session is, read by the SessionStart hook.
     --project LABEL must be `none` or a known label; with none given a session is `none`, except `hand`, which leaves it to the hook
@@ -315,6 +365,7 @@ def main(argv):
     if not argv or argv[0] not in KINDS:
         sys.exit(f"usage: launch {{{'|'.join(KINDS)}}} [claude options], or launch --list")
     args, about = own_options(argv[1:], ("--topic", "--about", "--step"))
+    args, chosen = own_options(args, ("--agent",))
     args, who = identity(argv[0], args, labels() or None)
     options = args[:args.index("--")] if "--" in args else args
     dispatched, may = "--dispatched" in options, "--private" in options
@@ -322,6 +373,8 @@ def main(argv):
         if given:
             args.remove(flag)
     if may:
+        if agent(argv[0], args, chosen.get("agent")) == "devin":  # no guard holds it, so nothing private is for it
+            sys.exit("launch: --private is for a Claude session: start a new one with --agent claude")
         who["GI_PRIVATE"] = "1"
     if about.get("topic"):
         who["GI_TOPIC"], step = join_topic(about, who.get("GI_PROJECT", "none"), may, argv[0], dispatched)
@@ -331,14 +384,16 @@ def main(argv):
         sys.exit("launch: --step is a step of a topic: add --topic NAME")
     elif dispatched and not any(a.split("=", 1)[0] in RESUME for a in options):
         sys.exit('launch: say what it works on: --topic "NAME", and --about "what it is" if that is new (task-session topics lists them)')
-    cmd, env = command(argv[0], args, dict(os.environ, **who), dispatched)
+    ai = agent(argv[0], args, chosen.get("agent"))
+    cmd, env = (devin_command if ai == "devin" else partial(command, argv[0]))(args, dict(os.environ, **who), dispatched)
     for name in ("GI_PROJECT", "GI_ROLE", "GI_TOPIC", "GI_STEP", "GI_PRIVATE"):  # inherited from the session that started this one, they would be its own
         if name not in who:
             env.pop(name, None)
-    own = pin(args, env, kind=argv[0])
-    if own and argv[0] not in (*READS_ONLY, "unattended"):  # nobody is there to see what that one does with it; first, so the option after it ends this variadic one
-        own = project_server(env) + own
-    cmd[1:1] = own
+    if ai == "claude":
+        own = pin(args, env, kind=argv[0])
+        if own and argv[0] not in (*READS_ONLY, "unattended"):  # nobody is there to see what that one does with it; first, so the option after it ends this variadic one
+            own = project_server(env) + own
+        cmd[1:1] = own
     os.execvpe(cmd[0], cmd, env)
 
 

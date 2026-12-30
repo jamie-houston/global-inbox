@@ -7,13 +7,27 @@ OTHERS = ("CODEX_THREAD_ID", "CURSOR_AGENT", "ANTIGRAVITY_CONVERSATION_ID", "GI_
 HERDR = "/Herdr.app/Contents/MacOS/Herdr"  # it runs the panels; the terminals, and so all agents, are under `herdr-core`, a program of its own
 
 
+DEVIN = ("CHISEL_SESSION_DB", "DEVIN_TRACEPARENT", "DEVIN_PROJECT_DIR")  # what Devin sets for its commands and hooks, beside AI_AGENT
+
+
+def devin_marks():
+    """Is a Devin session somewhere above this command?"""
+    return os.environ.get("AI_AGENT", "").startswith("devin") or any(k in os.environ for k in DEVIN)
+
+
+def devin():
+    """Is it a Devin session's own command? Devin keeps an `AI_AGENT` and Claude's marks that it was started with, so those speak first."""
+    named = os.environ.get("AI_AGENT", "")
+    return named.startswith("devin") or "CLAUDECODE" not in os.environ and devin_marks()
+
+
 def inside():
-    """Is this command being run by a Claude session, not typed by a person?"""
-    return "CLAUDECODE" in os.environ
+    """Is this command being run by a Claude or Devin session, not typed by a person?"""
+    return "CLAUDECODE" in os.environ or devin_marks()
 
 
 def typed():
-    """Surely a person at a keyboard: a terminal, and no Claude session."""
+    """Surely a person at a keyboard: a terminal, and no Claude or Devin session."""
     return sys.stdin.isatty() and not inside()
 
 
