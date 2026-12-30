@@ -58,7 +58,7 @@ async function tab(h, { rail = true, sessions = false, pick = null, view = {}, h
   await p.read();
   return p;
 }
-const strip = (p) => p.ids().filter((id) => id.startsWith("rail-") && !["rail-list", "rail-edit", "rail-off", "rail-on"].includes(id)) // off, on: the switch in Edit views
+const strip = (p) => p.ids().filter((id) => id.startsWith("rail-") && !["rail-off", "rail-on"].includes(id)) // off, on: the switch in Edit views
   .filter((id) => id !== "rail").map((id) => id.slice(5));
 const lit = (p) => strip(p).filter((k) => p.find(`rail-${k}`).weight === "semibold");
 const press = async (p, key) => { p.ids(); p.view.railMoved = 0; p.click(`rail-${key}`); await p.settle(); };
@@ -73,7 +73,7 @@ test("without the file the starting row, with Tasks as the name; with the switch
   const h = home(), p = await tab(h);
   assert.deepEqual(strip(p), FIXED);
   assert.ok(words(p.find("rail-tasks")).includes("Tasks"));
-  assert.ok(p.ids().includes("rail-edit"));
+  assert.ok(p.ids().includes("strip-edit"));
   assert.equal(existsSync(h.file), false);
   h.ok("buttons", "--add", "Asks");
   const off = await tab(h, { rail: false });
@@ -200,7 +200,7 @@ test("what gi does shows at the next reading", async () => {
 
 test("Edit adds, moves and takes off, each with Undo, and gi buttons shows the same", async () => {
   const h = home(), p = await tab(h, { view: { word: "messages" } });
-  await click(p, "rail-edit");
+  await click(p, "strip-edit");
   assert.deepEqual(lit(p), ["topics"]);
   const same = () => assert.deepEqual(strip(p).map((k) => k.replace("view:", "")), h.row().filter((k) => k !== "sessions")); // All live sessions is off
   const undo = async (was) => { await click(p, "shape-undo"); assert.deepEqual(h.row(), was); same(); };
@@ -229,7 +229,7 @@ test("Back to the starting buttons: the row as at the start, every view still th
   const h = home();
   h.ok("buttons", "Overview", "Questions", "Asks");
   const p = await tab(h);
-  await click(p, "rail-edit");
+  await click(p, "strip-edit");
   const views = h.views();
   await click(p, "buttons-reset");
   assert.deepEqual([strip(p), existsSync(h.file), h.views()], [FIXED, false, views]);
@@ -242,7 +242,7 @@ test("a view deleted or renamed in Edit views takes its button along, and Undo b
   const h = home();
   h.ok("buttons", "--add", "Asks", "--place", "2");
   const p = await tab(h);
-  await click(p, "rail-edit");
+  await click(p, "strip-edit");
   await click(p, "part-views");
   await click(p, "delete-0");
   assert.deepEqual(strip(p), FIXED);
@@ -281,7 +281,7 @@ test("a file that doesn't read: the starting row, said on screen, and Edit doesn
   const p = await tab(h);
   assert.deepEqual(strip(p), FIXED);
   assert.ok(p.text().includes("Can't read your buttons"), p.text());
-  await click(p, "rail-edit");
+  await click(p, "strip-edit");
   await click(p, "offer-view:Asks");
   assert.ok(p.text().includes("doesn't read"));
 });
@@ -301,10 +301,10 @@ test("1, 12 and 30 buttons with long and wide names: the strip scrolls, Edit sta
     const p = await tab(h);
     assert.equal(strip(p).length, count);
     const inside = [], walk = (n) => { if (n?.id_) inside.push(n.id_); for (const k of n?.kids ?? []) walk(k); };
-    walk(p.find("rail-list"));
-    assert.equal(inside.includes("rail-edit"), false);
-    assert.ok(p.ids().includes("rail-edit"));
-    const list = p.find("rail-list");
+    walk(p.find("strip-list"));
+    assert.equal(inside.includes("strip-edit"), false);
+    assert.ok(p.ids().includes("strip-edit"));
+    const list = p.find("strip-list");
     assert.ok("min_w" in list === false);
     const started = performance.now();
     p.ids();

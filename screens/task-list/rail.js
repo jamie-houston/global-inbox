@@ -130,7 +130,7 @@ export function draw(view, content) {
   const t = theme(), on = lit(view), list = buttons(view), keys = list.map(([k]) => k).join("\n");
   if (view.railKeys !== undefined && view.railKeys !== keys) view.railMoved = Date.now(); // a press just then may have been meant for another
   view.railKeys = keys;
-  const rows = v_flex().id("rail-list").w_full().flex_1().min_h(0).gap(4).overflow_y_scroll();
+  const rows = v_flex().id("strip-list").w_full().flex_1().min_h(0).gap(4).overflow_y_scroll();
   const line = (words) => h_flex().w_full().flex_none().justify_center().overflow_hidden().child(div().min_w(0).truncate().child(words));
   for (const [key, name] of list) {
     const n = number(view, key), lights = key === on;
@@ -142,7 +142,7 @@ export function draw(view, content) {
     if (lights) b.font_semibold();
     rows.child(b);
   }
-  const edit = h_flex().id("rail-edit").w_full().h(28).flex_none().justify_center().items_center().rounded(6).cursor_pointer().text_size(10.5).text_color(t.dim)
+  const edit = h_flex().id("strip-edit").w_full().h(28).flex_none().justify_center().items_center().rounded(6).cursor_pointer().text_size(10.5).text_color(t.dim)
     .hover((s) => s.bg(t.raised)).child("Edit").on_click((e, cx) => { if (!(e?.click_count > 1)) view.editButtons(cx); });
   const strip = v_flex().id("rail").w(58).flex_none().h_full().pt(8).pb(6).px(3).gap(4).border_r(1).border_color(t.border).child(rows).child(edit);
   return h_flex().size_full().bg(t.background).text_color(t.foreground).child(strip).child(v_flex().flex_1().min_w(0).h_full().child(content));
