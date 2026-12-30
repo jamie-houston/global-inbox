@@ -300,6 +300,8 @@ def change(a, found, told):
             sys.exit(f"Nothing was changed: {e}")
         if seen.state == "gone" or seen.out(place) is None or "state" not in seen.out(place):
             sys.exit("Nothing was changed: there is no such item, or it isn't shown to you")
+        if seen.kind != "task":  # `sessions` is about the user's own tasks: an issue is closed by the user alone
+            sys.exit(MAY_NOT)
     value = {"add": lambda: {**values(a.fields), "title": a.title}, "change": lambda: values(a.fields), "done": lambda: values(a.fields) or None,
              "restore": lambda: os.path.abspath(a.file)}.get(what, lambda: None)()
     if what == "done" and value and set(value) != {"reason"}:

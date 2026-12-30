@@ -4,7 +4,7 @@
 `keep`: a personal one may have a copy in a file; an open one always has, a private one never. `env`: variables it gets besides HOME, PATH, LANG and SOURCE,
 its own name here. The name is the front of every id, so it stays as it is once used.
 `read_only`: nothing is changed there, whatever the program could do.
-`sessions`: what a session may change there when its user asked for it: `add`, `done` or both. Nothing without it, and never anything else.
+`sessions`: what a session may change there when its user asked for it: `add`, `done` or both. Nothing without it, never anything else, and only tasks: no issue.
 
 The calls, each a start of the program that prints JSON:
   about          {"kinds": […], "can": {…}, "every": minutes, "level": a stricter one, "needs": [programs it runs]}: the last three only if it wants them

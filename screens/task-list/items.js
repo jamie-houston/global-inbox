@@ -41,7 +41,8 @@ export function pressSaid(press, r) {
   let got = null;
   try { got = JSON.parse(r.stdout); } catch { /* it gave no answer of its own */ }
   if (got?.outcome === "done") return { words: press.what === "done" ? "Closed." : "Reopened.", bad: false, undo: got.undo ? { ref: press.ref, ...got.undo } : undefined };
-  if (got && got.outcome !== "unsure") return { words: `Nothing was changed: ${NOTHING[got.outcome] ?? got.why ?? "it can't be done"}.`, bad: true };
+  const other = got?.outcome === "surely not sent" && got.why && got.why !== "not reachable" ? got.why : ""; // such as "not signed in"
+  if (got && got.outcome !== "unsure") return { words: `Nothing was changed: ${other || (NOTHING[got.outcome] ?? got.why ?? "it can't be done")}.`, bad: true };
   const own = String(r?.stderr ?? "").trim(); // `items` stopped before it sent anything
   return { words: !got && own.startsWith("Nothing was changed") ? own.split("\n")[0] : UNSURE, bad: true };
 }

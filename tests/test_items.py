@@ -734,6 +734,8 @@ if query.startswith("mutation"):
         sys.exit(1)
     if how == "slow":
         time.sleep(3)
+    if how == "full":  # nothing more can be written beside it
+        os.chmod(home + "/.local/state/gi/presses", 0o500)
     answer({"closeIssue" if closes else "reopenIssue": {"issue": node}})
 if hub.get("away"):
     print("error connecting to api.github.com", file=sys.stderr)
@@ -1066,6 +1068,24 @@ class GitHub(Home):
         got = json.loads(self.items("done", "github:example/garden#3", "--json", who="person", code=1))
         self.assertEqual((got["outcome"], got["item"]["state"], got["undo"], len(self.changes())), ("unsure", "done", None, 1))
 
+    def test_done_at_github_is_said_also_when_the_record_of_it_cannot_be_kept(self):
+        self.hub(send="full")
+        got = self.change()
+        self.assertEqual((got["outcome"], got["undo"]["what"], self.there()["state"]), ("done", "reopen", "CLOSED"))
+        os.chmod(f"{self.home}/.local/state/gi/presses", 0o700)
+        self.change(press="press-1")
+        self.assertEqual(len(self.changes()), 1)
+
+    def test_an_answer_with_the_issue_as_it_was_is_no_proof(self):
+        self.hub(send={"data": {"closeIssue": {"issue": issue(3)}}})
+        self.change(code=1)
+
+    def test_one_closed_as_a_duplicate_gets_no_undo_that_would_close_it_as_something_else(self):
+        self.hub(issue(3, id="I_made_up", state="CLOSED", stateReason="DUPLICATE"))
+        got = self.change("reopen")
+        self.assertEqual((got["outcome"], got["undo"]), ("done", None))
+        self.assertIsNone(self.change("reopen")["undo"])
+
     def test_a_session_is_refused(self):
         self.hub()
         self.github()
@@ -1073,7 +1093,8 @@ class GitHub(Home):
             for what in ("done", "reopen"):
                 self.assertIn("Nothing was changed", self.items(what, "github:example/garden#3", who=who, code=1, both=True))
         self.assertEqual(self.changes(), [])
-        self.github(sessions=["done"])  # what the owner allows by the setting, and nothing more
+        self.github(sessions=["add", "done"])  # that is for the user's own tasks, and an issue is none
+        self.assertIn("Nothing was changed", self.items("done", "github:example/garden#3", who="session", code=1, both=True))
         self.items("reopen", "github:example/garden#3", who="session", code=1, both=True)
         self.items("done", "github:example/garden#3", who="agent", code=1, both=True)
         self.assertEqual(self.changes(), [])

@@ -105,6 +105,8 @@ test("each outcome is said, and only a done one can be undone", () => {
     assert.match(got.words, words, outcome);
     assert.deepEqual([got.bad, got.undo], [true, undefined], outcome);
   }
+  assert.equal(said({ outcome: "surely not sent", why: "not signed in" }).words, "Nothing was changed: not signed in.");
+  assert.equal(said({ outcome: "surely not sent", why: "not reachable" }).words, "Nothing was changed: it couldn't be reached.");
   assert.match(pressSaid({ what: "done" }, { code: 1, stdout: "", stderr: "Nothing was changed: there is no such source\n" }).words, /no such source/);
   for (const r of [{ code: 1, stdout: "", stderr: "Traceback" }, { code: null, stdout: "half {", stderr: "" }, undefined])
     assert.match(pressSaid({ what: "done" }, r).words, /^It isn't known/);

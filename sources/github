@@ -253,9 +253,13 @@ def change(ref, what):
                 save()
                 return said("not possible", "GitHub refused it: " + ", ".join(sorted(kinds)))
             ends(1, "GitHub didn't say what it did")
-        undo = {"what": "reopen" if what == "done" else "done", "value": was, "version": after["updatedAt"]}
+        if after["state"] != target:
+            ends(1, "GitHub gave the issue as it was")
+        undo = None if what == "reopen" and node.get("stateReason") == "DUPLICATE" else {  # of which one it was a duplicate isn't known here, so it can't be put back
+            "what": "reopen" if what == "done" else "done", "value": was, "version": after["updatedAt"]}
         kept[press]["undo"] = undo
-        save()
+        with contextlib.suppress(SystemExit):  # it is done, also when that can't be written down: the press itself was, before it was sent
+            save()
         return said("done", node=after, undo=undo)
 
 

@@ -390,6 +390,12 @@ class Who(Local):
         self.items("done", "garden:1", who="session", code=1)  # it is asked, and this source has no answer to it
         self.assertEqual(self.asked("change"), [["change", "garden:1", "done"]])
 
+    def test_a_session_closes_no_issue_whatever_the_setting_says(self):
+        gives = {"kinds": ["task", "issue"], "can": {"done": None}}
+        self.source("garden", read={"garden:1": item(1, kind="issue")}, about={"gives": gives}, sessions=["add", "done"])
+        self.assertIn("The user does this", self.items("done", "garden:1", who="session", code=1, both=True))
+        self.assertEqual(self.asked("change"), [])
+
     def test_a_session_adds_and_finishes_where_the_setting_says_so_and_nothing_else(self):
         ref = self.add("Mine")
         said = self.items("add", "Call on Friday", who="session")
