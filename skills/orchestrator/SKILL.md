@@ -207,6 +207,7 @@ without `--dispatched`, in its own tab, and say which. A quick question stays he
 ## The owner wants a view
 
 "Make me a view of …", or a change to one: `gi view --help`, make it, say its name and where it shows. Don't ask where.
+A button at the left of Overview, for a view or a list: `gi buttons` (`--add NAME --place N`, `--take-off NAME`, `--reset`).
 
 ## On the phone: ask in chat, by number
 
