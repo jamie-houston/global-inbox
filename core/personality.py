@@ -112,7 +112,7 @@ def first_say(told, name, owner):
         return ""
     others = ", ".join(n.capitalize() for n in NAMES if n != name)
     now = f"the {name.capitalize()} personality" if name else "their own text"
-    return (f"In your first reply of this session, tell {owner} once, in a line or two: the way you talk is {now}. To change it they can say "
+    return (f"In your first reply of this session, after any bad news, tell {owner} once, in a line or two: the way you talk is {now}. To change it they can say "
             f'"talk like {"Plain" if name != "plain" else "Dry"}" ({others}), type `task-session personality`, or write their own in {short(file())}. '
             "It counts from your next start.")
 
