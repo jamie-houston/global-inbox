@@ -136,7 +136,7 @@ class Said:
 
 
 def thread(m):
-    """The card it was said on: by its key, or, on the hub, which never gets that, by the id it has there. Of Not right the report, or the topic, it was said of."""
+    """The card it was said on: by its key, or, on the hub, which gets that of a task only, by the id it has there. Of Not right the report, or the topic, it was said of."""
     return m.get("key") or m.get("card") or m.get("on_report")
 
 
@@ -174,7 +174,7 @@ def fold(events):
     """Every message, oldest first, with what became of it."""
     out = {}
     for e in events:
-        if e["ev"] == "said" and e["id"] not in out:
+        if e["ev"] == "said" and e["id"] not in out and e["kind"] != "decided":  # a changed decision is no message: a line of who changed what
             if e["kind"] == "reply":  # it answers everything the user said on that card so far
                 for m in out.values():
                     if m["kind"] == "discuss" and thread(m) == thread(e) and not m["came"]:

@@ -251,8 +251,12 @@ test("a line says replied until the user speaks again, and what they said before
   assert.doesNotMatch(await says([...thread(), { who: "robin", text: "And red?", at: Date.now() / 1000 }], false), /replied/);
   p.view.open(id, p.cx);
   await p.settle();
+  assert.match(p.text(), /And red\?[\s\S]*Being answered\. The reply comes here\./); // its talk, as a line
+  assert.doesNotMatch(p.text(), /What came before/);
+  p.click("card-talk");
   assert.match(p.text(), /You[^\n]*\n\s*And red\?[\s\S]*Being answered\. The reply comes here\.[\s\S]*What came before \(2\)/);
   assert.ok(!p.text().includes(REPLY));
+  p.click("card-talk");
   await says([{ who: "robin", text: YOU, at: 1, none: "The run failed." }], false);
   assert.match(p.text(), /No answer came\. The run failed\./);
   await press(p, "", "say-again");

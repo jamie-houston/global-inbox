@@ -24,7 +24,10 @@
   const DUE = { today: "today or late", week: "this week or late" };
   const MINUTES = [0, 2, 5, 10, 15, 30, 60];
   const NOT_DUE = ["done", "blocked", "idea"]; // a task that is done, waits or is in the backlog
-  const GROUPS = { project: "by project", status: "by state", date: "by due date", none: "no groups" };
+  const GROUPS = { project: "by project", status: "by state", queue: "as a queue", date: "by due date", none: "no groups" };
+  // the groups of a queue, in their order: the name, the states in it, and whether it is folded or numbered
+  const QUEUE = [["Needs you", ["needs"], "folded"], ["Stopped", ["stopped"]], ["In progress", ["works"]], ["Planned, in this order", ["planned"], "numbered"], ["Waiting", ["blocked", "idea"], "folded"], ["Done", ["done", "signed"], "folded"]];
+  const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const ORDERS = { "": "the usual", new: "newest first", old: "oldest first", due: "by due date" };
   const DATES = ["Late", "Today", "Next 7 days", "Later", "No date"];
   const cap = (s) => s && s[0].toUpperCase() + s.slice(1);
@@ -60,7 +63,7 @@
       place: some(tasks, ["", ...Object.keys(PLACES)], ""),
       minutes: some(has("task", ...ASKS), MINUTES.includes(minutes) || !(Number.isInteger(minutes) && minutes > 0) ? MINUTES : [...MINUTES, minutes].sort((a, b) => a - b), 0),
       show: some(has("topic", "project") || has(...ASKS) && !has("task"), ["", "last"], ""),
-      group: what === "project" ? ["status", "none"] : ["project", ...(statuses(what).length > 1 ? ["status"] : []), ...(dated ? ["date"] : []), "none"],
+      group: what === "project" ? ["status", "none"] : ["project", ...(statuses(what).length > 1 ? ["status"] : []), ...(what === "topic" ? ["queue"] : []), ...(dated ? ["date"] : []), "none"],
       order: ["", ...(what === "task" ? [] : ["new", "old"]), ...(dated ? ["due"] : [])],
     };
   }
@@ -116,16 +119,35 @@
       const usual = t.what === "topic" || t.what === "project" ? states.indexOf(t.status) : t.what === "message" || t.what === "result" ? -time(t)
         : t.what === "task" ? (isDue(t, today) ? 3 : t.status === "idea" ? 5 : 4) : ASKS.indexOf(t.what);
       const by = view.order === "new" ? -time(t) : view.order === "old" ? time(t) || Infinity : view.order === "due" ? firstDate(t) || "9999" : 0;
-      key.set(t, [by, usual, OVER.includes(t.status) ? -time(t) : 0]);
+      const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(t.status)) : -1;
+      key.set(t, step < 0 ? [by, usual, OVER.includes(t.status) ? -time(t) : 0] : [step, by, OVER.includes(t.status) ? -time(t) : t.rank ?? 0]);
     }
     const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // dates and numbers alike: localeCompare is slow in Herdr
     const sorted = [...things].sort((a, b) => { const x = key.get(a), y = key.get(b); return cmp(x[0], y[0]) || cmp(x[1], y[1]) || cmp(x[2], y[2]); });
-    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => STATUS[t.status] ?? "", date: (t) => dateGroup(t, today), none: () => "" }[view.group];
+    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => STATUS[t.status] ?? "", date: (t) => dateGroup(t, today), queue: (t) => QUEUE.find(([, has]) => has.includes(t.status))?.[0] ?? "", none: () => "" }[view.group];
     const groups = new Map();
     for (const t of sorted) { const n = name(t); if (!groups.has(n)) groups.set(n, []); groups.get(n).push(t); }
-    const out = [...groups].map(([n, list]) => ({ name: n, things: list }));
+    const out = [...groups].map(([n, list]) => {
+      const how = view.group === "queue" ? QUEUE.find(([name]) => name === n)?.[2] : "";
+      return { name: n, things: list, ...(how && { [how]: true }) };
+    });
     const fixed = { status: Object.values(STATUS), date: DATES }[view.group];
     return fixed ? out.sort((a, b) => fixed.indexOf(a.name) - fixed.indexOf(b.name)) : out;
+  }
+
+  /** The day of a guess, never a date or an hour. `at` in seconds. */
+  function dayOfGuess(at, now) {
+    const from = new Date(now), to = new Date(at * 1000), day = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()), n = Math.round((day(to) - day(from)) / 86400000);
+    return n <= 0 ? "today" : n === 1 ? "tomorrow" : n < 7 ? DAYS[to.getDay()] : n < 9 ? "in a week" : n < 13 ? "in 1½ weeks" : n < 17 ? "in 2 weeks" : `in ${Math.round(n / 7)} weeks`;
+  }
+
+  /** What a topic's line says of its time, on both screens: {sub, side, long}. `time`: as `times` in core/pace.py gives it; "" where the line
+   *  keeps its own words. `long`: the step in work has taken longer than three of four did. */
+  function timeWords(time, state, now) {
+    const { left = "", side = "", at, now: live } = time ?? {};
+    const min = live ? Math.max(0, Math.round((now / 1000 - live.since) / 60)) : 0, long = !!live?.long && min > live.long;
+    const doing = live && `${live.role}, ${min} min so far${long ? ", longer than usual" : live.usual ? `, usually ${live.usual}` : ""}`;
+    return { sub: state === "needs" ? "" : [doing, left].filter(Boolean).join(" · "), side: side || (at ? dayOfGuess(at, now) : ""), long };
   }
 
   /** The topics that wait, in three groups: {date, after, open}. One that waits for another topic and for a date is there for the topic: it is
@@ -408,6 +430,7 @@
   // Run now, Pause, Turn on again: what a job's `press` allows, decided on Hermes. Pause asks once more.
   const JOB_BUTTONS = [["run", "Run now"], ["pause", "Pause"], ["resume", "Turn on again"]];
   const jobButtons = (j) => JOB_BUTTONS.filter(([what]) => j.press?.includes(what));
+  const RESULT_BOX = "Ask, or say what isn't right"; // the one box of a result that has both buttons
   const JOB_SURE = { ask: "Pause it? It won't run by itself until you turn it on again.", yes: "Yes, pause", no: "Keep it on" };
 
   /** What an opened job says: [[name, words]], without the ones with nothing to say. */
@@ -443,5 +466,68 @@
     };
   }
 
-  globalThis.viewRules = { jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  // --- a topic, plan or card named in a message is a link to it, the same on the Mac and the phone ---
+  /** [[name in small letters, where it leads]] of what has a name; `topics`: [{title, name, private, to}], `cards`: [{title, short, private, to}].
+   *  A private one is left out whole, so nothing says it is there. A topic goes before a card; of two topics, or two cards, with one name
+   *  neither is a link: it could be the wrong one. */
+  function linkNames(topics, cards) {
+    const [first, second] = [topics, cards].map((list) => {
+      const all = new Map();
+      for (const x of list) {
+        if (x.private) continue;
+        for (const words of [x.title, x.name, x.short]) {
+          const name = String(words ?? "").replace(/^plan:\s*/i, "").trim().toLowerCase();
+          if (name.length > 2) all.set(name, all.has(name) && all.get(name) !== x.to ? null : x.to);
+        }
+      }
+      return all;
+    });
+    return [...new Map([...second, ...first])].filter(([, to]) => to !== null);
+  }
+  const byWord = new WeakMap(), WORDS = /[^\s!"#$%&'()*+,.:;<=>?@[\\\]^`{|}~“”‘’«»…—–]+/g;
+  /** `text` in pieces, [[words, where they lead or null]]. A name of one word is often an ordinary word ("Retro", "Locks"): it leads
+   *  only when quoted or called a topic or a plan. `names`: what `linkNames` gave. */
+  function namesIn(text, names) {
+    const low = text.toLowerCase(), found = [], JOINED = /[\p{L}\p{N}_/-]/u;
+    if (low.length !== text.length) return [[text, null]]; // a letter that grows when made small: the places wouldn't fit
+    const shut = !low.includes("`") && !low.includes("://") ? [] : [...low.matchAll(/`[^`\n]+`|[a-z][a-z0-9+.-]*:\/\/\S+/g)].map((m) => [m.index, m.index + m[0].length]); // code and addresses
+    // Hundreds of names and lines on a page, and Herdr breaks off a slow draw: at each word only names that begin with it are looked up, by their lengths
+    if (!byWord.has(names)) {
+      const starts = new Map();
+      for (const [name] of names) {
+        const first = name.match(WORDS)?.[0];
+        if (first === undefined) continue;
+        if (!starts.has(first)) starts.set(first, new Map());
+        const skip = name.indexOf(first);
+        starts.get(first).set(`${skip} ${name.length}`, [skip, name.length]);
+      }
+      byWord.set(names, { starts, all: new Map(names) });
+    }
+    const { starts, all } = byWord.get(names);
+    let from = 0;
+    for (const word of low.match(WORDS) ?? []) {
+      const here = low.indexOf(word, from);
+      from = here + word.length;
+      for (const [skip, length] of starts.get(word)?.values() ?? []) {
+        const at = here - skip, end = at + length, name = low.slice(Math.max(0, at), end), to = all.get(name);
+        if (at < 0 || to === undefined) continue;
+        const before = low.slice(Math.max(0, at - 7), at), after = low.slice(end, end + 7);
+        if (JOINED.test(before.slice(-1)) || JOINED.test(after.slice(0, 1)) || /^\.[\p{L}\p{N}]/u.test(after) || shut.some(([a, b]) => at < b && end > a)) continue;
+        if (!/\s/.test(name) && !(/["“'‘«]$/.test(before) && /^["”'’»]/.test(after)) && !/\b(topic|plan) $/.test(before) && !/^ (topic|plan)\b/.test(after)) continue;
+        found.push([at, end, to]);
+      }
+    }
+    const out = [];
+    let done = 0;
+    for (const [at, end, to] of found.sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+      if (at < done) continue;
+      if (at > done) out.push([text.slice(done, at), null]);
+      out.push([text.slice(at, end), to]);
+      done = end;
+    }
+    if (done < text.length || !out.length) out.push([text.slice(done), null]);
+    return out;
+  }
+
+  globalThis.viewRules = { linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, RESULT_BOX, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

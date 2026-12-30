@@ -71,8 +71,8 @@ export const takesAnswer = (item) => item.actions.some((a) => a === "answer" || 
 
 /** The one card, whatever its kind: title, text, then three rows in a fixed order, fed only by the item's data.
  *  1. its own answers: a question's choices, Approve, It works, Done
- *  2. words: a box with Send (and Change on a plan), where an answer makes sense; the box also feeds Discuss
- *  3. the standard actions, always in this order and with these words: Discuss, Snooze, Go to session, Move to backlog
+ *  2. words: a box with Send (and Change on a plan), where an answer makes sense; the box also feeds Ask
+ *  3. the standard actions, always in this order and with these words: Ask, Snooze, Go to session, Move to backlog
  *  The router decides which actions an item allows; this only orders and words them. A closed item has none. */
 export function cardRows(item) {
   const has = (a) => item.actions.includes(a);
@@ -82,7 +82,7 @@ export function cardRows(item) {
   const open = item.actions.length > 0;
   const words = open ? { send: takesAnswer(item), change: has("change") } : null;
   const standard = [];
-  if (has("discuss") || has("talk")) standard.push({ id: "discuss", label: "Discuss", action: "discuss" });
+  if (has("discuss") || has("talk")) standard.push({ id: "discuss", label: "Ask", action: "discuss" });
   if (has("snooze")) standard.push({ id: "snooze", label: "Snooze", action: "snooze" });
   if (has("go")) standard.push({ id: "go", label: "Go to session", action: "go" });
   if (has("backlog")) standard.push({ id: "backlog", label: "Move to backlog", action: "backlog" });

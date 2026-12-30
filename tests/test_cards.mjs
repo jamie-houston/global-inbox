@@ -115,10 +115,10 @@ test("hidden items are counted on the front desk, the card and its pane", () => 
 test("every kind is one card: own answers, then words, then the same standard actions in the same order", () => {
   const [q, plan, t] = full.items;
   const labels = (item) => cards.cardRows(item).standard.map((r) => r.label);
-  assert.deepEqual(labels(q), ["Discuss", "Snooze", "Go to session"]);
-  assert.deepEqual(labels(plan), ["Discuss", "Snooze"]); // A plan has no session of its own
-  assert.deepEqual(labels(t), ["Discuss", "Snooze", "Go to session", "Move to backlog"]);
-  const order = ["Discuss", "Snooze", "Go to session", "Move to backlog"];
+  assert.deepEqual(labels(q), ["Ask", "Snooze", "Go to session"]);
+  assert.deepEqual(labels(plan), ["Ask", "Snooze"]); // A plan has no session of its own
+  assert.deepEqual(labels(t), ["Ask", "Snooze", "Go to session", "Move to backlog"]);
+  const order = ["Ask", "Snooze", "Go to session", "Move to backlog"];
   for (const item of full.items) {
     const l = labels(item);
     assert.deepEqual(l, order.filter((x) => l.includes(x))); // never reordered

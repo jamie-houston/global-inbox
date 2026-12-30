@@ -57,6 +57,7 @@ class Scene(unittest.TestCase):
         m.VAULT, m.STATE, app.SESSIONS, app.PROJECTS, m.STARTING = self.vault, f"{self.top}/state", f"{self.top}/sessions", f"{self.top}/projects", 0
         m.HELD.clear()
         m.BOOKS.clear()
+        m.tell_beside = lambda ids: None  # no process of its own: it would look at another state, and Python warns of one that is still running
         app.run, app.alive, m.hermes, app.show = self.run_, lambda pid: True, self.hermes, lambda terminal: None
         app.terminals = lambda wait=None: [{"address": NAMES[s], "foreground": {"pid": list(NAMES).index(s)}, "status": {"state": state}, "labels": {}, "argv": [], "created_ms": 0} for s, state in self.up.items()]
         app.new_tab = lambda name, folder, argv, focus=True: self.tabs.append(argv[-1]) or "new"

@@ -389,7 +389,8 @@ class Sessions(unittest.TestCase):
             ts.answer(held, f"w{sid}heldw")
             real, ts.hermes = ts.hermes, lambda *a: json.dumps({"email": {"groups": [{"items": [{"id": "abc", "title": "x"}]}]}}) if a[0] == "reviewlib.py" else real(*a)
             ts.discuss(["abc"], f"w{sid}mailw")
-            self.kept(sid, private, *(f"w{sid}{what}w" for what in ("card", "own", "desk", "answer", "held", "mail")))
+            self.kept(sid, private, *(f"w{sid}{what}w" for what in ("card", "own", "desk", "answer", "held")))
+            self.kept(f"{sid}, an email", True, f"w{sid}mailw")  # whoever got it: the phone gets nothing on an email
         self.plan("clean", "Paint the door", "08-paint")
         self.desk("other").answer("paint:plan-08-paint", "wnobodyw")  # An ordinary card nobody is told of: only the card counts
         self.kept("no session", False, "wnobodyw")
@@ -579,7 +580,7 @@ class EveryCommand(Sessions):
             "board": [[], ["--area", "home"]], "looks": [[], ["--ids"], ["add", "A made-up check", "--on", "2030-01-01"], ["done", "nope", "Fine"]], "questions": [[]], "projects": [[]], "cards": [[]], "plan": [[c] for c in cards + [answered]] + [[c, "--json"] for c in cards], "linked": [[c] for c in cards + [answered, "no-such", "topic/hall", f"topic/{SECRET}-plan", f"talk/{lost}", "project/paint", "decision/paint/0000000000000000"]], "private": [[]], "may-go": [["--", "Paint"]], "messages": [[]], "mail": [[]],
             "read": [[f"#card/{c}"] for c in cards + [answered]] + [[f"#{k}"] for k in (*cards, "topic/hall", f"topic/{SECRET}-plan", f"talk/{lost}", "project/paint", "decision/paint/0000000000000000")],
             "url": [["card", c] for c in cards + [answered]] + [["topic", "hall"], ["topic", f"{SECRET}-plan"], ["talk", lost], ["project", "paint"], ["decision", "paint", "Which wall?"]],
-            "topics": [[], ["--json"]], "topic-items": [["hall"], [f"{SECRET}-plan"]], "topic": [["hall"], ["hall", "--json"], ["done", "hall"], ["reopen", "hall"], ["add", "hall", "t12"], ["new", "Shed: a shed"], ["join", "hall"], ["describe", "hall", "Paint it."], ["note", "hall", "nothing"], ["desk", "nothing"], ["say", "hall", "Which colour?"], ["unfile", f"{SECRET}-say"], ["more", "nothing", "And the lid?"], ["start", "hall"], ["join", "hall", "--step", "1"], ["join", "hall", "--step", "9"],
+            "topics": [[], ["--json"]], "topic-items": [["hall"], [f"{SECRET}-plan"]], "topic": [["hall"], ["hall", "--json"], ["done", "hall"], ["reopen", "hall"], ["add", "hall", "t12"], ["new", "Shed: a shed"], ["join", "hall"], ["describe", "hall", "Paint it."], ["note", "hall", "nothing"], ["desk", "nothing"], ["say", "hall", "Which colour?"], ["unfile", f"{SECRET}-say"], ["more", "nothing", "And the lid?"], ["start", "hall"], ["start-here", "hall"], ["join", "hall", "--step", "1"], ["join", "hall", "--step", "9"],
                       ["step", "hall", "1", "done"], ["steps", "hall", "07-paint"], ["order", "hall"], ["blocked", "hall", "No paint"], ["unblock", "hall"],
                       ["ask", "paint", "How long?"], ["make", "nope"], ["change", answered, "Blue"], ["room", "hall"],
                       ["ok", "hall"], ["not-right", "hall", "It sticks"], ["result", "hall", "It is painted", "--see", "Go and look"], ["picture", "hall", "none.html", "As drawn"]],

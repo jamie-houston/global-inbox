@@ -107,6 +107,7 @@ gi-page-css:../core/page.css:/home/hermes/.local/share/gi/core/page.css:644
 gi-page-service:gi-page.service:/home/hermes/.config/systemd/user/gi-page.service:644
 gi-record:../core/record.py:/home/hermes/.local/share/gi/core/record.py:644
 gi-road:../core/road.py:/home/hermes/.local/share/gi/core/road.py:644
+gi-pace:../core/pace.py:/home/hermes/.local/share/gi/core/pace.py:644
 gi-room:../core/room.py:/home/hermes/.local/share/gi/core/room.py:644
 gi-routes:../core/routes.py:/home/hermes/.local/share/gi/core/routes.py:644
 gi-said:../core/said.py:/home/hermes/.local/share/gi/core/said.py:644

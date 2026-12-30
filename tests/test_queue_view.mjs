@@ -1,0 +1,95 @@
+// The queue list: by where topics stand, one order over all projects, and the words of a topic's time on both screens. Made-up data only.
+import "../tools/practice_lock.mjs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as lib from "../screens/task-list/lib.js";
+import * as lines from "../screens/task-list/lines.js";
+import { LIST, phone } from "./page_fixture.mjs";
+
+const { rules } = lines, now = new Date(2026, 2, 10, 9, 0).getTime();
+const noon = (days) => new Date(2026, 2, 10 + days, 12, 0).getTime() / 1000;
+
+test("a day word, never an hour or a date", () => {
+  const word = (days) => rules.timeWords({ left: "x", at: noon(days) }, "planned", now).side;
+  assert.deepEqual([-1, 0, 1, 2, 7, 8, 10, 15, 21].map(word), ["today", "today", "tomorrow", "Thursday", "in a week", "in a week", "in 1½ weeks", "in 2 weeks", "in 3 weeks"]);
+});
+
+test("what a line says under the name and on the right", () => {
+  const since = now / 1000 - 25 * 60, time = { left: "1 build left · about 1½ hours of work", at: noon(0), now: { role: "build", since, usual: 42, long: 60 } };
+  assert.deepEqual(rules.timeWords(time, "works", now), { sub: "build, 25 min so far, usually 42 · 1 build left · about 1½ hours of work", side: "today", long: false });
+  assert.deepEqual(rules.timeWords({ ...time, now: { ...time.now, since: since - 3600 } }, "works", now), { sub: "build, 85 min so far, longer than usual · 1 build left · about 1½ hours of work", side: "today", long: true });
+  assert.deepEqual(rules.timeWords({ side: "your answer", left: "1 build left" }, "needs", now), { sub: "", side: "your answer", long: false }); // its own line stays
+  assert.deepEqual(rules.timeWords({ left: "no plan yet, so no time" }, "idea", now), { sub: "no plan yet, so no time", side: "", long: false });
+  assert.deepEqual(rules.timeWords(undefined, "planned", now), { sub: "", side: "", long: false });
+});
+
+test("the queue: by where it stands, planned by place over all projects", () => {
+  const t = (id, status, place, at = null) => ({ id, what: "topic", status, rank: place, at, project: id[0] });
+  const things = [t("a1", "planned", 3), t("b1", "planned", 1), t("a2", "planned", 2), t("b2", "idea", 4), t("a3", "blocked", 5), t("b3", "works", 6), t("a4", "needs", 7),
+    t("b4", "done", 8, "2026-03-08T10:00:00Z"), t("a5", "done", 9, "2026-03-09T10:00:00Z"), t("b5", "stopped", 10)];
+  const got = rules.arrange({ ...rules.PLAIN, what: "topic", group: "queue" }, things, "2026-03-10");
+  assert.deepEqual(got.map((g) => [g.name, g.things.map((x) => x.id), !!g.folded, !!g.numbered]), [
+    ["Needs you", ["a4"], true, false], ["Stopped", ["b5"], false, false], ["In progress", ["b3"], false, false], ["Planned, in this order", ["b1", "a2", "a1"], false, true],
+    ["Waiting", ["b2", "a3"], true, false], ["Done", ["a5", "b4"], true, false]]);
+  assert.equal(rules.tidy({ what: "topic", group: "queue" }).group, "queue");
+  assert.equal(rules.tidy({ what: "task", group: "queue" }).group, "project");
+});
+
+test("the Mac and the phone say the same words for the same topic, and fold what a queue folds", async () => {
+  const soon = Math.floor(Date.now() / 1000) + 26 * 3600, at = "2026-03-09T09:00:00Z";
+  const time = (more) => ({ left: "1 build left · about 1½ hours of work", counted: "A build is 40 min: a guess, not a promise.", ...more });
+  const steps = [{ n: 1, name: "Plan", done: true }, { n: 2, name: "Hang it", done: false, work: "about 1 hour" }];
+  const topic = (id, title, state, place, more) => ({ ...LIST.projects[0].topics[0], id, name: title, title, state, place, steps, tasks: [], page: { next: "", waits: "", answers: [], came: [], talk: [], since: at, new: 0, new_at: null }, ...more });
+  const topics = [topic("t1", "The door", "planned", 2, { time: time({ at: soon }) }), topic("t2", "The window", "planned", 1, { time: time({ at: soon }) }),
+    topic("t3", "The roof", "needs", 3, { line: "Which tiles?", time: { side: "your answer" } })];
+
+  const mac = lines.thingsOf({ glance: { projects: [{ project: "paint", topics }] } }, Date.now(), ["topic"]);
+  const view = rules.tidy({ what: "topic", group: "queue" }), got = lines.drawn(mac, view, { data: { glance: { projects: [] } } });
+  const shown = got.rows.filter((r) => r.id);
+  assert.deepEqual(shown.map((r) => [r.nr, r.title, r.sub, r.side]), [[1, "The window", "1 build left · about 1½ hours of work", "tomorrow"], [2, "The door", "1 build left · about 1½ hours of work", "tomorrow"]]);
+  assert.deepEqual(got.rows.filter((r) => r.fold).map((r) => [r.name, r.n, r.open]), [["Needs you", 1, false]]);
+  assert.equal(got.tucked, 1);
+
+  const list = { ...LIST, cards: [], lines: [{ ...LIST.lines[0], ids: [] }], views: [{ ...rules.PLAIN, name: "Queue", what: "topic", group: "queue" }], projects: [{ ...LIST.projects[0], topics }] };
+  const p = await phone({ list }), text = (code) => p.run(code).map((n) => n.textContent).join("\n");
+  await p.press("projectNodes()", "Queue");
+  const queue = text("projectNodes()");
+  for (const r of shown) assert.ok(queue.includes(`${r.nr}${r.title}${r.sub}paint${r.side}`), `${r.title} in ${queue}`);
+  assert.ok(queue.includes("Needs you · 1") && !queue.includes("Which tiles?"), queue);
+
+  const page = lib.topicView({ answers: [], off: {}, stands: { planned: "Planned" }, projects: [{ project: "paint", topics, cards: [], sessions: [] }] }, "The door");
+  assert.deepEqual(page.steps.map((s) => s.side), ["", "about 1 hour"]);
+  const counted = "1 build left · about 1½ hours of work. A build is 40 min: a guess, not a promise.";
+  assert.ok(page.strip.includes(counted));
+  p.run(`open.add("steps:t1")`);
+  const its = text("topicNodes()");
+  assert.ok(its.includes("Hang itabout 1 hour") && its.includes(counted), its);
+});
+
+test("a view that isn't a queue says what it said before there were times", async () => {
+  const t = { ...LIST.projects[0].topics[0], id: "t1", name: "t1", title: "The door", state: "planned", line: "Its own line", steps: [], tasks: [], page: { next: "", waits: "", answers: [], came: [], talk: [], since: null, new: 0, new_at: null } };
+  const timed = { ...t, time: { left: "1 build left", at: noon(1), why: "No times: made up." } };
+  const mac = (x, group) => lines.drawn(lines.thingsOf({ glance: { projects: [{ project: "paint", topics: [x] }] } }, now, ["topic"]), rules.tidy({ what: "topic", group }), { data: { glance: { projects: [] } }, now });
+  const page = async (x, group) => {
+    const p = await phone({ list: { ...LIST, cards: [], lines: [{ ...LIST.lines[0], ids: [] }], views: [{ ...rules.PLAIN, name: "Mine", what: "topic", group }], projects: [{ ...LIST.projects[0], topics: [x] }] } });
+    await p.press("projectNodes()", "Mine");
+    return p.run("projectNodes()").map((n) => n.textContent).join("\n");
+  };
+  for (const group of ["project", "status", "none"]) {
+    assert.deepEqual(mac(timed, group), mac(t, group), group);
+    assert.equal(await page(timed, group), await page(t, group), group);
+  }
+  assert.notDeepEqual(mac(timed, "queue"), mac(t, "queue"));
+});
+
+test("an opened group is 25 topics of two lines, what is done too, so a full list and one group fit a draw", () => {
+  const t = (n, status) => ({ id: `${status}${n}`, what: "topic", status, rank: n, title: "x", line: () => "", project: "p", ...(status === "done" && { out: "It hangs.", at: "2026-03-08T10:00:00Z" }) });
+  const things = ["planned", "done", "needs"].flatMap((s) => Array.from({ length: 60 }, (_, n) => t(n, s)));
+  const draw = (open) => lines.drawn(things, rules.tidy({ what: "topic", group: "queue" }), { data: { glance: { projects: [] } }, now, open: new Map(open) }).rows;
+  const shut = draw([]).filter((r) => r.fold), done = draw([["queue:Done", lib.OPEN_STEP]]).filter((r) => r.id?.startsWith("done"));
+  assert.deepEqual(shut.map((r) => [r.name, r.n, r.rows]), [["Needs you", 60, lib.OPEN_STEP], ["Done", 60, lib.OPEN_STEP]]);
+  assert.equal(done.length, 25);
+  assert.ok(done.every((r) => r.flat), "not the tall one with its buttons");
+  assert.equal(2 * lines.SHOWN + lib.OPEN_STEP, lib.ROWS_MOST);
+  assert.equal(draw([["queue:Done", 2 * lib.OPEN_STEP]]).find((r) => r.more).words, "10 more");
+});

@@ -11,7 +11,7 @@
 
 A task ask carries the task's id (`todo`): the card is on the task. `old`: still wanted? `deadline`: its deadline passed.
 
-A double ask (rank-mirror.py finds them each night, by plain code): two open tasks with the same name. Closing one moves what only it had to the
+A double ask (rank-mirror.py finds them each night, by plain code): two open tasks with the same name, or one name inside the other. Closing one moves what only it had to the
 other. Nothing is deleted.
 
 A dinners ask (meals.py files it on Sunday, the meal planner's first plan): the week's card. It doesn't count toward the five, and goes when the next
@@ -612,6 +612,15 @@ def same_name(a, b):
     return len(odd) == 1 and not (named or named_too) and typing_slip(p, q)
 
 
+def name_inside(a, b):
+    """Is one title's name, as a run of words, inside the other's? One word is inside too many names to say anything."""
+    links = [set(re.findall(r"https?://[^\s)\]]+", t)) for t in (a, b)]
+    if all(links) and links[0] != links[1]:
+        return False
+    short, long = sorted(([w for w, _ in name_words(t) if w not in SMALL] for t in (a, b)), key=len)
+    return 1 < len(short) < len(long) and any(long[i:i + len(short)] == short for i in range(len(long) - len(short) + 1))
+
+
 def may_be_double(ops, t):
     """Not a repeating task, a sub-task, a work task, a family request or one of MADE (the old-task cards' private rules)."""
     wn, labels = ops.wn, set(t["labels"])
@@ -622,7 +631,7 @@ def may_be_double(ops, t):
 def both_doubles(ops, a, b, parents):
     """`parents`: the ids that have sub-tasks; closing one of those would close them."""
     return bool(may_be_double(ops, a) and may_be_double(ops, b) and a["id"] not in parents and b["id"] not in parents
-                and same_name(a["content"], b["content"]))
+                and (same_name(a["content"], b["content"]) or name_inside(a["content"], b["content"])))
 
 
 def doubles(tasks):

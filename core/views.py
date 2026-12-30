@@ -42,13 +42,13 @@ def may(what, status="", step=""):
     return {"status": ["", *states], "step": ["", *STEPS] if {"topic", "plan"} & set(kinds) else [""],
             "due": ["", *DUE] if dated and status not in ("blocked", "idea") else [""], "place": ["", *PLACES] if tasks else [""],
             "show": ["", "last"] if {"topic", "project"} & set(kinds) or set(ASKS) & set(kinds) and "task" not in kinds else [""],
-            "group": ["status", "none"] if what == "project" else ["project", *(["status"] if len(states) > 1 else []), *(["date"] if dated else []), "none", *(TASK_FIELDS if own else ())],
+            "group": ["status", "none"] if what == "project" else ["project", *(["status"] if len(states) > 1 else []), *(["queue"] if what == "topic" else []), *(["date"] if dated else []), "none", *(TASK_FIELDS if own else ())],
             "order": ["", *([] if own else ["new", "old"]), *(["due"] if dated else []), *(("title", "project", "state", *TASK_FIELDS) if own else ())]}
 
 
 def only_a_table_has(view):
     """What of it only the Mac's table of tasks can do, in words, or "": the phone would show more than was asked, or in another order."""
-    by = {"group": ("project", "status", "date", "none"), "order": ("", "new", "old", "due")}
+    by = {"group": ("project", "status", "queue", "date", "none"), "order": ("", "new", "old", "due")}
     return ", ".join([k for k in MORE if view[k]] + [f"{k}={view[k]}" for k, can in by.items() if view[k] not in can])
 
 

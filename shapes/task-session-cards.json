@@ -115,7 +115,8 @@
    "size": {
     "secs": 10,
     "words": "pick one, 10 sec"
-   }
+   },
+   "private": false
   },
   {
    "id": "q:t9102:c1bd46",
@@ -197,7 +198,8 @@
    "size": {
     "secs": 10,
     "words": "yes or no, 10 sec"
-   }
+   },
+   "private": false
   },
   {
    "id": "q:demo:asked",
@@ -280,7 +282,8 @@
    "size": {
     "secs": 10,
     "words": "plan, 10 sec"
-   }
+   },
+   "private": false
   },
   {
    "id": "q:demo:nobody",
@@ -358,7 +361,8 @@
    "size": {
     "secs": 10,
     "words": "plan, 10 sec"
-   }
+   },
+   "private": false
   },
   {
    "id": "t:t9101",
@@ -689,7 +693,9 @@
     "more": [],
     "say": ""
    },
-   "at": "2026-12-20T15:00:00+00:00"
+   "at": "2026-12-20T15:00:00+00:00",
+   "short": "Build 09-later?",
+   "private": false
   },
   {
    "id": "q:demo:paint",
@@ -710,7 +716,9 @@
     "more": [],
     "say": ""
    },
-   "at": "2026-12-20T15:00:00+00:00"
+   "at": "2026-12-20T15:00:00+00:00",
+   "short": "Paint it later?",
+   "private": false
   },
   {
    "id": "t:t9105",

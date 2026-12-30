@@ -27,6 +27,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // --- the made-up server ------------------------------------------------------
 
 let pressedTasks = [], taskReply = null; // what a button on a task sent, and [ok, words] to answer it with (null: it is done)
+let onMessages = null; // the box on top of Messages, as `ask` of the list
+let tasked = []; // what was said on a task
 let board = null, asked = [], cards, plans, sent, answering, holding, held, adds, addReply, talk, noList, projects, fin, pressed, msgs;
 let views = [], viewsFailed = null, changed = [], refuse = null; // the phone's list, what was sent to change it, and why the next change is refused
 let slow = 0, refused = {}; // An answer takes this long; and of these cards it is refused, with these words
@@ -47,7 +49,7 @@ const lines = () => {
   const given = openSync(GIVEN, "r");
   try { return JSON.parse(execFileSync("python3", ["-c", LINES, new URL("..", CORE).pathname], { stdio: [given, "pipe", "inherit"], maxBuffer: 1 << 28 })); } finally { closeSync(given); }
 };
-const list = () => ({ machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...lines() });
+const list = () => ({ ...(onMessages && { ask: onMessages }), tasked, machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...lines() });
 // what may be in a view is the server's own too
 const CHANGED = "import json,sys; sys.path.insert(0, sys.argv[1]); from core import views as v; was, words = json.load(sys.stdin); print(json.dumps(v.changed(was, words)))";
 const changedView = (was, words) => JSON.parse(execFileSync("python3", ["-c", CHANGED, new URL("..", CORE).pathname], { input: JSON.stringify([was, words]) }));
@@ -107,7 +109,7 @@ const server = createServer((req, res) => {
       const got = JSON.parse(body);
       acted.push(got);
       if (!answering) return;
-      const on = [...projects, ...projects.flatMap((p) => p.topics), ...boxes, ...fin].find((x) => x.id === got.id);
+      const on = [...projects, ...projects.flatMap((p) => p.topics), ...boxes, ...fin, onMessages].find((x) => x?.id === got.id);
       (on.pressed ??= []).push({ id: got.press, do: got.do, text: got.words, at: new Date().toISOString(), state: "waiting", why: null, by: null });
       return reply(200, JSON.stringify({ ok: true, text: "Saved." }));
     }
@@ -283,6 +285,44 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await shot("jobs-open");
     await press("‹ Projects");
     await until("document.getElementById('list').innerText.includes('Runs by itself') && !document.getElementById('list').innerText.includes('What for')");
+  });
+
+  test("Ask on a result, a job and an area: the words go with what they are asked on, and the talks on it stand under", async () => {
+    const at = new Date().toISOString(), now = Math.floor(Date.now() / 1000);
+    const row = (id, kind, on) => ({ id, of: id, box: true, project: null, at, text: `Asked on the ${kind}`, state: "done", reply: `Reply on the ${kind}`, reply_at: at, thing: { kind, id: on, said: on } });
+    onMessages = { id: "box1", on: true, quick: [row("k1", "result", "f1"), row("k2", "job", "Sort new mail"), row("k3", "area", "home")], pressed: [] };
+    onMessages.quick[1].read = new Date(Date.parse(at) - 60000).toISOString(); // its reply came after it was read, the area's before
+    onMessages.quick[2].read = new Date(Date.parse(at) + 60000).toISOString();
+    fin = [{ id: "f1", at, kind: "report", private: false, project: null, title: "Painted", text: "Painted it.", left: null, thread: [], pressed: [], asks: true, buttons: { show: [{ box: "What is wrong?" }, { id: "not-right", label: "Not right" }], more: [] } }];
+    jobsShown = { server: { at: now, failed: false, list: [{ id: "Sort new mail", name: "Sort new mail", group: "do", what: "Sorts it.", result: "", link: "", when: "0 8 * * *", last: now, status: "ok", error: "", ai: false, cost: null }] }, macs: [] };
+    await start();
+    const only = async (kind, others) => { const page = await onPage(); assert.match(page, new RegExp(`Asked on the ${kind}[\\s\\S]*Reply on the ${kind}`)); for (const k of others) assert.doesNotMatch(page, new RegExp(`Asked on the ${k}`)); };
+    await js("level(ALL, null, { id: 'f1', type: 'fin' })");
+    await sleep(600);
+    await only("result", ["job", "area"]);
+    onMessages.quick[0].reply = "A newer reply on the result";
+    await js("load()");
+    await until("document.getElementById('list').innerText.includes('A newer reply on the result')");
+    await type("fin:f1", "Which colour?");
+    await press("Ask");
+    await until("document.querySelector('[data-k=\"fin:f1\"]').value === ''");
+    await js("level(null, null, { id: 'jobs', type: 'jobs' })");
+    await sleep(600);
+    await press("● Sort new mail");
+    await only("job", ["result", "area"]);
+    const fresh = (kind, id) => js(`thingFoot("${kind}", "${id}").map((x) => x.make()).filter((x) => x.classList.contains("fresh")).length`);
+    assert.deepEqual([await fresh("job", "Sort new mail"), await fresh("area", "home")], [1, 0]);
+    await sleep(600);
+    await type("on:job:Sort new mail", "How often?");
+    await press("Ask");
+    await until("document.querySelector('[data-k=\"on:job:Sort new mail\"]').value === ''");
+    assert.match(await onPage(), /You: How often\?/);
+    assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["f1", "ask", "Which colour?"], ["box1", "box-on", "job Sort new mail | How often?"]]);
+    const area = await js("thingFoot('area', 'home').map((x) => x.make().innerText).join(' ')");
+    assert.match(area, /Asked on the area/);
+    assert.doesNotMatch(area, /Asked on the job/);
+    assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+    onMessages = null;
   });
 
   test("a job's buttons: Run now, Pause asks once more, and a paused one stands under Paused and goes on from there", async () => {
@@ -1528,7 +1568,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       for (const c of talking) {
         await show(`proj = ${q(P)}; topic = null; leaf = { type: "card", id: ${q(c.id)} }`);
         await type(`w:${c.id}`, YOU);
-        await tap(`${where} button`, "Discuss");
+        await tap(`${where} button`, "Ask");
         await until("document.getElementById('said').innerText.startsWith('Saved')");
         assert.deepEqual([sent.at(-1).id, sent.at(-1).do, sent.at(-1).words], [c.id, "discuss", YOU]);
         Object.assign(cards.find((x) => x.id === c.id), { thread: talked(), replied: true });
@@ -2108,6 +2148,39 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       msgs = [];
     });
 
+    test("a topic or card named in a message is a link there, a private one is none, and Back comes to the message where it was", async () => {
+      cards = [...madeCards(), card("named", { title: "Which roof do we use", text: "Which roof do we use?" }), card("hush", { private: true, title: "The quiet one here" })];
+      projects = madeUp();
+      Object.assign(projects[1].topics[0], { title: "Lay the new floor" });
+      msgs = [{ id: "n1", at: new Date().toISOString(), kind: "discuss", private: false, project: "Recipe site", card: null, about: null, came: null,
+        text: `${"A long line.\n".repeat(60)}Did we lay the new floor, and Which roof do we use? Not the quiet one here.` }];
+      const links = () => js(`[...document.querySelectorAll('#list .say a, #list .reply a')].map((a) => a.textContent)`);
+      for (const [name, there] of [["lay the new floor", /Lay the new floor/], ["Which roof do we use", /Which roof do we use\?/]]) {
+        await start();
+        await tap("#words button", "Messages");
+        await tap("#left .row", "A long line.");
+        await onLeft("Not the quiet one here.");
+        assert.deepEqual(await links(), ["lay the new floor", "Which roof do we use"]);
+        await js(`document.querySelector('#list .say a').scrollIntoView({ block: "center" })`);
+        const was = await js("[scrollY, document.getElementById('side').scrollTop]");
+        await sleep(800); // A tap right after the layout moved does nothing
+        await tap("#list .say a", name);
+        assert.match(await text("#list"), there, name);
+        assert.match(await text("#list"), /‹ /, name);
+        await js("history.back()");
+        await onLeft("Not the quiet one here.");
+        await until(`String([scrollY, document.getElementById('side').scrollTop]) === ${q(String(was))}`);
+      }
+      const page = () => js(`document.getElementById("list").innerHTML`);
+      assert.match(await page(), /<a[^>]*>lay the new floor/);
+      Object.assign(projects[1].topics[0], { title: "A private topic", private: true });
+      cards = cards.map((c) => (c.id === "named" ? { id: c.id, private: true } : c));
+      await js("load()");
+      await until(`!document.querySelector('#list .say a, #list .reply a')`);
+      assert.match(await page(), /Did we lay the new floor, and Which roof do we use\? Not/); // the words as they were, and no mark that there was a link
+      msgs = [];
+    });
+
     // The tasks. The board is made up, as the dashboard prints it; the server's own code reads it.
     const day = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString("sv-SE");
     const task = (id, state, more = {}) => ({ id, title: `Task ${id}`, under: "shed", area: "home", context: null, minutes: null, priority: 4, due: null, deadline: null, step: false, recurring: false, asleep: null, state, ...more });
@@ -2135,6 +2208,33 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.match(await text("#left"), /All projects\s*2/);
       await tap("#left .pl", "All projects");
       assert.match(await inside(), /Pip asks for tape[\s\S]*Due · 1[\s\S]*Order the roof/);
+    });
+
+    test("Ask on a task: its opened line has its talk and one box, and a press is drawn once", async () => {
+      const at = new Date().toISOString();
+      withTasks([task("t1", "todo", { title: "Order the roof", due: day(0) }), task("t2", "todo", { title: "Pick the lens", due: day(0) })]);
+      cards = [];
+      onMessages = { id: "box1", on: true, quick: [], pressed: [] };
+      tasked = [{ id: "t1", thread: [{ you: true, text: "Which tiles?", at }, { you: false, text: "The red ones.", at }] }];
+      await start();
+      await allTasks();
+      assert.doesNotMatch(await inside(), /Which tiles/); // folded: two lines a task
+      await js("open.add('task:t1'), open.add('task:t2'), draw()");
+      assert.equal((await inside()).split("The red ones.").length, 2); // on its own task alone
+      assert.equal(await js(`document.querySelectorAll('[data-k^="on:task:"]').length`), 2);
+      await type("on:task:t1", "How many?");
+      await js(`[...document.querySelector('[data-k="on:task:t1"]').closest(".task").querySelectorAll("button")].find((b) => b.textContent === "Ask").click()`);
+      await until("document.querySelector('[data-k=\"on:task:t1\"]').value === ''");
+      assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["box1", "box-on", "task t1 | How many?"]]);
+      assert.match(await inside(), /You: How many\?/);
+      tasked[0].thread.push({ you: true, text: "How many?", at: new Date(Date.now() + 1000).toISOString() });
+      await js("load()");
+      await until(`!document.body.innerText.includes("You: How many?")`);
+      assert.equal((await inside()).split("How many?").length, 2);
+      assert.match(await js(`notUsed({ do: "box-on", why: "moved" })`), /that task isn't open any more/);
+      assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+      onMessages = null;
+      tasked = [];
     });
 
     test("due tasks and subtasks are in the number and on top of All projects, a snoozed one is not", async () => {
@@ -2793,6 +2893,16 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await until(`document.querySelector('${where}').innerText.includes('A red door')`);
       await sticks();
       await shot77("decided");
+    });
+
+    test("a topic's issues and pull requests are links on its page, and a long name sticks out of neither width", async () => {
+      await donePage([over("a", 100, { items: ["garden/issues/7", `${"a-long-name-".repeat(12)}/issues/8`].map((x) => ({ ref: `github:example/${x.replace("/issues/", "#")}`, url: `https://github.com/example/${x}` })) })]);
+      await tap(`${where} button.row`, "Topic a");
+      await sleep(600);
+      assert.match(await inside(), /Issues and pull requests/);
+      assert.deepEqual(await js(`[...document.querySelectorAll('${where} a.web')].map((a) => a.protocol + a.pathname.slice(0, 15))`), ["https:/example/garden", "https:/example/a-long"]);
+      await sticks();
+      await shot77("topic-links");
     });
 
     // batch item 25

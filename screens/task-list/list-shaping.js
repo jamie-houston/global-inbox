@@ -253,6 +253,8 @@ export class Shaping {
       if (n < this.list.length - 1) row.child(view.button(`down-${n}`, "↓", (cx) => this.move(v, 1, cx), false, t));
       box.child(row.child(view.button(`delete-${n}`, "Delete", (cx) => this.remove(v, cx), false, t)));
     });
+    const shows = (id, words, on) => view.button(id, words, (cx) => { view.asCards = on; view.save(); cx.notify(); }, !!view.asCards === on, t);
+    box.child(h_flex().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("Show as")).child(shows("cards-off", "Lines", false)).child(shows("cards-on", "Cards", true)));
     out.child(box.child(h_flex().child(view.button("edit-done", "Done", (cx) => this.rename(cx, true), true, t))));
   }
 }

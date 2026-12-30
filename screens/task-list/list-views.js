@@ -162,7 +162,7 @@ export class Views extends Saved {
     if (!now || !data) return (this.made = null);
     const v = rules.tidy(now), size = view.unfolded.get(MORE) ?? lines.SHOWN, signs = view.unfolded.get(SIGNED) || 0;
     const at = Date.now(), today = lib.localToday(new Date(at));
-    const key = JSON.stringify([v, size, signs, view.unfolded.has(MISSED), view.whose, [...view.closed], today]);
+    const key = JSON.stringify([v, size, signs, view.unfolded.has(MISSED), [...view.unfolded].filter(([k]) => k.startsWith("queue:")), view.whose, [...view.closed], today]);
     if (this.made?.key === key && this.made.data === data && this.made.glance === glance) return this.made;
     const whole = this.whole();
     if (this.things?.data !== data || this.things.glance !== glance || this.things.what !== v.what) this.things = { data, glance, what: v.what, all: lines.thingsOf(whole, at, rules.kinds(v.what)) };
@@ -170,8 +170,8 @@ export class Views extends Saved {
     // narrowed by place or time: what is due but doesn't fit is said first, as in the table
     const wide = v.place || v.minutes ? { ...v, place: "", minutes: 0 } : null;
     const missed = wide ? seen.filter((x) => rules.isDue(x, today) && rules.fits(wide, x, today) && !rules.fits(v, x, today)) : [];
-    const line = (x) => lines.lineOf(x, v, at, today), paged = seen.some((x) => x.out && rules.fits(v, x, today)); // these are tall: a press shows the next ones in their place
-    const d = lines.drawn(seen, v, { data: whole, now: at, today, ...(paged ? { size: lines.DONE_SHOWN, page: size / lib.OPEN_STEP - 1 } : { size }), signs: Math.ceil(signs / lib.OPEN_STEP) }), byId = new Map(seen.map((x) => [x.id, x]));
+    const line = (x) => lines.lineOf(x, v, at, today), paged = v.group !== "queue" && seen.some((x) => x.out && rules.fits(v, x, today)); // these are tall: a press shows the next ones in their place
+    const d = lines.drawn(seen, v, { data: whole, now: at, today, open: view.unfolded, ...(paged ? { size: lines.DONE_SHOWN, page: size / lib.OPEN_STEP - 1 } : { size }), signs: Math.ceil(signs / lib.OPEN_STEP) }), byId = new Map(seen.map((x) => [x.id, x]));
     const many = missed.length > lib.DUE_SHOWN && { fold: MISSED, name: lib.DUE_GROUP, n: missed.length, open: view.unfolded.has(MISSED) };
     const top = !missed.length ? [] : [many || { sect: lib.DUE_GROUP, n: missed.length }, ...(many && !many.open ? [] : missed.map(line))];
     return (this.made = { key, data, glance, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id).pick).filter(Boolean) });
@@ -225,9 +225,10 @@ export class Views extends Saved {
       box.child(h_flex().gap(6).px(14).children(this.draft ? [] : [view.button("empty-filter", "Change the filter", () => { this.shaping.box = "filter"; })]).child(view.button("empty-all", "Show everything", (cx) => { view.choose("topics", cx); view.topics.inside = true; })));
     }
     if (view.topics.told) box.child(say(view.topics.told, t.working));
-    for (const r of [...got.top, ...d.rows]) box.child(r.fold ? view.entry(r) : r.sect ? this.head(r) : this.line(got.byId.get(r.id), r));
+    if (d.why) box.child(say(d.why, t.dim));
+    for (const r of [...got.top, ...d.rows]) box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(got.byId.get(r.id), r));
     if (got.paged) this.pages(box, MORE, d.n, d.page + 1);
-    else if (d.n > got.size) box.child(view.entry({ more: MORE, words: `${d.n - got.size} more`, to: got.size + lib.OPEN_STEP }));
+    else if (d.n - d.tucked > got.size) box.child(view.entry({ more: MORE, words: `${d.n - d.tucked - got.size} more`, to: got.size + lib.OPEN_STEP }));
     if (!d.signed) return;
     const open = view.unfolded.get(SIGNED);
     box.child(view.entry({ fold: SIGNED, name: rules.STATUS.signed, n: d.signed.n, open: !!open }));
@@ -266,8 +267,12 @@ export class Views extends Saved {
 
   line(x, r) {
     const view = this.view, right = [r.on, r.side].filter(Boolean).join(" · ");
-    if (x.out) return this.over(x, r, right);
-    if (x.open) return view.topics.row(`view-${x.id}`, !!x.open.name && view.there?.topic === x.open.name, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => view.topics.show(x.open.name, cx, x.open.key));
+    if (x.out && !r.flat) return this.over(x, r, right);
+    if (x.open) {
+      const on = !!x.open.name && view.there?.topic === x.open.name;
+      return (view.asCards && x.what === "topic" && view.topics.topicCard(x.open.name, x.open.key, { dot: lib.STAND_DOTS[x.status], title: r.nr ? `${r.nr}. ${r.title}` : r.title, line: r.sub, side: right, on }))
+        || view.topics.row(`view-${x.id}`, on, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => view.topics.show(x.open.name, cx, x.open.key), r.nr, 0, r.long);
+    }
     const dot = x.what === "task" ? { works: "green", blocked: "yellow", needs: "red" }[x.status] ?? "grey" : x.what === "result" ? "green" : x.what === "message" ? "grey" : "red";
     return view.entry({ row: { id: x.pick, dot, title: r.title, sub: r.sub, right, ...(x.size && { note: right }), late: r.late, closes: x.todoist && `t${x.todoist}` } });
   }

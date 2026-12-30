@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { ScrollHandle, v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme } from "herdr";
-import { COLS, SNOOZES, openable } from "./lib.js";
+import { COLS, SNOOZES, openable, saidOn } from "./lib.js";
 import * as lib from "./mail-lib.js";
 import { TODOIST } from "./link-todoist.js";
 
@@ -13,6 +13,7 @@ const AWAY = "Hermes can't be reached, so nothing was sent. Your words are kept.
 const DRAWN = 50; // lines at most: Herdr gives up on a draw of about 100
 export { TODOIST };
 const say = (e) => String(e?.message ?? e);
+const bare = (id) => id.replace(/^dated:/, ""); // the email itself, on whichever list it stands
 
 export class Mail {
   constructor(view) {
@@ -37,6 +38,7 @@ export class Mail {
     this.asking = null; // the "Always…?" line
     this.note = null; // { text, tasks }
     this.talked = new Set(); // ids taken to the main session
+    this.talks = {}; // { id: what was asked on that email and the replies }
     this.talking = false;
     this.picker = null; // { labels, ids, on, error, busy }: the open Label list
     this.pick = null; // an email's id: its card shows
@@ -64,7 +66,7 @@ export class Mail {
 
   makeBoxes() {
     if (this.box) return;
-    this.box = InputState.new({ placeholder: "Or type an answer" });
+    this.box = InputState.new({ placeholder: "Ask about this email" });
     this.box.on("submit", (_e, cx) => this.sendWords(true, cx));
     this.subject = InputState.new({ placeholder: "Subject contains" });
     this.subject.on("change", (_e, cx) => cx.notify());
@@ -117,7 +119,7 @@ export class Mail {
 
   takeAside(got) {
     this.hiddenError = got.status === "rejected" ? say(got.reason) : null;
-    if (got.status === "fulfilled") { this.snoozed = got.value.snoozed; this.archivedToday = got.value.archived_today; }
+    if (got.status === "fulfilled") { this.snoozed = got.value.snoozed; this.archivedToday = got.value.archived_today; this.talks = got.value.talks ?? {}; }
     if (got.value?.unsent === 0 && this.note?.text.includes("this Mac only")) this.note = null; // sent since
   }
 
@@ -311,7 +313,7 @@ export class Mail {
 
   // --- words, snooze, labels ---------------------------------------------------------------------------------------------
 
-  /** Send (words needed) and Discuss (words or none): `task-session` takes the email to the main session. The card stays. */
+  /** Enter (words needed) and Ask (words or none): `task-session` takes the email to the main session. The card stays. */
   sendWords(needed, cx) {
     const card = this.picked();
     if (!card || this.talking) return;
@@ -326,7 +328,8 @@ export class Mail {
     cx.spawn(async (cx) => {
       try {
         await this.run(["discuss", ...ids, `--comment=${text}`], 240000); // one argument: words can't become an option
-        for (const id of ids) { this.talked.add(id); if (this.words.get(id)?.trim() === text) this.words.delete(id); }
+        const said = { who: "you", text: text || "(Ask, no words yet)", at: Date.now() / 1000 };
+        for (const id of ids) { this.talked.add(id); this.talks[bare(id)] = [...(this.talks[bare(id)] ?? []), said]; if (this.words.get(id)?.trim() === text) this.words.delete(id); }
         if (this.pick === pick && this.box.value().trim() === text) this.box.set_value("");
       } catch (e) {
         this.tell(`Not sent: ${say(e).slice(0, 300)}`);
@@ -604,9 +607,10 @@ export class Mail {
     if (hint) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(hint));
     side.child(h_flex().gap(6).items_center().w_full()
       .child(div().flex_1().min_w(0).border(1).border_color(t.accent).rounded(6).px(8).py(2).child(Input.new(this.box)))
-      .child(this.button("send", this.talking ? "Sending…" : "Send", on && !this.talking, (cx) => this.sendWords(true, cx), true)));
-    const row = [this.button("discuss", "Discuss", on && !this.talking, (cx) => this.sendWords(false, cx)),
-      this.button("snooze", this.hiding ? "Snoozing…" : "Snooze", !this.hiding, (cx) => { this.snoozing = !this.snoozing; cx.notify(); }),
+      .child(this.button("discuss", this.talking ? "Asking…" : "Ask", on && !this.talking, (cx) => this.sendWords(false, cx), true)));
+    const said = this.talkOn(ids);
+    if (said.length) this.view.cardEnd(side, { pick: `e:${top.id}`, standard: [], ...saidOn(said, Date.now()) });
+    const row = [this.button("snooze", this.hiding ? "Snoozing…" : "Snooze", !this.hiding, (cx) => { this.snoozing = !this.snoozing; cx.notify(); }),
       this.button("later", "Later", true, (cx) => {
         const next = this.after(card.items);
         this.later = [...this.later.filter((id) => id !== top.id), top.id];
@@ -626,6 +630,12 @@ export class Mail {
         .children(SNOOZES.map(([label, when]) => this.button(`z-${when}`, label, !this.hiding, (cx) => { this.snoozing = false; this.snooze(card.items, when, cx); }))));
     }
     return this.picker ? side.child(this.labelList(card)) : side;
+  }
+
+  /** What was said of these emails, oldest first: words on a card of several are kept at each, and stand here once. */
+  talkOn(ids) {
+    const at = new Map(ids.flatMap((id) => this.talks[bare(id)] ?? []).map((m) => [`${m.at} ${m.who}`, m]));
+    return [...at.values()].sort((a, b) => a.at - b.at);
   }
 
   labelList(card) {

@@ -65,3 +65,11 @@ test("the lines are what hangs on the topic now, not what was last read", () => 
   assert.deepEqual(itemsView(ids(ISSUE), { got, error: "it broke" }, NOW).rows.map((r) => r.ref), [ISSUE.ref]);
   assert.deepEqual(itemsView(ids(ISSUE, PR), { got }, NOW).rows.map((r) => r.title), ["example/garden#3", "Oil the gate"]);
 });
+
+test("only an https address is pressed, with no name or password in it, and a long title is cut", () => {
+  const at = (url) => view([{ ref: "github:example/garden#4", kind: "pr", title: "T", state: "open", url, seen: NOW / 1000 }]).rows[0].url;
+  assert.equal(at("https://github.com/example/garden/pull/4"), "https://github.com/example/garden/pull/4");
+  for (const url of ["http://example.com/pull/4", "https://name:word@example.com/x", "https://name@example.com/x", "javascript:alert(1)", "file:///etc/hosts", "https://", ""]) assert.equal(at(url), "", url);
+  const long = view([{ ref: "github:example/garden#4", kind: "pr", title: "word ".repeat(100), state: "open", seen: NOW / 1000 }]).rows[0].title;
+  assert.ok(long.length <= 120 && long.endsWith("…"), long);
+});

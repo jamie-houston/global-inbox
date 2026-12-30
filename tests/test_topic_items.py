@@ -289,6 +289,18 @@ class Stricter(Topics):
         self.assertEqual([h["ref"] for h in on_topics.known(held, "away")], ["two:2", "gone:4"])
         self.assertEqual(on_topics.known(held, "screen"), held)
 
+    def test_a_source_that_is_set_up_wrong_may_be_a_private_one(self):
+        """A slip in the settings brings no id back that was kept on the user's own machine."""
+        held, turned = [{"ref": "garden:1"}], []
+        away = lambda: (on_topics.known(held, "away"), on_topics.read(held, "session", turned=turned.append)["items"])
+        self.source("garden", level="private", every="often")
+        self.assertEqual(away(), ([], []))
+        self.assertEqual(on_topics.known(held, "screen"), held)
+        self.assertEqual(turned, [])  # it isn't known to be private, so the record isn't told
+        with open(f"{self.config}/settings.json", "w") as f:
+            f.write('{"sources": {')
+        self.assertEqual(away(), ([], []))
+
     def test_a_session_cannot_take_off_a_private_one_or_hear_that_it_is_there(self):
         self.with_topic(self.made(title="Zebra"), level="private")
         self.assertEqual(self.run_("topic", "add", "beds", "garden:1", "--off", who="session", code=1), self.run_("topic", "add", "beds", "garden:9", "--off", who="session", code=1))

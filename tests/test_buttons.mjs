@@ -71,8 +71,10 @@ const ofCard = (p, pick) => {
   assert.ok(c, pick);
   p.view.pick = pick;
   p.view.fillCard(box, c);
-  const all = walk(box).filter((x) => !/^(OK|Ask|\*?Change ▾|Read the rest of the plan)$/.test(x)), bar = p.view.planBar(c);
-  if (!bar) return { show: all, more: [] };
+  const drawn = walk(box), bar = p.view.planBar(c);
+  if (!bar) return { show: drawn, more: [] };
+  // OK, Change and Ask above the box are the parts'; the card's own Ask stands under it
+  const all = drawn.filter((x, i) => !/^(OK|\*?Change ▾|Read the rest of the plan)$/.test(x) && (x !== "Ask" || i > drawn.indexOf("[]")));
   // each part of a plan has a Change of its own: the last one is the card's
   return { show: [...walk(bar), ...all.slice(all.indexOf("[]"))], more: [] };
 };
@@ -91,6 +93,7 @@ test("every plan, question, thing to try, message and result is as in the table"
 const ofTask = (p, pick) => {
   const c = lib.card(p.view.data, pick, null), draw = () => { const box = el(); p.view.pick = pick; p.view.fillCard(box, c); return walk(box); };
   assert.ok(c, pick);
+  p.view.inputs.delete(lib.askBox(pick)); // with its box, Ask stands beside that (the test below)
   p.view.moreCard = pick;
   const out = cut(draw(), true);
   p.view.moreCard = null;
@@ -103,6 +106,65 @@ test("every task is as in the table, and the same from today's cards, All tasks 
   for (const [state, column, t] of TASKS) {
     assert.deepEqual(ofTask(p, `b:${t.id}`), WANTED[`Task: ${state}`].mac, `${state}, in All tasks`);
     if (["todo", "doing"].includes(column) && !t.asleep) assert.deepEqual(ofTask(p, `c:t:${t.id}`), WANTED[`Task: ${state}`].mac, `${state}, today's card`);
+  }
+});
+
+test("a result's box asks on Enter, once, and keeps its words if they weren't taken", async () => {
+  const p = await tab(), pick = "m:s:f1", said = () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "topic" || a[0] === "not-right");
+  p.view.open(pick, p.cx);
+  await p.settle();
+  const input = p.view.inputs.get(pick), run = p.view.session;
+  p.view.movedAt = 0;
+  input.set_value("how high?");
+  p.view.session = async (args) => { await run.call(p.view, args); return { code: 1, stdout: "", stderr: "not now" }; };
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.equal(input.value(), "how high?", "not taken: the words stay");
+  p.view.session = run;
+  globalThis.fake.ran.length = 0;
+  input.fire("submit", p.cx);
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.deepEqual(said(), [["topic", "--kind=result", "--", "ask", "f1", "how high?"]], "a double press is one question, and never Not right");
+  assert.equal(input.value(), "");
+  globalThis.fake.ran.length = 0;
+  p.view.movedAt = 0;
+  input.set_value("the roof leaks");
+  p.view.press("not-right", p.cx);
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.deepEqual(said(), [["not-right", "--", "f1", "the roof leaks"]], "Enter while Not right is on its way asks nothing");
+  globalThis.fake.ran.length = 0;
+  p.view.movedAt = 0;
+  input.set_value("how wide?");
+  input.fire("submit", p.cx);
+  p.view.press("not-right", p.cx);
+  await p.settle();
+  assert.deepEqual(said().map((a) => a[0]), ["topic"], "and the other way round");
+});
+
+test("a task has one box to ask in, on its card, and what is typed there goes to its session", async () => {
+  const p = await tab(), said = () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "talk-task");
+  for (const pick of ["b:tdo", "c:t:tdo"]) {
+    globalThis.fake.ran.length = 0;
+    p.view.open(pick, p.cx);
+    p.view.moreCard = pick;
+    await p.settle();
+    const c = lib.card(p.view.data, pick, null), draw = () => { const box = el(); p.view.fillCard(box, c); return walk(box); };
+    assert.equal(draw().filter((x) => x === "Ask").length, 1, "one Ask, not in More too");
+    const input = p.view.inputs.get(lib.askBox(pick));
+    input.fire("submit", p.cx);
+    assert.deepEqual(said(), [], "Enter on an empty box");
+    p.view.movedAt = 0;
+    input.set_value("-- which shelf?");
+    p.click("s-discuss");
+    await p.settle();
+    assert.deepEqual(said(), [["talk-task", "tdo", "-- which shelf?"]]);
+    assert.equal(input.value(), "", "taken: the box is empty");
+    p.view.movedAt = 0;
+    p.click("s-discuss");
+    await p.settle();
+    assert.deepEqual(said().at(-1), ["talk-task", "tdo", ""], "with no words it is asked what it is about");
   }
 });
 
@@ -216,7 +278,8 @@ test("what the phone's page is sent is as in the table too, and of a private top
     if (c) assert.deepEqual(said(c.buttons), WANTED[name].phone, name);
   }
   assert.deepEqual(said(got.cards.find((x) => x.id === OFF.id).buttons), WANTED["Question: Put off"].phone);
-  assert.deepEqual(said(got.fin[0].buttons), WANTED["Result: Came out"].phone);
+  const came = said(got.fin[0].buttons); // Ask stands beside them, as under a topic's box
+  assert.deepEqual({ ...came, show: [...came.show, ...(got.fin[0].asks ? ["Ask"] : [])] }, WANTED["Result: Came out"].phone);
   for (const [state, , t] of TASKS) {
     const row = got.tasks.list.find((x) => x.id === t.id), now = got.tasks.buttons[row.buttons];
     const named = { ...now, more: now.more.map((b) => (b.id === "store" ? { ...b, label: got.board.words } : b)) }; // the page has the link's words from the adapter

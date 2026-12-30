@@ -243,3 +243,16 @@ test("the box sends what was typed, keeps it if it wasn't taken, and a note open
   p.view.topics.read("paint", "retro", p.cx);
   assert.equal(p.view.topics.reading, null);
 });
+
+test("how a done topic can be seen: its address is pressed, and nothing else there does anything", async () => {
+  const data = paged(), shipped = data.projects.flatMap((p) => p.topics).find((t) => t.name === "shipped");
+  Object.assign(shipped, { signed: 0, ended: NOW / 1000, came_out: { text: "It stands.", see: "Open https://box.example/shed.html. [or](file:///tmp/x.sh)", at: NOW / 1000 } });
+  const p = await tab(data);
+  p.view.topics.show("shipped", p.cx, "bandroom");
+  const see = p.find("topic-see");
+  see.link("file:///tmp/x.sh", p.cx);
+  see.link("https://elsewhere.example/", p.cx);
+  see.link("https://box.example/shed.html", p.cx);
+  await p.settle();
+  assert.deepEqual(globalThis.fake.ran.filter(([cmd]) => cmd === "open").map(([, a]) => a), [["https://box.example/shed.html"]]);
+});

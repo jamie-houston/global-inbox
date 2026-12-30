@@ -103,7 +103,7 @@ def result_row(row, result, left, pressed, takes=road.VERSION, thread=()):
     if row["private"]:
         return row
     return {**row, "title": result or first_line(row["text"]), "left": left, "pressed": pressed, "thread": topics.spoken(thread), "replied": said.replied(thread),
-            **({"buttons": buttons.for_phone(buttons.of("message", {"kind": "report"}))} if takes >= 4 else {})}
+            **({"buttons": buttons.for_phone(buttons.of("message", {"kind": "report"}))} if takes >= 4 else {}), **({"asks": True} if takes >= 9 else {})}
 
 
 def on_plans(events):
@@ -192,7 +192,7 @@ def projects(events, shown, answered, now, looked=()):
             p["cards"] = [{"id": i, "text": c.get("title") or first_line(c.get("text", ""))} for i in w["cards"] for c in [shown.get(i)] if c]
             continue
         if w.get("private"):
-            label, w = "Private", {**w, "title": "A private topic", "line": "", "since": None, "steps": [], "cards": [], "sessions": []}
+            label, w = "Private", {**{k: v for k, v in w.items() if k != "time"}, "title": "A private topic", "line": "", "since": None, "steps": [], "cards": [], "sessions": []}
         else:
             label = w["project"]
         # it waits for the machine if one of its cards has an answer here and no other is due; one that was put off asks nothing now
@@ -287,7 +287,7 @@ def boxes(events, here):
 
 
 def show(own, copy, now=None):
-    """{cards, fin, msgs, pressed, projects, boxes, ask} of one copy. `own`: the hub's own lines, which have the presses."""
+    """{cards, fin, msgs, pressed, projects, boxes, ask, tasked} of one copy. `tasked`: what was said on a task. `own`: the hub's own lines, which have the presses."""
     now = now or time.time()
     events = lines(copy)
     book, log = with_visits(own, copy, events), said.fold(sorted(of(events, *said.SAID), key=lambda e: e["at"]))
@@ -307,7 +307,7 @@ def show(own, copy, now=None):
     here = on_page(own, events, now)
     out["boxes"] = boxes(events, here)
     # the box on top of Messages: there only if its Mac wrote its line, and so takes a question from it
-    out["ask"] = next(({"id": i, "quick": w.get("quick", []), "pressed": here.get(i, [])} for i, w in {e["of"]: e.get("what") for e in of(events, "view")}.items() if w and w["kind"] == "box"), None)
+    out["ask"] = next(({"id": i, **({"on": True} if takes >= 9 else {}), "quick": w.get("quick", []), "pressed": here.get(i, [])} for i, w in {e["of"]: e.get("what") for e in of(events, "view")}.items() if w and w["kind"] == "box"), None)
     out["pressed"] += [{**x, "card": out["ask"]["id"], "project": None, "title": None} for x in (out["ask"] or {}).get("pressed", ()) if x["state"] == "unused"]
     out["talked"] = [{**x, "card": k} for k, v in here.items() for x in v if x["do"] in road.ON_TALK]  # pressed under a talk: `card` is its `of`
     out["pressed"] += [{**x, "project": None, "title": None} for x in out["talked"] if x["state"] == "unused"]
@@ -318,6 +318,7 @@ def show(own, copy, now=None):
             # what wasn't used is said on the first page too: who pressed may not come back to this one
             out["pressed"] += [{**x, "card": t["id"], "project": p["project"], "title": t["title"]} for x in t["pressed"] if x["state"] == "unused"]
     out["pressed"] += [{**x, "card": b["id"], "project": b["project"], "title": None} for b in out["boxes"] for x in b["pressed"] if x["state"] == "unused"]
+    out["tasked"] = [{"id": k[2:], "thread": topics.spoken(t)} for k, t in threads.items() if k.startswith("t:")]
     talk = talks.ids(log)
     for m in reversed(log):
         row = {"id": m["id"], "at": iso(m["at"]), "kind": m["kind"], "private": bool(m.get("private")), "project": m.get("project")}
@@ -408,6 +409,8 @@ def act(record, copies, ident, do, words, name):
         if do in road.ON_BOX:  # only on the box's own line, which takes nothing else
             if not what or what["kind"] != "box":
                 return "That isn't there any more."
+            if do == "box-on" and copy.heard.get("road", 0) < 9:
+                return "The Mac has an older version that can't take this yet."
             why = unsaved.told(words)
             if why:
                 unsaved.note(record.folder, "gi", "press", words)
@@ -448,7 +451,7 @@ def on_result(record, own, there, ident, do, words, name):
     copy, m = next(((c, e) for c in there for e in of(lines(c), "said") if e["id"] == ident), (None, None))
     if not m or m["kind"] != "report" or m.get("private") or m["at"] < time.time() - WEEK:
         return "That isn't there any more."
-    if copy.heard.get("road", 0) < 4:
+    if copy.heard.get("road", 0) < (9 if do == "ask" else 4):
         return "The Mac has an older version that can't take this yet."
     why = unsaved.told(words)
     if why:

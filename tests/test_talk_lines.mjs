@@ -28,6 +28,39 @@ test("Messages has one line for a talk: the newest, what it began with, and a do
 const data = { projects: [{ project: "proj", since: at(8), quick: [{ id: "q", talk: "q", at: at(9), text: "Quick one?", reply: "Yes.", reply_at: at(10), state: "done" }], topics: [
   { name: "search", title: "Search", state: "works", page: { since: at(8), talk: [{ id: "a", talk: "a", at: at(11), text: "Which colour?", reply: "Blue.", reply_at: at(12), read: at(13), state: "done" }] } }] }] };
 
+test("a thing's foot has the talks begun on it, wherever they stand, and what goes on with them", () => {
+  const thing = { kind: "result", id: "r1", said: "The shelf is up." }, row = (id, h, more) => ({ id, talk: id, at: at(h), text: `words ${id}`, state: "way", ...more });
+  const some = { projects: [{ project: null, quick: [row("j", 9, { box: true, thing: { kind: "job", id: "r1", said: "" } })], topics: [] },
+    { project: "proj", quick: [row("a", 10, { thing }), row("b", 11, { talk: "a" }), row("c", 12)], topics: [{ name: "t", title: "T", state: "idea", page: { talk: [row("d", 13, { thing })] } }] }] };
+  assert.deepEqual(lib.thingTalks(some, "result", "r1").map((t) => [t.id, t.rows.length]), [["d", 1], ["a", 2]]);
+  assert.deepEqual(lib.thingTalks(some, "job", "r1").map((t) => t.id), ["j"]);
+  assert.deepEqual(lib.thingTalks(null, "job", "r1"), []);
+});
+
+test("a result has Ask on the Mac if its words may be answered there, and its box says both", () => {
+  const from = { name: "session", kind: "agent" }, row = { id: "r1", tool: "task-session", kind: "report", at: at(9), from, to: from, text: "Up.", result: "It holds.", state: "",
+    buttons: { show: [{ box: "What is wrong?" }, { id: "not-right", label: "Not right" }], more: [] } };
+  const card = (asks) => lib.card({ said: { mine: { me: "jordy", messages: [], finished: [{ ...row, asks }] }, agents: [], failed: {} } }, "m:s:r1", null);
+  assert.equal(card(true).asked, "on:result:r1");
+  assert.equal(card(true).words?.placeholder, rules.RESULT_BOX);
+  assert.equal(card(false).asked, undefined);
+  assert.equal(card(false).words?.placeholder, "What is wrong?");
+});
+
+test("what was said on a card is one talk: its first words, the newest, and new while the reply has the last word", () => {
+  const talk = (c) => { const t = lib.cardTalk({ pick: "c:q", ...c }); return t && [t.title, t.newest, t.fresh]; };
+  assert.equal(talk({ said: [], before: [{ who: "You", text: "x" }] }), null);
+  assert.deepEqual(talk({ said: [{ who: "You", text: "Why?" }], before: [] }), ["Why?", "", false]);
+  assert.deepEqual(talk({ said: [{ who: "You", text: "And red?" }, { who: "Reply", text: "Red too." }], before: [{ who: "you", text: "Why?" }] }), ["Why?", "Red too.", true]);
+});
+
+test("what is written on a thing goes to that thing, in a talk to the talk, else to the topic", () => {
+  assert.deepEqual(lib.sayArgs("on:job:gi:sync", "-- why?", "Sync: failed"), ["topic", "--kind=job", "--about=Sync: failed", "--", "ask", "gi:sync", "-- why?"]);
+  assert.deepEqual(lib.sayArgs("on:area:home", "What?"), ["topic", "--kind=area", "--", "ask", "home", "What?"]);
+  assert.deepEqual(lib.sayArgs("talk:a1", "And?"), ["topic", "--", "more", "a1", "And?"]);
+  assert.deepEqual(lib.sayArgs("search", "Hm?"), ["topic", "--", "say", "search", "Hm?"]);
+});
+
 test("a project's foot has its own talks and its topics', the newest first; a topic's only its own", () => {
   const whole = lib.footTalks(data, "proj");
   assert.deepEqual(whole.map((t) => [t.id, t.under, t.fresh]), [["a", "Search", false], ["q", "", true]]);

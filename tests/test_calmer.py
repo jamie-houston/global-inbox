@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import unittest
+from unittest import mock
 
 from test_steps import Base, ts
 from core import cards, feed, topics, views
@@ -133,6 +134,16 @@ class Asked(Base):
         line = {i["id"]: (i["short"], i["size"]["words"]) for i in ts.cards()["items"]}
         self.assertEqual(line["q:proj:short"], ("Is it good?", "in your words, 10 sec"))
         self.assertTrue(line["q:proj:long"][0].endswith("…"))
+
+    def test_a_card_says_whether_it_is_private_put_off_or_not(self):
+        ts.ask("proj", "Which door?", slug="door")
+        ts.ask("proj", "Which lamp?", slug="lamp")
+        ts.snooze("q:proj:lamp", "week")
+        both = lambda: {i["id"]: (i["short"], i["private"]) for d in [ts.cards()] for i in d["items"] + d["snoozed"]}
+        real = ts.open_questions
+        for private in (True, False):
+            with mock.patch.object(ts, "open_questions", lambda: [{**q, "card": {**q["card"], "private": private}} for q in real()]):
+                self.assertEqual(both(), {"q:proj:door": ("Which door?", private), "q:proj:lamp": ("Which lamp?", private)})
 
 
 if __name__ == "__main__":

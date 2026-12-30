@@ -33,7 +33,7 @@ const card = (n, at = OLD) => ({ id: `q${n}`, at, kind: "question", text: `Card 
 const list = (n, make) => Array.from({ length: n }, (_, i) => make(i + 1));
 
 function topics({ cards = [], steps = [], narrow = false, ...page }) {
-  const view = { narrow, inputs: new Map(), holds: new Set(), unfolded: new Map(), big: (x) => x, dot: () => ({}), data: null, page: null, pick: null,
+  const view = { narrow, inputs: new Map(), holds: new Set(), unfolded: new Map(), big: (x) => x, dot: () => ({}), data: null, page: null, pick: null, placed: [],
     button: (id, label, press) => ({ tag: "button", id, label, press, kids: [], set: {} }) };
   const t = new Topics(view);
   t.data = { stands: { waits: "Waits" }, projects: [{ project: "garden", topics: [{ name: "beds", title: "Beds", state: "waits", line: "", cards, steps, tasks: [], sessions: [], notes: [],
@@ -185,5 +185,16 @@ for (const [what, frame] of [["fast", 16], ["slow", 130]]) for (const [where, re
     const heading = kids.findIndex((k) => words(k) === "New since you looked");
     assert.ok(heading > 0 && inside(heading) && inside(heading + 1), `scrolled ${h.y}, heading at ${heading * 40}`);
     assert.match(words(kids[heading + 1]), /^Result 13 /);
+  });
+}
+
+for (const [what, frame] of [["fast", 16], ["slow", 130]]) {
+  test(`${what} frames, a card that is opened stands with its top at the top of the window`, () => {
+    const t = topics({}), { h, cx, run } = page(30, frame);
+    Object.defineProperty(t, "scroll", { value: h });
+    t.found = { last: 29, at: 10 };
+    t.bring(cx);
+    run(1500);
+    assert.equal(h.y, 10 * 40);
   });
 }

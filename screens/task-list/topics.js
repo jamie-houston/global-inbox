@@ -4,7 +4,7 @@
 // share only what is picked: the project (`proj`), All projects' half (`mode`), the topic (`open`) and the card (the tab's `pick`), which
 // Herdr keeps with the view.
 import { div } from "gpui-kit";
-import { v_flex, h_flex, Input, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, Input, ScrollHandle, TextView } from "gpui-base";
 import { EVERY, itemsView, kept } from "./items.js";
 import { exec, theme } from "herdr";
 import * as lib from "./lib.js";
@@ -16,6 +16,8 @@ const LIT = 2000; // ms that the new thing gone to stands out
 export const kidsOf = () => ({ kids: [], child(x) { this.kids.push(x); return this; } });
 
 const idsOf = (entries) => entries.filter((x) => x.row).map((x) => x.row.id);
+
+const THING_TALKS = 5; // lines in the foot of a card or an opened job: a draw has its time
 
 export class Topics {
   constructor(view) {
@@ -123,9 +125,9 @@ export class Topics {
   apply(s) { Object.assign(this, s, s.folds && { folds: new Set(s.folds) }, s.decided && { decided: new Map(Object.entries(s.decided)) }); }
 
   /** The left side, as `lib.leftSide` lays it out. */
-  side() {
+  side() { // asked many times in one draw, by each line that wants to know which project is picked
     const v = this.view;
-    return lib.leftSide(v.data ?? {}, this.data, { whose: v.whose, gone: (l) => v.gone(l), open: v.unfolded, pick: this.proj });
+    return lib.perDraw(`side:${this.proj}`, () => lib.leftSide(v.data ?? {}, this.data, { whose: v.whose, gone: (l) => v.gone(l), open: v.unfolded, pick: this.proj }));
   }
 
   /** The picked line's key; null for All projects, and when the picked one isn't there any more or Filter hides it. */
@@ -331,7 +333,7 @@ export class Topics {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await this.view.session(name.startsWith(lib.TALKPAGE) ? ["topic", "--", "more", name.slice(lib.TALKPAGE.length), text] : ["topic", "--", "say", name, text], 240000); // typing into a busy session can take minutes
+        const r = await this.view.session(lib.sayArgs(name, text, this.view.jobs.about(name)), 240000); // typing into a busy session can take minutes
         if (r.code !== 0) this.view.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session topic exited ${r.code}`);
         else { done?.(); if (input && input.value().trim() === text) { input.set_value(""); this.view.save(); } }
       } catch (e) {
@@ -397,6 +399,7 @@ export class Topics {
 
   head(box, words) {
     this.headAt = box.kids?.length;
+    this.view.placed.push(words);
     return box.child(div().px(10).pt(10).pb(2).text_size(11.5).font_semibold().text_color(theme().dim).child(words));
   }
 
@@ -433,18 +436,42 @@ export class Topics {
   }
 
   /** A line of either side: a dot, a title over what is said of it, and a few words at the right. `n`: how much of it needs the user. */
-  row(id, on, dot, title, line, side, press, nr, n) {
+  row(id, on, dot, title, line, side, press, nr, n, long) {
     const t = theme();
     this.view.rows += 2;
+    this.view.placed.push(id);
     const name = h_flex().gap(6).items_center().w_full().min_w(0).child(div().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(title));
     if (n) name.child(div().flex_none().px(5).rounded(8).bg(t.selected).text_size(11.5).font_semibold().text_color(t.foreground).child(String(n)));
     const words = v_flex().flex_1().min_w(0).child(name);
-    if (line) words.child(div().w_full().truncate().text_size(12).text_color(t.muted).child(line));
+    if (line) words.child(div().w_full().truncate().text_size(12).text_color(long ? t.blocked : t.muted).child(line));
     return h_flex().id(id).w_full().items_center().gap(8).px(10).py(5).cursor_pointer().bg(on ? t.selected : t.background).hover((s) => s.bg(on ? t.selected : t.raised))
       .child(div().w(lib.COLS.mark).flex_none().child(nr ? div().text_size(12).text_color(t.dim).child(String(nr)) : dot ? this.view.dot(dot) : div()))
       .child(words)
       .child(div().flex_none().text_size(12).text_color(t.dim).child(side))
       .on_click((e, cx) => { if (!(e?.click_count > 1)) press(cx); });
+  }
+
+  /** A topic's row as a bigger card; null: it stays a line, as a private or a done one does. `key`: its project's. */
+  topicCard(name, key, { dot, title, line, side, on }) {
+    const view = this.view;
+    if (view.cardsDrawn >= view.cardsMost) return null;
+    const all = lib.perDraw("cards.topics", () => new Map((this.data?.projects ?? []).flatMap((p) => p.topics.map((x) => [x.name, { ...x, project: p.project }]))));
+    const found = all.get(name);
+    if (!found || found.private !== false || found.state === "done" || !found.buttons?.show?.length) return null;
+    view.cardsDrawn++;
+    view.rows += 1;
+    view.placed.push(`topic-${name}`);
+    const t = theme(), open = (cx) => this.show(name, cx, key);
+    const press = (b) => (cx) => {
+      if (b.id === "read" || b.id === "more") return open(cx);
+      if (b.ask || b.words) { open(cx); this.asking = name; return cx.notify(); }
+      if (this.busy) return;
+      this.working = name;
+      this.run(lib.topicCommand(found, b), cx);
+    };
+    const buttons = this.busy && this.working === name ? [div().py(3).text_size(12).text_color(t.working).child("Working…")]
+      : lib.cardButtons(found.buttons).map((b) => view.cardButton(`topic:${name}`, b.id, b.label, press(b), b.main));
+    return view.bigCard({ head: `topic-${name}`, dot: view.dot(dot), title, line, side, on, open, buttons });
   }
 
   /** The list scrolls; under it what stays in sight: the box to add a task, and a plan's button. */
@@ -503,30 +530,32 @@ export class Topics {
     const found = this.found;
     if (!found) return;
     this.found = this.view.reveal = null;
-    this.scroll.scroll_to_item(found.last);
-    cx.timer.after(50, (cx) => { this.scroll.scroll_to_item(found.at); cx.notify(); });
+    this.byTheEnd(this.scroll, found.last, found.at, cx);
   }
 
   /** To the first new thing on a topic's page, by the same two steps, and it stands out for a moment: also when it was in sight already.
-   *  Herdr takes only the last thing asked for before a frame, so the second step waits until the page has moved: else it stops at the
-   *  window's lower edge. `first`: {key, at}, the place among `kids` of its heading, or its own. */
+   *  `first`: {key, at}, the place among `kids` of its heading, or its own. */
   toNew(name, first, kids, scroll, cx) {
     if (!first) return;
     this.lit = { name, key: first.key };
     this.unlight?.cancel();
     this.unlight = cx.timer.after(LIT, (cx) => { this.lit = null; cx.notify(); });
-    if (kids) {
-      const from = scroll.offset().y;
-      const back = (tries) => (cx) => {
-        const y = scroll.offset().y, moved = y !== from || y + scroll.viewport_size().height >= scroll.content_size().height - 24; // the list's own foot isn't scrolled to
-        if (!moved && tries) return void cx.timer.after(50, back(tries - 1));
-        scroll.scroll_to_item(first.at);
-        cx.notify();
-      };
-      scroll.scroll_to_item(kids.length - 1);
-      cx.timer.after(50, back(20));
-    }
+    if (kids) this.byTheEnd(scroll, kids.length - 1, first.at, cx);
     cx.notify();
+  }
+
+  /** To `last`, the end of the list, and from there to `at`. Herdr takes only the last thing asked for before a frame, so the second
+   *  step waits until the page has moved: else it stops at the window's lower edge. */
+  byTheEnd(scroll, last, at, cx) {
+    const from = scroll.offset().y;
+    const back = (tries) => (cx) => {
+      const y = scroll.offset().y, moved = y !== from || y + scroll.viewport_size().height >= scroll.content_size().height - 24; // the list's own foot isn't scrolled to
+      if (!moved && tries) return void cx.timer.after(50, back(tries - 1));
+      scroll.scroll_to_item(at);
+      cx.notify();
+    };
+    scroll.scroll_to_item(last);
+    cx.timer.after(50, back(20));
   }
 
   /** A picked card that no line of the list stands for: answered with words still in its box, or one that isn't due. */
@@ -588,11 +617,15 @@ export class Topics {
       head.child(view.button("decisions", "Decisions", (cx) => this.show(page, cx, key), view.there?.topic === page || this.open === page));
     }
     box.child(head);
+    view.placed.push(!!this.busy);
     if (this.busy) box.child(div().px(10).text_size(12).text_color(t.working).child("Working…"));
     this.ask(box, line);
+    if (key.startsWith("area:")) this.thingFoot(box, lib.onThing("area", key.slice(5)));
     if (line.state === "nothing") box.child(div().p(14).text_size(13).text_color(t.dim).child("Nothing open"));
     const topic = (r, { line = r.line, side = r.side } = {}) => {
-      box.child(this.row(`topic-${r.name}`, view.there?.topic === r.name, r.dot, r.title, line, side, (cx) => this.show(r.name, cx, key), r.nr));
+      const on = view.there?.topic === r.name;
+      box.child((view.asCards && this.topicCard(r.name, key, { dot: r.dot, title: r.title, line, side, on }))
+        || this.row(`topic-${r.name}`, on, r.dot, r.title, line, side, (cx) => this.show(r.name, cx, key), r.nr, 0, r.long));
       this.openSessions(box, r);
     };
     const groups = own?.groups ?? [], cards = new Set([...asks, ...others.map((c) => ({ id: `c:${c.id}` }))].map((l) => l.id)), at = lib.topicsOf(view.data, cards);
@@ -673,14 +706,37 @@ export class Topics {
     for (const x of shown) {
       if (x.fresh) mark?.(`talk:${x.id}`);
       this.talkAt.set(x.id, box.kids?.length ?? 0);
-      box.child(this.light(name, `talk:${x.id}`, h_flex().id(`talk-${x.id}`)).w_full().min_w(0).gap(8).px(10).py(3).cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => this.showTalk(x.id, key, cx))
-        .child(div().flex_none().w(8).h(8).mt(5).rounded(4).border(1).border_color(x.fresh ? t.accent : t.border).bg(x.fresh ? t.accent : t.background))
-        .child(v_flex().flex_1().min_w(0).child(div().w_full().min_w(0).truncate().text_size(view.big(13)).font_semibold().child(x.title))
-          .child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child([x.under, x.on, x.newest].filter(Boolean).join(" · "))))
-        .child(div().flex_none().text_size(12).text_color(t.dim).child(x.when)));
+      box.child(this.talkLine(this.light(name, `talk:${x.id}`, h_flex().id(`talk-${x.id}`)), x, (cx) => this.showTalk(x.id, key, cx)));
     }
     if (!this.folds.has(fold) && older > 0) box.child(h_flex().px(10).child(view.button(`talks-${name ?? key}`, `${older} older`, (cx) => { this.folds.add(fold); cx.notify(); })));
     if (this.folds.has(fold) && all.length > shown.length) box.child(div().px(10).text_size(12).text_color(t.dim).child(`${all.length - shown.length} older: in Messages, or Search`));
+  }
+
+  /** One talk as a line: a dot if it is new, what it began with, the newest words. */
+  talkLine(row, x, press) {
+    const t = theme(), view = this.view;
+    return row.w_full().min_w(0).gap(8).px(10).py(3).cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => press(cx))
+      .child(div().flex_none().w(8).h(8).mt(5).rounded(4).border(1).border_color(x.fresh ? t.accent : t.border).bg(x.fresh ? t.accent : t.background))
+      .child(v_flex().flex_1().min_w(0).child(div().w_full().min_w(0).truncate().text_size(view.big(13)).font_semibold().child(x.title))
+        .child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child([x.under, x.on, x.newest].filter(Boolean).join(" · "))))
+      .child(div().flex_none().text_size(12).text_color(t.dim).child(x.when));
+  }
+
+  /** The foot of a result, a job or an area (`name`: `lib.onThing`): its newest talks and Ask. `beside`: the box that thing has already, so
+   *  Ask takes the words from there and no second box stands under it. */
+  thingFoot(box, name, beside) {
+    const [, kind, id] = name.match(/^on:([a-z]+):(.*)$/s), all = lib.thingTalks(this.data, kind, id), t = theme();
+    for (const x of all.slice(0, THING_TALKS)) box.child(this.talkLine(h_flex().id(`on-${x.id}`), x, (cx) => this.view.follow({ name: `talk/${x.id}` }, cx)));
+    if (all.length > THING_TALKS) box.child(div().px(10).text_size(12).text_color(t.dim).child(`${all.length - THING_TALKS} older: in Messages, or Search`));
+    if (!beside) return this.writeBox(box, name, "Ask");
+    if (this.onItsWay(name)) return box.child(div().px(10).text_size(12).text_color(t.working).child("On its way…"));
+    box.child(h_flex().px(10).child(this.view.button("thing-ask", "Ask", (cx) => this.sayBeside(name, beside, cx))));
+  }
+
+  /** Ask with the words of a box that stands there for more than Ask. It is emptied once they were taken. */
+  sayBeside(name, input, cx) {
+    const words = input.value().trim();
+    this.say(name, cx, words, () => { if (input.value().trim() === words) { input.set_value(""); this.view.save(); } });
   }
 
   /** Open a talk's own page; Back comes to where this was, with the line it was opened from in sight. */
@@ -822,6 +878,7 @@ export class Topics {
   openSessions(box, r) {
     const t = theme();
     for (const e of r.live) {
+      this.view.placed.push(e.id);
       const line = h_flex().flex_wrap().gap(8).items_center().pl(28).pr(10) // where it is narrow the button goes under
         .child(div().flex_none().child(this.view.dot(e.on ? "green" : "ring")))
         .child(div().flex_1().min_w(80).truncate().text_size(12).child(e.name))
@@ -851,14 +908,16 @@ export class Topics {
   }
 
   sessions(box, key, { live, earlier }, loose) {
-    const t = theme();
+    const t = theme(), view = this.view;
     const line = (e) => {
+      view.placed.push(e.id);
       const row = h_flex().flex_wrap().gap(10).items_center().px(10).py(3)
         .child(div().flex_none().child(this.view.dot(e.on ? "green" : "ring")))
         .child(div().flex_1().min_w(80).truncate().text_size(13).child(e.name))
         .child(div().min_w(0).truncate().text_size(12).text_color(t.muted).child(e.words));
       if (e.button) row.child(this.view.button(`session-${e.id}`, e.button, (cx) => this.run(e.args, cx)));
       else if (e.note) row.child(div().flex_none().text_size(12).text_color(t.dim).child(e.note));
+      if (view.asCards && e.button && !e.private && !/^a private /.test(e.name)) row.mx(6).my(3).py(6).border(1).border_color(t.border).rounded(8);
       if (loose === undefined) return box.child(row);
       const picking = this.putting === `s:${e.id}`;
       row.child(this.view.button(`file-${e.id}`, "Put in a project", (cx) => { this.putting = picking ? null : `s:${e.id}`; cx.notify(); }, picking));
@@ -940,6 +999,8 @@ export class Topics {
         .child(div().flex_1().min_w(180).text_size(this.view.big(13)).font_semibold().child(x.title));
       if (x.says) line.child(div().min_w(0).text_size(this.view.big(12.5)).text_color(t.muted).child(x.says));
       if (x.id || x.when) line.child(div().min_w(0).text_size(12).text_color(t.dim).child([x.id, x.when].filter(Boolean).join(" · ")));
+      // a card, with no button: not a private one, nor one that is done or gone
+      if (this.view.asCards && x.open) line.mx(6).my(3).py(6).border(1).border_color(t.border).rounded(8);
       box.child(x.url ? line.cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => cx.spawn(async () => { await exec("open", [x.url]); })) : line);
     }
   }
@@ -974,20 +1035,33 @@ export class Topics {
       const words = v_flex().flex_1().min_w(0).child(view.plans.text(id, x.words, find));
       const source = lib.wasWords(x);
       if (source) words.child(div().w_full().min_w(0).text_size(view.big(11.5)).text_color(t.dim).child(lib.shownText(source).replaceAll("`", "")));
-      const key2 = `dec:${id}`, open = this.more === key2, n = id.replace(/^dec-/, "");
+      const key2 = `dec:${id}`, open = this.more === key2, n = id.replace(/^(dec-)?/, "");
       const line = h_flex().gap(8).items_start().px(10).py(2).w_full().min_w(0).child(div().flex_none().text_size(view.big(13)).text_color(t.dim).child("•")).child(words);
       if (x.words === this.linkedLine) line.bg(t.raised);
-      if (!view.page) return line; // ⋯ holds only Copy link
-      line.child(div().id(`dec-more-${n}`).flex_none().cursor_pointer().text_color(t.dim).hover((h) => h.text_color(t.accent)).child("⋯")
+      if (x.line || view.page) line.child(div().id(`dec-more-${n}`).flex_none().cursor_pointer().text_color(t.dim).hover((h) => h.text_color(t.accent)).child("⋯")
         .on_click((_e, cx) => { this.more = open ? null : key2; view.copied = view.linkOpen = null; cx.notify(); }));
-      if (!open) return line;
-      return v_flex().w_full().child(line).child(h_flex().px(10).child(view.button(`dec-copy-${n}`, view.copied === ["decision", key, x.words].join("\n") ? "Copied" : "Copy link", (cx) => view.copyLink("decision", [key, x.words], cx))));
+      const menu = open && h_flex().gap(8).px(10);
+      if (menu && x.line) menu.child(view.button(`dec-ask-${n}`, "Ask", (cx) => this.edit(name, "ask", id, x.line, "", cx)))
+        .child(view.button(`dec-change-${n}`, "Change", (cx) => this.edit(name, "change", id, x.line, x.words, cx)));
+      if (menu && view.page) menu.child(view.button(`dec-copy-${n}`, view.copied === ["decision", key, x.words].join("\n") ? "Copied" : "Copy link", (cx) => view.copyLink("decision", [key, x.words], cx)));
+      return this.under(name, id, x.line, menu ? v_flex().w_full().child(line).child(menu) : line);
     };
+    const table = (id, x) => {
+      const words = lib.tableMarkdown(x).replace(/\s+/g, " ").trim(), n = id.replace(/^(dec-)?/, "");
+      return this.under(name, id, words, v_flex().w_full().child(item(id, x))
+        .child(h_flex().flex_wrap().gap(8).items_center().px(10).child(view.button(`dec-table-${n}`, "Ask about this table", (cx) => this.edit(name, "ask", id, words, "", cx)))
+          .child(div().text_size(12).text_color(t.dim).child("It is changed in Obsidian."))));
+    };
+    const drawn = (id, x) => (x.rows ? table(id, x) : item(id, x));
+    this.asked = Map.groupBy(lib.talksOn(this.data, key), (x) => x.line); // once a draw, not once a line
+    const editing = this.editing?.name === name ? this.editing : null;
+    // a line that was taken away under an open box: the box, with what was typed, stands on top
+    if (editing && !got.subjects.some((s) => s.items.some((x) => this.lineOf(x) === editing.line))) box.child(this.editBox("That line isn't there any more. Your words are here."));
     if (find) {
       const { groups, more } = lib.decisionsFound(got, find);
       groups.forEach((g, i) => {
         if (g.name) box.child(say(lib.shownText(g.name), t.muted).pt(8).font_semibold());
-        g.items.forEach((x, j) => box.child(item(`found-${i}-${j}`, x)));
+        g.items.forEach((x, j) => box.child(drawn(`found-${i}-${j}`, x)));
       });
       if (!groups.length) box.child(say("No decision has that word."));
       if (more) box.child(say(`${more} more: type a longer word.`));
@@ -1006,9 +1080,137 @@ export class Topics {
           .child(div().flex_none().text_size(12).text_color(t.dim).child(s.n ? String(s.n) : ""))
           .on_click((_e, cx) => { view.unfolded.set(fold, !open); view.save(); cx.notify(); }));
       }
-      if (open) s.items.forEach((x, j) => box.child(item(`dec-${i}-${j}`, x)));
+      if (open) s.items.forEach((x, j) => box.child(drawn(`dec-${i}-${j}`, x)));
     });
+    this.openQuestions(box, key);
     return box;
+  }
+
+  lineOf(x) { return x.rows ? lib.tableMarkdown(x).replace(/\s+/g, " ").trim() : x.line; }
+
+  /** `el`, with what hangs under this line: the box that is open on it, and what was asked on it with the replies. */
+  under(name, id, line, el) {
+    if (!line) return el;
+    const view = this.view, key = name.slice(lib.DEC.length), asked = this.asked.get(line) ?? [];
+    const open = this.editing?.name === name && this.editing.line === line;
+    if (!open && !asked.length) return el;
+    const all = v_flex().w_full().min_w(0).child(el);
+    for (const talk of asked) {
+      all.child(v_flex().pl(12).w_full().min_w(0).child(this.talkLine(h_flex().id(`asked-${talk.id}`), talk, (cx) => this.showTalk(talk.id, key, cx))));
+      const row = h_flex().flex_wrap().gap(8).pl(22);
+      for (const r of talk.rows) if (r.again) row.child(view.button(`again-${r.id}`, "Send again", (cx) => this.run(r.again, cx)));
+      all.child(row.child(view.button(`make-${talk.id}`, "Make it a topic", (cx) => this.run(["topic", "--", "make", talk.id], cx))));
+    }
+    if (open) all.child(this.editBox());
+    return all;
+  }
+
+  /** Ask or Change was pressed on a line. Words typed on a line that has gone go along to the next one. */
+  edit(name, mode, id, line, words, cx) {
+    const view = this.view, box = `dec-${mode}:${name}`, was = this.editing;
+    view.box(box, mode === "ask" ? "Your question" : "What counts now", (cx) => this.sendEdit(cx));
+    const lost = was && was.name === name && was.mode === mode && was.lost;
+    if (was?.name === name && was.line === line && was.mode === mode) this.editing = null;
+    else {
+      this.editing = { name, mode, id, line, words };
+      if (!lost) view.inputs.get(box).set_value(words);
+    }
+    this.more = null;
+    view.save();
+    cx.notify();
+  }
+
+  editBox(gone) {
+    const t = theme(), view = this.view, e = this.editing, box = `dec-${e.mode}:${e.name}`, input = view.inputs.get(box);
+    const all = v_flex().w_full().min_w(0).px(10).py(3);
+    e.lost = !!gone;
+    if (gone) all.child(div().w_full().min_w(0).text_size(12).text_color(t.working).child(gone));
+    const button = view.holds.has(box) ? view.button("dec-undo", "Undo (sending in a moment)", (cx) => view.unhold(box, cx), true)
+      : this.sendingEdit ? div().flex_none().text_size(12).text_color(t.working).child(e.mode === "ask" ? "On its way…" : "Changing…")
+        : gone ? null : view.button("dec-send", "Send", (cx) => this.sendEdit(cx), true);
+    const row = h_flex().gap(8).items_center().w_full().child(div().flex_1().min_w(0).border(1).border_color(t.accent).rounded(6).px(8).py(2).child(Input.new(input)));
+    if (button) row.child(button);
+    return all.child(row);
+  }
+
+  /** Send a question at once; a change in 4 seconds, unless Undo is pressed. */
+  sendEdit(cx) {
+    const view = this.view, e = this.editing;
+    if (!e || e.lost || this.sendingEdit) return;
+    const box = `dec-${e.mode}:${e.name}`, text = view.inputs.get(box)?.value().trim(), key = e.name.slice(lib.DEC.length);
+    if (!text || e.mode === "change" && text === e.words) return;
+    const args = e.mode === "ask" ? ["topic", `--on=${e.line}`, "--", "ask", key, text] : ["decide", `--instead=${e.line}`, "--via", "screen", "--", key, text];
+    const send = (cx) => this.sendNow(cx, e, box, text, args);
+    if (e.mode === "ask") send(cx);
+    else view.hold(box, cx, (cx) => { view.holds.delete(box); send(cx); });
+  }
+
+  sendNow(cx, e, box, text, args) {
+    const view = this.view;
+    this.sendingEdit = true;
+    view.notice = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let failed = null;
+      try {
+        const r = await view.session(args, 90000);
+        if (r.code !== 0) failed = (r.stderr || r.stdout).trim() || `task-session ${args[0]} exited ${r.code}`;
+      } catch (x) {
+        failed = x?.message ?? x;
+      }
+      this.sendingEdit = false;
+      if (failed) view.notice = lib.plain(failed);
+      else {
+        const input = view.inputs.get(box);
+        if (input?.value().trim() === text) input.set_value("");
+        if (this.editing === e) this.editing = null;
+        view.save();
+      }
+      this.readDecided(cx);
+      if (failed && e.mode === "change") cx.spawn((cx) => this.aimAgain(cx, e));
+      cx.notify();
+      view.refresh(cx);
+    });
+  }
+
+  /** After a change that was refused: the box moves to the line that stands in the old one's place, if one clearly does, so that
+   *  a second Send replaces that one. */
+  async aimAgain(cx, e) {
+    const r = await this.view.session(["decided", e.name.slice(lib.DEC.length), "--json"]).catch(() => null);
+    if (r?.code !== 0 || this.editing !== e) return;
+    const lines = JSON.parse(r.stdout).subjects.flatMap((s) => s.items).filter((x) => x.line);
+    if (lines.some((x) => x.line === e.line)) return;
+    const of = (words) => new Set(words.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []), old = of(e.words);
+    const near = (x) => { const now = of(x.words), same = [...old].filter((w) => now.has(w)).length; return same / (old.size + now.size - same); };
+    const [best, next] = lines.map((x) => [x.was.includes(e.words) ? 1 : near(x), x]).sort((a, b) => b[0] - a[0]);
+    if (!best || best[0] < 0.5 || next?.[0] === best[0]) return;
+    this.editing = { ...e, line: best[1].line, words: best[1].words, lost: false };
+    cx.notify();
+  }
+
+  /** The project's cards that wait for an answer: questions and plans, drawn as on its page. A private one is that word alone. */
+  openQuestions(box, key) {
+    const t = theme(), view = this.view;
+    if (!this.data) return;
+    const need = lib.needsByLine(view.data, this.data, { whose: view.whose, gone: (l) => view.gone(l) }).get(key) ?? [];
+    const asks = (k) => k === "question" || k === "plan";
+    const lines = this.needOn(key, need).asks.filter((l) => asks(l.kind));
+    const others = this.others(key, need).filter((c) => asks(view.data?.cards?.items.find((i) => i.id === c.id)?.kind));
+    if (!lines.length && !others.length) return;
+    const marked = [...this.data.projects.flatMap((p) => [...p.cards, ...p.topics.flatMap((t) => t.cards ?? [])]), ...view.data?.cards?.items ?? []].filter((c) => c.private);
+    const secret = new Set(marked.map((c) => c.id)), shut = (id) => secret.has(id.replace(/^c:/, ""));
+    const hidden = (id) => h_flex().id(`secret-${id}`).px(10).py(3).w_full().cursor_pointer().text_size(13).child("Private").on_click((_e, cx) => view.open(id, cx));
+    box.child(div().px(10).pt(10).w_full().border_t(1).border_color(t.border).text_size(view.big(13)).font_semibold().child("Open questions"));
+    for (const l of lines) box.child(shut(l.id) ? hidden(l.id) : view.entry(lib.listRow(l)));
+    for (const c of others) if (secret.has(c.id)) box.child(hidden(`c:${c.id}`)); else this.card(box, c);
+  }
+
+  /** How a done topic can be seen: its addresses pressed, everything else as it was typed. */
+  seeWords(words) {
+    const open = new Set(lib.addresses(words));
+    if (!open.size) return words;
+    return TextView.markdown("topic-see", lib.marked(words)).raw_html(false).selectable(true) // so an address can be copied
+      .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.view.mail.openUrl(to, cx); });
   }
 
   /** One topic, into `box`: on top where it stands, then steps and tasks beside your answers, then what came out. `back`: with the way
@@ -1026,7 +1228,7 @@ export class Topics {
     const text = (x, color = t.foreground, size = 13) => div().px(10).w_full().min_w(0).text_size(this.view.big(size)).text_color(color).child(x);
     box.child(h_flex().gap(8).items_center().px(10).pt(back ? 4 : 10).child(div().flex_1().min_w(0).text_size(this.view.big(16)).font_semibold().child(c.title)).child(div().flex_none().text_size(12).text_color(t.muted).child(c.count)));
     box.child(h_flex().gap(8).items_center().px(10).child(this.view.dot(c.dot)).child(div().flex_1().min_w(0).text_size(this.view.big(13)).child([c.state, c.line].filter(Boolean).join(". "))));
-    if (c.see) box.child(text(c.see, t.muted));
+    if (c.see) box.child(text(this.seeWords(c.see), t.muted));
     if (this.told) box.child(text(this.told, t.working, 12));
     if (c.description) box.child(text(c.description));
     for (const x of c.strip) box.child(text(x));

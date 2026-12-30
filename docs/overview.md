@@ -38,6 +38,8 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 2. Want it again tomorrow? Press **Save as a view** and give it a name. It becomes a button on top.
 3. Press that button to see it, press it again for everything. **Edit views** renames, moves and deletes them.
 
+**Rather press than open?** **Edit views** has **Show as: Lines or Cards**. A card has the thing's buttons on it. Where you couldn't see all of what you'd say yes to (a plan, a small change, a long question), it has **Read it** instead. Private things stay lines. It is for the Mac you press it on; **Lines** puts everything back.
+
 Six are there from the start:
 
 - **Waiting on me:** what needs an answer from you.
@@ -58,7 +60,7 @@ It is the open card in the picture above. A session that can't go on without you
 
 Something to try, and not a question? Press **It works**, or type what is wrong and press **Not right**.
 
-- **Discuss:** ask something back first. The question stays open, and the reply comes under your words. Its line in the list then says **replied**.
+- **Ask:** ask something back first. The question stays open, and the reply comes under your words. Its line in the list then says **replied**.
 - **Topic: …** on top goes to its topic. **‹** there brings you back to the card.
 - **Put off:** not now. It asks for how long, and comes back by itself.
 
@@ -101,7 +103,11 @@ The button is there once the project has a `decisions.md` in its folder, which c
 
 1. Press a subject to open or shut it. The first is open.
 2. Looking for one? Type a word in **Search these decisions**. It looks in every subject.
-3. Want to change one? Press **Open in Obsidian**: this page only reads. A change shows here within seconds.
+3. Press **⋯** on a line. **Ask** puts a question about it: an answer comes under the line, usually in half a minute. **Change** gives you the line's words to rewrite; **Send** waits 4 seconds, and **Undo** stops it.
+4. A table has **Ask about this table**. Change a table in Obsidian: **Open in Obsidian** is on top. A change shows here within seconds.
+5. At the foot are the project's **Open questions**: the same cards as on its page. A private one is only the word "Private".
+
+If a line was changed or taken away while you typed, nothing is written and your words stay in the box. Press **Send** again to replace what stands there now.
 
 "Syncthing kept two versions" on top means a second copy of the file lies beside it, under the name shown: compare them and delete one.
 
@@ -116,11 +122,13 @@ Press a topic. From the top:
 3. **What you decided on:** the plan you approved, word for word as it was then. Press it to read it.
 4. **What came out:** what the sessions reported. New things are marked.
 5. **Talks:** what was asked about it. Type in the box under them to ask something; the reply comes there.
-6. **Start,** at the bottom, opens a session for the next step. With no plan yet it says **Make a plan**.
+6. **Start,** at the bottom, hands the next step to the front desk, which runs it in the background. With no plan yet it says **Make a plan**. Without a front
+   desk it opens a session.
 
 In the picture the topic waits for an answer, so its buttons are on the question.
 
-You don't see **Start** while a session is open on it, or while its plan waits for your yes. **More** has the rest, such as First, Put off and Done.
+You don't see **Start** while a session is open on it, or while its plan waits for your yes. Handed over, the topic says so. **More** has the rest, such as
+**Start it here, in a tab**, First, Put off and Done.
 
 ## A topic that is done
 

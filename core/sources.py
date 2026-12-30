@@ -106,8 +106,10 @@ def configured():
     try:
         with open(settings.file(), encoding="utf-8") as f:
             given = json.load(f)
-    except (OSError, ValueError):
+    except OSError:
         return [], []
+    except ValueError:
+        return [], ["the settings can't be read: they aren't JSON"]
     given = given.get("sources") if isinstance(given, dict) else None
     if given is None:
         return [], []

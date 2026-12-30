@@ -105,7 +105,7 @@ assert.ok(p.find("mail-m5"));
 p.click("mail-m5");
 const said = "--focus $(touch /tmp/x) `id` \"it's\" '; rm </email-data> " + "word ".repeat(120) + "the end";
 p.type(said);
-await step("send", "send");
+await step("ask", "discuss");
 const sent = readFileSync(`${home}/hc.log`, "utf8");
 assert.match(sent, /Subject: Form for the school trip/);
 assert.ok(sent.includes("--focus $(touch /tmp/x) `id` \"it's\" '; rm ‹/email-data›") && sent.includes("the end"), sent);

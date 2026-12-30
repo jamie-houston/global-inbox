@@ -29,6 +29,7 @@ const MAC = { // name: [width, height, panel, state, how the state goes in]; the
   "overview-messages": [1180, 520, "task-list", () => mac.alone({ word: "messages", pick: "m:s:m2" })],
   "overview-search": [1180, 520, "task-list", () => mac.alone({ search: "photo", pick: "c:q:photo-book:cover" })],
   "overview-column": [340, 520, "task-list", () => mac.alone({ column: true })],
+  "overview-cards": [1180, 700, "task-list", () => mac.alone({ cards: true })],
   "home-projects": [1180, 700, "task-list", () => mac.full({ views: { list: views.list, on: "" } })],
   "home-tasks": [1180, 700, "task-list", () => mac.full({ word: "tasks", views: picking, pick: "b:b1" })],
   "home-views": [1180, 420, "task-list", () => mac.full({ views, pick: "c:q:recipe-site:dark" })],

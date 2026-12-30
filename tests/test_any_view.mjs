@@ -108,7 +108,7 @@ test("every choice that is offered gives a view it is lit in, with words and an 
       assert.equal(again.now, o.label, `${what}: ${row.name} ${o.label}`);
       const d = show(next);
       assert.ok(d.says && !/undefined|null/.test(d.says), d.says);
-      assert.equal(d.rows.filter((r) => r.id).length, d.n);
+      assert.equal(d.rows.filter((r) => r.id).length, d.n - d.tucked); // a queue's folded groups are one line each
     }
   }
 });

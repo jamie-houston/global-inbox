@@ -185,7 +185,7 @@ LOOKERS = {
     "core/buttons.py": ("task",),
     "core/guest.py": ("look",),
     "core/talks.py": ("talked",),
-    "core/topics.py": ("glance", "holds", "listed"),
+    "core/topics.py": ("glance", "handed_waits", "holds", "listed"),
 }
 # (file, function) that has a sentence right behind a look at a mark, about something else than where an answer stands
 WORDED = {("bin/gi", "forward")}  # why an answer can't be passed on

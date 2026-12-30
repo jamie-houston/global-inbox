@@ -98,6 +98,11 @@ const busy = [["s-a", "worker", "works"], ["s-b", long, "waits"], ["s-c", "a pri
 const line = (talk, n, more = {}) => ({ id: `${talk}${n}`, talk, text: `Which colour for the hall? ${n}`, at: new Date(now - (40 - n) * 6e4).toISOString(), state: "done", why: "", reply: `The warm white.\n${long.repeat(n ? 30 : 1)}`, reply_at: new Date(now - (40 - n) * 6e4 + 3e4).toISOString(), needs: "", ...more });
 const talked = { ...topics, projects: topics.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, older_quick: 2, since: new Date(now - 9e7).toISOString(), quick: [...Array.from({ length: 30 }, (_, n) => line("long", n, n === 29 ? { state: "slow", reply: "", reply_at: null } : {})),
   ...Array.from({ length: 12 }, (_, i) => line(`t${i}`, 0, i ? {} : { needs: "measure the hall", desk: true }))] })) };
+// Messages that name a topic and a card: those words are links
+const named = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, quick: [line("n0", 0, { text: "Is “paint” done? - and Which colour for the walls?", reply: "# The topic broken-one waits. [not a link](https://box.example) `code`" })] })) };
+// A long talk beside as many topics as a long project has: every line of it is looked through for their names
+const manyNames = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, topics: [...p.topics, ...Array.from({ length: 150 }, (_, i) => ({ ...p.topics[0], id: `mn${i}`, name: `made-up-${i}`, title: `The made-up thing ${i}`, state: "done", cards: [], sessions: [] }))],
+  quick: Array.from({ length: 8 }, (_, n) => line("long", n, { reply: Array.from({ length: 14 }, (_, k) => `A plain line of a reply, with the made-up thing ${k * 9} and more ordinary words after it.`).join("\n") })) })) };
 const talksMany = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, quick: Array.from({ length: 200 }, (_, i) => line(`m${i}`, 0)) })) };
 const severalOpen = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "worker-repairs" ? { ...t, sessions: busy } : t)) })) };
 const topicStates = {
@@ -123,6 +128,8 @@ const deadlines = {
 const column = (more) => ({ column: true, data: withBoard, status, ...more });
 const columnStates = {
   "talk-lines": column({ topics: { data: talked, proj: "bandroom" } }), talk: column({ topics: { data: talked, proj: "bandroom", open: "talk:t0" } }), "talk-long": column({ topics: { data: talked, proj: "bandroom", open: "talk:long" } }),
+  "talk-many-names": column({ topics: { data: manyNames, proj: "bandroom", open: "talk:long" } }),
+  "talk-names": column({ topics: { data: named, proj: "bandroom", open: "talk:n0" } }),
   projects: column({ topics: { data: topics } }), all: column({ inside: true, topics: { data: topics } }), project: column({ topics: { data: topics, proj: "bandroom" } }),
   topic: column({ topics: { data: topics, open: "paint" } }), card: column({ pick: "c:q:bandroom:colour" }), plan: column({ pick: "c:q:global-inbox:plan-49" }),
   tasks: column({ word: "tasks", topics: { data: topics } }), task: column({ word: "tasks", pick: "b:t1001" }), messages: column({ word: "messages", data: { ...withBoard, said } }),
@@ -149,8 +156,8 @@ const scenarios = {
     "search-from-mail": { search: "a", word: "mail", board }, "search-no-board": { search: "a" },
     "search-plan-unread": { search: "a", board, plans: { "rec-x": { error: "that plan is private" } } },
   }).map(([k, { board: b, said: s = said, word = "needs", ...more }]) => [k, { word, data: { ...real, ...(b && { board: b }), said: s }, status, ...more }])),
-  "not-right": talk({ word: "needs", pick: "m:s:fin" }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", result: long, left: long, text: long }] } } }),
-  "not-right-told": talk({ word: "needs", pick: "m:s:fin", told: { pick: "m:s:fin", words: "No front desk is open. It gets your words when it opens." } }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", result: "Done", left: "nothing" }] } } }),
+  "not-right": talk({ word: "needs", pick: "m:s:fin" }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", asks: true, result: long, left: long, text: long }] } } }),
+  "not-right-told": talk({ word: "needs", pick: "m:s:fin", told: { pick: "m:s:fin", words: "No front desk is open. It gets your words when it opens." } }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", asks: true, result: "Done", left: "nothing" }] } } }),
   "waiting-for-reply": { word: "needs", data: { ...real, cards: waits }, status, pick: "c:q:bandroom:colour" },
   "waiting-for-reply-only": { word: "needs", data: { ...real, questions: [], cards: { ...waits, items: waits.items.filter((i) => i.waits_for_reply) } }, status },
   ...Object.fromEntries([["card-send", sendOne], ["card-send-two", sendTwo], ["card-heard", heard]].map(([name, c]) => [name, { word: "needs", pick: "c:q:bandroom:quote", data: { ...real,
@@ -242,7 +249,7 @@ const scenarios = {
 // Needs you as one list: 13 of one project beside one of another, and as much as it has to draw at once.
 const card = (i, project = "bandroom") => ({ id: `q:${project}:${i}`, kind: "question", project: `project:${project}`, needs: true, title: project, text: `${i} ${long}`, key: `${project}:${i}`,
   ask: "yesno", choices: [], actions: ["answer", "talk", "snooze"], thread: [], at: new Date(now - i * 3600000).toISOString() });
-const report = (i, project = "bandroom") => ({ id: `r${i}`, at: new Date(now - i * 600000).toISOString(), kind: "report", from: { name: "session", kind: "agent" }, to: { name: "front desk", kind: "agent" }, text: `${long}\n${long}`,
+const report = (i, project = "bandroom") => ({ id: `r${i}`, at: new Date(now - i * 600000).toISOString(), kind: "report", asks: true, from: { name: "session", kind: "agent" }, to: { name: "front desk", kind: "agent" }, text: `${long}\n${long}`,
   about: "", key: null, task: null, project, state: "", says: "", over: false, session: null, came: null, result: `${i} ${long}`, left: long });
 const reports = (n, spread = 1) => Array.from({ length: n }, (_, i) => report(i, spread === 1 ? "bandroom" : `made-up-${i % spread}`));
 const one = (items, finished, more = {}) => ({ word: "needs", status, data: { questions: [], queue: [], cards: { ...cards, items }, failed: {}, said: { mine: { me: "jordy", messages: said.mine.messages, finished }, agents: [], failed: {} } }, ...more });
@@ -312,7 +319,7 @@ const manyTalks = { ...pagedData, projects: pagedData.projects.map((p) => ({ ...
 const talking = (more) => topicked({ data: talkData, open: "paint", ...more });
 Object.assign(scenarios, { "page-full": paged({}, { open: "paint" }), "page-all": paged({}, { open: "paint", folds: ["answers:paint", "came:paint"] }),
   "page-news": paged({}, { open: "paint", news: true }),
-  "page-talk": talking({}), "page-many-talks": topicked({ data: manyTalks, open: "paint" }), "page-talk-sending": talking({ sending: { name: "paint", text: long } }), "page-note": talking({ reading: { key: "paint/long-note", text: `${long}\n\n`.repeat(150) } }), "page-off": paged({}, { proj: "bandroom", folds: ["off:bandroom"], putting: "x0" }),
+  "page-talk": talking({}), "page-talk-names": topicked({ data: named, open: "talk:n0", proj: "bandroom" }), "page-many-talks": topicked({ data: manyTalks, open: "paint" }), "page-talk-sending": talking({ sending: { name: "paint", text: long } }), "page-note": talking({ reading: { key: "paint/long-note", text: `${long}\n\n`.repeat(150) } }), "page-off": paged({}, { proj: "bandroom", folds: ["off:bandroom"], putting: "x0" }),
   "page-search": { ...paged(), word: "needs", search: "sand it", pick: "a:x1" }, "page-search-loose": { ...paged(), word: "needs", search: "sand it", pick: "a:x0" } });
 // The box on a project's page with its quick questions, "More" on a topic, a changed answer, a session put in a
 // project, an answer held back, and a plan's part with its old words
@@ -378,6 +385,11 @@ const doneList = (more = {}, data = overTopics(200)) => viewed("Done", { topics:
 Object.assign(scenarios, { "done-list": doneList({}, overTopics(12)), "done-200": doneList(), "done-200-narrow": doneList({ narrow: true, inside: true, unfolded: { signed: 50 } }), "done-200-more": doneList({ unfolded: { view: 100, signed: 100 } }), "done-none": doneList({}, overTopics(0)),
   "done-box": doneList({ topics: { data: overTopics(12), wrong: "d0-0" } }), "done-box-narrow": doneList({ narrow: true, inside: true, topics: { data: overTopics(12), wrong: "d0-0" } }), "view-details-done": detail(null, { topics: { data: overTopics(12), open: "d0-0", proj: topics.projects[0].project, wrong: "d0-0" } }) });
 
+// A done topic whose "See it" holds an address
+const seen = overTopics(12);
+Object.assign(seen.projects[0].topics[0], { came_out: { text: "It stands.", see: "Open https://box.example/shed.html, then **Look**", at: now / 1000 } });
+Object.assign(scenarios, { "done-see": topicked({ data: seen, open: "d0-0", proj: seen.projects[0].project }), "column-done-see": column({ topics: { data: seen, open: "d0-0", proj: seen.projects[0].project } }) });
+
 // What was decided on, with the plan's text open
 const decidedRow = (more) => ({ kind: "picture", id: "p1", text: long.slice(0, 190), said: "", at: new Date(now).toISOString(), kept: true, file: "", there: true, why: "", private: false, url: "", ...more });
 const DECIDED = [decidedRow({ kind: "plan", id: "c1", said: long.slice(0, 280) }), decidedRow({ url: "https://box.example/kept-0123456789ab.html" }), decidedRow({ id: "p2", kept: false, why: "changed" })];
@@ -399,13 +411,20 @@ for (const [name, more] of [["", {}], ["-narrow", { narrow: true, column: true, 
 }
 
 // A project's Decisions page, a long file with every subject open: Herdr stops a draw that takes too long
-const decision = (i) => ({ words: `${long.slice(0, 90)} [a link](https://box.example/${i}) and **made-up** words, ${i}.`, src: "Jordy, 12-20, card `made-up`.", was: i % 3 ? "" : long.slice(0, 60) });
+const decision = (i) => ({ words: `${long.slice(0, 90)} [a link](https://box.example/${i}) and **made-up** words, ${i}.`, src: "Jordy, 12-20, card `made-up`.", was: i % 3 ? "" : long.slice(0, 60), line: `made-up line ${i}` });
 const subjects = [{ name: "", n: 0, items: [{ text: long }] }, ...Array.from({ length: 14 }, (_, s) => ({ name: `Subject ${s} ${long.slice(0, 50)}`, n: 15,
   items: [{ smaller: "A smaller heading" }, ...Array.from({ length: 12 }, (_, i) => decision(s * 100 + i)), ...(s % 2 ? [{ head: ["What", "Now", "From spring", "Who"], rows: Array.from({ length: 3 }, () => [long.slice(0, 60), "$1", "$2", "Store"]) }] : [])] }))];
 const decisionsGot = (more = {}) => ({ raw: "", got: { project: "bandroom", file: "/v/decisions.md", vault: "v", note: "decisions", total: 200, conflicts: ["decisions.sync-conflict-1.md"], subjects, ...more } });
+const someOpen = (n) => Object.fromEntries(subjects.slice(0, n).map((s, i) => [`dec:bandroom:${i}:${s.name}`, true]));
 const allOpen = Object.fromEntries(subjects.map((s, i) => [`dec:bandroom:${i}:${s.name}`, true]));
 const decisions = (more = {}, got = decisionsGot()) => ({ word: "topics", data: real, status, unfolded: allOpen, ...more, topics: { data: topics, open: "dec:bandroom", proj: "bandroom", inside: true, decided: { "dec:bandroom": got } } });
+const askedOn = (more = {}) => { // thirty questions on its lines, with their replies
+  const quick = Array.from({ length: 30 }, (_, i) => ({ id: `on${i}`, talk: `on${i}`, on: `made-up line ${100 + i % 12}`, text: long, at: "2026-12-21T11:20:00-06:00", state: i % 5 ? "done" : "none", reply: i % 5 ? long : "", reply_at: i % 5 ? "2026-12-21T11:21:00-06:00" : null, why: "", needs: "" }));
+  const d = decisions({ unfolded: someOpen(2), ...more });
+  return { ...d, topics: { ...d.topics, data: { ...topics, projects: topics.projects.map((p) => (p.project === "bandroom" ? { ...p, quick } : p)) } } };
+};
 Object.assign(scenarios, { "decisions-long": decisions(), "decisions-first-open": decisions({ unfolded: {} }), "decisions-column": decisions({ narrow: true, column: true, inside: true }),
+  "decisions-asked": askedOn(), "decisions-asked-column": askedOn({ narrow: true, column: true, inside: true }),
   "decisions-empty": decisions({}, decisionsGot({ total: 0, subjects: [], conflicts: [] })), "decisions-unread": decisions({}, { error: away }),
   "view-details-talk": detail(null, { topics: { data: talked, open: "talk:long", proj: "bandroom" } }),
   "view-details-decisions": detail(null, { unfolded: allOpen, topics: { data: topics, open: "dec:bandroom", proj: "bandroom", decided: { "dec:bandroom": decisionsGot() } } }),
@@ -419,6 +438,11 @@ const jobsGot = { server: { at: ran + 7200, failed: false, list: [oneJob("Mornin
   oneJob("Read the statements", "do", { when: "30 10 3 * *", ai: true, link: "https://example.invalid/sheet" }), oneJob("Build the pages", "keep", { when: "*/10 * * * *" })] },
   macs: [{ machine: "mac", at: ran + 7200, list: [oneJob("Nightly check", "mac", { when: "0 3 * * *" }), oneJob("To Hermes and back", "mac", { when: "*/1 * * * *" })] }] };
 const jobsAt = (more = {}, unfolded = []) => ({ word: "topics", data: real, status, ...more, jobs: { got: jobsGot, unfolded }, topics: { data: topics, open: "jobs:", inside: true } });
+// The foot on a thing that is no topic: a result's card (one box, with Ask beside it), an opened job and an area
+const footOn = (kind, id, n) => ({ ...topics, projects: [...topics.projects.filter((p) => p.project), { project: null, topics: [], cards: [], sessions: [], done: 0, quick: Array.from({ length: n }, (_, i) => (
+  { id: `on${i}`, talk: `on${i}`, box: true, at: new Date(ran * 1000).toISOString(), text: `Made-up question ${i} ${long}`, state: "done", reply: `Made-up reply ${long}`, reply_at: new Date(ran * 1000).toISOString(), thing: { kind, id, said: "made up" } })) }] });
+Object.assign(scenarios, { "foot-result": { ...scenarios["not-right"], topics: { data: footOn("result", "fin", 7) } }, "foot-job": { ...jobsAt({}, ["job:Sort new mail"]), topics: { data: footOn("job", "Sort new mail", 2), open: "jobs:" } },
+  "foot-area": { word: "topics", status, data: withBoard, topics: { data: footOn("area", "home", 2), proj: "area:home" } } });
 Object.assign(scenarios, { "jobs": jobsAt(), "jobs-open": jobsAt({}, ["job:Sort new mail", "job:Read the statements", "part:keep", "part:mac"]), "jobs-narrow": jobsAt({ narrow: true }),
   "jobs-away": { ...jobsAt(), jobs: { got: { server: { at: null, failed: true, list: [] }, macs: jobsGot.macs } } }, "jobs-unread": { ...jobsAt(), jobs: { got: null, error: "made up: gi didn't answer" } },
   "view-details-jobs": detail(null, { jobs: { got: jobsGot, unfolded: ["job:Sort new mail"] }, topics: { data: topics, open: "jobs:" } }) });
@@ -434,6 +458,19 @@ const boxSaid = { ...said, mine: { ...said.mine, messages: [boxed("bw", "way"), 
 const quickOn = (key) => ({ ...topics, projects: [{ ...topics.projects[0], project: key, topics: [], quick: [writtenThere("ba0", { box: true, reply: long, reply_at: "2026-12-21T11:20:00-06:00" })] }] });
 Object.assign(scenarios, { "messages-box": talk({}, { said: boxSaid }), "messages-box-narrow": talk({ narrow: true, column: true }, { said: boxSaid }),
   "box-talk": topicked({ data: quickOn(null), open: "talk:ba0", proj: "" }), "box-talk-project": topicked({ data: quickOn("bandroom"), open: "talk:ba0", proj: "bandroom" }) });
+
+// Bigger cards: the heaviest pages with the switch on, a card being twice a line
+const heavy = ["full-all", "full-all-open", "full-project", "full-project-tasks", "calm-all-open", "calm-all-open-narrow", "views-more", "views-double", "views-topics", "views-of-tasks",
+  "one-200-finished-60-cards", "one-50-finished-50-projects", "done-200", "search-many", "page-full", "views-late", "column-done-see", "shape-tasks", "shape-double-tasks", "tasks-board"];
+// (not "calm-project-open": at the limit as lines, so it has cards for one draw only, which is broken off)
+// without these a task is a line: five buttons, as `of` gives a task in sight, and the topics read
+const five = { show: [["done", "Done"], ["off", "Put off"], ["snooze", "Later"], ["start", "Start"]].map(([id, label], n) => ({ id, label, main: !n })), more: [{ id: "drop", label: "Drop" }] };
+const pressed = (x) => (x.buttons ? x : { ...x, buttons: five });
+const asCards = (s) => ({ ...s, cards: true, ...(!s.topics?.data && { topics: { ...s.topics, data: topics } }), ...(s.data && { data: { ...s.data,
+  ...(s.data.cards?.items && { cards: { ...s.data.cards, items: s.data.cards.items.map(pressed) } }),
+  ...(s.data.board && { board: { ...s.data.board, columns: Object.fromEntries(Object.entries(s.data.board.columns).map(([k, l]) => [k, l.map(pressed)])) } }) } }) });
+Object.assign(scenarios, Object.fromEntries(heavy.filter((n) => scenarios[n]).map((n) => [`cards-${n}`, asCards(scenarios[n])])),
+  { "cards-shape-edit": { ...scenarios["shape-edit"], cards: true } });
 
 let failed = 0;
 const check = async ([name, state]) => {

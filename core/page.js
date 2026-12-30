@@ -18,7 +18,7 @@ const WHY_THERE = {
   moved: "the topic had changed by then. Look again", name: "a topic can't be made with that name. There may be one already", open: "a card of it is still open, or its session is working",
   full: "there is no room for it now", broke: "the Mac stopped halfway, so it may have started. Look there first", late: "the day it was put off to had passed", note: "the Mac can't show that plan here, so read it there", failed: "it went wrong on the Mac",
 };
-const notUsed = (p) => `Not used: ${(p.do in PRESSED ? WHY_THERE : WHY)[p.why] ?? p.why}.`;
+const notUsed = (p) => `Not used: ${p.do === "box-on" && p.why === "moved" ? "that task isn't open any more" : (p.do in PRESSED ? WHY_THERE : WHY)[p.why] ?? p.why}.`;
 const SORTS = ["Newest first", "Oldest first", "By project"];
 const STANDS = { needs: "Needs you", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
 const SESSION = { works: "works", waits: "waits for you", idle: "is idle", ended: "ended", paused: "paused" };
@@ -102,9 +102,9 @@ function address(raw) {
 }
 
 /** `words` as text, with each address in them a link. The dot or bracket after one is the sentence's, not the address's. */
-function linked(parent, words) {
+function linked(parent, words, between = (bit) => [bit]) {
   String(words).split(ADDRESS).forEach((bit, i) => {
-    if (!(i % 2)) return parent.append(bit);
+    if (!(i % 2)) return parent.append(...between(bit));
     let cut = bit;
     while (".,;:!?'’‘…*~]}".includes(cut.at(-1)) || (cut.endsWith(")") && cut.split("(").length < cut.split(")").length)) cut = cut.slice(0, -1);
     parent.append(address(cut), bit.slice(cut.length));
@@ -113,6 +113,19 @@ function linked(parent, words) {
 }
 
 const topLine = (l) => [l?.mark, l?.text].filter(Boolean).join(" ");
+
+// A topic's issues and pull requests: their ids, and the address that one of GitHub's says by itself (`address` in core/on_topics.py). How
+// another source's are is known on the Mac alone, so such a one is named by its id, as is each from an older Mac.
+const REF_SHOWN = 80; // of an address or an id, the most that shows
+
+const shortRef = (words) => (words.length > REF_SHOWN ? `${words.slice(0, REF_SHOWN - 1)}…` : words);
+
+function hung({ ref, url }) {
+  const a = address(url ?? "");
+  if (!a.href) return el("p", shortRef(ref), "fact");
+  a.textContent = shortRef(a.textContent);
+  return put(el("p", undefined, "fact"), a);
+}
 
 /** A card's lines (`planRules.cardLines`) as paragraphs and lists, with `code`, **bold** and the addresses. */
 function laid(lines) {
@@ -499,10 +512,11 @@ function dropPlans() {
 }
 
 /** A box and its button, which waits for words. */
-function wordsRow(key, hint, label, press, main) {
-  const go = button(label, () => press((drafts[key] ?? "").trim()), main ? "main" : "");
-  const check = () => { go.disabled = !(drafts[key] ?? "").trim(); };
-  const out = put(el("div", undefined, "send"), box(key, hint, check), go);
+function wordsRow(key, hint, label, press, main, second = null) {
+  const made = (words, go, main) => button(words, () => go((drafts[key] ?? "").trim()), main ? "main" : "");
+  const all = [made(label, press, main), ...(second ? [made(...second)] : [])];
+  const check = () => { for (const b of all) b.disabled = !(drafts[key] ?? "").trim(); };
+  const out = put(el("div", undefined, "send"), box(key, hint, check), ...all);
   check();
   return out;
 }
@@ -646,7 +660,35 @@ const saidBy = (who, words) => linked(put(el("p", undefined, "words"), el("b", w
 /** `who`: "You" for the person's own words, which stand right. `at`: already in words, or "". */
 function bubble(who, words, at = "") {
   const mine = who === "You";
-  return put(el("div", undefined, mine ? "say" : "reply"), el("span", [who, at].filter(Boolean).join(" · "), "st who"), linked(el("p"), words));
+  return put(el("div", undefined, mine ? "say" : "reply"), el("span", [who, at].filter(Boolean).join(" · "), "st who"), linked(el("p"), words, named));
+}
+
+// --- a topic, plan or card named in a message is a link to it (`viewRules.namesIn`, as on the Mac) ---
+const namesOf = new WeakMap(); // by what was read
+function linkable() {
+  if (!data) return [];
+  if (!namesOf.has(data)) namesOf.set(data, viewRules.linkNames(
+    projects().filter((p) => p.project !== "Private").flatMap((p) => p.topics.map((t) => ({ title: t.title, name: t.name, private: t.private || t.title === "A private topic", to: ["topic", t.id] }))),
+    data.cards.map((c) => ({ title: c.title, short: c.short, private: c.private, to: ["card", c.id] }))));
+  return namesOf.get(data);
+}
+
+/** A message's words, the names in them pressable; the page that is open has no link to itself. */
+function named(words) {
+  return viewRules.namesIn(words, linkable()).map(([bit, to]) => {
+    if (!to || to[1] === (to[0] === "topic" ? topic : leaf?.id)) return bit;
+    const a = el("a", bit, "web");
+    a.href = "#";
+    a.leads = () => linkable().some(([name, x]) => name === bit.toLowerCase() && x[0] === to[0] && x[1] === to[1]);
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!a.leads()) return;
+      if (to[0] === "topic") toTopic(to[1], leaf ?? { type: "list" }); // over it: from Messages too, the topic is what shows
+      else level(ALL, null, { id: to[1], type: "card" });
+    });
+    return a;
+  });
 }
 
 /** Under the person's last words: that the reply comes here, or that none does and the way to ask again. */
@@ -802,7 +844,8 @@ function finNode(f) {
   const [ask, no] = !LOCAL && f.buttons?.show || [], key = `fin:${f.id}`, on = f.thread ?? [];
   for (const m of on) out.append(bubble(m.you ? "You" : "Reply", m.text));
   if (!(f.pressed ?? []).some(going_)) out.append(...awaited(on, () => act(f.id, "not-right", on.at(-1).text)));
-  if (no) out.append(wordsRow(key, ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main));
+  if (no) out.append(wordsRow(key, f.asks ? viewRules.RESULT_BOX : ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main, f.asks && ["Ask", (words) => act(f.id, "ask", words, key)]));
+  if (f.asks) out.append(...inside_(thingTalks("result", f.id)));
   for (const p of f.pressed ?? []) out.append(pressEntry(p));
   return out;
 }
@@ -1038,7 +1081,7 @@ function node(x, type) {
   if (type === "card" && x.plan && plans[x.id] === undefined) fetchPlan(x.id);
   const mine = data.pressed.filter((p) => p.card === x.id), going = held.filter((h) => h.card.id === x.id).map((h) => h.n);
   const sig = [x, going, !!leaf?.row, sentFrom[`fin:${x.id}`], mine, mine.length && waits(), [...open].filter((k) => k.includes(x.id)), marks[x.id], picks[x.id], plans[x.id] !== undefined && plans[x.id] !== null, plans[x.id] === null,
-    type === "msgs" && data.cards.some((c) => c.id === x.card)];
+    type === "msgs" && data.cards.some((c) => c.id === x.card), x.asks && thingTalks("result", x.id).map((t) => t.sig)];
   const its = x.private ? null : itsTopic((t) => t.cards.includes(type === "msgs" ? x.card : x.id) || [t.page?.came, t.page?.answers].some((l) => l?.some((y) => y.of === x.id)));
   return { key: `open:${type}:${x.id}`, sig: JSON.stringify([sig, its?.id, its?.title]), make: () => {
     const out = NODES[type](x);
@@ -1192,7 +1235,7 @@ function jobsLine(sel) {
 function jobRow(j, now) {
   const key = `job:${j.id}`, mine = open.has(key);
   const mark = j.status === "off" || j.status === "new" ? "planned" : j.status === "ok" ? "done" : "stopped";
-  return fixed(key, [j, mine, Math.floor(now / 60), jobSaid[j.id], jobSure === j.id, jobBusy], () => {
+  return fixed(key, [j, mine, mine && [sentFrom[`on:job:${j.id}`], data.ask, data.boxes], Math.floor(now / 60), jobSaid[j.id], jobSure === j.id, jobBusy], () => {
     const fold = () => { delete jobSaid[j.id]; if (jobSure === j.id) jobSure = null; toggle(key)(); };
     const row = put(button(undefined, fold, "pl"), put(el("span", undefined, "l"), el("span", "●", `mark ${mark}`), el("b", j.name), el("span", viewRules.jobRan(j, now), "c")),
       el("span", viewRules.jobState(j), "sub"));
@@ -1204,7 +1247,7 @@ function jobRow(j, now) {
       [a.href, a.target, a.rel] = [j.link, "_blank", "noreferrer"];
       facts.append(el("dt", ""), put(el("dd"), a));
     }
-    return put(el("div", undefined, "job"), row, facts, ...jobActions(j));
+    return put(el("div", undefined, "job"), row, facts, ...jobActions(j), ...inside_(thingFoot("job", j.id)));
   });
 }
 
@@ -1392,6 +1435,14 @@ function taskButtons(t) {
   return put(el("div", undefined, "go"), ...row(show, more.length ? moreButton(rest) : null), ...(open.has(rest) ? row(more) : []));
 }
 
+const talkOnTask = (id) => (data.tasked ?? []).filter((x) => x.id === id).flatMap((x) => x.thread);
+
+/** What was said on it, and Ask. The words go to its session, else to the front desk, as those of Ask on the Mac. */
+function taskFoot(id) {
+  const said = talkOnTask(id);
+  return [...said.map((m, i) => fixed(`said:task:${id}:${i}`, m, () => bubble(m.you ? "You" : "Reply", m.text))), ...thingFoot("task", id, said)];
+}
+
 /** Two lines, no columns. A press opens it in its place, with its buttons. `noProject`: under its project's own name. */
 function taskItem(t, noProject = true) {
   const key = `task:${t.id}`, on = open.has(key), name = noProject ? "" : lineName(t), p = presses.get(t.id);
@@ -1399,7 +1450,7 @@ function taskItem(t, noProject = true) {
   const asleep = (t.asleep ?? 0) > Date.now() ? `put off until ${new Date(t.asleep).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
   const sub = [did, name, WHERE[t.context] ?? t.context, t.minutes && `${t.minutes} min`, t.when, STATE[t.state], asleep, t.request && `from ${t.request}`].filter(Boolean).join(" · ");
   const parts = foldsOf(t).map((k) => open.has(k)), its = on && itsTopic((x) => x.made?.includes(t.id));
-  return fixed(key, [t, data.tasks.buttons?.[t.buttons], on, sub, p?.sent, p?.why, parts, its?.id, its?.title], () => {
+  return fixed(key, [t, data.tasks.buttons?.[t.buttons], on, on && [sentFrom[`on:task:${t.id}`], data.ask, talkOnTask(t.id)], sub, p?.sent, p?.why, parts, its?.id, its?.title], () => {
     const b = button(undefined, toggle(key), "row"), words = el("span", undefined, "t");
     b.dataset.id = t.id;
     words.append(t.title);
@@ -1418,6 +1469,7 @@ function taskItem(t, noProject = true) {
     if (p?.why) out.append(el("p", p.why, "st no go"));
     if (its) out.append(put(el("div", undefined, "go"), topicLink(its, { id: t.id, type: "task" })));
     if (on && !did) out.append(taskButtons(t));
+    if (on) out.append(...inside_(taskFoot(t.id)));
     return out;
   });
 }
@@ -1448,12 +1500,13 @@ function sessions(key, list, steps = []) {
 /** `n`: its place in the order. `wait`: of one that waits, {words, day} as `waitGroups` in view.js gives them. */
 function topicLine(t, n, wait) {
   const its = [t.state === "done" ? "" : stepsDone(t), t.page?.new ? `${t.page.new} new` : ""].filter(Boolean);
-  const sub = wait ? [...wait.words, ...its].join(" · ") : t.state === "idea" ? t.line || STANDS.idea : lineOf(t);
-  const side = wait ? wait.day : its.join(" · ");
-  return fixed(`topic:${t.id}`, [t.title, sub, side, t.state, n], () => {
+  const time = wait ? null : viewRules.timeWords(t.time, t.state, Date.now());
+  const sub = wait ? [...wait.words, ...its].join(" · ") : time.sub || (t.state === "idea" ? t.line || STANDS.idea : lineOf(t));
+  const side = wait ? wait.day : [time.side, ...its].filter(Boolean).join(" · ");
+  return fixed(`topic:${t.id}`, [t.title, sub, side, t.state, n, time?.long], () => {
     const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${t.state}`);
     return put(button(undefined, () => level(proj, t.id), "row"), mark,
-      put(el("span", t.title, "t"), sub ? el("span", sub, "sub") : null), el("span", side, "s"));
+      put(el("span", t.title, "t"), sub ? el("span", sub, time?.long ? "sub long" : "sub") : null), el("span", side, "s"));
   });
 }
 
@@ -1471,6 +1524,7 @@ function projectView(l) {
   const b = l.area ? undefined : boxOf(l.project);
   if (b) out.push(...projectBox(b));
   else if (!l.area) out.push(...talkLines(l.project));
+  else out.push(...thingFoot("area", l.area));
   const opened = projects().find((x) => x.open)?.open ?? Object.keys(STANDS), of = (state) => p.topics.filter((t) => t.state === state);
   const asks = lineCards(l), there = new Set(asks.map((c) => c.id));
   const bare = of("needs").filter((t) => !t.cards.some((id) => there.has(id))); // one whose question stands here isn't said twice: the opened question has the way to it
@@ -1520,6 +1574,7 @@ function pressedWords(p) {
   if (p.do === "desk") return ["You pressed: ", "Send to the front desk"];
   if (p.do === "ok" && p.text) return ["You pressed: ", "OK to all"]; // its words are a time and ids
   if (p.do === "off") return ["You pressed: ", PUT_OFF.find(([days]) => days === p.text)?.[1] ?? PRESSED.off];
+  if (p.do === "box-on") return ["You: ", p.text.slice(p.text.indexOf(" | ") + 3)]; // before it stands what it was asked on
   return ["box", "say", "ask", "more"].includes(p.do) ? ["You: ", p.text] : p.text ? [`${PRESSED[p.do]}: `, p.text] : ["You pressed: ", PRESSED[p.do]];
 }
 
@@ -1529,8 +1584,8 @@ function emptied(key, words) {
   sentFrom[key] = (sentFrom[key] ?? 0) + 1;
 }
 
-/** `key`: the box whose words these are, emptied once they are saved. */
-async function act(id, what, words = "", key = null) {
+/** `key`: the box whose words these are, emptied once they are saved; `typed`: what stands in it, if more than that is sent. */
+async function act(id, what, words = "", key = null, typed = words) {
   if (busy || Date.now() - pickedAt < 500 || Date.now() - movedAt < 500) return;
   busy = true;
   sends++;
@@ -1543,7 +1598,7 @@ async function act(id, what, words = "", key = null) {
     names.delete(same);
     saved = reply.ok;
     if (reply.ok) {
-      if (key) emptied(key, words);
+      if (key) emptied(key, typed);
       open.delete(`more:${id}`);
       open.delete(`ask:${id}`);
       movedAt = Date.now(); // the buttons may stand elsewhere now
@@ -1664,7 +1719,7 @@ function talkPage(id) {
   const filed = !t.topic && t.rows[0].box && t.key; // a question from Messages, on the project its words name
   if (filed) out.unshift(fixed(`talk-project:${id}`, filed, () => put(el("div", undefined, "more"), link(`Project: ${filed} ›`, () => toTopic(null, { type: "list" }, filed)))));
   if (!t.rows[0].of || LOCAL) return out.filter(Boolean); // that Mac can't go on with one yet
-  out.push(...pressed.map(pressRow), fixed(key, [id, sentFrom[key]], () => wordsBox(key, "Write here. The reply comes here.", [["Ask", (words) => act(id, "more", words, key)]])));
+  out.push(...pressed.map(pressRow), fixed(key, [id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(id, "more", words, key)]])));
   const more = `more:${id}`;
   const desk = t.rows[t.rows.length - 1].send && !pressed.some((p) => p.do === "desk");
   out.push(fixed(more, [open.has(more), desk], () => put(el("div", undefined, "btns"), moreButton(more),
@@ -1696,10 +1751,30 @@ function talkLines(project, b, t) {
   }), older > 0 ? fixed(`${fold}:older`, [older, open.has(fold)], () => (open.has(fold) || all.length <= 10 ? el("p", `${older} older: ${ON_MAC}`, "st more") : put(el("div", undefined, "more"), link(`${older} older`, toggle(fold))))) : null].filter(Boolean);
 }
 
+/** The talks on a result, an area or a job (`thing` in core/talks.py), the newest five, a line each. They are among those of the project or topic they went to. */
+function thingTalks(kind, id) {
+  const from = (rows, since) => (rows ?? []).map((x) => ({ ...x, since })), of = (b) => projects().find((p) => p.project === b.project)?.since;
+  const all = [...from(data.ask?.quick), ...(data.boxes ?? []).flatMap((b) => from(b.quick, of(b))), ...projects().flatMap((p) => p.topics.flatMap((t) => from(t.page?.talk, t.page?.since)))];
+  return viewRules.talks(all).filter(({ rows }) => rows[0].thing?.kind === kind && rows[0].thing.id === id).slice(0, 5).map(({ id: of, rows, last }) => [of, rows, last, !(lookedAt[of] >= newestReply(rows)) && rows.some((r) => viewRules.unread(r, r.since))]).map(([of, rows, last, unread]) => fixed(`talk:${kind}:${id}:${of}`, [rows, unread, when(last)], () => {
+    const x = rows[rows.length - 1], out = put(el("button", undefined, unread ? "talk fresh" : "talk"), el("b", rows[0].text), el("span", viewRules.didWords(x) || viewRules.needsWords(x) || x.reply || viewRules.sayWords(x) || x.text, "st"), el("span", when(last), "st"));
+    out.onclick = () => openTalk(talkAt(of)?.key, of);
+    return out;
+  }));
+}
+const inside_ = (rows) => rows.map((x) => x.make()); // a list's rows, inside a card
+
+/** Ask on an area, a job or a task, and its talks: the box on Messages takes the words, with what they are asked on before them. `said`: a press that is there already isn't drawn twice. */
+function thingFoot(kind, id, said = []) {
+  if (LOCAL || !data.ask?.on) return [];
+  const key = `on:${kind}:${id}`, start = `${kind} ${id} | `;
+  return [fixed(key, [data.ask.id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(data.ask.id, "box-on", start + words, key, words)]])),
+    ...(data.ask.pressed ?? []).filter((p) => p.do === "box-on" && p.text.startsWith(start) && !said.some((m) => m.you && m.text === p.text.slice(start.length) && Date.parse(m.at) >= Date.parse(p.at))).map(pressRow), ...thingTalks(kind, id)];
+}
+
 const newestReply = (rows) => rows.map((x) => x.reply_at ?? "").sort().at(-1) ?? "";
 
 /** With Overview shut the Mac is heard but takes nothing in: after some minutes the page says what it waits for. */
-const waitsFor = (p) => (data.machines.some(away) && p.do === "box" ? "Waits for the Mac. It is asked when the Mac wakes." : !data.machines.some(away) && Date.now() - Date.parse(p.at) > 180000 ? "Kept. The Mac takes it once Overview is open there." : kept());
+const waitsFor = (p) => (data.machines.some(away) && ["box", "box-on"].includes(p.do) ? "Waits for the Mac. It is asked when the Mac wakes." : !data.machines.some(away) && Date.now() - Date.parse(p.at) > 180000 ? "Kept. The Mac takes it once Overview is open there." : kept());
 
 /** What was pressed and what became of it. That it is on its way is said by the machine that took it, not by whether the Mac is awake. */
 function pressRow(p) {
@@ -1803,7 +1878,7 @@ function topicBox(t) {
   };
   const shown = [...show, ...(open.has(rest) ? more : [])], off = shown.find((b) => b.ask && !held.has(b.id));
   return [
-    fixed(key, [t.id, sentFrom[key]], () => wordsBox(key, "Write here. The reply comes here.", [["Ask", (words) => act(t.id, "say", words, key)]])),
+    fixed(key, [t.id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(t.id, "say", words, key)]])),
     doneOf(t).out ? fixed(`do:${t.id}`, doneSig(t), () => put(el("div", undefined, "does"), ...doneButtons(t))) : fixed(`do:${t.id}`, [t.buttons, [...held], open.has(rest), open.has(ask)], () => put(el("div", undefined, "does"), words ? el("p", words, "st") : null,
       put(el("div", undefined, "btns"), ...show.map(one), moreButton(rest), ...(open.has(rest) ? [...more.map(one), copyButton("topic", t.id)] : [])),
       off && open.has(ask) ? choicesRow(off.ask.map(([label, days]) => [days, label]), (days) => act(t.id, "off", days)) : null)),
@@ -1932,6 +2007,7 @@ function topicView(t) {
     link(`${count} new since you looked, ${when(since)} ↓`, () => at("list").querySelector("[data-fresh]")?.scrollIntoView({ block: "center" })))) : null;
 
   const out = [head, jump, ...cardsBy(t.cards).map((c) => item(c, "card", true))];
+  if (t.items?.length) out.push(sect(`items:${t.id}`, "Issues and pull requests", 0), fixed(`items:${t.id}`, t.items, () => put(el("div"), ...t.items.map((x) => hung(x)))));
   const made = tasks().filter((x) => (t.made ?? []).includes(x.id));
   if (t.steps.length || made.length) {
     const key = `steps:${t.id}`;
@@ -1939,10 +2015,11 @@ function topicView(t) {
       ...t.steps.map((s) => {
         const on = !s.done && now.has(s.n);
         return put(el("div", undefined, s.done ? "step d" : "step"), el("span", s.done ? "✓" : on ? "●" : "○", s.done || on ? "tick" : "st"), el("span", s.name, "t"),
-          on ? el("span", "now", "st") : null);
+          on ? el("span", "now", "st") : s.work ? el("span", s.work, "st") : null);
       }),
+      t.time?.counted ? el("p", `${t.time.left}. ${t.time.counted}`, "st") : null,
       made.length ? el("h4", "For you to do") : null, ...made.map((x) => el("p", x.title, "made")),
-    ], [t.steps, [...now], made.map((x) => x.title)]));
+    ], [t.steps, t.time, [...now], made.map((x) => x.title)]));
   }
   if (answers.length) {
     const key = `answers:${t.id}`, n = answers.length + (page.older_answers ?? 0), unseen = answers.filter((a) => a.fresh).length;
@@ -2173,6 +2250,7 @@ function draw() {
   const active = document.activeElement, field = active?.dataset?.k, caret = field ? [active.selectionStart, active.selectionEnd] : null;
   show("left", items);
   show("side", side);
+  for (const a of at("list").querySelectorAll("a.web")) if (a.leads && !a.leads()) a.replaceWith(a.textContent); // gone or private since: a message that didn't change is kept as it was drawn
   const barred = Boolean(document.querySelector(".rowbar")), under = barred ? null : strip(); // in a row it stands under the row's bar
   at("held").replaceChildren(...(under?.childNodes.length ? [under] : []));
   document.body.classList.toggle("holding", Boolean(under?.childNodes.length));

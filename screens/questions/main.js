@@ -126,7 +126,7 @@ export default class Questions extends View {
     const message = box.mode !== "talk" ? text : text
       ? `I want to discuss this before answering: ${text}\nReply, then ask me the question again.`
       : "I want to discuss this before answering, and have no words yet. Say in a few lines what it is about and what you would recommend, decide nothing, then ask me the question again.";
-    this.queue(ask.id, text || "Discuss", (cx) => this.sendText(ask, message, cx), cx);
+    this.queue(ask.id, text || "Ask", (cx) => this.sendText(ask, message, cx), cx);
   }
 
   // --- session questions ----------------------------------------------------
@@ -311,7 +311,7 @@ export default class Questions extends View {
       }, true),
       !sending && !ask.wizard && !["UNCLEAR", "APPROVAL", "STOPPED"].includes(ask.kind)
         && this.button(`other-${id}`, ask.options.length ? "Other answer" : "Answer", (cx) => this.openBox(id, "answer", cx)),
-      !sending && prose && this.button(`talk-${id}`, "Discuss", (cx) => this.openBox(id, "talk", cx)),
+      !sending && prose && this.button(`talk-${id}`, "Ask", (cx) => this.openBox(id, "talk", cx)),
       !sending && this.box?.id === id && this.box.mode === "talk" && this.button(`send-talk-${id}`, "Send", (cx) => this.submit(cx), true),
       this.button(`go-${id}`, "Open session", () => this.goTo(ask)),
       !sending && this.button(`later-${id}`, "Later", () => this.set(id, { folded: true })),
@@ -358,7 +358,7 @@ export default class Questions extends View {
     }
     return box.child(this.row([
       q.kind !== "todo" && this.button(`other-${id}`, q.kind ? "Other answer" : "Answer", (cx) => this.openBox(id, "answer", cx)),
-      this.button(`talk-${id}`, "Discuss", (cx) => this.openBox(id, "talk", cx)),
+      this.button(`talk-${id}`, "Ask", (cx) => this.openBox(id, "talk", cx)),
       this.box?.id === id && this.box.mode === "talk" && this.button(`send-talk-${id}`, "Send", (cx) => this.submit(cx), true),
       q.session && this.button(`go-${id}`, "Open session", (cx) => this.command(id, ["continue", q.task], cx)),
       this.button(`later-${id}`, "Later", (cx) => { this.laterFor = this.laterFor === id ? null : id; cx.notify(); }),
