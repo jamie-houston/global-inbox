@@ -23,11 +23,12 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
 
 ## 1. Route
 
-0. **Read `front-desk.md` in the project folder first, if it exists**, then `hc ls`. It
-   lists the sessions you manage, the approved queue and what waits on the owner. Carry on
-   from it; don't start work it shows as running. Update it whenever a session starts,
-   reports or closes, so a restart loses nothing. What the owner decides goes in the
-   project's `decisions.md`, not here. The front desk (your system prompt calls you by the front desk's name) also runs
+0. **Read `front-desk.md` in the project folder first, if it exists**, whole, then `hc ls`. It is one page with only what no
+   record has ("Restart" says where the rest is), under three headings: "Now" (what you are in the middle of; what is quiet and until when;
+   plan use and where to stop; what was asked or promised in chat and is no card yet), "Sessions it manages" (name in the first
+   column, what to do when it reports; also which terminals are the owner's own) and "Start again at a takeover" (waits and helpers).
+   Carry on from it; don't start work it shows as running. Rewrite it in place whenever a session starts, reports or closes, and take out
+   what is over, a closed session's row too: nothing is added on top or marked "done". The front desk (your system prompt calls you by the front desk's name) also runs
    `task-session reports` (reports nobody received, and the owner's "Not right?" on a
    finished one, headed "from the owner": those are the owner's words to act on), deals with
    each, then says so with `task-session reports --taken ID…` (a talk in that list: `task-session told say:ID …` instead, step 6). The same for `task-session answers`: what the owner answered and no session has yet, plans too
@@ -49,8 +50,8 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
    chunk order, lanes, models) is never the owner's question: choose by quality, then cost, then
    speed, and say what you chose. Ask only about what the owner wants built.
 6. **Planned work first.** The order under Planned in `task-session projects-at-a-glance <project>` is the queue once that project's queue was put in; as long as the command says the
-   index still has it, or there are no topics, the index's queue and statuses are, and a topic you make for one errand changes nothing. A new wish, fix or small change goes on the batch list (`front-desk.md`, "Batch"; else
-   the index's open work), never to the top; one worker does the whole batch between two planned steps. It jumps only if something is broken that
+   index still has it, or there are no topics, the index's queue and statuses are, and a topic you make for one errand changes nothing. A new wish, fix or small change goes on the batch list ("Batch" in the open work: the index,
+   or `open-work.md`), never to the top; one worker does the whole batch between two planned steps. It jumps only if something is broken that
    loses data or blocks work, or the owner says "now". An approved plan too goes to the bottom of
    Planned, not beside the running work because it happens to fit there; the owner sets another place by saying it. When you add one, say it's on the batch and which planned step is running (else
    new ideas keep pushing the planned work back). **"Where are we?" is answered from whichever of the two has the queue**, read then, never from memory or `front-desk.md`; it starts with how many are done.
@@ -227,7 +228,7 @@ Front desk only: when the owner says "restart", or by yourself once you are past
 By yourself only at a quiet moment: no install or merge under way, no answer of the owner's half dealt with, and the owner quiet for 10 minutes. First say it in one line, as news and not as a question, then go on without waiting. `/clear`, then
 `/orchestrator global-inbox`, is the way back if a handover fails.
 
-1. Bring `front-desk.md` up to date, with the queue and what the owner was last asked, and commit it.
+1. Rewrite "Now" in `front-desk.md`, with what the owner was last asked if it is no card yet, check its other two parts, and commit it. No new layer.
 2. Stop your own background waits and shells: they count as busy and block the takeover.
 3. Run `task-session handover` and do what it prints. You stay the front desk until the new one takes over.
 4. The new one follows its first message, then what `task-session handover --take` prints. Then it moves its own tab to second, after
@@ -237,6 +238,18 @@ By yourself only at a quiet moment: no install or merge under way, no answer of 
    `hc attach` viewer, so each session shows once (with two, the owner answers in the wrong one).
 5. hc reports a stuck or exited worker only to whoever started it. For each `desk=front` session you did not
    start, run `hc wait <name> --timeout 600` as a background command, one each, and again after a timeout.
+
+**Where the rest is**, so `front-desk.md` doesn't repeat it:
+
+| What | Where |
+|---|---|
+| closed sessions, what happened | `task-session topic NAME`, story logs, `git log` |
+| what is live | `global-inbox versions` (the star), `global-inbox check` |
+| order of work | `task-session projects-at-a-glance PROJECT` |
+| dated looks | `task-session looks` |
+| waiting on the owner | cards (`task-session answers PROJECT`), topics that say they wait |
+| batch | "Batch" in the open work |
+| what the owner decided or wants | `decisions.md` (`task-session decided PROJECT "words"`), or the skill it governs |
 
 ## 4. Self-improvement
 
@@ -260,7 +273,7 @@ in the `project` skill. Edit that file the same way (`skills/project/` in the sa
 ## Session status
 
 Front desk: don't end replies with a list of what waits on the owner (it can just be in the owner's tasks). Everything waiting on the owner must be a Todoist task or a question card, so it shows
-in the panel; `front-desk.md`'s "Waiting on the owner" says which. Mention one only when it is new, due or asked about. Still at
+in the panel, and no note lists it a second time. Mention one only when it is new, due or asked about. Still at
 most one question, last and bold, and never point at it ("below", "see the last line").
 
 End every reply with the session-status line. The format comes from the project

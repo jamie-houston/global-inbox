@@ -26,7 +26,7 @@ sessions, what is inside other projects, and what is decided already, unless som
 2. `decisions.md`.
 3. The last review's note, the newest `foundation/review-YYYY-MM-DD.md`, if there is one.
 4. `git log` of the repo, and the logs of the stories touched since the last review.
-5. The newest part of `front-desk.md`.
+5. `front-desk.md`.
 6. `_hermes/logs/cost/`: the cost weeks, and the four `speed-YYYY-MM-DD.md` (what took the time each week).
 7. The Sunday check-ins since the last review, `_hermes/logs/weekly-checkin/`. Their proposals go on your card, each once, with how often it
    came up. The first review starts where `about-the-owner.md` (in the project's vault folder) says, else at the oldest one.
