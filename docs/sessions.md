@@ -240,7 +240,7 @@ housekeeping. A session that may not read private words gets no `cards` from it.
   can't read, until `task-session took` (or "I've passed it on" in Overview). `took` refuses an answer whose words the session asking can't read, and
   the line it gets says where the owner reads them.
 - **A step's number** is in what commands print (`Step 2: words`); screens show the words and the count of steps.
-- **Order:** `topic order NAME…` puts these first in their project. A new topic is last. One that was put in the order is Planned in its place, also with no plan yet.
+- **Order:** `topic order NAME…` puts these first in their project. A new topic is last. One that was put in the order is Planned in its place, also with no plan yet. Move, in the queue list on the Mac and the phone, saves the planned topics of all projects in one order (`topic order … --was …`): it says before what it changes, and refuses an order that changed meanwhile.
 - **Whose queue counts:** the index's, until `topic queue PROJECT` says that it was put into the topics. A topic made for an errand never does. Until then the command and
   `route` say so, and `route` prints lanes and statuses as before.
 - **A project comes in when work starts**: `route` says "Not taken in yet" while a story list isn't in the topics. `topic take-in PROJECT` prints the open

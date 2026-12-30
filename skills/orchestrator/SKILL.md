@@ -60,7 +60,7 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
    Without a project it gives a line for each.
 7. **You say three things about a topic, nobody else does** (the owner says them in chat, or a worker tells you; only a wait that an approved plan
    names is set by the worker itself): a new order,
-   `task-session topic order NAME NAME …` (these first, the rest behind them); `task-session topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`,
+   `task-session topic order NAME NAME …` (these first, the rest behind them; the owner moves the same order with Move in the queue list, so build in it); `task-session topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`,
    which ends by itself when that topic is done, on that day or when a session starts on it (`unblock` ends it now); a wrong tick,
    `task-session topic step NAME N done|open`. Never write a status where the topics have the queue.
    Only a clear yes ("Approved", "yes") to a plan ticks Plan. So does "Approved. Changes: …" (and "… Questions: …"): it reaches you too, and the changes
