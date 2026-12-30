@@ -15,6 +15,7 @@ export class Node {
   get childNodes() { return this.children; }
   replaceChildren(...more) { this.children = []; this.append(...more); }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelectorAll(s) { const [tag, name] = s.split("."); return this.all().filter((n) => n.tagName === tag.toUpperCase() && n.classList.contains(name)); } // "a.web"
   after(n) { this.up.children.splice(this.up.children.indexOf(this) + 1, 0, n); n.up = this.up; }
 }
 const AT = "2026-12-20T09:00:00-06:00", PLAN = "## Parts\n### The wall\nStrip it.\n### The floor\nSand it.\n\n## Choices\n### Which colour?\n- red (recommended)\n- blue";

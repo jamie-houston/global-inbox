@@ -1197,7 +1197,8 @@
     "size": {
      "secs": 10,
      "words": "to try, 10 sec"
-    }
+    },
+    "private": false
    },
    {
     "id": "q:demo:door",
@@ -1265,7 +1266,8 @@
     "size": {
      "secs": 10,
      "words": "in your words, 10 sec"
-    }
+    },
+    "private": false
    },
    {
     "id": "q:demo:door-plan",
@@ -1350,7 +1352,8 @@
     "size": {
      "secs": 10,
      "words": "plan, 10 sec"
-    }
+    },
+    "private": false
    },
    {
     "id": "t:t9105",
