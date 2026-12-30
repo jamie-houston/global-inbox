@@ -1832,7 +1832,9 @@
    "project": "demo-label",
    "since": 1.5,
    "private": false,
-   "at": "t1",
+   "at": [
+    "t1"
+   ],
    "button": "Go to session",
    "args": [
     "resume",
@@ -1847,7 +1849,7 @@
    "project": "",
    "since": null,
    "private": true,
-   "at": null,
+   "at": [],
    "helper": true,
    "note": "open outside Herdr"
   }

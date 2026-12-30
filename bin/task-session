@@ -7994,9 +7994,9 @@ def overview():
     read = cards(old_ok=True)
     old = topics(read)  # it looks at the sessions first
     up = app.open_now()
-    seen, door = glance(paged=True, running=set(up)), doors(up)
-    # every running one, with its window where Herdr shows it; a helper nobody can open isn't one
-    seen["running"] = [{**e, "at": up[e["id"]].get("at"), **door(e["id"])} for e in seen["running"] if up[e["id"]]["open"] or not e.get("helper")]
+    seen, door = glance(paged=True, running=set() if HIDE else set(up)), doors(up)
+    # every running one, with its windows where Herdr shows it; a helper nobody can open isn't one. Only for the owner's own screen: an agent gets none
+    seen["running"] = [{**e, "at": up[e["id"]].get("at") or [], **door(e["id"])} for e in seen["running"] if up[e["id"]]["open"] or not e.get("helper")]
     under = {t["name"]: t for t in old["topics"]}
     keys = {c["id"]: "q:" + shown_card(c)["key"] for c in all_cards().values()}  # as `cards` names them
     every = {t["id"]: t for name, items in ((load_cache()["tasks"] or {}).get("columns") or {}).items() if name != "done" for t in items}

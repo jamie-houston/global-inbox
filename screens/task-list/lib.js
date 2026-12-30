@@ -170,8 +170,8 @@ export const stoppedSessions = (terminals) => (terminals ?? []).filter((t) => t.
 
 const LIVE_STATE = { working: "works", blocked: "waits", error: "waits" }; // Herdr's status, read as `task-session` reads it; else idle
 /** Of `terminals()`, the live ones with an agent in them, for the list of all sessions. */
-export const liveAgents = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && (t.agent || t.status))
-  .map((t) => ({ address: t.address, state: LIVE_STATE[t.status] ?? "idle", name: terminalName(t) }));
+export const liveAgents = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && (t.agent || t.status)).map((t) => ({ address: t.address,
+  state: LIVE_STATE[t.status] ?? "idle", name: t.agent && !t.agent.startsWith("claude") ? terminalName(t) : "a new session" })); // the record names Claude's, and may cover one
 
 /** The tasks a live session is labelled with. */
 export const labelledTasks = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && t.labels?.todoist).map((t) => t.labels.todoist);
@@ -1522,8 +1522,8 @@ function sessionRows(sessions, steps) {
 const SESSION_GROUPS = [["waits", "Waits for you"], ["works", "Works"], ["idle", "Idle"]];
 
 /** Every open session once: {groups: [{name, rows}], waits}. Two readings, joined by window: the glance's `running` (the record, its names
- *  covered) and `live` (`liveAgents`), whose state wins. A row's words and button are those of its project's page. One the record doesn't
- *  know has Herdr's name and is gone to by its window. In each group the longest first; where the two differ, since when isn't known. */
+ *  covered) and `live` (`liveAgents`), whose state wins. A row's words and button are those of its project's page. One the record
+ *  hasn't read yet is "a new session" (another make of agent, which it never has, keeps Herdr's name), gone to by its window. In each group the longest first; where the two differ, since when isn't known. */
 export function sessionList(glance, live) {
   const on = new Map(); // session id -> its entry on a project's page
   for (const p of glance?.projects ?? []) {
@@ -1532,11 +1532,13 @@ export function sessionList(glance, live) {
   }
   const open = new Map((live ?? []).map((t) => [t.address, t])), used = new Set(), all = new Map();
   for (const r of glance?.running ?? []) {
-    if (r.at && live && !open.has(r.at)) continue; // its window has closed since the glance was read
-    if (r.at) used.add(r.at);
-    const found = on.get(r.id), state = open.get(r.at)?.state ?? r.state;
+    const here = r.at.map((a) => open.get(a)?.state).filter(Boolean); // it can be open in two windows
+    if (r.at.length && live && !here.length) continue; // its window has closed since the glance was read
+    for (const a of r.at) used.add(a);
+    const states = SESSION_GROUPS.map(([s]) => s), found = on.get(r.id);
+    const state = states.find((s) => here.includes(s)) ?? (states.includes(r.state) ? r.state : "idle");
     const row = sessionRows([{ ...(found?.entry ?? r), state, private: r.private }], found?.steps ?? []).live[0];
-    all.set(r.id, { ...row, state, at: r.at, project: found?.project ?? r.project, topic: found?.topic, since: state === r.state && r.since ? r.since * 1000 : null });
+    all.set(r.id, { ...row, state, project: found?.project ?? r.project, topic: found?.topic, since: state === r.state && r.since ? r.since * 1000 : null });
   }
   for (const t of open.values()) if (!used.has(t.address)) all.set(t.address, { id: t.address, at: t.address, window: true, name: t.name,
     state: t.state, on: t.state !== "idle", words: SESSION_WORDS[t.state], button: "Go to session", project: "", since: null });

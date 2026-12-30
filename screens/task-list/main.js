@@ -1895,6 +1895,7 @@ export default class NeedsMe extends View {
     const projects = this.word === "topics";
     if (this.word === "sessions" && !this.sought) {
       for (const [list, why] of [["the projects", this.topics.error], ["the lists", this.error]]) if (why) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh ${list}: ${lib.plain(why, false)}`));
+      this.placed.push(!!this.topics.error, !!this.error); // those lines move the list
       if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
       return this.topics.drawSessions(root);
     }

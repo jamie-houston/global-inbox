@@ -161,7 +161,7 @@ export const cardsTried = (width, page = {}) => { // `page`: what is picked amon
 /** "Sessions", its switch on: those of the topics, one on no topic, a private one, and one Herdr alone knows. `long`: names that don't fit. */
 export const sessionsShown = (long = "") => {
   const state = mac.alone({ word: "sessions", sessions: true }), since = (min) => Date.now() / 1000 - min * 60;
-  const run = (id, name, how, project, min, at, more = {}) => ({ id, name: name + long, role: "impl", state: how, project, since: since(min), private: false, at, ...goes(id), ...more });
+  const run = (id, name, how, project, min, at, more = {}) => ({ id, name: name + long, role: "impl", state: how, project, since: since(min), private: false, at: [at], ...goes(id), ...more });
   state.topics.data.running = [run("s-search", "Search box", "idle", "recipe-site", 190, "t1"), run("s-list", "Shopping list", "works", "recipe-site", 25, "t2"),
     run("s-tidy", "Tidy the photos", "works", "photo-book", 70, "t3"), run("s-own", "a private session", "idle", "", 40, "t4", { private: true })];
   state.data = { ...state.data, live: [["t1", "idle"], ["t2", "waits"], ["t3", "works"], ["t4", "idle"], ["t5", "idle"]].map(([address, how]) => ({ address, state: how, name: `Seed list${long}` })) };

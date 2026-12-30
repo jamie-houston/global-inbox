@@ -482,8 +482,8 @@ Object.assign(scenarios, Object.fromEntries(heavy.filter((n) => scenarios[n]).ma
 
 // All live sessions, its switch on: a few, none, and far more than are ever open
 const allOf = (n) => Array.from({ length: n }, (_, i) => ({ id: `run${i}`, name: `${i} ${long.slice(0, 90)}`, role: "impl", state: ["waits", "works", "idle"][i % 3], project: "bandroom",
-  since: now / 1000 - i * 60, private: !(i % 7), at: `a${i}`, button: "Go to session", args: ["resume", `run${i}`] }));
-const listed = (n, more = {}) => ({ word: "sessions", sessions: true, data: { ...real, live: [{ address: "lone", state: "idle", name: long }] }, status, topics: { data: { ...topics, running: allOf(n) } }, ...more });
+  since: now / 1000 - i * 60, private: !(i % 7), at: [`a${i}`], button: "Go to session", args: ["resume", `run${i}`] }));
+const listed = (n, more = {}) => ({ word: "sessions", sessions: true, data: { ...real, live: [{ address: "lone", state: "idle", name: long }, ...allOf(n).map((r) => ({ address: r.at[0], state: r.state, name: "" }))] }, status, topics: { data: { ...topics, running: allOf(n) } }, ...more });
 Object.assign(scenarios, { sessions: listed(5), "sessions-narrow": listed(5, { narrow: true, column: true }), "sessions-many": listed(200), "sessions-cards": listed(40, { cards: true }),
   "sessions-none": listed(0, { data: real }), "sessions-loading": listed(0, { topics: {} }), "sessions-unread": listed(0, { topics: { error: away } }) });
 

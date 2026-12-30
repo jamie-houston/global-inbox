@@ -248,11 +248,13 @@ def open_now():
                  for t in terminals()} if live else {}
     except (Stop, subprocess.TimeoutExpired):  # Herdr can't be asked: only the app is certainly not in it
         shown = {pid: (None, None) for _, pid, entry in live if entry != "claude-desktop"}
-    out = {}
+    out, at = {}, {}  # `at`: every window a session is open in
     for sid, pid, entry in sorted(live, key=lambda x: x[1] in shown):  # a copy Herdr has wins
         up = pid in shown
+        if up and shown[pid][1]:
+            at.setdefault(sid, []).append(shown[pid][1])
         out[sid] = {"open": up, "elsewhere": None if up else "app" if entry == "claude-desktop" else "other",
-                    "status": shown[pid][0] if up else None, **({"at": shown[pid][1]} if up and shown[pid][1] else {})}
+                    "status": shown[pid][0] if up else None, "at": at.get(sid, [])}
     return out
 
 
