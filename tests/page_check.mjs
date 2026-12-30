@@ -2231,6 +2231,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await js("load()");
       await until(`!document.body.innerText.includes("You: How many?")`);
       assert.equal((await inside()).split("How many?").length, 2);
+      assert.match(await js(`notUsed({ do: "box-on", why: "moved" })`), /that task isn't open any more/);
       assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
       onMessages = null;
       tasked = [];
