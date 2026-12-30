@@ -6,8 +6,8 @@
 import hashlib, json, os
 from pathlib import Path
 from alertlib import home_assistant, own_settings
-own = own_settings(battery_below=float)
 ha = home_assistant()
+own = own_settings(battery_below=float)
 get = lambda p: json.load(ha(p))
 h = lambda items: hashlib.sha1("|".join(sorted(items)).encode()).hexdigest()[:10]
 try:
