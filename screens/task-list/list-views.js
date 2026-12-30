@@ -267,7 +267,7 @@ export class Views extends Saved {
 
   line(x, r) {
     const view = this.view, right = [r.on, r.side].filter(Boolean).join(" · ");
-    if (x.out) return this.over(x, r, right);
+    if (x.out && !r.flat) return this.over(x, r, right);
     if (x.open) {
       const on = !!x.open.name && view.there?.topic === x.open.name;
       return (view.asCards && x.what === "topic" && view.topics.topicCard(x.open.name, x.open.key, { dot: lib.STAND_DOTS[x.status], title: r.nr ? `${r.nr}. ${r.title}` : r.title, line: r.sub, side: right, on }))

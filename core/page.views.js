@@ -311,7 +311,7 @@ const phoneViews = (() => {
     if (x.out) return over(x, v);
     const topic = x.what === "topic", whole = x.what === "project", title = titleOf(x);
     const where = v.group === "project" || whole ? "" : x.projectName || (x.area && x.area[0].toUpperCase() + x.area.slice(1));
-    const time = topic && x.time ? rules.timeWords(x.time, x.status, Date.now()) : null, grouped = v.group === "status" || v.group === "queue";
+    const time = v.group === "queue" && x.time ? rules.timeWords(x.time, x.status, Date.now()) : null, grouped = v.group === "status" || v.group === "queue";
     const sub = v.show === "last" ? x.last || NOTHING : topic ? (x.status === "done" ? "" : time?.sub || lineOf(x.raw)) : x.type === "msgs" && !x.private ? who(x.raw) : x.line;
     const card = x.type === "card" && !x.private; // its size and since when it waits stand under its line, as in the other lists
     const side = card ? "" : [topic || whole ? !grouped && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], time?.side || x.at && when(x.at)].filter(Boolean).join(" · ");
@@ -335,7 +335,7 @@ const phoneViews = (() => {
     if (got.missed.length > rules.DUE_SHOWN) out.push(...foldLine("missed", late, got.missed.length, "", missed));
     else if (got.missed.length) out.push(sect("due", late, 0), ...missed());
     let room = most.get(MORE) ?? TASKS_SHOWN;
-    const why = got.found.map((x) => x.time?.why).find(Boolean);
+    const why = v.group === "queue" && got.found.map((x) => x.time?.why).find(Boolean);
     let tucked = 0; // in folded groups: they take no room from the others
     if (why) out.push(empty(why));
     for (const g of rules.arrange(v, got.found, got.today)) {

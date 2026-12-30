@@ -816,7 +816,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
     out = {}
     project = lambda label: out.setdefault(label, {"project": label, "queue": label in queued, "topics": [], "cards": [], "sessions": []})
     queued = queues(topic_lines)
-    walked = []  # what core/pace.py goes through, private topics too: they take their time
+    walked, unsaid = [], set()  # what core/pace.py goes through, private topics too: they take their time; and those a private session works on
     seen = lambda t, text, instead: text if cover({"private": t["private"], "moved": t["from_before"], "by": t.get("said_by")}, text) == text else instead  # `said_by`: whose words these are
     called = lambda e: "a private session" if cover(e, "x") != "x" else e.get("name") or e.get("role") or "session"
     for t in topics.values():
@@ -839,6 +839,8 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         walked.append({"id": t["id"], "project": label, "state": state, "place": t["order"] if t["order"] is not None else t["made"],
                        "steps": [{"kind": closing_of(s) or ("build" if s["n"] else "plan"), "done": bool(s["done"])} for s in t["steps"]],
                        "live": [(e.get("role"), since(e)) for e in working]})
+        if working and cover(working[0], "x") != "x":
+            unsaid.add(t["id"])
         project(label)["topics"].append({
             "id": t["id"], "name": seen(t, t["name"], f"private-{t['id'][:6]}"), "title": seen(t, t["title"], "A private topic"), "about": seen({**t, "said_by": t["by"]}, t["about"], ""),
             "description": seen({**t, "private": t["private"] or t.get("hush"), "said_by": t.get("described")}, t["description"], ""),
@@ -884,7 +886,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             for s, much in zip(row["steps"], mine.get("steps") or []):
                 if much:
                     s["work"] = much
-            row["time"] = {k: v for k, v in mine.items() if k != "steps"}
+            row["time"] = {k: v for k, v in mine.items() if k != "steps" and not (k == "now" and row["id"] in unsaid)}
     if paged:  # quick questions: what the user asked on a project's page, on no topic
         put, quick = puts(topic_lines), {}
         for m in log:

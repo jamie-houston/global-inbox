@@ -110,11 +110,11 @@ const dayWords = (date, today) => { const n = Math.round((Date.parse(date) - Dat
 /** One thing as a line: {id, mark, title, sub, on, side, late}. */
 export function lineOf(t, view, now, today) {
   const dates = [t.due && dayWords(t.due, today), t.deadline && `deadline ${dayWords(t.deadline, today)}`], ago = t.at ? lib.ago(t.at, now) : "";
-  const time = t.time ? rules.timeWords(t.time, t.status, now) : null, grouped = ["status", "queue"].includes(view.group);
+  const time = t.time && view.group === "queue" ? rules.timeWords(t.time, t.status, now) : null, grouped = ["status", "queue"].includes(view.group);
   const side = time?.side ? [!grouped && rules.STATUS[t.status], time.side] : t.what === "task" ? [...dates, t.place && placeWords(t.place), t.minutes && `${t.minutes} min`, t.asleep && "put off"]
     : t.what === "topic" || t.what === "project" ? [!grouped && rules.STATUS[t.status], ago] : t.what === "message" || t.what === "result" ? [ago] : [t.size || KIND[t.what], ago];
   if (t.out) side.splice(1, 1, t.status === "signed" ? `OK ${lib.dayWords(Date.parse(t.at))}` : lib.dayWords(Date.parse(t.at)));
-  return { id: t.id, mark: MARK[t.what], title: one(t.title), sub: t.out ? one(t.out, 300) : one(view.show === "last" ? t.last || NOTHING : time?.sub || t.line()), ...(time?.long && view.show !== "last" && { long: true }), on: view.group === "project" || t.what === "project" ? "" : t.projectName || lib.areaLabel(t.area),
+  return { id: t.id, mark: MARK[t.what], title: one(t.title), sub: t.out ? one(t.out, 300) : one(view.show === "last" ? t.last || NOTHING : time?.sub || t.line()), ...(time?.long && view.show !== "last" && { long: true }), ...(t.out && view.group === "queue" && { flat: true }), on: view.group === "project" || t.what === "project" ? "" : t.projectName || lib.areaLabel(t.area),
     ...(t.see && { see: `See it: ${one(t.see)}` }), ...(t.kept && { kept: t.kept }), side: rules.lineWords(side.filter(Boolean).join(" · "), t), late: [t.due, t.deadline].some((d) => d && d < today) && t.status !== "done" };
 }
 const placeWords = (p) => ({ home: "at home", errands: "on errands", phone: "by phone", computer: "at the computer", driving: "in the car" })[p] ?? p;
@@ -127,10 +127,11 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
   let before = at * size, room = size, tucked = 0;
   for (const g of rules.arrange(view, found, today)) {
     const line = (t, i) => ({ ...lineOf(t, view, now, today), ...(g.numbered && { nr: i + 1 }) });
-    if (g.folded) { // one line until it is opened: it takes no room from the others
-      const key = `queue:${g.name}`;
-      tucked += g.things.length;
-      rows.push(...lib.folded(key, g.name, open.has(key) ? g.things.map(line) : g.things, open, null));
+    if (g.folded) { // one line until it is opened: it takes no room from the others. A topic has two lines, as on a project's page
+      const key = `queue:${g.name}`, n = g.things.length, to = open.get(key) ?? 0, most = to / 2;
+      tucked += n;
+      rows.push({ fold: key, name: g.name, n, open: open.has(key), rows: Math.min(2 * n, lib.OPEN_STEP) }, ...g.things.slice(0, most).map(line));
+      if (to && n > most) rows.push({ more: key, words: `${n - most} more`, to: to + lib.OPEN_STEP });
       continue;
     }
     const from = before, some = g.things.slice(before, before + room);
@@ -146,7 +147,7 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
   const over = view.what === "topic" && view.status === "done" ? things.filter((t) => rules.fits({ ...view, status: "signed" }, t, today)) : [];
   const log = { ...view, status: "signed", group: "none", order: "new" };
   const signed = over.length ? { n: over.length, rows: signs ? rules.arrange(log, over, today)[0].things.slice((signs - 1) * DONE_SHOWN, signs * DONE_SHOWN).map((t) => lineOf(t, log, now, today)) : [] } : null;
-  const why = found.map((t) => t.time?.why).find(Boolean);
+  const why = view.group === "queue" && found.map((t) => t.time?.why).find(Boolean);
   return { says, n: found.length, rows, tucked, ...(why && { why }), signed, page: at, pages, empty: found.length ? "" : says, missing: missing(data, view),
     left: rules.kinds(view.what).some((k) => k === "plan" || k === "question" || k === "try") ? left(data) : "" };
 }

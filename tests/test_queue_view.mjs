@@ -65,3 +65,31 @@ test("the Mac and the phone say the same words for the same topic, and fold what
   const its = text("topicNodes()");
   assert.ok(its.includes("Hang itabout 1 hour") && its.includes(counted), its);
 });
+
+test("a view that isn't a queue says what it said before there were times", async () => {
+  const t = { ...LIST.projects[0].topics[0], id: "t1", name: "t1", title: "The door", state: "planned", line: "Its own line", steps: [], tasks: [], page: { next: "", waits: "", answers: [], came: [], talk: [], since: null, new: 0, new_at: null } };
+  const timed = { ...t, time: { left: "1 build left", at: noon(1), why: "No times: made up." } };
+  const mac = (x, group) => lines.drawn(lines.thingsOf({ glance: { projects: [{ project: "paint", topics: [x] }] } }, now, ["topic"]), rules.tidy({ what: "topic", group }), { data: { glance: { projects: [] } }, now });
+  const page = async (x, group) => {
+    const p = await phone({ list: { ...LIST, cards: [], lines: [{ ...LIST.lines[0], ids: [] }], views: [{ ...rules.PLAIN, name: "Mine", what: "topic", group }], projects: [{ ...LIST.projects[0], topics: [x] }] } });
+    await p.press("projectNodes()", "Mine");
+    return p.run("projectNodes()").map((n) => n.textContent).join("\n");
+  };
+  for (const group of ["project", "status", "none"]) {
+    assert.deepEqual(mac(timed, group), mac(t, group), group);
+    assert.equal(await page(timed, group), await page(t, group), group);
+  }
+  assert.notDeepEqual(mac(timed, "queue"), mac(t, "queue"));
+});
+
+test("an opened group is 25 topics of two lines, what is done too, so a full list and one group fit a draw", () => {
+  const t = (n, status) => ({ id: `${status}${n}`, what: "topic", status, rank: n, title: "x", line: () => "", project: "p", ...(status === "done" && { out: "It hangs.", at: "2026-03-08T10:00:00Z" }) });
+  const things = ["planned", "done", "needs"].flatMap((s) => Array.from({ length: 60 }, (_, n) => t(n, s)));
+  const draw = (open) => lines.drawn(things, rules.tidy({ what: "topic", group: "queue" }), { data: { glance: { projects: [] } }, now, open: new Map(open) }).rows;
+  const shut = draw([]).filter((r) => r.fold), done = draw([["queue:Done", lib.OPEN_STEP]]).filter((r) => r.id?.startsWith("done"));
+  assert.deepEqual(shut.map((r) => [r.name, r.n, r.rows]), [["Needs you", 60, lib.OPEN_STEP], ["Done", 60, lib.OPEN_STEP]]);
+  assert.equal(done.length, 25);
+  assert.ok(done.every((r) => r.flat), "not the tall one with its buttons");
+  assert.equal(2 * lines.SHOWN + lib.OPEN_STEP, lib.ROWS_MOST);
+  assert.equal(draw([["queue:Done", 2 * lib.OPEN_STEP]]).find((r) => r.more).words, "10 more");
+});

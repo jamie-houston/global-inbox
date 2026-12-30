@@ -66,12 +66,18 @@ def _left(r):
     return [s for s in r["steps"] if not s["done"]]
 
 
+def _unplanned(left):
+    """A plan still to be made, and nothing yet that is to be built: whatever else is left, nobody knows how much work it is."""
+    kinds = [s["kind"] for s in left]
+    return "plan" in kinds and "build" not in kinds
+
+
 def walk(rows, c, now):
     """{id: the moment it is likely done}, for those in progress or planned that have something to build. `rows`: {id, project, state, place,
     steps: [{kind, done}], live: [(role, since)]}. A private topic is walked like any other: it takes its time."""
     if not c["pace"]:
         return {}
-    work = lambda r: 0 if all(s["kind"] == "plan" for s in _left(r)) else sum(_weight(s["kind"]) for s in _left(r))
+    work = lambda r: 0 if _unplanned(_left(r)) else sum(_weight(s["kind"]) for s in _left(r))
     have = [r for r in rows if r["state"] in ("works", "planned") and work(r) and _numbers(c, r["project"])]
     running = [r for r in have if r["state"] == "works"]
     queue = sorted((r for r in have if r["state"] == "planned"), key=lambda r: r["place"])
@@ -117,7 +123,7 @@ def _noon(moment):
 def _words(r, left, n, moment):
     """What the line of this topic says, when there are numbers to say it from."""
     builds = sum(s["kind"] == "build" for s in left)
-    what = f"{builds} build{'s' if builds > 1 else ''} left" if builds else f"only the {next(s['kind'] for s in left if s['kind'] != 'check')} left"
+    what = f"{builds} build{'s' if builds > 1 else ''} left" if builds else f"only the {' and '.join(s['kind'] for s in left if s['kind'] != 'check')} left"
     out = {"left": f"{what} · {duration(sum(_minutes(s['kind'], n) for s in left))} of work",
            "steps": [None if s["done"] else "you" if s["kind"] == "check" else duration(_minutes(s["kind"], n)) for s in r["steps"]]}
     out["counted"] = (f"A build is {n['build']} min, its review {n['review']}, the install about {INSTALL}: counted from "
@@ -149,7 +155,7 @@ def times(rows, c, now):
         elif not r["steps"]:
             if state != "needs":
                 mine["left"] = "no plan yet, so no time"
-        elif left and all(s["kind"] == "plan" for s in left):
+        elif _unplanned(left):
             mine["left"] = "being planned, so no time yet" if state == "works" else "no plan yet, so no time"
         elif left:
             n = _numbers(c, r["project"])

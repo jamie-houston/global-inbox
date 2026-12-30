@@ -74,6 +74,14 @@ class Words(unittest.TestCase):
     def test_only_the_release(self):
         self.assertEqual(self.times(row("a", chunks=1, done=1, more=["release"]))["a"]["left"], "only the release left · about 15 min of work")
 
+    def test_two_small_ones_left_are_both_named(self):
+        self.assertEqual(self.times(row("a", done=1, more=["review", "release", "check"]))["a"]["left"], "only the review and release left · about 30 min of work")
+
+    def test_a_topic_without_a_plan_gets_no_day_from_its_release(self):
+        r = {**row("a"), "steps": [{"kind": "plan", "done": False}, {"kind": "release", "done": False}]}
+        self.assertEqual(self.times(r)["a"], {"left": "no plan yet, so no time"})
+        self.assertEqual(pace.walk([r], COUNTED, NOW), {})
+
     def test_no_plan(self):
         self.assertEqual(self.times(row("i", state="idea", chunks=0))["i"], {"left": "no plan yet, so no time"})
         only_plan = {**row("p", chunks=1), "steps": [{"kind": "plan", "done": False}]}
@@ -147,6 +155,39 @@ class Counting(unittest.TestCase):
         sessions, log = self.made_up()
         sessions[0]["helper"] = True
         self.assertIsNone(pace.counted([], sessions, log, NOW)["all"])
+
+
+class Glance(unittest.TestCase):
+    """From lines as the record has them, to what the phone gets."""
+    def sent(self, cover=lambda e, text: text, live=(), **topic):
+        t = {"ev": "topic", "at": NOW - 5 * DAY}
+        steps = [{"id": "s0", "words": "Plan"}, {"id": "s1", "n": 1, "words": "Hang it"}, {"id": "s2", "n": 2, "words": "Paint it"}]
+        lines = [{**t, "topic": "t1", "do": "new", "name": "door", "title": "The door", "project": "garden", **topic},
+                 {**t, "topic": "t1", "do": "steps", "note": None, "steps": steps[:1]}, {**t, "topic": "t1", "do": "steps", "note": "door", "steps": steps[1:]},
+                 {**t, "topic": "t1", "do": "step", "step": "s0", "is": "done"}]
+        built = [{"ev": "session", "sid": f"b{i}", "at": NOW - DAY, "started": NOW - DAY, "state": "ended", "role": "impl", "step": "s9", "project": "garden"} for i in range(12)]
+        lines += [{**t, "topic": "t9", "do": "new", "name": "gate", "title": "The gate", "project": "garden"}, {**t, "topic": "t9", "do": "steps", "note": "gate", "steps": [{"id": "s9", "n": 1, "words": "Oil it"}]},
+                  {**t, "topic": "t9", "at": NOW - 3600, "do": "step", "step": "s9", "is": "done"}]
+        said = [{"ev": "said", "id": f"m{i}", "kind": "report", "by": f"b{i}", "at": NOW - DAY + 40 * MIN, "text": "done"} for i in range(12)]
+        on = [{"ev": "session", "sid": sid, "at": NOW - 60, "started": NOW - ago * MIN, "joined": NOW - ago * MIN, "state": "works", "topic": "t1", "step": "s1", "project": "garden", "role": role, **more}
+              for sid, role, ago, more in live]
+        seen = topics.glance(NOW, lines, built + on, {}, said, cover=cover, paged=True)
+        return topics.views(seen)["t1"]
+
+    def test_two_sessions_on_one_step_say_the_newest(self):
+        got = self.sent(live=[("a", "impl", 90, {}), ("b", "review", 10, {})])
+        self.assertEqual((got["time"]["now"]["role"], got["time"]["now"]["since"]), ("review", NOW - 10 * MIN))
+        self.assertTrue(got["steps"][1]["work"])
+
+    def test_a_private_session_on_an_ordinary_topic_says_no_role_and_no_time(self):
+        cover = lambda e, text: "hidden" if e.get("private") else text
+        got = self.sent(cover, [("a", "impl", 25, {"private": True})])
+        self.assertIn("left", got["time"])
+        self.assertNotIn("now", got["time"])
+
+    def test_a_topic_that_is_private_sends_no_word_number_or_moment(self):
+        self.assertIn("at", self.sent()["time"])
+        self.assertEqual(set(self.sent(private=True, live=[("a", "impl", 25, {})])), {"kind", "private", "state", "place"})
 
 
 class Phone(unittest.TestCase):
