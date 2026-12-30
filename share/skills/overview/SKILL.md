@@ -6,7 +6,8 @@ description: How a Claude session works with Overview, the Herdr tab with this M
 # Overview
 
 The person sees every session, question and result in one tab, Overview. `task-session` is how you put them there. Where it says "the user", or their
-name, and also where it says "front desk", it means the person you work for: there is no front desk on this Mac.
+name, it means the person you work for. The "front desk" is a session of theirs, if `~/.config/gi/settings.json` has `front_desk`; without that it is the person
+too. Either way you ask on cards and report as below: nothing goes to the desk by hand.
 
 Does `~/.config/gi/settings.json` have `project_folders`? Then projects and plans go under the folders it lists, wherever this says `areas/` or `resources/`.
 

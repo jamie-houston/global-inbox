@@ -5,11 +5,15 @@ every command. The Todoist key stays on Hermes, so reads and writes go over ssh,
 With no server in the settings ([which that is](screens.md)) `hermes()` gives an empty board and calls nobody; a command about a task says "no task
 list on this Mac". A folder that isn't named (`vault`, `repos_folder`) is then the home folder.
 
-**On such a Mac there is no front desk either** (`ALONE` in `task-session`): an answer, a plan's too, and a Discuss go to the session
+**On such a Mac there is no front desk either** unless the settings name one (below) (`ALONE` in `task-session`): an answer, a plan's too, and a Discuss go to the session
 that asked. If that one is closed, a Discuss reopens it, and an answer waits until `resume` (Reopen session) hands it over. A report is `over` at once: it stands
 on its topic's page. What is the desk's own (`review`, `main`, `handover`, `release`, `not-right`) says there is none, "When there is room" is off, and
 `launch` leaves a session its person's own skills, memory and tools. What a session has to know there is the skill in `share/skills/overview/`, which
 isn't installed here. `tests/test_sessions_alone.mjs` runs all of it from a copy that holds only what `share/list.txt` names.
+
+**With `front_desk` in its settings such a Mac has one** (`HAS_DESK`). Then a reply that takes work, a talk sent with "Send to the front desk", a dated look that is due and what a script has
+to say are typed into the session labelled `role=boss`; with none open, or one at a dialog, messages wait under `reports`, and looks for the next minute. The desk says in the talk what it does with it (`told`). Answers, reports
+and the desk's other commands go as without one. Its own program sets the label. `tests/test_desk_alone.py` holds this.
 
 - **The session app** is one file, `tools/sessions.py` (`app` in the code): the only one that runs `hc` and Herdr and reads what Claude keeps of its sessions. It lists, finds, opens, shows,
   labels, types into and closes a session and reads what was said in it. What a session is *for* (its task, topic, card) stays in `task-session`, as do the

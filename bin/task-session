@@ -238,6 +238,8 @@ def launch():
 
 DESK = private_rules.at_home.DESK if private_rules.at_home else None  # the front desk's program
 NO_DESK = "there is no front desk on this Mac"  # where ALONE: an answer goes to the session that asked, and a report to its topic's page
+HAS_DESK = not ALONE or bool(settings.get("front_desk"))  # by itself, a Mac may say it has one: it gets what takes work, and answers and reports go as without
+NOT_THE_DESKS = "on a Mac without a server that isn't the front desk's"
 STATE = os.environ.get("TASK_SESSION_STATE") or os.path.expanduser("~/.local/state/task-session")
 MODES = ("default", "acceptEdits", "auto", "plan")  # never one that skips permission checks
 ROLE = os.environ.get("TASK_SESSION_ROLE_LABEL") or "role"  # set it to test without relabelling real terminals
@@ -262,6 +264,7 @@ NEEDS_LIST = ("start", "open", "continue", "pause", "link", "leftoff", "find", "
 ON_OWN = {"doing": "change", "done": "done", "not-now": "change", "bring-back": "change", "set": "change", "waiting": "change"}
 NOT_ON_OWN = "that can't be done with your own tasks yet"
 NEEDS_DESK = ("review", "main", "handover", "release", "not-right", "told")
+ON_ALONE_DESK = ("told",)  # of these, what works for the desk of a Mac without a server
 TOPIC_LINE = re.compile(r"(?m)^Topic:[ \t]*([a-z0-9][a-z0-9-]*)[ \t]*$")
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
@@ -5747,7 +5750,7 @@ def talk_to_desk(mid):
     """The user's "Send to the front desk" on a talk; `mid`: any line of it. It is saved first: with the desk closed, `reports` has it."""
     if in_session():
         raise Stop(f"that is {OWNER}'s button")
-    if ALONE:
+    if not HAS_DESK:
         raise Stop(NO_DESK)
     start = record_talks.first(say_line(mid))
     with locked("topics.lock"):  # two presses at once are one
@@ -6153,7 +6156,7 @@ def note_reply(mid, text, private=False, **more):
 def tell_desk_work(mid):
     """The front desk is told once; with none open it finds it under `reports`. Private words stay where they are."""
     m = next((m for m in said_log() if m["id"] == mid), None)
-    if not m or ALONE or m.get("private") or m["came"].get("private"):
+    if not m or not HAS_DESK or m.get("private") or m["came"].get("private"):
         return
     if m["came"].get("run") is None and is_desk(m["came"].get("sid")):
         return note_passed(mid, "desk")  # it wrote that itself
@@ -8217,6 +8220,8 @@ def glance_text(name=None):
 
 def topic_command(a):
     verb, rest = a.words[0], " ".join(a.words[1:])
+    if verb == "desk" and len(a.words) == 2:  # not one of TOPIC_VERBS: a topic may be called that. It takes the topics' lock itself
+        return talk_to_desk(rest)
     if verb not in TOPIC_VERBS:
         return topic_text(" ".join(a.words), a.json)
     if verb == "add":
@@ -8259,8 +8264,6 @@ def topic_command(a):
         return topic_say(a.words[1], " ".join(a.words[2:]))
     if verb == "note":
         return topic_note(a.words[1], " ".join(a.words[2:]))
-    if verb == "desk":
-        return talk_to_desk(rest)
     if verb in ("start", "start-here"):
         return topic_start(rest, here=verb == "start-here")
     if verb in ("step", "steps", "blocked", "put", "more") and len(a.words) < {"step": 4, "steps": 3, "blocked": 2, "put": 3, "more": 3}[verb]:
@@ -8655,8 +8658,8 @@ def main(argv):
                 print(f"task-session: what was pressed on the phone's topics isn't taken in yet: {type(e).__name__}", file=sys.stderr)
     HIDE = a.cmd in SHOWS_SAID and in_session()
     try:
-        if ALONE and a.cmd in (*NEEDS_LIST, *NEEDS_DESK) and not (OWN and a.cmd in ON_OWN):
-            raise Stop(NO_DESK if a.cmd in NEEDS_DESK else NOT_ON_OWN if OWN else NO_LIST)
+        if ALONE and a.cmd in (*NEEDS_LIST, *NEEDS_DESK) and not (HAS_DESK and a.cmd in ON_ALONE_DESK) and not (OWN and a.cmd in ON_OWN):
+            raise Stop((NOT_THE_DESKS if HAS_DESK else NO_DESK) if a.cmd in NEEDS_DESK else NOT_ON_OWN if OWN else NO_LIST)
         if OWN and (a.cmd in ON_OWN or a.cmd == "snoozes" or a.cmd in ("snooze", "unsnooze") and not re.match("[qea]:", a.item)):
             may_change_own(ON_OWN.get(a.cmd, "change"))
         if a.cmd == "board" and not ALONE and own_tasks.refused():

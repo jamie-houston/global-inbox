@@ -110,6 +110,9 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.
 - `local_page`: `true` for the page in this Mac's own browsers. Only on a Mac without a server ([screens.md](screens.md#the-page-in-this-macs-own-browsers) has how it is kept shut,
   and how to try it). Without it, or with a server, nothing listens.
+- `front_desk`: what your front desk is called, a session that you talk to about what to work on. Only for a Mac without a server, where nothing starts one for you. With it, what
+  takes work is typed to the Claude session whose terminal has the label `role=boss` (`hc label ADDRESS role=boss`), and "Send to the front desk" works
+  ([how](sessions.md)). Way back: take the line out.
 - `unusual_weeks`, for `cost-facts`: `"FROM..TO"` (two days, YYYY-MM-DD) for weeks that are never a yardstick, or `"none"`.
 - `page_title`, on the server only: what the browser calls the phone's page.
 - `ask`: the one person outside who may be asked, `{"name", "from", "note", "page"}` ([what it does](ask.md#asking-and-answers)). Without it, or without `hub`, nobody can be.
