@@ -17,6 +17,8 @@ export const kidsOf = () => ({ kids: [], child(x) { this.kids.push(x); return th
 
 const idsOf = (entries) => entries.filter((x) => x.row).map((x) => x.row.id);
 
+const THING_TALKS = 5; // lines in the foot of a card or an opened job: a draw has its time
+
 export class Topics {
   constructor(view) {
     this.view = view;
@@ -331,7 +333,7 @@ export class Topics {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await this.view.session(name.startsWith(lib.TALKPAGE) ? ["topic", "--", "more", name.slice(lib.TALKPAGE.length), text] : ["topic", "--", "say", name, text], 240000); // typing into a busy session can take minutes
+        const r = await this.view.session(lib.sayArgs(name, text, this.view.jobs.about(name)), 240000); // typing into a busy session can take minutes
         if (r.code !== 0) this.view.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session topic exited ${r.code}`);
         else { done?.(); if (input && input.value().trim() === text) { input.set_value(""); this.view.save(); } }
       } catch (e) {
@@ -618,6 +620,7 @@ export class Topics {
     view.placed.push(!!this.busy);
     if (this.busy) box.child(div().px(10).text_size(12).text_color(t.working).child("Working…"));
     this.ask(box, line);
+    if (key.startsWith("area:")) this.thingFoot(box, lib.onThing("area", key.slice(5)));
     if (line.state === "nothing") box.child(div().p(14).text_size(13).text_color(t.dim).child("Nothing open"));
     const topic = (r, { line = r.line, side = r.side } = {}) => {
       const on = view.there?.topic === r.name;
@@ -703,14 +706,31 @@ export class Topics {
     for (const x of shown) {
       if (x.fresh) mark?.(`talk:${x.id}`);
       this.talkAt.set(x.id, box.kids?.length ?? 0);
-      box.child(this.light(name, `talk:${x.id}`, h_flex().id(`talk-${x.id}`)).w_full().min_w(0).gap(8).px(10).py(3).cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => this.showTalk(x.id, key, cx))
-        .child(div().flex_none().w(8).h(8).mt(5).rounded(4).border(1).border_color(x.fresh ? t.accent : t.border).bg(x.fresh ? t.accent : t.background))
-        .child(v_flex().flex_1().min_w(0).child(div().w_full().min_w(0).truncate().text_size(view.big(13)).font_semibold().child(x.title))
-          .child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child([x.under, x.on, x.newest].filter(Boolean).join(" · "))))
-        .child(div().flex_none().text_size(12).text_color(t.dim).child(x.when)));
+      box.child(this.talkLine(this.light(name, `talk:${x.id}`, h_flex().id(`talk-${x.id}`)), x, (cx) => this.showTalk(x.id, key, cx)));
     }
     if (!this.folds.has(fold) && older > 0) box.child(h_flex().px(10).child(view.button(`talks-${name ?? key}`, `${older} older`, (cx) => { this.folds.add(fold); cx.notify(); })));
     if (this.folds.has(fold) && all.length > shown.length) box.child(div().px(10).text_size(12).text_color(t.dim).child(`${all.length - shown.length} older: in Messages, or Search`));
+  }
+
+  /** One talk as a line: a dot if it is new, what it began with, the newest words. */
+  talkLine(row, x, press) {
+    const t = theme(), view = this.view;
+    return row.w_full().min_w(0).gap(8).px(10).py(3).cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => press(cx))
+      .child(div().flex_none().w(8).h(8).mt(5).rounded(4).border(1).border_color(x.fresh ? t.accent : t.border).bg(x.fresh ? t.accent : t.background))
+      .child(v_flex().flex_1().min_w(0).child(div().w_full().min_w(0).truncate().text_size(view.big(13)).font_semibold().child(x.title))
+        .child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child([x.under, x.on, x.newest].filter(Boolean).join(" · "))))
+      .child(div().flex_none().text_size(12).text_color(t.dim).child(x.when));
+  }
+
+  /** The foot of a result, a job or an area (`name`: `lib.onThing`): its newest talks and Ask. `beside`: the box that thing has already, so
+   *  Ask takes the words from there and no second box stands under it. */
+  thingFoot(box, name, beside) {
+    const [, kind, id] = name.match(/^on:([a-z]+):(.*)$/s), all = lib.thingTalks(this.data, kind, id), t = theme();
+    for (const x of all.slice(0, THING_TALKS)) box.child(this.talkLine(h_flex().id(`on-${x.id}`), x, (cx) => this.view.follow({ name: `talk/${x.id}` }, cx)));
+    if (all.length > THING_TALKS) box.child(div().px(10).text_size(12).text_color(t.dim).child(`${all.length - THING_TALKS} older: in Messages, or Search`));
+    if (!beside) return this.writeBox(box, name, "Ask");
+    if (this.onItsWay(name)) return box.child(div().px(10).text_size(12).text_color(t.working).child("On its way…"));
+    box.child(h_flex().px(10).child(this.view.button("thing-ask", "Ask", (cx) => { const words = beside.value().trim(); this.say(name, cx, words, () => { if (beside.value().trim() === words) { beside.set_value(""); this.view.save(); } }); })));
   }
 
   /** Open a talk's own page; Back comes to where this was, with the line it was opened from in sight. */

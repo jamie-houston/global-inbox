@@ -438,6 +438,11 @@ const jobsGot = { server: { at: ran + 7200, failed: false, list: [oneJob("Mornin
   oneJob("Read the statements", "do", { when: "30 10 3 * *", ai: true, link: "https://example.invalid/sheet" }), oneJob("Build the pages", "keep", { when: "*/10 * * * *" })] },
   macs: [{ machine: "mac", at: ran + 7200, list: [oneJob("Nightly check", "mac", { when: "0 3 * * *" }), oneJob("To Hermes and back", "mac", { when: "*/1 * * * *" })] }] };
 const jobsAt = (more = {}, unfolded = []) => ({ word: "topics", data: real, status, ...more, jobs: { got: jobsGot, unfolded }, topics: { data: topics, open: "jobs:", inside: true } });
+// The foot on a thing that is no topic: a result's card (one box, with Ask beside it), an opened job and an area
+const footOn = (kind, id, n) => ({ ...topics, projects: [...topics.projects.filter((p) => p.project), { project: null, topics: [], cards: [], sessions: [], done: 0, quick: Array.from({ length: n }, (_, i) => (
+  { id: `on${i}`, talk: `on${i}`, box: true, at: new Date(ran * 1000).toISOString(), text: `Made-up question ${i} ${long}`, state: "done", reply: `Made-up reply ${long}`, reply_at: new Date(ran * 1000).toISOString(), thing: { kind, id, said: "made up" } })) }] });
+Object.assign(scenarios, { "foot-result": { ...scenarios["not-right"], topics: { data: footOn("result", "fin", 7) } }, "foot-job": { ...jobsAt({}, ["job:Sort new mail"]), topics: { data: footOn("job", "Sort new mail", 2), open: "jobs:" } },
+  "foot-area": { word: "topics", status, data: withBoard, topics: { data: footOn("area", "home", 2), proj: "area:home" } } });
 Object.assign(scenarios, { "jobs": jobsAt(), "jobs-open": jobsAt({}, ["job:Sort new mail", "job:Read the statements", "part:keep", "part:mac"]), "jobs-narrow": jobsAt({ narrow: true }),
   "jobs-away": { ...jobsAt(), jobs: { got: { server: { at: null, failed: true, list: [] }, macs: jobsGot.macs } } }, "jobs-unread": { ...jobsAt(), jobs: { got: null, error: "made up: gi didn't answer" } },
   "view-details-jobs": detail(null, { jobs: { got: jobsGot, unfolded: ["job:Sort new mail"] }, topics: { data: topics, open: "jobs:" } }) });

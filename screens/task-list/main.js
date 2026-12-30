@@ -343,6 +343,9 @@ export default class NeedsMe extends View {
     if (this.pick) this.boxFor(this.pick);
     if (this.topics.open) this.sayBox(this.topics.open);
     this.projectBox(this.topics.proj);
+    if (this.topics.proj?.startsWith("area:")) this.sayBox(lib.onThing("area", this.topics.proj.slice(5)));
+    if (this.pick?.startsWith("m:")) { const c = lib.card(this.data, this.pick, null); if (c?.asked && !c.words) this.sayBox(c.asked); }
+    for (const id of this.jobs.opened()) this.sayBox(lib.onThing("job", id));
     if (this.pick?.startsWith("p:")) this.sayBox(this.pick.slice(2)); // a topic the search found
   }
 
@@ -1625,6 +1628,7 @@ export default class NeedsMe extends View {
     if (this.sentThere(c)) return foot.child(div().text_size(12).text_color(t.working).child("Being sent…"));
     if (c.taskCard) this.taskButtons(foot, c);
     else this.cardButtons(foot, c);
+    if (c.asked) this.topics.thingFoot(foot, c.asked, c.words && this.inputs.get(c.pick));
     if (!c.taskCard && c.pick?.startsWith("c:q:")) this.cardLink(foot, c);
     if (this.told?.pick === c.pick) foot.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(this.told.words));
     const actions = h_flex().flex_wrap().gap(6);

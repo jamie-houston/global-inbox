@@ -28,6 +28,22 @@ test("Messages has one line for a talk: the newest, what it began with, and a do
 const data = { projects: [{ project: "proj", since: at(8), quick: [{ id: "q", talk: "q", at: at(9), text: "Quick one?", reply: "Yes.", reply_at: at(10), state: "done" }], topics: [
   { name: "search", title: "Search", state: "works", page: { since: at(8), talk: [{ id: "a", talk: "a", at: at(11), text: "Which colour?", reply: "Blue.", reply_at: at(12), read: at(13), state: "done" }] } }] }] };
 
+test("a thing's foot has the talks begun on it, wherever they stand, and what goes on with them", () => {
+  const thing = { kind: "result", id: "r1", said: "The shelf is up." }, row = (id, h, more) => ({ id, talk: id, at: at(h), text: `words ${id}`, state: "way", ...more });
+  const some = { projects: [{ project: null, quick: [row("j", 9, { box: true, thing: { kind: "job", id: "r1", said: "" } })], topics: [] },
+    { project: "proj", quick: [row("a", 10, { thing }), row("b", 11, { talk: "a" }), row("c", 12)], topics: [{ name: "t", title: "T", state: "idea", page: { talk: [row("d", 13, { thing })] } }] }] };
+  assert.deepEqual(lib.thingTalks(some, "result", "r1").map((t) => [t.id, t.rows.length]), [["d", 1], ["a", 2]]);
+  assert.deepEqual(lib.thingTalks(some, "job", "r1").map((t) => t.id), ["j"]);
+  assert.deepEqual(lib.thingTalks(null, "job", "r1"), []);
+});
+
+test("what is written on a thing goes to that thing, in a talk to the talk, else to the topic", () => {
+  assert.deepEqual(lib.sayArgs("on:job:gi:sync", "-- why?", "Sync: failed"), ["topic", "--kind=job", "--about=Sync: failed", "--", "ask", "gi:sync", "-- why?"]);
+  assert.deepEqual(lib.sayArgs("on:area:home", "What?"), ["topic", "--kind=area", "--", "ask", "home", "What?"]);
+  assert.deepEqual(lib.sayArgs("talk:a1", "And?"), ["topic", "--", "more", "a1", "And?"]);
+  assert.deepEqual(lib.sayArgs("search", "Hm?"), ["topic", "--", "say", "search", "Hm?"]);
+});
+
 test("a project's foot has its own talks and its topics', the newest first; a topic's only its own", () => {
   const whole = lib.footTalks(data, "proj");
   assert.deepEqual(whole.map((t) => [t.id, t.under, t.fresh]), [["a", "Search", false], ["q", "", true]]);

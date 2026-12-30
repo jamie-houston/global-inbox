@@ -1295,7 +1295,7 @@ function messageCard(data, pick, now) {
   const inQueue = m.tool === "gi" && (data.queue ?? []).some((t) => t.id === m.task);
   const rows = rowsOf(m.buttons);
   return {
-    pick, tool: m.tool, number: null, task: m.task ?? null, key: m.key ?? null, ref: null, item: null, message: m.message, session: m.session ?? null,
+    pick, tool: m.tool, number: null, task: m.task ?? null, key: m.key ?? null, ref: null, item: null, message: m.message, ...(m.kind === "report" && m.tool === "task-session" && { asked: onThing("result", m.message) }), session: m.session ?? null,
     chat: m.from.kind === "person" || report || m.about || m.text !== oneLine(m.text) ? { mine: m.from.kind === "person", who: m.from.kind === "person" ? "You" : nameOf(data, m.from), text: m.text, when: ago(m.at, now) } : null,
     sender: { name: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`, round: round(m.from) }, title: (report && m.result) || m.about || oneLine(m.text), text: report || m.about || m.text !== oneLine(m.text) ? m.text : "",
     kind: m.kind, project: place(data, m.project).project, when: ago(m.at, now), report: "", proof: null, due: "", plan: "",
@@ -1583,6 +1583,27 @@ export function footTalks(data, key, name, now = Date.now(), was) {
   if (name) return (p?.topics ?? []).filter((t) => t.name === name).flatMap((t) => on(t, ""));
   return [...talksOn(data, key, now, was).map((x) => Object.assign(x, { under: "" })), ...(p?.topics ?? []).flatMap((t) => on(t, t.title))]
     .sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
+}
+
+/** The talks begun on one thing (`thing` of a row, core/talks.py), wherever they stand, the one written in last first. */
+export function thingTalks(data, kind, id, now = Date.now()) {
+  const out = [];
+  for (const p of data?.projects ?? []) for (const [rows, since] of [[p.quick, p.since], ...p.topics.map((t) => [t.page?.talk, t.page?.since])]) {
+    const begun = new Set((rows ?? []).filter((x) => x.thing?.kind === kind && x.thing.id === id).map((x) => x.talk));
+    if (begun.size) out.push(...talksFrom(rows.filter((x) => begun.has(x.talk)), since, now));
+  }
+  return out.sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
+}
+
+export const ON = "on:"; // what is written on a thing goes by this, its kind and its id
+export const onThing = (kind, id) => `${ON}${kind}:${id}`;
+
+/** The command that sends what was written in the box of this name. `about`: what the screen says of a job. */
+export function sayArgs(name, text, about) {
+  if (name.startsWith(TALKPAGE)) return ["topic", "--", "more", name.slice(TALKPAGE.length), text];
+  if (!name.startsWith(ON)) return ["topic", "--", "say", name, text];
+  const [, kind, id] = name.match(/^on:([a-z]+):(.*)$/s);
+  return ["topic", `--kind=${kind}`, ...(about ? [`--about=${about}`] : []), "--", "ask", id, text];
 }
 
 export const TALKPAGE = "talk:"; // a talk where a topic's name stands (`Topics.open`): then the id of its first line
