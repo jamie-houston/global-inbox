@@ -412,7 +412,7 @@ export default class NeedsMe extends View {
     if (this.savedWords[id]) input.set_value(this.savedWords[id]); // what was half typed when the user left
     // Enter on an empty box sends nothing: Ask without words takes its button
     input.on("submit", (_e, cx) => {
-      if (c.asked) return this.topics.sayBeside(c.asked, input, cx); // Ask changes nothing, "Not right" does
+      if (c.asked) return this.busy.has(this.keyOf(c)) ? undefined : this.topics.sayBeside(c.asked, input, cx); // Ask changes nothing, "Not right" does
       if (c.words.id === "send" || input.value().trim()) this.press(BESIDE[c.words.id], cx); // as the button beside it
     });
     input.on("change", () => this.save()); // kept as it is typed, so closing the tab loses none of it
@@ -1106,6 +1106,7 @@ export default class NeedsMe extends View {
     if (!c) return;
     const key = this.keyOf(c), here = () => this.pick === c.pick; // the user may be on another card when this one's command ends
     if (this.busy.has(key) || this.holds.has(key) || this.sentThere(c)) return;
+    if (action === "not-right" && c.asked && this.topics.onItsWay(c.asked)) return; // these words are being asked
     this.looked(cx); // Enter in a box too
     if (c.board && action !== "done" && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
     const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(action === "discuss" && c.taskCard ? lib.askBox(c.pick) : c.pick);

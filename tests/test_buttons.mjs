@@ -109,6 +109,40 @@ test("every task is as in the table, and the same from today's cards, All tasks 
   }
 });
 
+test("a result's box asks on Enter, once, and keeps its words if they weren't taken", async () => {
+  const p = await tab(), pick = "m:s:f1", said = () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "topic" || a[0] === "not-right");
+  p.view.open(pick, p.cx);
+  await p.settle();
+  const input = p.view.inputs.get(pick), run = p.view.session;
+  p.view.movedAt = 0;
+  input.set_value("how high?");
+  p.view.session = async (args) => { await run.call(p.view, args); return { code: 1, stdout: "", stderr: "not now" }; };
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.equal(input.value(), "how high?", "not taken: the words stay");
+  p.view.session = run;
+  globalThis.fake.ran.length = 0;
+  input.fire("submit", p.cx);
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.deepEqual(said(), [["topic", "--kind=result", "--", "ask", "f1", "how high?"]], "a double press is one question, and never Not right");
+  assert.equal(input.value(), "");
+  globalThis.fake.ran.length = 0;
+  p.view.movedAt = 0;
+  input.set_value("the roof leaks");
+  p.view.press("not-right", p.cx);
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.deepEqual(said(), [["not-right", "--", "f1", "the roof leaks"]], "Enter while Not right is on its way asks nothing");
+  globalThis.fake.ran.length = 0;
+  p.view.movedAt = 0;
+  input.set_value("how wide?");
+  input.fire("submit", p.cx);
+  p.view.press("not-right", p.cx);
+  await p.settle();
+  assert.deepEqual(said().map((a) => a[0]), ["topic"], "and the other way round");
+});
+
 test("a task has one box to ask in, on its card, and what is typed there goes to its session", async () => {
   const p = await tab(), said = () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "talk-task");
   for (const pick of ["b:tdo", "c:t:tdo"]) {
@@ -119,7 +153,7 @@ test("a task has one box to ask in, on its card, and what is typed there goes to
     const c = lib.card(p.view.data, pick, null), draw = () => { const box = el(); p.view.fillCard(box, c); return walk(box); };
     assert.equal(draw().filter((x) => x === "Ask").length, 1, "one Ask, not in More too");
     const input = p.view.inputs.get(lib.askBox(pick));
-    input.emit?.("submit", p.cx);
+    input.fire("submit", p.cx);
     assert.deepEqual(said(), [], "Enter on an empty box");
     p.view.movedAt = 0;
     input.set_value("-- which shelf?");
