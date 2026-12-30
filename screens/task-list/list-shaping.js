@@ -203,9 +203,9 @@ export class Shaping {
       kept.child(line);
     });
     box.child(kept);
-    const taken = [...shape.FIXED.keys()].includes.bind([...shape.FIXED.keys()]), names = [...shape.FIXED.values(), ...shape.FIXED.keys()];
+    const names = [...shape.FIXED.values(), ...shape.FIXED.keys()];
     const offers = [...[...shape.FIXED].filter(([k]) => !row.includes(k) && !(k === "mail" && view.alone)),
-      ...this.list.filter((v) => !row.includes(v.name) && !names.includes(v.name) && !taken(v.name)).map((v) => [`view:${v.name}`, v.name])];
+      ...this.list.filter((v) => !row.includes(v.name) && !names.includes(v.name)).map((v) => [`view:${v.name}`, v.name])];
     if (offers.length) {
       head("Add");
       box.child(div().id("button-offers").w_full().max_h(90).overflow_y_scroll().child(h_flex().w_full().flex_wrap().gap(6)
