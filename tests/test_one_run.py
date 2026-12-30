@@ -1,4 +1,5 @@
 """One test command and the rehearsal before an install: `global-inbox` in a made-up home."""
+import fcntl
 import json
 import os
 import shutil
@@ -285,6 +286,30 @@ class PassedRun(Scene):
         self.assertIn("TESTS SKIPPED", r.stdout, r.stdout + r.stderr)
         self.assertIn(os.path.realpath(self.repo), r.stdout.split("TESTS SKIPPED")[1].split("\n")[0])
         self.assertEqual(self.ran(), 1)
+
+    def test_an_install_that_skips_the_tests_does_not_wait_for_a_run(self):
+        self.suite()
+        self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
+        run = self.begin("test", cwd=self.folder("B", self.slow_test("B")))
+        self.until(lambda: "B start" in self.log())
+        install = self.begin("install", "mac")
+        self.assertEqual(install.wait(timeout=30), 0, install.said())
+        self.assertIn("TESTS SKIPPED", install.said())
+        self.assertNotIn("B end", self.log())
+        self.write(f"{self.home}/go", "")
+        self.assertEqual(run.wait(timeout=60), 0, run.said())
+
+    def test_an_install_that_skips_the_tests_still_waits_for_another_install(self):
+        self.suite()
+        self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
+        os.makedirs(f"{self.home}/.local/state/global-inbox", exist_ok=True)
+        with open(f"{self.home}/.local/state/global-inbox/test-one-install", "a") as another:
+            fcntl.flock(another, fcntl.LOCK_EX)
+            install = self.begin("install", "mac")
+            self.until(lambda: "waiting:" in install.said())
+            time.sleep(1.5)
+            self.assertIsNone(install.poll(), install.said())
+        self.assertEqual(install.wait(timeout=60), 0, install.said())
 
     def test_one_byte_more_and_the_install_runs_everything(self):
         self.suite()

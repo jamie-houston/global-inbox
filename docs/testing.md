@@ -25,7 +25,8 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
   middle one. A part counts for no install.
 - A line per file with its seconds and how many of its tests were skipped, the output of each that failed, exit code 1 if any did.
   Every file runs, every time. A file in which no test ran (empty, none in it, every one skipped) fails.
-- **One whole run at a time on this Mac.** Another one says it waits and starts by itself; an install goes before any that waits.
+- **One whole run at a time on this Mac.** Another one says it waits and starts by itself; an install that has to run the tests goes
+  before any that waits. One that skips them waits for no run, only for another install.
   A killed run lets go. A run inside `gi`'s fence can't see the others and doesn't wait.
 - **A whole run that passed counts for exactly the same files.** `global-inbox test` writes it down under
   `~/.local/state/global-inbox/passed/`, by one hash of every file in the copy it ran, the macOS, the language, the Python and the node. `install mac` with the same

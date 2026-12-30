@@ -7,16 +7,16 @@
 `global-inbox install mac`:
 
 1. refuses if anything is uncommitted or untracked;
-2. waits for its turn (one whole test run at a time on this Mac, an install first), then runs every `tests/test_*` file on a copy
-   of the commit, locked, in throwaway home folders ([testing.md](testing.md#running-tests)). Exactly these files passed a whole run in
-   the last 24 hours: it says which one and skips this step;
+2. waits for any other install, then runs every `tests/test_*` file on a copy of the commit, locked, in throwaway home folders
+   ([testing.md](testing.md#running-tests)), in its turn (one whole test run at a time on this Mac, an install first). Exactly these
+   files passed a whole run in the last 24 hours: it says which one and skips this step, and waits for no run;
 3. tries the new copy on a copy of today's data (the rehearsal, below), and the fences round agents and tests for real ([`gi fences`](agents.md#trying-the-fences));
 4. copies the commit to `~/.local/share/global-inbox/versions/N/`, read-only, and tags it `mac-N`. Each number's `.saved/commit.json`
    keeps its commit and a sum of each file, so `check` and `undo` also work in a repo that was started anew and has neither;
 5. points the live paths at it, asks Herdr whether a panel broke, and runs `check`.
 
 The installed command hands over to `bin/global-inbox` of the commit, once nothing is uncommitted, so a panel or command that the commit adds goes live with it.
-If a commit comes in while it waits for its turn, it begins again with that one. A commit whose installer doesn't run stops there and changes nothing: mend it, commit, and install again.
+If a commit comes in while it waits, it begins again with that one. A commit whose installer doesn't run stops there and changes nothing: mend it, commit, and install again.
 In a script use `global-inbox install hermes mac` (or `mac hermes`): it stops at the first that refuses, exit code 1, and the last line says which one and what was done. Two commands one after
 the other go on after a refusal unless each exit code is read.
 

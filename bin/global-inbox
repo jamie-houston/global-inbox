@@ -80,6 +80,10 @@ GI_USER = settings.Unset("server.hosts") if isinstance(HERMES, settings.Unset) e
 APPLY = ".hermes/releases/apply"
 
 
+class Again(Exception):
+    """A commit came in while an install waited for a run's turn; nothing live has changed yet."""
+
+
 class Stop(Exception):
     pass
 
@@ -321,19 +325,30 @@ def run_tests(copy, only=None, folder="tests", also=(), part=None):
     return len(names), missed
 
 
+def said_skipped(run, head):
+    print(f"TESTS SKIPPED at the install of {head[:7]}: these exact files, with this Python and node, passed a whole run of "
+          f"{run['files']} test files at {datetime.datetime.fromtimestamp(run['at']):%Y-%m-%d %H:%M} in {run['root']} "
+          f"({run['seconds']} seconds).", flush=True)
+
+
 def tests_of_an_install(tried, head):
-    """Run them, unless exactly these files passed a whole run in the last 24 hours (`global-inbox test` writes that down)."""
+    """Run them, unless exactly these files passed a whole run in the last 24 hours (`global-inbox test` writes that down).
+    Only running them takes a run's turn."""
     key = one_run.fingerprint(tried, shutil.which("node"))
     run, why = one_run.trusted(key, ROOT)
     if run:
-        print(f"TESTS SKIPPED at the install of {head[:7]}: these exact files, with this Python and node, passed a whole run of "
-              f"{run['files']} test files at {datetime.datetime.fromtimestamp(run['at']):%Y-%m-%d %H:%M} in {run['root']} "
-              f"({run['seconds']} seconds).", flush=True)
-        return
-    if why:
-        print(f"the tests run: {why}", flush=True)
-    one_run.forget(key)
-    run_tests(tried)
+        return said_skipped(run, head)
+    with one_run.queue("`install mac`", install=True):
+        if git("rev-parse", "HEAD") != head:
+            raise Again
+        run, why = one_run.trusted(key, ROOT)  # the run that had the turn may have been of these files
+        if not run:
+            if why:
+                print(f"the tests run: {why}", flush=True)
+            one_run.forget(key)
+            run_tests(tried)
+            return
+    said_skipped(run, head)
 
 
 def worktree():
@@ -907,9 +922,10 @@ def install(new_values=False):
     # Nothing is uncommitted, so the repo's own file is the commit's.
     own, head = f"{REPO}/bin/global-inbox", git("rev-parse", "HEAD")
     if os.path.realpath(own) == os.path.realpath(__file__) or not os.path.exists(own) or git("status", "--porcelain"):
-        with one_run.queue("`install mac`", install=True):  # from the start: the number to give is read once the turn is this one's
+        with one_run.one_install():  # from the start: the number to give is read once the turn is this one's
             if git("rev-parse", "HEAD") == head:
-                return install_in_turn(new_values)
+                with contextlib.suppress(Again):
+                    return install_in_turn(new_values)
         print("a commit came in while this waited for its turn, so it begins again, with that one's own installer.")
     sys.stdout.flush()
     os.execv(sys.executable, [sys.executable, own, "install", "mac"] + ["--new-values"] * new_values)
@@ -1285,7 +1301,7 @@ def check_hermes():
 
 
 def install_hermes():
-    with one_run.queue("`install hermes`", install=True):
+    with one_run.one_install(), one_run.queue("`install hermes`", install=True):
         install_hermes_in_turn()
 
 

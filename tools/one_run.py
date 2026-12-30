@@ -45,6 +45,19 @@ def _take(f, how=fcntl.LOCK_EX):
 
 
 @contextlib.contextmanager
+def one_install():
+    """One install at a time, from its start to its end. It is not a run's turn: an install whose tests need no run waits for no run.
+    Taken before the turn, never while holding it."""
+    folder = f"{os.path.expanduser('~')}/.local/state/global-inbox"
+    os.makedirs(folder, exist_ok=True)
+    with open(f"{folder}/test-one-install", "a") as f:
+        if not _take(f):
+            print("waiting: another install has its turn. This one starts by itself.", flush=True)
+            fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+@contextlib.contextmanager
 def queue(what, install=False):
     """One whole run at a time: the others wait here and start by themselves. While an install waits, no other run takes the turn.
     The locks are the kernel's, so a run that is killed lets go of them. The folder is this HOME's, so the runs that a test starts
