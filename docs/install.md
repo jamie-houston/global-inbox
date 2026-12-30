@@ -111,7 +111,8 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
 - `local_page`: `true` for the page in this Mac's own browsers. Only on a Mac without a server ([screens.md](screens.md#the-page-in-this-macs-own-browsers) has how it is kept shut,
   and how to try it). Without it, or with a server, nothing listens.
 - `project_servers`: `{"LABEL": "NAME"}`. A session started for that project also gets your MCP server NAME (one you added for yourself, `~/.claude.json`): a lane leaves
-  your own settings out, and its servers didn't come with it. The server's address goes into a file only you can read.
+  your own settings out, and its servers didn't come with it. The server's address goes into a file only you can read. A run
+  that only reads, or that nobody watches (`unattended`), doesn't get it.
 - `unusual_weeks`, for `cost-facts`: `"FROM..TO"` (two days, YYYY-MM-DD) for weeks that are never a yardstick, or `"none"`.
 - `page_title`, on the server only: what the browser calls the phone's page.
 - `ask`: the one person outside who may be asked, `{"name", "from", "note", "page"}` ([what it does](ask.md#asking-and-answers)). Without it, or without `hub`, nobody can be.

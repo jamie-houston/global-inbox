@@ -225,9 +225,9 @@ class ProjectServer(unittest.TestCase):
             self.assertNotIn(self.ADDRESS, " ".join(self.cmd))
             self.assertLess(self.cmd.index(f"--mcp-config={path}"), self.cmd.index("--settings"))  # an option follows, so the prompt isn't taken as a file
 
-    def test_no_other_project_no_run_that_only_reads_and_no_unknown_server_get_one(self):
+    def test_no_other_project_no_run_that_only_reads_or_has_nobody_there_and_no_unknown_server_get_one(self):
         self.names("lamps")
-        self.assertEqual((self.started("impl", "shed"), self.started("answer", "porch")), ([], []))
+        self.assertEqual([self.started(*x) for x in (("impl", "shed"), ("impl", "none"), ("answer", "porch"), ("room", "porch"), ("unattended", "porch"))], [[]] * 5)
         self.names("gone")
         self.assertEqual(self.started("impl", "porch"), [])
 

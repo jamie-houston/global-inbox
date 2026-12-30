@@ -336,7 +336,7 @@ def main(argv):
         if name not in who:
             env.pop(name, None)
     own = pin(args, env, kind=argv[0])
-    if own and argv[0] not in READS_ONLY:  # first, so the option after it ends this variadic one
+    if own and argv[0] not in (*READS_ONLY, "unattended"):  # nobody is there to see what that one does with it; first, so the option after it ends this variadic one
         own = project_server(env) + own
     cmd[1:1] = own
     os.execvpe(cmd[0], cmd, env)
