@@ -40,12 +40,20 @@ import contextlib, time, datetime, fcntl, filecmp, glob, plistlib, hashlib, io, 
 sys.dont_write_bytecode = True  # no __pycache__ in an installed number
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # the repo, or the number this copy is
 sys.path[1:1] = [f"{ROOT}/tools", f"{ROOT}/core"]  # `settings` by itself: `core` as a package is the live number's, for the nightly comparison
-import practice_hermes
 import practice_lock
+import one_run
+try:  # before `rehearse`, which reads it too
+    import at_home  # this command is only on the owner's Mac
+except SystemExit as e:
+    # `gi` tests an agent's change to this repo behind the tests' fence, which hides the owner's values: that copy gets made-up ones
+    if sys.argv[1:] != ["test"] or "(PermissionError)" not in str(e) or not practice_lock.locked():
+        raise
+    with open(f"{ROOT}/tools/at_home.json", "w", encoding="utf-8") as f:
+        json.dump(one_run.MADE_UP, f)
+    import at_home
+import practice_hermes
 import rehearse
 import settings
-import one_run
-import at_home  # this command is only on the owner's Mac
 
 HOME = os.path.expanduser("~")
 # Where the repo is: the `repo` setting. Missing, whatever needs it stops and names it

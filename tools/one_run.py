@@ -19,6 +19,9 @@ import time
 
 import practice_lock
 
+# for tests where the owner's values (at_home.py) can't be had: a clone's, and a run behind the tests' fence
+MADE_UP = {"me": "robin", "desk": "deskbot", "work_label": "work-laptop", "vault": "Documents/ownnotes", "older": "old-private",
+           "code_folder": "areas/work/code", "inbox": "areas/work/work inbox.md", "folders": ["areas/work"]}
 SIDE = 4  # files at a time
 ALONE_SIDE = 1  # how many of `ALONE` at a time. Two were tried: on a busy Mac two files then failed on their time limits alone
 # after the others, with none of those beside them: they start many programs of their own, or their limits are in seconds

@@ -15,8 +15,6 @@ with contextlib.suppress(ImportError):  # nor is this one
     import clean_up  # noqa: F401 (first: what this run makes goes when it ends)
 NOTES, ME, THEIRS, CODE = "mynotes", "jordy", {}, "areas/work/making"  # the notes' folder and the name by the owner's own file, where it is there: the guard and older numbers go by it
 PARTS = "\n## Parts\n\n### One\n\nx\n"  # what a plan's note needs, to be filed with `ask --plan`
-MADE_UP = {"me": "robin", "desk": "deskbot", "work_label": "work-laptop", "vault": "Documents/ownnotes", "older": "old-private",
-           "code_folder": "areas/work/code", "inbox": "areas/work/work inbox.md", "folders": ["areas/work"]}
 
 
 def with_made_up_values():
@@ -24,6 +22,7 @@ def with_made_up_values():
     and in an empty home, as the whole run does. Nothing is written here, where a guard could come to read it. Ends as the file did."""
     import one_run
     import practice_lock
+    from one_run import MADE_UP
     with tempfile.TemporaryDirectory() as work:
         home = os.path.realpath(work)  # the lock matches real paths
         copy, stand_ins = f"{home}/code", f"{home}/.local/bin"
