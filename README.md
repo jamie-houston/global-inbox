@@ -17,7 +17,7 @@ how to change the code, is in [docs/code.md](docs/code.md).
 - **Sessions:** start Claude on a topic's next step, go to its tab, and read what came out.
 - **Messages:** what you said, what came back, and what is still unanswered.
 - **Decisions:** what is decided on a project, in one file, by subject.
-- **A queue:** the planned topics of all projects in one order, with about which day each is done. Move one and see what changes.
+- **A queue:** the planned topics of all projects in one order, and about which day each is done once there is enough to count from. Move one and see what changes.
 - **Search and saved views:** find a word, or keep a filter as a button.
 - **Your own buttons:** put the views you use most in a strip at the left.
 - **Quick questions:** ask about a project or a topic without opening a session.
