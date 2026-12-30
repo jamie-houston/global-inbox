@@ -106,13 +106,13 @@ const phoneViews = (() => {
   /** With two sides a kept view shows before any level is open. Once something is pressed there, All projects is open: else a card would take its place. */
   const redraw = () => (proj === null ? level(ALL, null, null, true) : draw());
   function show(name, picks = null) {
-    [on, draft, showAll] = [name, picks && rules.tidy(picks), false];
+    [on, draft, showAll, moving] = [name, picks && rules.tidy(picks), false, null];
     most.clear();
     open.delete("outside");
     keep();
     redraw();
   }
-  const clear = () => { [on, draft, what, there] = ["", null, "", null]; keep(); };
+  const clear = () => { [on, draft, what, there, moving] = ["", null, "", null, null]; keep(); };
 
   let there = null; // {project, name}: the view pressed on a project's own page, kept by nobody; All projects' own stays as it was
   /** A project's page: the row of the views that can show one project, and what the pressed one shows of it, or null. `here`: {project, area, active}. */
@@ -323,12 +323,45 @@ const phoneViews = (() => {
     });
   }
 
+  // --- Move, in the queue: one order for all projects, what it changes before Save, and Save as one press -----------
+
+  let moving = null; // {was, ops, shown, sent}: kept by nobody, so it ends with the page
+  const topicsOf = () => (data.projects ?? []).flatMap((p) => p.topics.map((t) => ({ id: t.id, title: t.title, state: t.state, place: t.place, walk: t.time?.walk, waiting: t.waiting, hidden: !!t.private, project: data.lines?.find((l) => l.project === p.project)?.name ?? p.project })));
+  function moveList() {
+    const topics = topicsOf(), of = new Map(topics.filter((t) => !t.hidden).map((t) => [t.id, t]));
+    moving.was ??= topics.filter((t) => t.state === "planned" && !t.hidden).sort((a, b) => a.place - b.place).map((t) => t.id);
+    const got = rules.moving(topics, moving, Date.now());
+    if (moving.sent === got.was.join()) moving = null; // the Mac has saved it
+    if (!moving) return null;
+    const press = (id, how) => () => { moving.ops.push([id, how]); moving.sent = null; draw(); };
+    const save = () => { moving.sent = got.order.join(); act(got.order[0], "order", `${got.order.join(" ")} / ${got.order.map((id) => got.was.indexOf(id)).join(" ")}`); };
+    const words = [got.note, ...(got.changed ? (got.changes.length ? got.changes.map((c) => `${c.title}: ${c.day}, was ${c.was}`) : ["The order changes; every day stays the same."]) : ["Move a topic. Here you see what it changes."]), ...got.waits, moving.sent ? "Sent. The Mac takes it within a minute." : ""].filter(Boolean);
+    const out = [fixed("move:bar", [words, got.changed, !!moving.sent], () => div("save", ...words.map((w) => el("p", w, "words")),
+      got.note ? button("Show it with my moves", () => { moving.was = got.was; moving.sent = null; draw(); }, "main") : got.changed && !moving.sent ? button("Save this order", save, "main") : null,
+      button(moving.sent ? "Close" : "Cancel", () => { moving = null; draw(); })))];
+    const shown = moving.shown ?? TASKS_SHOWN;
+    for (const r of got.rows.slice(0, shown)) {
+      const under = [of.get(r.id).project, r.day && (r.day === r.was ? r.day : `${r.day}, was ${r.was}`)].filter(Boolean).join(" · ");
+      out.push(fixed(`move:${r.id}`, [r.nr, r.title, under, r.moved], () => {
+        const small = (words, how, label) => { const b = button(words, press(r.id, how)); b.setAttribute("aria-label", `${label}: ${r.title}`); return b; };
+        return div("ed", el("span", r.nr, "st"), put(el("span", undefined, "t"), el("span", r.title), el("span", under, "sub")), small("Top", "top", "To the top"), small("▲", "up", "Move up"), small("▼", "down", "Move down"));
+      }));
+    }
+    if (got.rows.length > shown) out.push(fixed("move:more", got.rows.length - shown, () => put(el("div", undefined, "more"), link(`${got.rows.length - shown} more`, () => { moving.shown = shown + TASKS_SHOWN; draw(); }))));
+    return out;
+  }
+
   /** Which lists this view needs that weren't read. */
   const needsTasks = (v) => rules.kinds(v.what).includes("task") || v.area || v.project === rules.ACTIVE;
   const missing = (v) => noTasks() && needsTasks(v);
 
   function view(v, got, page = false) { // `page`: a project's own, where nothing is shaped and nothing of All projects belongs
     const out = [], lost = draft && !page ? outside(got) : [];
+    if (v.group === "queue" && !page && !LOCAL) {
+      const list = moving && moveList();
+      if (list) return list;
+      out.push(fixed("move", "move", () => div("btns", button("Move", () => { moving = { was: null, ops: [] }; draw(); }))));
+    }
     if (lost.length) out.push(...folded("outside", "Waits for you or is due, and isn't in this", lost, (x) => line(x, rules.PLAIN)));
     if (missing(v)) out.push(empty(`${noTasks()} So this list may be short.`));
     const missed = () => got.missed.map((x) => line(x, { ...v, group: "none" })), late = "Due, whatever fits";

@@ -198,3 +198,4 @@ body.wide #side { flex:1; min-width:0; position:sticky; top:0; max-height:100vh;
 .facts dt { color:var(--dim); }
 .facts dd { margin:0; min-width:0; overflow-wrap:anywhere; }
 .job > .btns, .job > .st { margin:0 8px; padding-bottom:11px; }
+.ed .t { flex:1; min-width:0; } .ed .sub { display:block; color:var(--dim); font-size:14px; }

@@ -237,3 +237,15 @@ test("All projects: only a stopped topic is there, so it doesn't say that nothin
   assert.doesNotMatch(page(list), /Stopped · /);
   assert.match(page(list), nothing);
 });
+
+test("Move in the queue: what another order changes, then one press with the whole order; a private topic is neither shown nor sent", () => {
+  const list = copy(made.phone), planned = (id, title, place) => ({ id, title, state: "planned", place, cards: [], steps: [], time: { words: "", walk: [0, 1, 3, 2] } });
+  list.projects = [{ ...list.projects[0], topics: [planned("a".repeat(16), "Shed", 1), { kind: "topic", private: true, state: "planned", place: 2, title: "A private topic", line: "", steps: [], cards: [], sessions: [] }, planned("b".repeat(16), "Fence", 3)] }];
+  const p = phone(list, { "gi-view": JSON.stringify({ on: "", draft: { what: "topic", group: "queue" } }) }), draw = () => p.page(p.of("all"));
+  p.press(draw(), "Move");
+  p.press(flat(draw()).filter((n) => n.className === "ed" && n.textContent.includes("Fence")), "Top");
+  const sent = [];
+  p.of("globalThis").fetch = async (url, how) => { sent.push(JSON.parse(how.body)); throw new Error("no server"); };
+  p.press(draw(), "Save this order");
+  assert.deepEqual([sent[0].id, sent[0].do, sent[0].words], ["b".repeat(16), "order", `${"b".repeat(16)} ${"a".repeat(16)} / 1 0`]);
+});
