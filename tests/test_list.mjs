@@ -260,8 +260,8 @@ test("every kind of today's card has one design: its own answers, the words box,
   assert.deepEqual([small.answers.map((a) => a.label), small.standard.map((s) => s.label)], [["Approve", "No"], ["Ask", "Put off", "See the change"]]);
   assert.deepEqual([list.command("see", small), list.command("answer", small, "Approve")], [["room-see", "bandroom:quote"], ["answer", "bandroom:quote", "Approve"]]);
   const plan = draw("q:global-inbox:plan-49");
-  assert.deepEqual(plan.answers.map((a) => a.label), ["Approve all"]); // the word of the bar under the plan's text
-  assert.deepEqual([plan.words.label, plan.words.placeholder], ["Change", "What should be different?"]);
+  assert.deepEqual(plan.answers.map((a) => a.label), ["Approve"]); // the word of the bar under the plan's text
+  assert.deepEqual([plan.words.label, plan.words.placeholder], ["Send feedback", "A change, a question, anything. Or leave it empty."]);
   assert.equal(plan.bullets.length, 2);
   const rows = (id) => { const { show, more } = draw(id).rows; return [show.map((s) => s.label), more.map((s) => s.label)]; };
   assert.deepEqual(rows("t:t9101"), [["Done", "I'm on it", "Put off", "Start with Claude"], ["Wait until", "Date", "Place", "Hand to the front desk", "Run unattended", "Ask", "Open in Todoist"]]);
@@ -293,7 +293,7 @@ test("each button of a card runs the task-session command the live panel runs; a
   assert.equal(run("q:bandroom:colour", "answer", "  "), null);
   assert.equal(run("q:global-inbox:plan-49", "change", ""), null);
   assert.deepEqual(run("q:bandroom:colour", "discuss", "  "), ["talk", "bandroom:colour", ""]); // Discuss needs no words
-  assert.deepEqual(run("q:global-inbox:plan-49", "discuss"), ["talk", "global-inbox:plan-49", ""]);
+  assert.equal(run("q:global-inbox:plan-49", "discuss"), null); // feedback needs words
   assert.deepEqual(run("t:t9101", "discuss"), ["talk-task", "t9101", ""]);
   assert.equal(run("t:t9101", "snooze"), null);
   assert.equal(list.card(both, "c:t:t9101", null).tool, "task-session");

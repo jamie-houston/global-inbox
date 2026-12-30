@@ -66,7 +66,9 @@ opens that card.
 - **A plan awaiting review is a `plan` card**: the plan lane files it with
   `task-session ask <project> "Plan NN is ready" --plan --summary "…" [--summary …] --file <story note name>`
   (one to three summary lines; the project is its label, note name or folder). The card offers
-  Approve / Change / Discuss / Later. `Approved` means go; `Approved. Changes: …` means go, with those changes written into the note first; `Change: …` is what to change, and no yes. If the note changed after the card was made (its
+  Approve / Send feedback / Put off. `Approved` means go; `Approved. Changes: …` means go, with those changes written into the note first. Feedback comes as a message
+  to the session that filed it and is never a yes: change the note and file it again (after feedback it takes the open card's place), or `task-session reply`. `Change: …`, from the
+  command line or an older page, is what to change, and no yes. If the note changed after the card was made (its
   session log aside), a yes isn't saved and the card comes up again with the new text.
   **Its steps** come from the note's headings, `## Chunk N: words` and `## Release`; the command says how many it found. Filed again, a step
   whose words are the same keeps its tick, so don't reword one that is done.

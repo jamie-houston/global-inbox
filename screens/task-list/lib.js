@@ -115,7 +115,7 @@ export function todays(data) {
 
 /** Cards the user discussed that wait for a session's reply: shown under the ones that need the user and not counted. `task-session` says which. */
 export const waitingForReply = (data, whose = ALL) => (data.cards?.items ?? []).filter((i) => i.waits_for_reply)
-  .map((i) => ({ ...cardLine(data, i), dot: "yellow", needs: false, what: "awaiting a reply" })).filter((l) => visible(l, whose));
+  .map((i) => ({ ...cardLine(data, i), dot: "yellow", needs: false, what: "with its session" })).filter((l) => visible(l, whose));
 
 /** One line from today's card. A family request says who asked. */
 function cardLine(data, i, today = localToday()) { // `today`: from who has many, as asking the clock is slow in Herdr
@@ -669,11 +669,11 @@ export const BRING_BACK = "Bring it back"; // on a line of what was put off: a c
 /** The three rows of a card, from its `buttons`: {answers, words, standard}. */
 export function rowsOf(buttons) {
   const all = [...(buttons?.show ?? []), ...(buttons?.more ?? [])], at = all.findIndex((b) => "box" in b), beside = at < 0 ? null : all[at + 1];
-  const out = { answers: [], words: beside && { placeholder: all[at].box, id: beside.id, label: beside.label, strong: !!beside.main }, standard: [] };
+  const out = { answers: [], words: beside && { placeholder: all[at].box, id: beside.id, label: beside.label, strong: !!beside.main, ...(beside.next && { next: beside.next }) }, standard: [] };
   for (const b of all) {
     if (b === beside || "box" in b) continue;
     const action = ACTIONS[b.id] ?? b.id;
-    out[PLACES[b.id] ?? "answers"].push({ id: b.id === "answer" ? `c-${b.label}` : action, label: b.label, action, value: b.value, strong: !!b.main, ...(b.ask && { ask: b.ask }) });
+    out[PLACES[b.id] ?? "answers"].push({ id: b.id === "answer" ? `c-${b.label}` : action, label: b.label, action, value: b.value, strong: !!b.main, ...(b.ask && { ask: b.ask }), ...(b.next && { next: b.next }) });
   }
   return out;
 }
@@ -771,7 +771,7 @@ export function command(action, c, words) {
     case "plan-card": return c.item?.note && c.item.under ? planCard(c.item.under, c.title, c.item.note, c.item.topic) : null;
     case "answer": return key && w ? ["answer", key, w] : null;
     case "change": return key && w ? ["answer", key, `Change: ${w}`] : null;
-    case "discuss": return key ? ["talk", key, w] : task ? ["talk-task", task, w] : null; // words or none
+    case "discuss": return !w && c.words?.id === "feedback" ? null : key ? ["talk", key, w] : task ? ["talk-task", task, w] : null; // words or none, but no empty feedback
     case "pics": return key ? ["person", "pictures", key] : null;
     case "see": return key ? ["room-see", key] : null;
     case "go": return c.session ? ["resume", c.session.id] : task ? ["continue", task] : c.item?.asked_by ? ["resume", c.item.asked_by] : null;
@@ -827,7 +827,6 @@ export function sessionButton(spaces, id) {
 
 // --- a plan by its parts ---------------------------------------------------------------------------------
 
-export const SEND_FIRST = "You typed something: send it, or clear it first";
 const sigOf = (text) => { let h = 5381; for (let i = 0; i < text.length; i++) h = (Math.imul(h, 33) ^ text.charCodeAt(i)) >>> 0; return `${text.length}.${h}`; };
 
 /** `task-session plan --json`'s {plan, before} by its parts, each {name, body, key, sig, asBefore}; null: it isn't written in parts. */
@@ -849,8 +848,8 @@ export function planForm({ plan, before }) {
 /** A part's mark. An OK was for the words as they were: a changed part loses it. A Change or an Ask stays, with what was typed. */
 export const markOf = (state, part) => { const m = state?.parts[part.key]; return m && (m.sig === part.sig || m.mark !== "OK") ? m.mark : undefined; };
 export const chosenOf = (state, [question, options]) => Math.max(0, options.indexOf(state?.picks[question]));
-export const planReply = (form, state, words) => globalThis.planRules.planReply(form, (i) => markOf(state, form.parts[i]), words,
-  (i) => (form.choices[i][1].includes(state?.picks[form.choices[i][0]]) ? chosenOf(state, form.choices[i]) : undefined)); // nothing: not picked
+export const planReply = (form, state, words, whole) => globalThis.planRules.planReply(form, (i) => { const m = markOf(state, form.parts[i]); return m && m !== "OK" ? words(i) : ""; }, // "Change" and "Ask": marks of before
+  (i) => (form.choices[i][1].includes(state?.picks[form.choices[i][0]]) ? chosenOf(state, form.choices[i]) : undefined), whole); // nothing: not picked
 
 
 // The addresses in a card's words, to be pressed where they stand. The phone page's rule (core/page.js): data from a session, so https only,

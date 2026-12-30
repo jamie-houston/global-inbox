@@ -233,19 +233,17 @@
     "show": [
      {
       "id": "approve",
-      "label": "Approve all",
-      "main": true
+      "label": "Approve",
+      "main": true,
+      "next": "A yes. The build starts. Notes you typed are built in."
      },
      {
       "box": "What should be different?"
      },
      {
-      "id": "change",
-      "label": "Change"
-     },
-     {
-      "id": "discuss",
-      "label": "Discuss"
+      "id": "feedback",
+      "label": "Send feedback",
+      "next": "Not a yes. Its session changes the plan or answers you, here on this card."
      },
      {
       "id": "off",
@@ -271,7 +269,7 @@
      },
      {
       "id": "go",
-      "label": "Go to session",
+      "label": "Talk it through in its session",
       "mac": true
      }
     ],
@@ -317,19 +315,17 @@
     "show": [
      {
       "id": "approve",
-      "label": "Approve all",
-      "main": true
+      "label": "Approve",
+      "main": true,
+      "next": "A yes. The build starts. Notes you typed are built in."
      },
      {
       "box": "What should be different?"
      },
      {
-      "id": "change",
-      "label": "Change"
-     },
-     {
-      "id": "discuss",
-      "label": "Discuss"
+      "id": "feedback",
+      "label": "Send feedback",
+      "next": "Not a yes. Its session changes the plan or answers you, here on this card."
      },
      {
       "id": "off",

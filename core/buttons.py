@@ -5,7 +5,7 @@ from core import room, topics
 WORDS = {"start": "Start", "room-now": "Start it now", "room-off": "Not any more", "room": "When there is room", "first": "First", "off": "Put off", "done": "Done",
          "unblock": "Bring it back", "reopen": "Put it back on the list", "show-plan": "Show me the plan", "took": "I've passed it on", "say": "Ask",
          "go": "Go to session", "reopen-session": "Reopen session",
-         "approve": "Approve all", "change": "Change", "discuss": "Ask", "send": "Send", "see": "See the change", "pics": "Open the pictures",
+         "approve": "Approve", "change": "Change", "discuss": "Ask", "feedback": "Send feedback", "send": "Send", "see": "See the change", "pics": "Open the pictures",
          "again": "Send again", "enough": "No answer needed", "not-right": "Not right", "back": "Bring it back",
          "ok": "OK", "ok-off": "Take the OK back",
          "start-here": "Start it here, in a tab",
@@ -39,7 +39,7 @@ TABLE = {
     ("topic", "all steps done"): "*done | off",
     ("topic", "done"): "*ok not-right reopen |",  # not signed off yet; `reopen` only where there is no front desk to say Not right to
     ("topic", "signed"): "ok-off |",
-    ("card", "plan"): "*approve [What should be different?] change discuss off go |",
+    ("card", "plan"): "*approve [A change, a question, anything. Or leave it empty.] feedback off go |",
     ("card", "question"): "choices [Or type an answer] send discuss off go |",
     ("card", "words"): "[Your answer] *send discuss off go |",
     ("card", "small change"): "choices [Or type an answer] send discuss off see |",
@@ -66,6 +66,9 @@ TABLE = {
     ("task", "backlog"): "*back done | context start go discuss store",
     ("project", "any"): "[A question or a new topic] *ask new | task room",
 }
+NEXT = {("plan", "approve"): "A yes. The build starts. Notes you typed are built in.",  # under a button: what happens next
+        ("plan", "feedback"): "Not a yes. Its session changes the plan or answers you, here on this card."}
+TALK_THERE = "Talk it through in its session"  # what "Go to session" says beside Send feedback
 NOT_RIGHT = {"ask": "What isn't right?", "send": "Send to the front desk"}  # what the button asks first, and the one that sends it
 SAY = {"plan": "Its buttons are on the plan", "question": "Its buttons are on the question", "owed": "Its buttons are on the question"}
 
@@ -110,6 +113,10 @@ def made(kind, state, word, thing):
             out["args"] = door(thing, ident)["args"]
         if ident == "not-right":
             out["words"] = NOT_RIGHT
+    if kind == "card" and (state, ident) in NEXT:
+        out["next"] = NEXT[state, ident]
+    if (kind, state, ident) == ("card", "plan", "go"):
+        out["label"] = TALK_THERE
     if (state, ident) == ("try", "send"):
         out["label"] = "Not right"
     return [out]

@@ -165,13 +165,15 @@ test("a part of a plan that changed keeps its old words; one as before and a new
   assert.deepEqual(form.parts.map((x) => [x.name, x.asBefore, x.was]), [["Box", false, "old words"], ["List", true, undefined], ["Lid", false, undefined]]);
 });
 
-test("Discuss on a topic's plan stays on the plan", async () => {
+test("feedback on a topic's plan stays on the plan", async () => {
   const item = { id: "q:bandroom:plan-7", kind: "plan", project: "project:bandroom", needs: true, title: "Sand it", text: "Plan 7 is ready", key: "bandroom:plan-7", ask: "plan", choices: [],
     summary: ["One"], file: "07-x", actions: ["approve", "change", "discuss"], thread: [], at, topic: "next-one", asked_by: "s" };
   const p = await tab(glance({}, { cards: { ...cards, items: [item] } }), { cards: { ...cards, items: [item] } });
   p.view.open("c:q:bandroom:plan-7", p.cx);
-  p.click("s-discuss");
+  await p.settle();
+  p.view.inputs.get("c:q:bandroom:plan-7").set_value("why?");
+  p.click(p.find("plan-feedback") ? "plan-feedback" : "feedback");
   await p.settle();
   assert.deepEqual([p.view.topics.open, p.view.pick, p.ran("topic")], [null, "c:q:bandroom:plan-7", []]);
-  assert.deepEqual(p.ran("talk"), [["talk", "bandroom:plan-7", ""]]);
+  assert.deepEqual(p.ran("talk"), [["talk", "bandroom:plan-7", "why?"]]);
 });

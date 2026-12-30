@@ -4,6 +4,7 @@ a result or on a project gets its reply there, on the Mac and on the phone. Made
 import json
 import os
 import unittest
+from unittest import mock
 
 from paths import ROOT
 import test_phone_press
@@ -57,6 +58,17 @@ class Base(test_phone_press.Base):
 
 
 class OnAPlan(Base):
+    """Only where there is no front desk and no session is known to have written the plan: else its words go to that session."""
+
+    def setUp(self):
+        for patch in (mock.patch.object(ts, "own_id", lambda: None), mock.patch.dict(os.environ, {"CODEX_THREAD_ID": ""})):
+            patch.start()
+            self.addCleanup(patch.stop)
+        super().setUp()
+        patch = mock.patch.object(ts, "ALONE", True)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_from_the_mac_and_from_the_phone_it_is_on_the_card_and_in_its_topic_once(self):
         """Criteria 2 and 3."""
         sent = []

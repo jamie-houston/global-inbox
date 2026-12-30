@@ -89,7 +89,7 @@ const TABLE = `
 | Topic | Done | **OK** · Not right | none |
 | Topic | Done, signed off | Take the OK back | none |
 | Topic | Private | none | First · Put off · Done |
-| Plan | Waits for your yes | **Approve all** · ‹What should be different?› · Change · Ask · Put off · Go to session (Mac) | none |
+| Plan | Waits for your yes | **Approve** · ‹A change, a question, anything. Or leave it empty.› · Send feedback · Put off · Talk it through in its session (Mac) | none |
 | Question | Pick one | **Green** · Brown · ‹Or type an answer› · Send · Ask · Put off · Go to session (Mac) | none |
 | Question | Yes or no | Yes · No · ‹Or type an answer› · Send · Ask · Put off · Go to session (Mac) | none |
 | Question | Your own words | ‹Your answer› · **Send** · Ask · Put off · Go to session (Mac) | none |

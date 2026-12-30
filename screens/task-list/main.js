@@ -24,7 +24,7 @@ const BOARD = "needs-me.board"; // shared: the last task list read, so a tab ope
 /** The live copies by their mod: Overview, and Details beside it (view-details). Herdr runs all panels in one place, so each sees what the other has read
  *  and is sending; it ends with the window. What is typed and marked is kept apart, under `lib.TYPED`. */
 const copies = () => (globalThis.overviewCopies ??= new Map());
-const BESIDE = { send: "answer", change: "change", "not-right": "not-right" }; // what the button beside a card's box does
+const BESIDE = { send: "answer", change: "change", feedback: "discuss", "not-right": "not-right" }; // what the button beside a card's box does
 const DOT = { green: "ansi2", red: "ansi1", yellow: "ansi3", grey: "dim" };
 
 export default class NeedsMe extends View {
@@ -1206,10 +1206,9 @@ export default class NeedsMe extends View {
     this.looked(cx); // Enter in a box too
     if (c.board && action !== "done" && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
     const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(action === "discuss" && c.taskCard ? lib.askBox(c.pick) : c.pick);
-    const words = value ?? input?.value();
+    const words = value ?? (action === "discuss" && !c.taskCard ? this.plans.feedback(c) : undefined) ?? input?.value(); // a plan's notes go with its box
     const args = lib.command(action, c, words);
     if (!args) { this.notice = action === "wait" ? lib.WAIT_BAD : "Type something first."; cx.notify(); return; }
-    if (action === "change" && c.record && this.plans.typed(c.pick)) { this.notice = lib.SEND_FIRST; cx.notify(); return; } // the parts' words would be left behind
     const typed = input?.value();
     const bad = (why) => { this.notice = here() ? lib.plain(why) : `“${lib.clip(c.title, 60)}”: ${lib.plain(why, false)}`; };
     const send = (cx) => {
@@ -1226,7 +1225,7 @@ export default class NeedsMe extends View {
         if (r.code !== 0) bad((r.stderr || r.stdout).trim() || `${c.tool} ${args[0]} exited ${r.code}`);
         // tasks share the boxes for a date. A button that sends no words leaves what was typed for Discuss
         else if (input && input.value() === typed && (here() || input !== this.waitBox && input !== this.dueBox) && !["pause", "desk", "unattended"].includes(action)) input.set_value("");
-        if (r.code === 0 && c.record && (action === "answer" || action === "change")) { this.plans.forget(c.pick); this.save(); }
+        if (r.code === 0 && c.record && (action === "answer" || action === "discuss")) { this.plans.forget(c.pick); this.save(); }
         if (r.code === 0 && ["not-right", "pause", "desk", "unattended", "request"].includes(action)) this.told = { pick: c.pick, words: r.stdout.trim() };
         if (r.code === 0 && action === "snooze" && r.stdout.includes("this Mac only")) bad(r.stdout.trim()); // Hermes didn't take it
         if (r.code !== 0) this.closed.delete(ref);
@@ -1767,11 +1766,13 @@ export default class NeedsMe extends View {
       side.child(row);
     }
     const input = c.words ? this.inputs.get(c.pick) : null;
+    const two = input && c.record && this.planBar(c, "-end"); // a plan's two buttons stand together under its box
     if (input) {
       const row = h_flex().flex_wrap().gap(6).items_center().w_full()
         .child(div().flex_1().min_w(160).border(1).border_color(t.accent).rounded(6).px(8).py(2).child(Input.new(input)));
-      row.child(this.button(c.words.id, c.words.label, (cx) => this.press(BESIDE[c.words.id], cx), c.words.strong));
+      if (!two) row.child(this.button(c.words.id, c.words.label, (cx) => this.press(BESIDE[c.words.id], cx), c.words.strong));
       side.child(row);
+      if (two) side.child(two);
     }
     if (c.standard.length) {
       const row = h_flex().flex_wrap().gap(6);

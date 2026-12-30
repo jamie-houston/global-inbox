@@ -273,15 +273,15 @@ test("each word on top says what it shows, and nothing on the screen says mix", 
   assert.doesNotMatch(p.text(), /\bmix/i);
 });
 
-test("Discuss with nothing typed sends on a question, a plan and a task", async () => {
+test("Discuss with nothing typed sends on a question and a task", async () => {
   const p = await tab("needs");
-  for (const id of ["q:bandroom:colour", "q:global-inbox:plan-49", "t:t9101"]) {
+  for (const id of ["q:bandroom:colour", "t:t9101"]) {
     p.click(`row-c:${id}`);
     if (id === "t:t9101") p.click("card-more"); // A task's card keeps Discuss behind More
     p.click("s-discuss");
     await p.settle();
   }
-  assert.deepEqual(p.ran(), [["talk", "bandroom:colour", ""], ["talk", "global-inbox:plan-49", ""], ["talk-task", "t9101", ""]]);
+  assert.deepEqual(p.ran(), [["talk", "bandroom:colour", ""], ["talk-task", "t9101", ""]]);
 });
 
 test("a plan shows all its points", async () => {

@@ -486,7 +486,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     test("row: Undo sends nothing, and the card is as it was, with its marks and words", async () => {
       await row(seven(), "Shed");
       await until("document.querySelector('.part') !== null");
-      await js(`document.querySelectorAll('.part .three button')[1].click()`);
+      await press("+ note");
       await type("v:p2:0", "Not like this");
       await answer();
       assert.match(await strip(), /Shed/);
@@ -494,7 +494,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await undo();
       assert.deepEqual([await here(), await nth()], ["p2", "1 of 7"]);
       assert.equal(await js(`document.querySelector('[data-k="v:p2:0"]').value`), "Not like this");
-      assert.equal(await js(`document.querySelectorAll('.part .three button')[1].className`), "on");
+      assert.ok((await buttons()).includes("− note"));
       await sleep(300);
       assert.deepEqual(gone(), []);
     });
@@ -948,7 +948,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await openPlan(`Why.\n\n${PARTS}\n\n${CHOICES}`);
       assert.match(await onPage(), /First part[\s\S]*Which host\?/);
       assert.ok((await buttons()).includes("Arecommended"));
-      await press("Approve all");
+      await press("Approve");
       await until(`${q("x")} && !document.getElementById('list').innerText.includes('First part')`);
       assert.equal(sent[0].words, "Approved. Which host? A");
     });
@@ -968,65 +968,44 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         await openPlan(text);
         assert.match(await onPage(), /WARNING/);
         const all = await buttons();
-        assert.ok(all.includes("Approve") && !all.some((b) => b.startsWith("Approve all")), all.join(" | "));
+        assert.ok(all.includes("Approve") && !all.includes("+ note"), all.join(" | "));
         assert.ok(!all.some((b) => b.endsWith("recommended")), all.join(" | "));
       });
     }
 
     // Criterion 6: the same parts, choices and answer as the Mac's tab (test_plan.mjs)
-    test("ten made-up plans give the Mac's parts, choices and answer", async () => {
+    test("ten made-up plans give the Mac's parts, choices and answer, with either button", async () => {
       const tap = (sel, i) => js(`document.querySelectorAll(${q(sel)})[${i}].click()`);
       for (const plan of PLANS) {
-        sent = [];
-        await openPlan(plan.text);
-        const drawn = await js(`[...document.querySelectorAll('#list .part .head span:last-child')].map((e) => e.innerText.replace(/ [▴▾]$/, ""))`);
-        assert.deepEqual(drawn, plan.parts ?? [], plan.name);
-        for (const [a, b, c] of plan.press) {
-          if (a === "choice") await js(`document.querySelectorAll('#list .btns')[${b}].querySelectorAll('button')[${c}].click()`);
-          else {
-            await tap(`#list .part:nth-of-type(n) .three button`, a * 3 + ["OK", "Change", "Ask"].indexOf(b));
-            if (c !== undefined) await type(`v:p:${a}`, c);
+        for (const [button, words, does] of [["Send feedback", plan.feedback, "discuss"], ["Approve", plan.approve, "answer"]]) {
+          sent = [];
+          await openPlan(plan.text);
+          await js("delete marks.p; for (const k of Object.keys(drafts)) delete drafts[k]; delete picks.p; draw()");
+          const drawn = await js(`[...document.querySelectorAll('#list .part .head span:last-child')].map((e) => e.innerText.replace(/ [▴▾]$/, ""))`);
+          assert.deepEqual(drawn, plan.parts ?? [], plan.name);
+          for (const [a, b, c] of plan.press) {
+            if (a === "choice") await js(`document.querySelectorAll('#list .btns')[${b}].querySelectorAll('button')[${c}].click()`);
+            else {
+              await js(`[...document.querySelectorAll('#list .part')[${a}].querySelectorAll('button')].find((x) => x.innerText.includes('note')).click()`);
+              if (b !== undefined) await type(`v:p:${a}`, b);
+            }
           }
+          await press(button);
+          if (!words) {
+            await until("document.getElementById('said').innerText === 'Type something first.'");
+            assert.deepEqual(sent, [], plan.name);
+            continue;
+          }
+          await until(does === "answer" ? "document.getElementById('said').innerText.startsWith('Saved')" : "true");
+          await sleep(300);
+          assert.deepEqual(sent.map((x) => [x.words, x.do]), [[words, does]], `${plan.name}: ${button}`);
         }
-        if (plan.parts) await tap("#list .bar button", 0);
-        else await press("Approve");
-        await until("document.getElementById('said').innerText.startsWith('Saved')");
-        assert.deepEqual(sent.map((x) => x.words), [plan.answer], plan.name);
       }
     });
 
-    test("with only questions marked, Approve stays beside Send my questions", async () => {
-      sent = [];
-      await openPlan(PARTS);
-      await press("Ask"); // the first part's
-      await type("v:p:0", "why?");
-      assert.ok((await buttons()).includes("Send my questions"));
-      await press("Approve");
-      await until("document.getElementById('said').innerText.startsWith('Saved')");
-      assert.deepEqual(sent.map((x) => x.words), ["Approved. Questions: part 1, ask: why?"]);
-    });
-
-    test("with a change marked the phone has Send answers and Approve with my changes, and a change with no words goes with neither", async () => {
-      sent = [];
-      await openPlan(PARTS);
-      await press("Change"); // the first part's
-      const all = await buttons();
-      assert.ok(all.includes("Send answers") && all.includes("Approve with my changes"), all.join(" | "));
-      assert.match(await onPage(), /Send answers sends your marks and notes\. It isn't a yes yet\.[\s\S]*What you type is kept until you send it\./);
-      for (const label of ["Send answers", "Approve with my changes"]) {
-        await press(label);
-        await until("document.getElementById('said').innerText === 'Write what should change in part 1 first'");
-      }
-      assert.deepEqual(sent, []);
-      await type("v:p:0", "smaller");
-      await press("Approve with my changes");
-      await until("document.getElementById('said').innerText.startsWith('Saved')");
-      assert.deepEqual(sent.map((x) => x.words), ["Approved. Changes: part 1, change: smaller"]);
-    });
-
-    test("on a short screen the plan's buttons stay in sight, at its top and further down, with three Change boxes open", async () => {
+    test("on a short screen the plan's buttons stay in sight, at its top and further down, with three notes open", async () => {
       await openPlan(`## Parts\n${Array.from({ length: 8 }, (_, i) => `### Part ${i + 1}\nMade-up words about it.`).join("\n")}`);
-      for (const i of [0, 1, 2]) await js(`document.querySelectorAll('#list .part .three button')[${i * 3 + 1}].click()`);
+      for (const i of [0, 1, 2]) await js(`[...document.querySelectorAll('#list .part')[${i}].querySelectorAll('button')].find((x) => x.innerText.includes('note')).click()`);
       await call("Emulation.setDeviceMetricsOverride", { width, height: 520, deviceScaleFactor: 1, mobile: width < 600 });
       const seen = () => js("(() => { const all = [...document.querySelectorAll('#list .bar button')]; return all.length === 2 && all.every((b) => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }); })()");
       for (const at of [0, 0.5]) {
@@ -1040,14 +1019,13 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     test("what is marked and typed on a plan is still there after the page is loaded again, until it is sent", async () => {
       sent = [];
       await openPlan(PARTS);
-      await press("Change");
+      await press("+ note");
       await type("v:p:0", "half a tho");
       await type("w:p", "and the whole");
       await openPlan(PARTS);
       assert.equal(await js(`document.querySelector('[data-k="v:p:0"]').value`), "half a tho");
       assert.equal(await js(`document.querySelector('[data-k="w:p"]').value`), "and the whole");
-      await type("w:p", "");
-      await press("Send answers");
+      await press("Approve");
       await until("document.getElementById('said').innerText.startsWith('Saved')");
       await openPlan(PARTS); // the same card again, as after an answer that came back unused
       assert.equal(await js(`document.querySelector('[data-k="v:p:0"]')?.value ?? ""`), "");
@@ -1098,37 +1076,15 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       }
     });
 
-    test("Approve doesn't go while words are in the box", async () => {
-      await openPlan("Just do it.");
-      await type("w:p", "Not before Friday!");
-      await press("Approve");
-      await sleep(200);
-      assert.deepEqual(sent, []);
-      assert.match(await said(), /You typed something/);
-      await press("Change");
-      await until("document.getElementById('said').innerText.startsWith('Saved')");
-      assert.equal(sent[0].words, "Change: Not before Friday!");
-    });
-
-    test("on a plan in parts no button leaves typed words behind", async () => {
+    test("Approve takes the words in the box with it, and the notes", async () => {
+      sent = [];
       await openPlan(PARTS);
       await type("w:p", "Not before Friday!");
-      await press("Approve all");
-      await sleep(200);
-      assert.deepEqual(sent, []);
-      await press("Change"); // the first part's
+      await press("+ note"); // the first part's
       await type("v:p:0", "smaller");
-      await press("Send answers");
-      await sleep(200);
-      assert.deepEqual(sent, []);
-      await js("[...document.querySelectorAll('#list .send button')][0].click()"); // the whole plan's Change would leave the part's words behind
-      await sleep(200);
-      assert.deepEqual(sent, []);
-      assert.match(await said(), /You typed something/);
-      await type("w:p", "");
-      await press("Send answers");
+      await press("Approve");
       await until("document.getElementById('said').innerText.startsWith('Saved')");
-      assert.equal(sent[0].words, "Change: part 1, change: smaller");
+      assert.equal(sent[0].words, "Approved. Changes: part 1: smaller; Not before Friday!");
     });
 
     // find 6: a list asked for before the press arrives after it
@@ -1299,7 +1255,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await tap(`${where} .row`, "Search");
       await until(`document.querySelector(${q(where)}).innerText.includes("First part")`);
       await sleep(600);
-      await press("Approve all");
+      await press("Approve");
       await until("document.getElementById('said').innerText.startsWith('Saved')");
       await atDepth(3);
       assert.deepEqual(sent.map((x) => [x.id, x.words]), [["k1", "Approved"]]);

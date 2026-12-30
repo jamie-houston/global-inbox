@@ -73,10 +73,9 @@ const ofCard = (p, pick) => {
   p.view.fillCard(box, c);
   const drawn = walk(box), bar = p.view.planBar(c);
   if (!bar) return { show: drawn, more: [] };
-  // OK, Change and Ask above the box are the parts'; the card's own Ask stands under it
-  const all = drawn.filter((x, i) => !/^(OK|\*?Change ▾|Read the rest of the plan)$/.test(x) && (x !== "Ask" || i > drawn.indexOf("[]")));
-  // each part of a plan has a Change of its own: the last one is the card's
-  return { show: [...walk(bar), ...all.slice(all.indexOf("[]"))], more: [] };
+  // the plan's two buttons stand under its box; the table names the yes first, as the phone's page is sent them
+  const [words, yes, ...rest] = drawn.slice(drawn.indexOf("[]"));
+  return { show: [yes, words, ...rest], more: [] };
 };
 const LINES = [...CARDS.map(([kind, state, c]) => [`${kind}: ${state}`, `c:${c.id}`]), ["Question: From an agent of the queue", `q:${AGENT.id}`], ...SAID.map(([kind, state, m]) => [`${kind}: ${state}`, `m:s:${m.id}`])];
 

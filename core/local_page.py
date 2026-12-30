@@ -164,6 +164,8 @@ def pressable(buttons):
     """Of a card's buttons (`core/buttons.py`) those for what may be pressed here: its answers, the box with the button beside it, and Put off."""
     kept, boxed = [], False
     for b in buttons["show"]:
+        if boxed and b.get("id") == "feedback":  # this page sends no talk, so beside the box it keeps the answer that is a change
+            b = {"id": "change", "label": "Change"}
         if "box" in b or b.get("id") == "answer" or boxed and b.get("id") in BESIDE or b.get("id") == "off" and b.get("ask"):
             kept.append(b)
         boxed = "box" in b

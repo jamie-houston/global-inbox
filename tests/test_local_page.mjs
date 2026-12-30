@@ -150,7 +150,7 @@ test("a plan with buttons can be answered part by part", async () => {
   p.run("fetchPlan('c2')");
   await p.settle();
   const plan = p.nodes(p.run("card('c2')")), words = plan.filter((n) => n.tagName === "BUTTON").map((n) => n.textContent);
-  assert.ok(["OK", "Change", "Ask"].every((w) => words.includes(w)), words.join());
+  assert.ok(["+ note", "Change", "Approve"].every((w) => words.includes(w)), words.join());
   assert.deepEqual(plan.filter((n) => n.tagName === "BUTTON" && /^(red|blue)/.test(n.textContent)).map((n) => !!n.disabled), [false, false]);
 });
 

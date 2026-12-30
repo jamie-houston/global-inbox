@@ -160,9 +160,10 @@ def turns(m, now, gone=lambda sid: False):
           **({k: came.get(k) for k in ("private", "moved", "mac")} if came.get("private") else {})}] if came else [])]
 
 
-def owed(found, now):
-    """Is a reply to the user still to come on this thread? They spoke last, within a day, and nothing says that none will."""
-    return bool(found) and found[-1]["kind"] == "discuss" and "none" not in found[-1] and found[-1]["at"] > now - OWED
+def owed(found, now, since=0):
+    """Is a reply to the user still to come on this thread? They spoke last, within a day, and nothing says that none will.
+    `since`: when this version of the card was made; what was said before it, it has answered."""
+    return bool(found) and found[-1]["kind"] == "discuss" and "none" not in found[-1] and found[-1]["at"] > max(now - OWED, since)
 
 
 def replied(found):
