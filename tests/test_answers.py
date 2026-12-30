@@ -73,7 +73,7 @@ class Scene(unittest.TestCase):
                 raise Cut
         return ""
 
-    def hermes(self, script, *args):
+    def hermes(self, script, *args, **_):
         if script == "what-now.py":
             return json.dumps({"columns": {"todo": self.tasks, "done": []}})
         t = next(t for t in self.tasks if t["id"] == args[1])

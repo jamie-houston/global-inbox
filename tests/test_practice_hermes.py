@@ -56,6 +56,34 @@ class Practice(unittest.TestCase):
         with open(f"{self.root}/todoist.json") as f:
             return json.load(f)["tasks"]
 
+    def test_what_a_question_is_given_holds_a_task_just_added_and_only_reads(self):
+        with open(f"{self.root}/calendar.json", "w") as f:
+            json.dump([{"id": "e1", "summary": "Pottery", "start": {"date": time.strftime("%Y-%m-%d")}, "end": {"date": time.strftime("%Y-%m-%d")}}], f)
+
+        def writes():
+            return open(f"{self.root}/writes.log").read() if os.path.exists(f"{self.root}/writes.log") else ""
+
+        def given():
+            code = ("import importlib.machinery as m, importlib.util as u, sys, tempfile\n"
+                    f"sys.path[:0] = [{HERE!r}, {HERE + '/tools'!r}]\n"
+                    f"l = m.SourceFileLoader('ts', {HERE + '/bin/task-session'!r}); ts = u.module_from_spec(u.spec_from_loader('ts', l)); l.exec_module(ts)\n"
+                    "d = tempfile.mkdtemp(); print(ts.put_at_hand(d)[0], open(d + '/tasks.txt').read(), open(d + '/calendar.txt').read())")
+            r = self.run_in([sys.executable, "-c", code])
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout
+        before = given()
+        self.assertTrue(before.startswith("[]"), before)
+        self.assertIn("Pottery", before)
+        self.assertNotIn("Oil the made-up gate", before)
+        with open(f"{self.root}/todoist.json") as f:
+            state = json.load(f)
+        state["tasks"]["9777"] = {**state["tasks"]["9001"], "id": "9777", "content": "Oil the made-up gate", "labels": ["home"]}
+        with open(f"{self.root}/todoist.json", "w") as f:
+            json.dump(state, f)
+        wrote = writes()
+        self.assertIn("Oil the made-up gate", given())
+        self.assertEqual((writes(), self.todoist()), (wrote, state["tasks"]))
+
     def test_a_mail_rule_becomes_a_card_and_yes_saves_it(self):
         """The changed commands run for real."""
         with open(f"{self.root}/gmail.json", "w") as f:

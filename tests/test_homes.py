@@ -122,6 +122,7 @@ FILES = {
     "board.json": "copy: a made-up board for a rehearsal",
     "ls.json": "copy: a made-up `hc ls` for a rehearsal",
     "gmail.json": "made up: practice Hermes",
+    "calendar.json": "made up: practice Hermes",
     "lists.json": "made up: practice Hermes",
     "todoist.json": "made up: practice Hermes",
     "asked.log": "made up: practice Hermes",

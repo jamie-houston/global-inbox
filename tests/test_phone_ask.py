@@ -1,5 +1,7 @@
 """The box on top of Messages, pressed on the phone: `core/feed.py` writes the press on a made-up Hermes, the real road takes it to the real
 `task-session` on a made-up vault, and the reply comes back. A press can only ask, unfile a question or make a topic of it. Made-up words only."""
+import json
+import os
 import unittest
 from unittest import mock
 
@@ -41,6 +43,19 @@ class Asked(Base):
         self.assertEqual((row["text"], row["state"], bool(row["reply"])), ("How many cups in a liter?", "done", True))
         self.assertEqual(self.phone()["ask"]["pressed"], [])
         self.assertEqual(len(self.said()), 1)
+
+    def test_it_sees_the_tasks_and_the_calendar_as_one_asked_on_the_mac(self):
+        given = []
+
+        def run(prompt, *a, sees=None, **kw):
+            given.append(sorted(os.listdir(sees)))
+            return {"text": "Pottery.", "sid": "run-1", "usd": 0.01, "secs": 1, "used": ["calendar"]}
+        answers = lambda script, *a, **kw: json.dumps({"columns": {"todo": []}} if a else [])
+        with mock.patch.multiple(ts, ALONE=False, OWN=False, hermes=answers, answer_claude=run):
+            self.ask("When is pottery?")
+        row, = self.quick()
+        self.assertEqual(given, [["calendar.txt", "tasks.txt"]])
+        self.assertIn("From your calendar, read at", row["reply"])
 
     def test_one_that_names_a_project_shows_there_and_is_taken_off_it(self):
         self.ask("Which colour for proj?")
