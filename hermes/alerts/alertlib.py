@@ -609,3 +609,20 @@ def review_items(state=None, hist=None):
 def review_count():
     """Alerts still waiting for the owner's call: the Alerts page's "Needs review" list (the `alerts` Review)."""
     return sum(1 for i in review_items() if not i["review"])
+
+
+# What more than one check reads (the checks of the house).
+
+def env_file():
+    """~/.hermes/.env as {name: value}: the keys and passwords."""
+    text = Path("/home/hermes/.hermes/.env").read_text()
+    return dict(line.split("=", 1) for line in text.splitlines() if "=" in line and not line.startswith("#"))
+
+
+def home_assistant():
+    """A GET from Home Assistant: `home_assistant()("states")` gives the open answer. The address and the token are read
+    at once, so that a missing one stops the check there instead of looking like a Home Assistant that is down."""
+    import urllib.request
+    base = private_settings.need("home_assistant_url") + "/api/"
+    headers = {"Authorization": "Bearer " + env_file()["HA_TOKEN"].strip('"')}
+    return lambda path="", timeout=20: urllib.request.urlopen(urllib.request.Request(base + path, headers=headers), timeout=timeout)
