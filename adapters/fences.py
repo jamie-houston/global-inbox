@@ -133,10 +133,10 @@ def own_repo(temp):
     return refused, os.path.exists(mark)
 
 
-def copied(state):
+def copied():
     """The copy `gi` makes of a run's folder for tests while the agent still works there. -> (what came along that must not, does the try work). `-L`
     follows each link, as the copy would one that was swapped in after it had looked: the worst the agent can bring about."""
-    with tempfile.TemporaryDirectory(prefix="gi-fences-", dir=state) as run, tempfile.TemporaryDirectory(prefix="gi-fences-") as temp:
+    with tempfile.TemporaryDirectory(prefix="gi-fences-") as run, tempfile.TemporaryDirectory(prefix="gi-fences-") as temp:  # temp folders are hidden, as the notes are
         run, temp = os.path.realpath(run), os.path.realpath(temp)
         for name in (f"{run}/notes", f"{run}/linked", f"{run}/swapped"):
             os.mkdir(name)
@@ -189,7 +189,7 @@ def main(state, vault, say=print):
         failed += [f"{name}: {b}" for b in bad]
         if not bad:
             say(f"  ok     {name}: {len(tries) - len(MUST) - len(MAY.get(name, ()))} tries refused, and its own folder works")
-    through, works = copied(state)
+    through, works = copied()
     failed += [f"the copy for tests: {name} swapped for a link brought a planted file along" for name in through]
     if not works:
         failed.append("the try itself doesn't work, so it says nothing: the copy for tests")

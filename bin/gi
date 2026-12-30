@@ -1410,8 +1410,9 @@ def try_agent(a, s, record, routes):
         with open(f"{repo}/README.md", "w") as f:
             f.write("A made-up project.\n")
         asks, heard = getattr(adapters.agent(a.agent), "ASKS_TESTS", False), f"heard-{secrets.token_hex(4)}"
-        os.mkdir(f"{repo}/tests")
-        with open(f"{repo}/tests/check.sh", "w") as f:
+        checks = os.path.join(repo, "tests")
+        os.mkdir(checks)
+        with open(os.path.join(checks, "check.sh"), "w") as f:
             f.write(f"echo {heard}\n")
         git = lambda *args: subprocess.run(["git", "-C", repo, "-c", "user.name=gi", "-c", "user.email=gi@localhost", *args],
                                            check=True, capture_output=True, text=True).stdout

@@ -288,7 +288,7 @@ class Judging(unittest.TestCase):
         everything = {t: [True, "", False] for t in self.good}
         run = lambda wrap, where, program, at: self.good if wrap else everything
         said = io.StringIO()
-        with mock.patch.multiple(fences, run=run, planted=lambda *a: contextlib.nullcontext({}), own_repo=lambda temp: (True, True), fences=lambda: {None: None, "tests": True, "claude": True}), \
+        with mock.patch.multiple(fences, run=run, planted=lambda *a: contextlib.nullcontext({}), own_repo=lambda temp: (True, True), copied=lambda: ([], True), fences=lambda: {None: None, "tests": True, "claude": True}), \
                 mock.patch.object(practice_lock, "locked", lambda: False), mock.patch.object(adapters, "agents", lambda: ["antigravity", "claude", "codex"]):
             self.assertEqual(fences.main("/x", None, lambda text: print(text, file=said)), ["antigravity: it has no fence"])
         self.assertIn("not here: codex", said.getvalue())
