@@ -58,6 +58,19 @@ class Doubles(unittest.TestCase):
                 self.task("1", content=first), self.task("2", age=10, content=second)
                 self.assertEqual(self.found(), [("1", "2")], (first, second))
 
+    def test_many_names_around_one_give_one_card_at_a_time(self):
+        self.task("0", age=50, content="Call mom")
+        for i in range(1, 9):
+            self.task(str(i), age=i, content=f"CALL MOM about thing {i}")
+        self.pick(), self.pick()
+        self.assertEqual(len(self.cards()), 1)
+
+    def test_a_repeating_or_private_ruled_task_with_the_name_inside_is_left_out(self):
+        for more in ({"due": {"date": "2027-01-05", "is_recurring": True}}, {"labels": ["review"]}, {"project_id": "madeproject-work"}):
+            self.tasks.clear()
+            self.task("1", content="Call mom"), self.task("2", content="Call mom about Sunday", **more)
+            self.assertEqual(self.found(), [], more)
+
     def test_a_name_of_one_word_or_with_its_words_apart_is_inside_nothing(self):
         for a, b in (("Taxes", "File the taxes"), ("Call the", "Call the bank"), ("Clean garage", "Clean out the garage"),
                      ("Read https://example.org/a", "Read https://example.org/b this week")):

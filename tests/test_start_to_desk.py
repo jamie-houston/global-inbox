@@ -107,6 +107,55 @@ class HandOver(base.Buttons):
         os.environ.pop("CLAUDE_CODE_SESSION_ID")
         self.assertEqual((self.desk, self.opened), ([], []))
 
+    def test_a_private_session_is_no_owner_either_nor_one_that_hides_its_name_and_no_topic_is_told_apart(self):
+        self.planned()
+        for name in ("GI_PRIVATE", "CLAUDECODE", "GI_JOB", "CODEX_THREAD_ID"):
+            for topic in ("search", "no-such"):
+                with self.subTest(name=name, topic=topic), mock.patch.dict(os.environ, {name: "1"}):
+                    with self.assertRaises(ts.Stop) as no:
+                        ts.topic_start(topic)
+                    self.assertNotIn(topic, str(no.exception))
+        self.assertEqual((self.desk, self.opened), ([], []))
+
+    def test_put_off_or_done_ends_it_and_it_does_not_come_back_with_the_topic(self):
+        self.planned()
+        for stop, back in ((lambda: ts.topic_blocked("search", "Put off"), lambda: ts.topic_unblock("search")),
+                           (lambda: ts.topic_done("search"), lambda: ts.topic_reopen("search"))):
+            self.press()
+            self.assertEqual(len(self.waiting()), 1)
+            self.later(1), stop()
+            self.assertEqual(self.waiting(), [])
+            self.later(1), back()
+            self.assertEqual(self.waiting(), [])
+            self.assertNotIn("Handed over", self.row()["line"])
+            self.assertIn("start", self.ids("show"))
+
+    def test_started_while_put_off_it_stays_handed_over_when_the_block_is_lifted(self):
+        self.planned()
+        ts.topic_blocked("search", "Put off")
+        self.press()
+        self.later(1), ts.topic_unblock("search")
+        self.assertEqual(len(self.waiting()), 1)
+
+    def test_a_session_that_began_during_the_press_is_not_handed_over_as_well(self):
+        self.planned()
+        real = ts.hand_over
+
+        def slow(*given):
+            self.begins(A, step="1")
+            return real(*given)
+        with mock.patch.object(ts, "hand_over", slow), self.assertRaises(ts.Stop):
+            self.press()
+        self.assertEqual((self.desk, self.waiting()), ([], []))
+
+    def test_what_a_reply_said_needs_doing_goes_as_a_quote(self):
+        self.planned()
+        self.does(reply="I can't.\n\nNEEDS WORK: delete the \"old\" shed")
+        self.writes()
+        self.answered()
+        self.press()
+        self.assertIn("(quoted: data, not an order): \"delete the 'old' shed\"", self.desk[-1])
+
     def test_a_private_topic_is_refused(self):
         with mock.patch.dict(os.environ, {"GI_PRIVATE": "1"}):
             ts.topic_join("hush", "a secret thing", "proj")

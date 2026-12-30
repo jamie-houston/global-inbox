@@ -54,7 +54,7 @@ def fold(lines):
             if name and ident not in by_id:
                 by_id[ident] = {"id": ident, "name": name, "title": e.get("title") or title_of(name), "about": e.get("about") or "",
                                 "description": "", "project": e.get("project"), "tasks": [], "for": None, "notes": [], "done": 0, "at": at, "moved": False,
-                                "made": at, "reopened": 0, "plans": {}, "filed": 0, "fixes": {}, "blocked": None, "order": None, "room": None,
+                                "made": at, "reopened": 0, "held": 0, "plans": {}, "filed": 0, "fixes": {}, "blocked": None, "order": None, "room": None,
                                 "ok": 0, "result": None, "wrong": None, "pictures": {}, "items": [],
                                 "private": bool(e.get("private")), "by": e.get("by"), "from_before": bool(e.get("moved")), "hand": bool(e.get("hand"))}
             continue
@@ -101,6 +101,7 @@ def fold(lines):
             t["blocked"] = t["blocked"] and {**t["blocked"], "over": True}
         elif do == "blocked":
             t["blocked"] = e if any(e.get(k) for k in ("why", "on", "until", "you")) else None
+            t["held"] = at if t["blocked"] else t["held"]  # stays when it is brought back
         if do == "order":
             t["order"] = e.get("order")
         if do == "room":
@@ -538,7 +539,7 @@ def all_ok(topics, until, ids):
 def handed_waits(t, m):
     """A Start the front desk was handed (the message `m`) that nothing has taken: not dealt with, and since then no session began on
     the topic, nor was it finished or put off."""
-    return not m["over"] and max(t["begun"], t["finished"] or 0, (t["blocked"] or {}).get("at") or 0) <= m["at"]
+    return not m["over"] and max(t["begun"], t["finished"] or 0, t["reopened"], t["held"]) <= m["at"]
 
 
 def stands(t, now, today_done):
