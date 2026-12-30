@@ -2,7 +2,7 @@
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import * as lines from "../screens/task-list/lines.js";
@@ -182,4 +182,8 @@ test("gi view makes it on the Mac and refuses it for the phone, with the reason"
   assert.notEqual(wrong.status, 0);
   assert.match(wrong.stderr, /means nothing/);
   assert.equal(readFileSync(`${home}/.config/gi/views.json`, "utf8").includes("\"Other\""), false);
+  writeFileSync(`${home}/.config/gi/settings.json`, JSON.stringify({ hub: "made-up-hub" }));
+  const both = gi("Again", "what=work"); // as typed on a Mac with a server: made here, and the server isn't asked
+  assert.equal(both.status, 0, both.stderr);
+  assert.match(both.stdout, /^Made: Again[\s\S]*Not on the phone: a view of topics and sessions/);
 });
