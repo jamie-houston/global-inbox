@@ -177,3 +177,17 @@ test("after two draws in a row that Herdr broke off, what is unfolded folds, and
   assert.match(p.text(), /^▸ Waiting/m);
   assert.equal(p.view.cut, 0);
 });
+
+test("All projects: a stopped topic stands under what needs the user, with Reopen session", async () => {
+  const p = await tab(world({ items: [ask(1)] }));
+  p.view.sized(400, p.cx); p.view.pick = null; p.click("project-all"); await p.settle();
+  const text = p.text();
+  assert.match(text, /^Stopped · 1$/m);
+  assert.ok(text.indexOf("Question 1?") < text.indexOf("Stopped · 1"), "after what is asked");
+  assert.deepEqual(p.names(), ["broken-one"]);
+  const before = globalThis.fake.ran.length;
+  p.click("live-s-broken"); await p.settle();
+  assert.deepEqual(globalThis.fake.ran.slice(before).map(([, a]) => a).find((a) => a[0] === "resume"), ["resume", "s-broken"]);
+  p.click("topic-broken-one");
+  assert.equal(p.view.topics.open, "broken-one");
+});

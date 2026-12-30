@@ -598,6 +598,20 @@ export class Topics {
     for (const x of view.views.outside()) box.child(view.entry(x)); // what needs the user while a view is being shaped
   }
 
+  /** The topics that stopped, of every project, each with the way to open its session again. */
+  stoppedTopics(box, stopped) {
+    if (!stopped.length) return;
+    this.head(box, `Stopped · ${stopped.length}`);
+    for (const x of stopped) {
+      const on = this.view.there?.topic === x.name, key = x.project ?? "", title = x.title || x.name;
+      // a bigger card has the server's buttons on it, that one among them
+      const big = this.view.asCards && this.topicCard(x.name, key, { dot: "red", title, line: x.line, side: x.project ?? "", on });
+      box.child(big || this.row(`topic-${x.name}`, on, "red", title, x.line, x.project ?? "", (cx) => this.show(x.name, cx, key)));
+      const back = !big && x.sessions.find((e) => e.button === "Reopen session" && e.args);
+      if (back) this.openSessions(box, { live: [{ id: back.id, name: back.name, on: false, state: "ended", button: back.button, args: back.args }] });
+    }
+  }
+
   /** All projects with no view pressed: what needs the user, grouped by project; then a line each for every other task, what waits, finished,
    *  answered today and put off. */
   all(box, lead) {
@@ -606,8 +620,10 @@ export class Topics {
     this.unlisted(box, [...ids.filter((i) => i !== lead), ...idsOf(tasks)]);
     const rest = (list) => list.filter((x) => !lead || x.row?.id !== lead);
     this.nobody(box);
-    if (!groups.length) box.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("needs", view.whoseWords)));
+    const stopped = lib.projectsShown(this.data, (p) => view.shows(p)).flatMap((p) => p.topics.filter((x) => x.state === "stopped").map((x) => ({ ...x, project: p.project })));
+    if (!groups.length && !stopped.length) box.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("needs", view.whoseWords)));
     for (const x of rest(groups)) box.child(view.entry(x));
+    this.stoppedTopics(box, stopped);
     for (const x of rest(tasks)) box.child(view.entry(x));
     const inMail = view.mail.needsLine();
     if (inMail) box.child(inMail);

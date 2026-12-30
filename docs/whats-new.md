@@ -5,6 +5,7 @@ Newest first.
 ## Small things, seen and mended
 
 - An issue on a topic shows its title and Close in Details also when you put it there while the page is open.
+- A stopped topic shows on All projects too, under what needs you, with Reopen session.
 
 ## Your own buttons at the left
 
