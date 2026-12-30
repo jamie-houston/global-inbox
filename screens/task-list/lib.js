@@ -171,7 +171,7 @@ export const stoppedSessions = (terminals) => (terminals ?? []).filter((t) => t.
 const LIVE_STATE = { working: "works", blocked: "waits", error: "waits" }; // Herdr's status, read as `task-session` reads it; else idle
 /** Of `terminals()`, the live ones with an agent in them, for the list of all sessions. */
 export const liveAgents = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && (t.agent || t.status)).map((t) => ({ address: t.address,
-  state: LIVE_STATE[t.status] ?? "idle", name: t.agent && !t.agent.startsWith("claude") ? terminalName(t) : "a new session" })); // the record names Claude's, and may cover one
+  state: LIVE_STATE[t.status] ?? "idle", name: t.agent && !t.agent.startsWith("claude") ? terminalName(t) : "a session with no name yet" })); // the record names Claude's, and may cover one
 
 /** The tasks a live session is labelled with. */
 export const labelledTasks = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && t.labels?.todoist).map((t) => t.labels.todoist);
@@ -1523,7 +1523,7 @@ const SESSION_GROUPS = [["waits", "Waits for you"], ["works", "Works"], ["idle",
 
 /** Every open session once: {groups: [{name, rows}], waits}. Two readings, joined by window: the glance's `running` (the record, its names
  *  covered) and `live` (`liveAgents`), whose state wins. A row's words and button are those of its project's page. One the record
- *  hasn't read yet is "a new session" (another make of agent, which it never has, keeps Herdr's name), gone to by its window. In each group the longest first; where the two differ, since when isn't known. */
+ *  hasn't read yet is "a session with no name yet" (another make of agent, which it never has, keeps Herdr's name), gone to by its window. In each group the longest first; where the two differ, since when isn't known. */
 export function sessionList(glance, live) {
   const on = new Map(); // session id -> its entry on a project's page
   for (const p of glance?.projects ?? []) {

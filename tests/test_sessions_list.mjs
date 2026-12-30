@@ -56,7 +56,7 @@ test("every open session is there once, and no ended one", async () => {
   const p = await tab();
   assert.deepEqual(lines(p).sort(), ["a9", "s-app", "s-desk", "s-loose", "s-paint", "s-secret"]);
   const text = p.text();
-  for (const words of ["painter", "wanderer", "front desk", "a new session", "Paint the shed", "on no topic", "garden"]) assert.ok(text.includes(words), words);
+  for (const words of ["painter", "wanderer", "front desk", "a session with no name yet", "Paint the shed", "on no topic", "garden"]) assert.ok(text.includes(words), words);
   assert.ok(!text.includes("unknown to the record"), "not read yet: it may be a private one");
   assert.ok(!text.includes("old one") && !text.includes("a shell") && !/\bover\b/.test(text));
   assert.ok(lines(p).indexOf("s-loose") < lines(p).indexOf("s-desk"), "in a group the longest first");
