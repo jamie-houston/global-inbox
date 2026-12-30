@@ -311,7 +311,7 @@ export class Mail {
 
   // --- words, snooze, labels ---------------------------------------------------------------------------------------------
 
-  /** Send (words needed) and Discuss (words or none): `task-session` takes the email to the main session. The card stays. */
+  /** Send (words needed) and Ask (words or none): `task-session` takes the email to the main session. The card stays. */
   sendWords(needed, cx) {
     const card = this.picked();
     if (!card || this.talking) return;
@@ -605,7 +605,7 @@ export class Mail {
     side.child(h_flex().gap(6).items_center().w_full()
       .child(div().flex_1().min_w(0).border(1).border_color(t.accent).rounded(6).px(8).py(2).child(Input.new(this.box)))
       .child(this.button("send", this.talking ? "Sending…" : "Send", on && !this.talking, (cx) => this.sendWords(true, cx), true)));
-    const row = [this.button("discuss", "Discuss", on && !this.talking, (cx) => this.sendWords(false, cx)),
+    const row = [this.button("discuss", "Ask", on && !this.talking, (cx) => this.sendWords(false, cx)),
       this.button("snooze", this.hiding ? "Snoozing…" : "Snooze", !this.hiding, (cx) => { this.snoozing = !this.snoozing; cx.notify(); }),
       this.button("later", "Later", true, (cx) => {
         const next = this.after(card.items);

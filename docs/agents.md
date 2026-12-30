@@ -112,7 +112,7 @@ minute, also when it isn't in front. Not macOS's timer, as a yes to a plan is co
 
 - **Answer, card's end and `taken` go in with one write,** `taken` last. A press without its `taken` is looked at again, and what is there of it already isn't written twice.
   So the Mac may go off anywhere: it counts once.
-- **Discuss** is saved the same way, and `held`. Then it is typed into the session, then `sent`. Cut off in between, it is told again; the same if nobody could be told, each minute.
+- **Ask** is saved the same way, and `held`. Then it is typed into the session, then `sent`. Cut off in between, it is told again; the same if nobody could be told, each minute.
 - **Telling is a process of its own** (`presses --tell`), as a busy session can hold it up for minutes. An answer is told once; one that couldn't be waits as
   [any other does](sessions.md#the-front-desk), for the desk or for `continue`. Who hears it is `hears` in `core/answers.py`, the same as from Overview.
 - **Put off** is a press with `do: snooze` and `text` one of `hour`, `day`, `week`, `month`. The Mac runs its own snooze, counted from when it
@@ -486,7 +486,7 @@ and a sort link. An answer given there to one of `gi`'s own questions is the per
   and `core/said.py`, the same as the Mac. It decides nothing about privacy: a copy has only what the road let go.
 - **A press on one is one line in Hermes's record** (`press`: `id`, `at`, `card`, `do`, `text`), which [the Mac takes in](#what-was-pressed-there). The page says
   it is waiting until the Mac's `taken` comes. One that wasn't used shows for a day, with the reason. A second answer to a card that has one waiting is refused;
-  Discuss and Put off may be pressed again, but the same words are saved once while they wait. Words with a full number or a password are refused before anything is written.
+  Ask and Put off may be pressed again, but the same words are saved once while they wait. Words with a full number or a password are refused before anything is written.
 - **What was pressed on a topic or project** (`POST /topic`, `{id, do, words, press}`) shows there until the Mac's picture has what came of it: "Saved. The Mac takes it within a minute.", or with no word
   from the Mac for three minutes "Kept. The Mac is asleep; this goes out when it wakes.", or if the Mac is heard but took nothing for three minutes "Kept. The Mac takes it once Overview is open there."; "On its way…" once a machine has claimed it, whichever it is; or for a day why it wasn't used. While something is on its
   way the page looks every five seconds. Add as a task goes the way of the box on Messages, so it works with the Mac shut, and its reply comes there.
@@ -515,7 +515,7 @@ The Mac's Overview tab marks it the same way: both read it with `core/plan.js` (
 that machine's install.
 
 A plan's note written like this gets OK, Change or Ask on each part and a button for each choice. All OK sends `Approved`; any Change or Ask sends one
-`Change: part 2, change: …`. A note without `## Parts` is shown whole, with Approve, Change and Discuss.
+`Change: part 2, change: …`. A note without `## Parts` is shown whole, with Approve, Change and Ask.
 
 ```markdown
 ## Parts

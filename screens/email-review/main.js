@@ -447,7 +447,7 @@ export default class EmailReview extends View {
         (cx) => this.unsubscribe(u.id, cx)));
     } else if (u) actions.push(this.button(`unsub-${key}`, u.label, on, (cx) => this.openUrl(u.url, cx)));
     actions.push(this.button(`label-${key}`, "Label ▾", on, (cx) => this.pickLabel(key, ids, cx)),
-      this.button(`discuss-${key}`, "Discuss", on, (cx) => this.discuss(key, ids, cx)));
+      this.button(`discuss-${key}`, "Ask", on, (cx) => this.discuss(key, ids, cx)));
     box.child(h_flex().flex_wrap().gap(6).pt(2).children(actions));
     const hint = lib.hint(card);
     if (hint) box.child(div().text_size(11).text_color(t.dim).child(hint));

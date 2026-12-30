@@ -89,7 +89,7 @@ With them come all lines the owner wrote on a topic, a project or a plan (`kind`
 - What the owner writes on a topic's plan is a `say` line in that topic with the card's `key`: the topic's session or answering run replies once, and `turns` in `core/said.py` shows both on the card too. Such a line never leaves the Mac;
   the phone has the talk from the topic's picture (`view`), its Messages and search too, so of a private topic it has nothing. A Not right (`on_report`) and what came of it are a thread of its result in the same way.
   Words with no reply after a day, or that the desk dealt with without one (`over`), say that none came.
-- Discuss needs no words. With none, the record and the card's thread show "(Discuss, no words yet)", and the session is told to say in a
+- Ask needs no words. With none, the record and the card's thread show "(Ask, no words yet)", and the session is told to say in a
   few lines what it is about and what it would recommend, and to decide nothing. Answer and Change still need words.
 - A session has 60 seconds to start before it counts as ended. If it ends without answering, a card (`a:ID`) comes up with
   Send again (`again MESSAGE`) and No answer needed (`enough MESSAGE`).
@@ -264,7 +264,7 @@ one, its line has `box`, and its run reads the notes of all areas. Such a talk c
 `topic unfile ID` ("Not this project") takes it off the project, with what went on it (a `passed` line, `noproject`). `topic make ID` makes it a topic: a new
 topic and a `put` line, so the message keeps its words and time. `topic change ID "words"` changes an answer: a new card with the old one's question,
 answered at once, so it goes the way of any answer (to the session that has the topic, else to the one that asked if it is open, else it waits
-under `answers`). An old one nobody had yet is marked over. Neither is a plan's (Discuss it), nor anything where the old answer,
+under `answers`). An old one nobody had yet is marked over. Neither is a plan's (Ask about it), nor anything where the old answer,
 the card, the topic or the new words are private; a new line for one that was private for the phone only stays private.
 
 ### When there is room

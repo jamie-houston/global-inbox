@@ -351,7 +351,7 @@ export default class NeedsMe extends View {
     const id = `say:${name}`;
     if (name.startsWith(lib.DEC)) return this.findBox(name);
     if (name.startsWith("card:") || this.inputs.has(id)) return;
-    const input = InputState.new({ placeholder: "Write here, then Enter. The reply comes here." });
+    const input = InputState.new({ placeholder: "Ask, then Enter. The reply comes here." });
     if (this.savedWords[id]) input.set_value(this.savedWords[id]);
     input.on("submit", (_e, cx) => this.topics.say(name, cx));
     input.on("change", () => this.save());
@@ -406,7 +406,7 @@ export default class NeedsMe extends View {
     if (!c?.words) return;
     const input = InputState.new({ placeholder: c.words.placeholder });
     if (this.savedWords[id]) input.set_value(this.savedWords[id]); // what was half typed when the user left
-    // Enter on an empty box sends nothing: Discuss without words takes its button
+    // Enter on an empty box sends nothing: Ask without words takes its button
     input.on("submit", (_e, cx) => {
       if (c.words.id === "send" || input.value().trim()) this.press(BESIDE[c.words.id], cx); // as the button beside it
     });

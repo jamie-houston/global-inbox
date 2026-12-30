@@ -1693,7 +1693,7 @@ function talkPage(id) {
   const filed = !t.topic && t.rows[0].box && t.key; // a question from Messages, on the project its words name
   if (filed) out.unshift(fixed(`talk-project:${id}`, filed, () => put(el("div", undefined, "more"), link(`Project: ${filed} ›`, () => toTopic(null, { type: "list" }, filed)))));
   if (!t.rows[0].of || LOCAL) return out.filter(Boolean); // that Mac can't go on with one yet
-  out.push(...pressed.map(pressRow), fixed(key, [id, sentFrom[key]], () => wordsBox(key, "Write here. The reply comes here.", [["Ask", (words) => act(id, "more", words, key)]])));
+  out.push(...pressed.map(pressRow), fixed(key, [id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(id, "more", words, key)]])));
   const more = `more:${id}`;
   const desk = t.rows[t.rows.length - 1].send && !pressed.some((p) => p.do === "desk");
   out.push(fixed(more, [open.has(more), desk], () => put(el("div", undefined, "btns"), moreButton(more),
@@ -1832,7 +1832,7 @@ function topicBox(t) {
   };
   const shown = [...show, ...(open.has(rest) ? more : [])], off = shown.find((b) => b.ask && !held.has(b.id));
   return [
-    fixed(key, [t.id, sentFrom[key]], () => wordsBox(key, "Write here. The reply comes here.", [["Ask", (words) => act(t.id, "say", words, key)]])),
+    fixed(key, [t.id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(t.id, "say", words, key)]])),
     doneOf(t).out ? fixed(`do:${t.id}`, doneSig(t), () => put(el("div", undefined, "does"), ...doneButtons(t))) : fixed(`do:${t.id}`, [t.buttons, [...held], open.has(rest), open.has(ask)], () => put(el("div", undefined, "does"), words ? el("p", words, "st") : null,
       put(el("div", undefined, "btns"), ...show.map(one), moreButton(rest), ...(open.has(rest) ? [...more.map(one), copyButton("topic", t.id)] : [])),
       off && open.has(ask) ? choicesRow(off.ask.map(([label, days]) => [days, label]), (days) => act(t.id, "off", days)) : null)),

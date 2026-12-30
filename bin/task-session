@@ -2618,8 +2618,9 @@ def waits_for_reply(thread):
     return bool(thread) and thread[-1]["who"] == ME and "none" not in thread[-1] and thread[-1].get("at", 0) > time.time() - 86400
 
 
-# Discuss pressed with nothing typed: what the record shows as the user's words, and what the session is told in their place.
-NO_WORDS = "(Discuss, no words yet)"
+# Ask pressed with nothing typed: what the record shows as the user's words, and what the session is told in their place.
+NO_WORDS = "(Ask, no words yet)"
+NO_WORDS_LINES = (NO_WORDS, "(Discuss, no words yet)")  # the second is in records from before the button said Ask
 NO_WORDS_TOLD = f"{Owner} gave no words yet: say in a few lines what it is about and what you would recommend, and decide nothing."
 
 
@@ -2636,7 +2637,7 @@ def answered_in(card):
 def talk(key, text):
     """The user's words, if any, go to the session that asked, or to the main one. The question stays open."""
     text, card = " ".join(text.split()), find_card(key)
-    text = "" if text == NO_WORDS else text  # sent again
+    text = "" if text in NO_WORDS_LINES else text  # sent again
     message, sid, term, more = discussing(card, text, task_of(card))
     return send_words(message, sid, term, "discuss", text or NO_WORDS, card=card, **more)
 
@@ -5029,7 +5030,7 @@ def tell_answer(m):
 
 
 def tell_talk(m):
-    card, text = record_cards.find(all_cards(), m["key"]), "" if m["text"] == NO_WORDS else m["text"]
+    card, text = record_cards.find(all_cards(), m["key"]), "" if m["text"] in NO_WORDS_LINES else m["text"]
     if card["end"] and not text:
         return note_passed(m["id"], "over")  # nothing was said, and nothing is open
     message, sid, term, _ = discussing(card, text, task_of(card))
@@ -5793,7 +5794,7 @@ def topic_change(mid, words):
         if card.get("private") and not (card.get("moved") or card.get("mac")):
             raise Stop("that answer is private: change it in a session from `launch --private`")
         if card.get("ask") == "plan":
-            raise Stop("a plan's answer can't be changed: Discuss it instead, by saying what you want in this topic's box")
+            raise Stop("a plan's answer can't be changed: ask about it instead, by saying what you want in this topic's box")
         said_new = f"Changed from “{one_line(old['text'], 200)}” to: {text}"
         name = record_topics.puts(topic_lines()).get(mid)
         name = next((n for n, t in topics_kept()[0].items() if t["id"] == name), None) if name else old.get("topic") or topic_of(card, card.get("todo"))

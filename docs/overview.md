@@ -60,7 +60,7 @@ It is the open card in the picture above. A session that can't go on without you
 
 Something to try, and not a question? Press **It works**, or type what is wrong and press **Not right**.
 
-- **Discuss:** ask something back first. The question stays open, and the reply comes under your words. Its line in the list then says **replied**.
+- **Ask:** ask something back first. The question stays open, and the reply comes under your words. Its line in the list then says **replied**.
 - **Topic: …** on top goes to its topic. **‹** there brings you back to the card.
 - **Put off:** not now. It asks for how long, and comes back by itself.
 

@@ -146,7 +146,7 @@ export class Recorded {
     }
     return box.child(this.row([
       q.kind !== "todo" && this.button(`other-${id}`, q.kind ? "Other answer" : "Answer", (cx) => this.openBox(id, "answer", cx)),
-      this.button(`talk-${id}`, "Discuss", (cx) => this.openBox(id, "talk", cx)),
+      this.button(`talk-${id}`, "Ask", (cx) => this.openBox(id, "talk", cx)),
       this.box?.id === id && this.box.mode === "talk" && this.button(`send-talk-${id}`, "Send", (cx) => this.submit(cx), true),
       q.session && this.button(`go-${id}`, "Open terminal", (cx) => this.command(id, ["continue", q.task], cx)),
       this.button(`later-${id}`, "Later", (cx) => { this.laterFor = this.laterFor === id ? null : id; cx.notify(); }),

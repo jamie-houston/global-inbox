@@ -190,7 +190,7 @@ class Change(Buttons):
         self.addCleanup(setattr, ts, "all_cards", ts.all_cards)
         every = ts.all_cards
         ts.all_cards = lambda: {**every(), card["id"]: {**card, "ask": "plan"}}
-        with self.assertRaisesRegex(ts.Stop, "Discuss"):
+        with self.assertRaisesRegex(ts.Stop, "ask about it instead"):
             ts.topic_change(mid, "No, wait")
 
 

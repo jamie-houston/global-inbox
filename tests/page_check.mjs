@@ -1528,7 +1528,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       for (const c of talking) {
         await show(`proj = ${q(P)}; topic = null; leaf = { type: "card", id: ${q(c.id)} }`);
         await type(`w:${c.id}`, YOU);
-        await tap(`${where} button`, "Discuss");
+        await tap(`${where} button`, "Ask");
         await until("document.getElementById('said').innerText.startsWith('Saved')");
         assert.deepEqual([sent.at(-1).id, sent.at(-1).do, sent.at(-1).words], [c.id, "discuss", YOU]);
         Object.assign(cards.find((x) => x.id === c.id), { thread: talked(), replied: true });

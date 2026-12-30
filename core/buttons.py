@@ -5,7 +5,7 @@ from core import room, topics
 WORDS = {"start": "Start", "room-now": "Start it now", "room-off": "Not any more", "room": "When there is room", "first": "First", "off": "Put off", "done": "Done",
          "unblock": "Bring it back", "reopen": "Put it back on the list", "show-plan": "Show me the plan", "took": "I've passed it on", "say": "Ask",
          "go": "Go to session", "reopen-session": "Reopen session",
-         "approve": "Approve all", "change": "Change", "discuss": "Discuss", "send": "Send", "see": "See the change", "pics": "Open the pictures",
+         "approve": "Approve all", "change": "Change", "discuss": "Ask", "send": "Send", "see": "See the change", "pics": "Open the pictures",
          "again": "Send again", "enough": "No answer needed", "not-right": "Not right", "back": "Bring it back",
          "ok": "OK", "ok-off": "Take the OK back",
          "start-here": "Start it here, in a tab",
