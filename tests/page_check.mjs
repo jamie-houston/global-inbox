@@ -27,6 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // --- the made-up server ------------------------------------------------------
 
 let pressedTasks = [], taskReply = null; // what a button on a task sent, and [ok, words] to answer it with (null: it is done)
+let onMessages = null; // the box on top of Messages, as `ask` of the list
 let board = null, asked = [], cards, plans, sent, answering, holding, held, adds, addReply, talk, noList, projects, fin, pressed, msgs;
 let views = [], viewsFailed = null, changed = [], refuse = null; // the phone's list, what was sent to change it, and why the next change is refused
 let slow = 0, refused = {}; // An answer takes this long; and of these cards it is refused, with these words
@@ -47,7 +48,7 @@ const lines = () => {
   const given = openSync(GIVEN, "r");
   try { return JSON.parse(execFileSync("python3", ["-c", LINES, new URL("..", CORE).pathname], { stdio: [given, "pipe", "inherit"], maxBuffer: 1 << 28 })); } finally { closeSync(given); }
 };
-const list = () => ({ machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...lines() });
+const list = () => ({ ...(onMessages && { ask: onMessages }), machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...lines() });
 // what may be in a view is the server's own too
 const CHANGED = "import json,sys; sys.path.insert(0, sys.argv[1]); from core import views as v; was, words = json.load(sys.stdin); print(json.dumps(v.changed(was, words)))";
 const changedView = (was, words) => JSON.parse(execFileSync("python3", ["-c", CHANGED, new URL("..", CORE).pathname], { input: JSON.stringify([was, words]) }));
@@ -107,7 +108,7 @@ const server = createServer((req, res) => {
       const got = JSON.parse(body);
       acted.push(got);
       if (!answering) return;
-      const on = [...projects, ...projects.flatMap((p) => p.topics), ...boxes, ...fin].find((x) => x.id === got.id);
+      const on = [...projects, ...projects.flatMap((p) => p.topics), ...boxes, ...fin, onMessages].find((x) => x?.id === got.id);
       (on.pressed ??= []).push({ id: got.press, do: got.do, text: got.words, at: new Date().toISOString(), state: "waiting", why: null, by: null });
       return reply(200, JSON.stringify({ ok: true, text: "Saved." }));
     }
@@ -283,6 +284,40 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await shot("jobs-open");
     await press("‹ Projects");
     await until("document.getElementById('list').innerText.includes('Runs by itself') && !document.getElementById('list').innerText.includes('What for')");
+  });
+
+  test("Ask on a result, a job and an area: the words go with what they are asked on, and the talks on it stand under", async () => {
+    const at = new Date().toISOString(), now = Math.floor(Date.now() / 1000);
+    const row = (id, kind, on) => ({ id, of: id, box: true, project: null, at, text: `Asked on the ${kind}`, state: "done", reply: `Reply on the ${kind}`, reply_at: at, thing: { kind, id: on, said: on } });
+    onMessages = { id: "box1", on: true, quick: [row("k1", "result", "f1"), row("k2", "job", "Sort new mail"), row("k3", "area", "home")], pressed: [] };
+    fin = [{ id: "f1", at, kind: "report", private: false, project: null, title: "Painted", text: "Painted it.", left: null, thread: [], pressed: [], asks: true, buttons: { show: [{ box: "What is wrong?" }, { id: "not-right", label: "Not right" }], more: [] } }];
+    jobsShown = { server: { at: now, failed: false, list: [{ id: "Sort new mail", name: "Sort new mail", group: "do", what: "Sorts it.", result: "", link: "", when: "0 8 * * *", last: now, status: "ok", error: "", ai: false, cost: null }] }, macs: [] };
+    await start();
+    const only = async (kind, others) => { const page = await onPage(); assert.match(page, new RegExp(`Asked on the ${kind}[\\s\\S]*Reply on the ${kind}`)); for (const k of others) assert.doesNotMatch(page, new RegExp(`Asked on the ${k}`)); };
+    await js("level(ALL, null, { id: 'f1', type: 'fin' })");
+    await sleep(600);
+    await only("result", ["job", "area"]);
+    onMessages.quick[0].reply = "A newer reply on the result";
+    await js("load()");
+    await until("document.getElementById('list').innerText.includes('A newer reply on the result')");
+    await type("fin:f1", "Which colour?");
+    await press("Ask");
+    await until("document.querySelector('[data-k=\"fin:f1\"]').value === ''");
+    await js("level(null, null, { id: 'jobs', type: 'jobs' })");
+    await sleep(600);
+    await press("● Sort new mail");
+    await only("job", ["result", "area"]);
+    await sleep(600);
+    await type("on:job:Sort new mail", "How often?");
+    await press("Ask");
+    await until("document.querySelector('[data-k=\"on:job:Sort new mail\"]').value === ''");
+    assert.match(await onPage(), /You: How often\?/);
+    assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["f1", "ask", "Which colour?"], ["box1", "box-on", "job Sort new mail | How often?"]]);
+    const area = await js("thingFoot('area', 'home').map((x) => x.make().innerText).join(' ')");
+    assert.match(area, /Asked on the area/);
+    assert.doesNotMatch(area, /Asked on the job/);
+    assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+    onMessages = null;
   });
 
   test("a job's buttons: Run now, Pause asks once more, and a paused one stands under Paused and goes on from there", async () => {

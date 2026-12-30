@@ -103,6 +103,62 @@ class Asked(Base):
         self.assertNotIn("diary", self.on_hermes())
 
 
+class OnThings(Base):
+    """Asked on a result, an area or a job: the words go where the thing belongs, and the picture says what they were asked on."""
+    def result(self, text="The shed is painted.", **more):
+        ts.book().add(ts.said_line("report", text, mid="made-fin", **{"private": False, **more}))
+        self.carry()
+        return next(f for f in self.phone()["fin"])
+
+    def test_a_result(self):
+        fin = self.result(project="proj")
+        self.assertTrue(fin["asks"])
+        self.assertIsNone(self.presses_on(fin["id"], "ask", "Which colour?"))
+        self.minute()
+        self.runs()
+        self.carry()
+        line, = self.said()
+        self.assertEqual((line["text"], line["project"], line["on"]["id"]), ("Which colour?", "proj", "made-fin"))
+        row, = self.box("proj")["quick"]
+        self.assertEqual((row["thing"]["kind"], row["thing"]["id"]), ("result", fin["id"]))
+        self.assertEqual([m for m in ts.book().log() if m["kind"] == "discuss"], [])  # it says nothing is wrong with it
+
+    def test_a_private_result_takes_none(self):
+        self.result(private=True)
+        mid = next(f["id"] for f in self.phone()["fin"])
+        self.assertNotIn("asks", self.phone()["fin"][0])
+        self.assertTrue(self.presses_on(mid, "ask", "Which colour?"))
+        self.forged(card=mid, do="ask", text="Which colour?")
+        self.minute()
+        self.assertEqual((self.said(), self.spawned), ([], []))
+
+    def test_an_area_and_a_job(self):
+        for kind, ident in (("area", "x"), ("job", "Sort new mail")):
+            with self.subTest(kind):
+                self.assertIsNone(self.presses_on(self.shown()["id"], "box-on", f"{kind} {ident} | What is new | here?"))
+                self.minute()
+                self.runs()
+                self.carry()
+                line = self.said()[-1]
+                self.assertEqual((line["text"], line["on"]["kind"], line["on"]["id"]), ("What is new | here?", kind, ident))
+        self.assertEqual({(x["thing"]["kind"], x["thing"]["id"]) for x in self.quick()}, {("area", "x"), ("job", "Sort new mail")})
+
+    def test_what_is_no_thing_asks_nothing(self):
+        ident = self.shown()["id"]
+        for text in ("What is new?", "area x | ", "area nowhere | What is new?", "result made-fin | What is new?", "area x | " + PRIVATE):
+            with self.subTest(text):
+                self.forged(card=ident, do="box-on", text=text)
+                self.minute()
+                self.assertEqual((self.said(), self.spawned), ([], []))
+
+    def test_an_older_mac_offers_none(self):
+        self.result(project="proj")
+        copy = hub.Copy(self.there, "here")
+        copy.heard = {**copy.heard, "road": 8}
+        self.assertTrue(feed.act(self.on_there(), lambda: [copy], self.phone()["fin"][0]["id"], "ask", "Which colour?", self.fresh_name()))
+        self.assertTrue(feed.act(self.on_there(), lambda: [copy], self.phone()["ask"]["id"], "box-on", "area x | What is new?", self.fresh_name()))
+
+
 class OnlyThat(Base):
     """Nothing else gets in by these presses."""
     def untouched(self, before):

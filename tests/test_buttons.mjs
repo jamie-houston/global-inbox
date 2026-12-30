@@ -218,7 +218,8 @@ test("what the phone's page is sent is as in the table too, and of a private top
     if (c) assert.deepEqual(said(c.buttons), WANTED[name].phone, name);
   }
   assert.deepEqual(said(got.cards.find((x) => x.id === OFF.id).buttons), WANTED["Question: Put off"].phone);
-  assert.deepEqual(said(got.fin[0].buttons), WANTED["Result: Came out"].phone);
+  const came = said(got.fin[0].buttons); // Ask stands beside them, as under a topic's box
+  assert.deepEqual({ ...came, show: [...came.show, ...(got.fin[0].asks ? ["Ask"] : [])] }, WANTED["Result: Came out"].phone);
   for (const [state, , t] of TASKS) {
     const row = got.tasks.list.find((x) => x.id === t.id), now = got.tasks.buttons[row.buttons];
     const named = { ...now, more: now.more.map((b) => (b.id === "store" ? { ...b, label: got.board.words } : b)) }; // the page has the link's words from the adapter

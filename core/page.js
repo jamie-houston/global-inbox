@@ -499,10 +499,11 @@ function dropPlans() {
 }
 
 /** A box and its button, which waits for words. */
-function wordsRow(key, hint, label, press, main) {
-  const go = button(label, () => press((drafts[key] ?? "").trim()), main ? "main" : "");
-  const check = () => { go.disabled = !(drafts[key] ?? "").trim(); };
-  const out = put(el("div", undefined, "send"), box(key, hint, check), go);
+function wordsRow(key, hint, label, press, main, second = null) {
+  const made = (words, go, main) => button(words, () => go((drafts[key] ?? "").trim()), main ? "main" : "");
+  const all = [made(label, press, main), ...(second ? [made(...second)] : [])];
+  const check = () => { for (const b of all) b.disabled = !(drafts[key] ?? "").trim(); };
+  const out = put(el("div", undefined, "send"), box(key, hint, check), ...all);
   check();
   return out;
 }
@@ -830,7 +831,8 @@ function finNode(f) {
   const [ask, no] = !LOCAL && f.buttons?.show || [], key = `fin:${f.id}`, on = f.thread ?? [];
   for (const m of on) out.append(bubble(m.you ? "You" : "Reply", m.text));
   if (!(f.pressed ?? []).some(going_)) out.append(...awaited(on, () => act(f.id, "not-right", on.at(-1).text)));
-  if (no) out.append(wordsRow(key, ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main));
+  if (no) out.append(wordsRow(key, f.asks ? "Ask, or say what isn't right" : ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main, f.asks && ["Ask", (words) => act(f.id, "ask", words, key)]));
+  if (f.asks) out.append(...inside_(thingTalks("result", f.id)));
   for (const p of f.pressed ?? []) out.append(pressEntry(p));
   return out;
 }
@@ -1066,7 +1068,7 @@ function node(x, type) {
   if (type === "card" && x.plan && plans[x.id] === undefined) fetchPlan(x.id);
   const mine = data.pressed.filter((p) => p.card === x.id), going = held.filter((h) => h.card.id === x.id).map((h) => h.n);
   const sig = [x, going, !!leaf?.row, sentFrom[`fin:${x.id}`], mine, mine.length && waits(), [...open].filter((k) => k.includes(x.id)), marks[x.id], picks[x.id], plans[x.id] !== undefined && plans[x.id] !== null, plans[x.id] === null,
-    type === "msgs" && data.cards.some((c) => c.id === x.card)];
+    type === "msgs" && data.cards.some((c) => c.id === x.card), x.asks && thingTalks("result", x.id).map((t) => t.sig)];
   const its = x.private ? null : itsTopic((t) => t.cards.includes(type === "msgs" ? x.card : x.id) || [t.page?.came, t.page?.answers].some((l) => l?.some((y) => y.of === x.id)));
   return { key: `open:${type}:${x.id}`, sig: JSON.stringify([sig, its?.id, its?.title]), make: () => {
     const out = NODES[type](x);
@@ -1220,7 +1222,7 @@ function jobsLine(sel) {
 function jobRow(j, now) {
   const key = `job:${j.id}`, mine = open.has(key);
   const mark = j.status === "off" || j.status === "new" ? "planned" : j.status === "ok" ? "done" : "stopped";
-  return fixed(key, [j, mine, Math.floor(now / 60), jobSaid[j.id], jobSure === j.id, jobBusy], () => {
+  return fixed(key, [j, mine, mine && [sentFrom[`on:job:${j.id}`], data.ask, data.boxes], Math.floor(now / 60), jobSaid[j.id], jobSure === j.id, jobBusy], () => {
     const fold = () => { delete jobSaid[j.id]; if (jobSure === j.id) jobSure = null; toggle(key)(); };
     const row = put(button(undefined, fold, "pl"), put(el("span", undefined, "l"), el("span", "●", `mark ${mark}`), el("b", j.name), el("span", viewRules.jobRan(j, now), "c")),
       el("span", viewRules.jobState(j), "sub"));
@@ -1232,7 +1234,7 @@ function jobRow(j, now) {
       [a.href, a.target, a.rel] = [j.link, "_blank", "noreferrer"];
       facts.append(el("dt", ""), put(el("dd"), a));
     }
-    return put(el("div", undefined, "job"), row, facts, ...jobActions(j));
+    return put(el("div", undefined, "job"), row, facts, ...jobActions(j), ...inside_(thingFoot("job", j.id)));
   });
 }
 
@@ -1500,6 +1502,7 @@ function projectView(l) {
   const b = l.area ? undefined : boxOf(l.project);
   if (b) out.push(...projectBox(b));
   else if (!l.area) out.push(...talkLines(l.project));
+  else out.push(...thingFoot("area", l.area));
   const opened = projects().find((x) => x.open)?.open ?? Object.keys(STANDS), of = (state) => p.topics.filter((t) => t.state === state);
   const asks = lineCards(l), there = new Set(asks.map((c) => c.id));
   const bare = of("needs").filter((t) => !t.cards.some((id) => there.has(id))); // one whose question stands here isn't said twice: the opened question has the way to it
@@ -1549,6 +1552,7 @@ function pressedWords(p) {
   if (p.do === "desk") return ["You pressed: ", "Send to the front desk"];
   if (p.do === "ok" && p.text) return ["You pressed: ", "OK to all"]; // its words are a time and ids
   if (p.do === "off") return ["You pressed: ", PUT_OFF.find(([days]) => days === p.text)?.[1] ?? PRESSED.off];
+  if (p.do === "box-on") return ["You: ", p.text.slice(p.text.indexOf(" | ") + 3)]; // before it stands what it was asked on
   return ["box", "say", "ask", "more"].includes(p.do) ? ["You: ", p.text] : p.text ? [`${PRESSED[p.do]}: `, p.text] : ["You pressed: ", PRESSED[p.do]];
 }
 
@@ -1558,8 +1562,8 @@ function emptied(key, words) {
   sentFrom[key] = (sentFrom[key] ?? 0) + 1;
 }
 
-/** `key`: the box whose words these are, emptied once they are saved. */
-async function act(id, what, words = "", key = null) {
+/** `key`: the box whose words these are, emptied once they are saved; `typed`: what stands in it, if more than that is sent. */
+async function act(id, what, words = "", key = null, typed = words) {
   if (busy || Date.now() - pickedAt < 500 || Date.now() - movedAt < 500) return;
   busy = true;
   sends++;
@@ -1572,7 +1576,7 @@ async function act(id, what, words = "", key = null) {
     names.delete(same);
     saved = reply.ok;
     if (reply.ok) {
-      if (key) emptied(key, words);
+      if (key) emptied(key, typed);
       open.delete(`more:${id}`);
       open.delete(`ask:${id}`);
       movedAt = Date.now(); // the buttons may stand elsewhere now
@@ -1725,10 +1729,29 @@ function talkLines(project, b, t) {
   }), older > 0 ? fixed(`${fold}:older`, [older, open.has(fold)], () => (open.has(fold) || all.length <= 10 ? el("p", `${older} older: ${ON_MAC}`, "st more") : put(el("div", undefined, "more"), link(`${older} older`, toggle(fold))))) : null].filter(Boolean);
 }
 
+/** The talks on a result, an area or a job (`thing` in core/talks.py), the newest five, a line each. They are among those of the project or topic they went to. */
+function thingTalks(kind, id) {
+  const all = [...(data.ask?.quick ?? []), ...(data.boxes ?? []).flatMap((b) => b.quick), ...projects().flatMap((p) => p.topics.flatMap((t) => t.page?.talk ?? []))];
+  return viewRules.talks(all).filter(({ rows }) => rows[0].thing?.kind === kind && rows[0].thing.id === id).slice(0, 5).map(({ id: of, rows, last }) => fixed(`talk:${kind}:${id}:${of}`, [rows, when(last)], () => {
+    const x = rows[rows.length - 1], out = put(el("button", undefined, "talk"), el("b", rows[0].text), el("span", viewRules.didWords(x) || viewRules.needsWords(x) || x.reply || viewRules.sayWords(x) || x.text, "st"), el("span", when(last), "st"));
+    out.onclick = () => openTalk(talkAt(of)?.key, of);
+    return out;
+  }));
+}
+const inside_ = (rows) => rows.map((x) => x.make()); // a list's rows, inside a card
+
+/** Ask on an area or a job, and its talks: the box on Messages takes the words, with what they are asked on before them. */
+function thingFoot(kind, id) {
+  if (LOCAL || !data.ask?.on) return [];
+  const key = `on:${kind}:${id}`, start = `${kind} ${id} | `;
+  return [fixed(key, [data.ask.id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(data.ask.id, "box-on", start + words, key, words)]])),
+    ...(data.ask.pressed ?? []).filter((p) => p.do === "box-on" && p.text.startsWith(start)).map(pressRow), ...thingTalks(kind, id)];
+}
+
 const newestReply = (rows) => rows.map((x) => x.reply_at ?? "").sort().at(-1) ?? "";
 
 /** With Overview shut the Mac is heard but takes nothing in: after some minutes the page says what it waits for. */
-const waitsFor = (p) => (data.machines.some(away) && p.do === "box" ? "Waits for the Mac. It is asked when the Mac wakes." : !data.machines.some(away) && Date.now() - Date.parse(p.at) > 180000 ? "Kept. The Mac takes it once Overview is open there." : kept());
+const waitsFor = (p) => (data.machines.some(away) && ["box", "box-on"].includes(p.do) ? "Waits for the Mac. It is asked when the Mac wakes." : !data.machines.some(away) && Date.now() - Date.parse(p.at) > 180000 ? "Kept. The Mac takes it once Overview is open there." : kept());
 
 /** What was pressed and what became of it. That it is on its way is said by the machine that took it, not by whether the Mac is awake. */
 function pressRow(p) {

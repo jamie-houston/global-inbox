@@ -109,7 +109,7 @@ const TABLE = `
 | Task | Family request | **Do it** · Not now · Done · Can't | none |
 | Message | Answered, or on its way | Go to session (Mac) | none |
 | Message | Its session ended without an answer | **Send again** (Mac) · No answer needed (Mac) · Reopen session (Mac) | none |
-| Result | Came out | ‹What is wrong?› · Not right · Go to session (Mac) · Ask (Mac) | none |
+| Result | Came out | ‹What is wrong?› · Not right · Go to session (Mac) · Ask | none |
 | Session | Open | Go to session (Mac) | none |
 | Session | Ended | Reopen session (Mac) | none |
 | Project | Any state | ‹A question or a new topic› · **Ask** · New topic | Add as a task · When there is room |`;

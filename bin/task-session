@@ -4850,12 +4850,19 @@ def page_press(press, broke, later):
             return "private"  # said on the phone, where the question would otherwise just vanish: a private one's words don't come back there
         if any(m["id"] == mid for m in book().log()):
             return None  # cut off after its words were saved
+        if do == "box-on":  # "area home | words"; a result has a line of its own and is asked on there
+            on, _, asked = words.partition(" | ")
+            kind, _, ident = on.partition(" ")
+            if kind not in ("area", "job") or not ident or not asked.strip() or kind == "area" and ident not in {p.get("area") for p in project_notes()}:
+                return "old"
+            ask_thing(kind, ident, asked, None, mid, later)
+            return None
         topic_ask(None, words, mid, later)
         return None
     if do in road.ON_TALK:
         return press_on_talk(press["card"], do, words, switch, mid, later)
     if do in road.ON_RESULT and not what:
-        return press_on_result(press["card"], words, switch, mid, later)
+        return press_on_result(press["card"], do, words, switch, mid, later)
     if not what or what["kind"] not in ("topic", "project"):
         return "old"  # nothing the page had, or it had it before the phone was last switched on
     if private_rules.names_private(words):
@@ -4954,8 +4961,8 @@ def press_on_talk(card, do, words, switch, mid, later):
     return None
 
 
-def press_on_result(card, words, switch, mid, later):
-    """Not right, on something that came out. The page has a private one without its words, and no button there."""
+def press_on_result(card, do, words, switch, mid, later):
+    """Not right or Ask, on something that came out. The page has a private one without its words, and no button there."""
     m = switch and next((m for m in said_log() if m["kind"] == "report" and road.changed(switch["secret"], m["id"]) == card), None)
     if not m or ALONE:  # by itself there is no front desk to read it
         return "old"
@@ -4964,7 +4971,7 @@ def press_on_result(card, words, switch, mid, later):
     if not words:
         return "empty"
     if not any(x["id"] == mid for x in book().log()):  # else it was cut off after they were saved, and the desk finds them under `reports`
-        not_right(m["id"], words, mid, later)
+        ask_thing("result", m["id"], words, None, mid, later) if do == "ask" else not_right(m["id"], words, mid, later)
     return None
 
 
