@@ -441,7 +441,7 @@ There are ways past it, and after most of them the session still counts as ordin
 ## Hooks
 
 - `front-desk-hook` runs after each front-desk reply. It says when the session has grown past 300K of context and at every
-  50K after, when `front-desk.md` disagrees with the live sessions, and when a report was never received. Only the front desk's command
+  50K after, when `front-desk.md` disagrees with the live sessions (a row marked closed counts until it is taken out), and when a report was never received. Only the front desk's command
   passes it on, so a front desk resumed some other way has no such check.
 - `session-start-hook` writes down each new session's project and role, and whether it is guarded or private, and labels its Herdr terminal. It is in
   `~/.claude/settings.json`, as is `task-session main --hook`, which acts only in a front-desk terminal.

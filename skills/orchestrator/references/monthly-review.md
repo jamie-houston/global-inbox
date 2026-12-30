@@ -26,7 +26,7 @@ sessions, what is inside other projects, and what is decided already, unless som
 2. `decisions.md`.
 3. The last review's note, the newest `foundation/review-YYYY-MM-DD.md`, if there is one.
 4. `git log` of the repo, and the logs of the stories touched since the last review.
-5. The newest part of `front-desk.md`.
+5. `front-desk.md`.
 6. `_hermes/logs/cost/`: the cost weeks, and the four `speed-YYYY-MM-DD.md` (what took the time each week).
 7. The Sunday check-ins since the last review, `_hermes/logs/weekly-checkin/`. Their proposals go on your card, each once, with how often it
    came up. The first review starts where `about-the-owner.md` (in the project's vault folder) says, else at the oldest one.
@@ -68,6 +68,6 @@ They hold for every review or scan, not only the monthly one. The list is `found
 ## For the desk, after each review
 
 1. Give its small ones a batch line.
-2. Set the next date, the last Monday of the month, as a dated look of this project called "Monthly review" (`task-session`'s help says how; until it has
-   dated looks: the line "Dated looks for the desk" in `stories/README.md`). Close the old date only once the next one stands.
+2. Set the next date, the last Monday of the month, as a dated look: `task-session looks add "Monthly review" --on DATE --project LABEL`. Close the
+   old date only once the next one stands.
 3. An answered mail question that sets a rule goes, with the owner's yes, into `hermes/gmail-triage.rules.md` section 0, so the mail check stops asking.

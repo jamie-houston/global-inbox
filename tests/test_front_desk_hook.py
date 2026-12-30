@@ -25,6 +25,22 @@ TABLE = """## Sessions it manages
 | `not-a-session` |
 """
 
+# the one page the orchestrator skill describes: three headings, rows only for sessions that are there
+ONE_PAGE = """## Now
+- `gi-old` was looked at; nothing is under way.
+
+## Sessions it manages
+
+| Name | When it reports |
+|---|---|
+| `gi-a` | read the plan |
+
+The owner's own: `talk-1`.
+
+## Start again at a takeover
+- one wait each: `bash watch.sh NAME`
+"""
+
 
 def call(tokens, **extra):
     return json.dumps({"type": "assistant", "message": {"usage": {
@@ -80,6 +96,23 @@ class Hook(unittest.TestCase):
     def test_table_names(self):
         self.assertEqual(fd.listed(TABLE), {"gi-a"})
         self.assertIsNone(fd.listed("no table"))
+
+    def test_a_closed_row_is_reported_until_it_is_taken_out(self):
+        rows = ["(`gi-b`, closed 01-02)", "(`gi-c`, `gi-d`, closed)", "(`gi-e` and its review, closed 01-02: LIVE in `mac-1`)",
+                "(the other computer; `gi-f` closed)", "~~`gi-g`~~ (closed)"]
+        with open(self.file, "w") as f:
+            f.write(TABLE.replace("| `gi-a` | x | y | z |\n", "".join(f"| {r} | x | y | z |\n" for r in ["`gi-a`", "(same)", "none", *rows])))
+        told = self.turn(1000)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("(listed but not running: gi-b, gi-c, gi-d, gi-e, gi-f, gi-g)", told)
+
+    def test_a_name_with_words_beside_it_is_read(self):
+        rows = "| `gi-a` (its review) | x |\n| `gi-b`, `gi-c` | x |\n| gi-d | x |\n| (no session here) | x |\n"
+        self.assertEqual(fd.listed("## Sessions it manages\n| Name | When it reports |\n|---|---|\n" + rows), {"gi-a", "gi-b", "gi-c", "gi-d"})
+
+    def test_the_one_page_note_is_left_in_peace(self):
+        with open(self.file, "w") as f:
+            f.write(ONE_PAGE)
+        self.assertEqual(self.turn(1000), {})
 
     def test_a_difference_is_told_once(self):
         fd.live = lambda: [term("gi-b", front=True), term("jordys-own")]
