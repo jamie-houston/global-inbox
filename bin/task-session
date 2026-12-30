@@ -5184,7 +5184,7 @@ def private_caller():
 
 def topic_line_of(ident, do, line=None, private=False, **more):
     e = {"ev": "topic", "id": line or uuid.uuid4().hex[:12], "topic": ident, "do": do, "at": time.time(), **{k: v for k, v in more.items() if v is not None},
-         **({"by": own_id()} if own_id() and do in ("new", "describe", "blocked", "result") else {})}  # whose words they are: it may turn private later
+         **({"by": own_id()} if own_id() and do in ("new", "describe", "blocked", "result", "item") else {})}  # whose words they are: it may turn private later
     return {**e, "private": True} if private or private_rules.names_private(e) else e
 
 

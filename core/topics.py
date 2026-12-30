@@ -76,7 +76,7 @@ def fold(lines):
             elif there:
                 there["private"] = there["private"] or bool(e.get("private"))
             else:
-                t["items"].append({"ref": e["ref"], "private": bool(e.get("private"))})
+                t["items"].append({"ref": e["ref"], "private": bool(e.get("private")), "by": e.get("by")})
         if do in ("for", "made") and e.get("todo"):
             if e["todo"] not in t["tasks"]:
                 t["tasks"].append(e["todo"])
@@ -850,7 +850,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             "cards": [{"id": c["id"], "private": bool(c.get("private") or cover(c, "x") != "x"), **({"waits_for_reply": True} if c.get("owed") else {})} for c in t["cards"]],
             "sessions": [{"id": e["sid"], "name": seen(t, called(e), "a private session"), "role": e.get("role"), "state": e["state"],
                           "step": next((s["n"] for s in t["steps"] if s["id"] == e.get("step")), None)} for e in reversed(t["sessions"])]})
-        shown = [{k: v for k, v in i.items() if v} for i in t["items"] if cover({"private": t["private"] or i["private"]}, "x") == "x"]
+        shown = [{k: v for k, v in i.items() if v and k != "by"} for i in t["items"] if cover({"private": t["private"] or i["private"], "by": i["by"]}, "x") == "x"]
         if shown:  # their ids: whoever draws them asks for the rest on the person's own machine
             project(label)["topics"][-1]["items"] = shown
         if state == "done":

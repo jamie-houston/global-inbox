@@ -1,6 +1,7 @@
 """A link and a review for topics. What the phone is sent of a topic's links, and a topic made for a review
 (`topic new --kind review`): its one step is Review, so Start opens a review session and never a build. On a made-up vault and clock."""
 import json
+import os
 import unittest
 from unittest import mock
 
@@ -85,6 +86,36 @@ class Links(base.Buttons):
         self.assertIn("github:owner/open#1", got)
         for ref in ("owner/hidden", "owner/secret"):
             self.assertNotIn(ref, got)
+
+    def test_one_that_a_session_hung_goes_when_that_session_turns_private(self):
+        self.later(1)
+        ts.topic_new("audit: look over the change", self.label)
+        with mock.patch.object(ts, "own_id", lambda: A):
+            ts.topic_log("item", "audit", ref="github:owner/turned#4")
+        ts.topic_log("item", "audit", ref="github:owner/open#1")
+        self.assertIn("owner/turned#4", self.to_phone())
+        with mock.patch.object(ts, "labelled", lambda: {A: {"private": True}}):
+            got = self.to_phone()
+        self.assertNotIn("owner/turned", got)
+        self.assertIn("github:owner/open#1", got)
+
+    def test_a_review_topic_is_done_once_its_review_leaves_nothing(self):
+        self.later(1)
+        ts.topic_new("audit: look over the change", self.label, "review")
+        state = lambda: next(t["state"] for p in ts.glance()["projects"] for t in p["topics"] if t["name"] == "audit")
+        for left, then in (("one thing", False), ("nothing", True)):
+            self.begins(A, kind="review", topic="audit")
+            self.later(1)
+            with mock.patch.object(ts, "own_id", lambda: A):
+                os.environ["CLAUDE_CODE_SESSION_ID"] = A
+                try:
+                    ts.report("looked", result="It was looked over", left=left)
+                finally:
+                    del os.environ["CLAUDE_CODE_SESSION_ID"]
+            self.ends()
+            self.later(1)
+            ts.look()
+            self.assertEqual(state() == "done", then, state())
 
 
 if __name__ == "__main__":
