@@ -24,9 +24,10 @@ function number(view, key) {
   if (key === "sessions") return String(pick.sessions(view, view.allSessions.groups).find((g) => g.rows[0].state === "waits")?.rows.length || "");
   if (!view.data) return "";
   const p = view.picked;
-  if (key === "topics" && !p) return lib.needsLabel(view.data).replace(/^0$/, "");
-  const all = p ? lib.perDraw("rail.needs", () => lib.needsByLine(view.data, view.topics.data, { gone: (l) => view.gone(l) })).get(p) ?? [] : lib.needs(view.data);
-  return String((key === "tasks" ? all.filter((l) => l.kind === "task") : all).length || "");
+  const all = lib.perDraw("rail.needs", () => (p ? lib.needsByLine(view.data, view.topics.data, { gone: (l) => view.gone(l) }).get(p) ?? [] : lib.needs(view.data))); // once for both buttons
+  const n = key === "tasks" ? all.filter((l) => l.kind === "task").length : all.length;
+  const short = key === "topics" && !p && Object.keys(view.data.failed ?? {}).length; // as the word: a list that didn't load
+  return n || short ? `${n}${short ? "?" : ""}` : "";
 }
 
 /** What was open under a button, in Details again; one that is gone or answered opens nothing. */
