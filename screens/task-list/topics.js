@@ -8,6 +8,7 @@ import { v_flex, h_flex, Input, ScrollHandle, TextView } from "gpui-base";
 import { EVERY, itemsView, kept, pressArgs, pressSaid } from "./items.js";
 import { exec, home, theme } from "herdr";
 import * as lib from "./lib.js";
+import * as pick from "./pick.js";
 import { bubble, freshLine, note } from "./talks.js";
 
 const LIT = 2000; // ms that the new thing gone to stands out
@@ -62,7 +63,7 @@ export class Topics {
     if (this.trail.length) return this.stepBack(cx);
     if (this.open === lib.JOBS) { this.open = null; this.inside = false; }
     else if (this.open) { this.look(this.open, cx); this.open = null; }
-    else { this.lookOn(this.proj, cx); this.inside = false; }
+    else { this.lookOn(this.proj, cx); this.inside = false; if (this.view.picked) this.proj = null; } // "‹ Projects" ends a pick
     this.view.notice = null;
     this.view.save();
     cx.notify();
@@ -397,7 +398,7 @@ export class Topics {
     if (!view.narrow) return root.child(body.child(this.left(side)).child(this.right(side)));
     if (!this.inside) return root.child(body.child(this.left(side)));
     const under = this.opened && side.rows[this.key(side)];
-    return root.child(view.backBar(this.trail.length ? `‹ ${this.placeName(this.trail.at(-1))}` : under ? `‹ ${under.name}` : this.opened === lib.JOBS ? "‹ Projects" : "‹ Back", (cx) => this.back(cx))).child(body.child(this.right(side)));
+    return root.child(view.backBar(this.trail.length ? `‹ ${this.placeName(this.trail.at(-1))}` : under ? `‹ ${under.name}` : view.picked && !this.open ? "‹ Projects" : this.opened === lib.JOBS ? "‹ Projects" : "‹ Back", (cx) => this.back(cx))).child(body.child(this.right(side)));
   }
 
   head(box, words) {
@@ -946,8 +947,8 @@ export class Topics {
     const t = theme(), view = this.view, box = v_flex().id("all-sessions").flex_1().min_h(0).w_full().overflow_y_scrollbar().pb(10);
     const words = (text) => div().px(10).py(6).text_size(12.5).text_color(t.dim).child(text);
     if (!this.data) return root.child(box.child(words(this.error ? "" : "Loading…")));
-    const { groups } = view.allSessions;
-    if (!groups.length) box.child(words("No session is open."));
+    const groups = pick.sessions(view, view.allSessions.groups);
+    if (!groups.length) box.child(words(view.picked ? "No session of this project is open." : "No session is open."));
     for (const g of groups) {
       this.head(box, g.name);
       for (const e of g.rows) {

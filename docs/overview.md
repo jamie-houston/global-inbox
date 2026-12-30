@@ -44,6 +44,8 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 **Which sessions are open?** **Edit views** has **All live sessions: Off or On**. On puts **Sessions** on top, after Projects, with the number that waits for you. Every open session is there once: those that wait for you, those at work, then the idle ones, in each the longest first. Each has its project, its topic and **Go to session**. A private one says no more than on its project's page. **Off** takes it away again.
 
+**One project at a time?** **Edit views** has **Pick a project once: Off or On**. On puts **All projects ▾** under the words: pick one there, or press it in the list, and Projects, Sessions and Messages show only that project until **✕** or **‹ Projects**. A red line says how much waits for you elsewhere; press it to see everything again. Mail belongs to no project, and Search looks everywhere. **Off** takes it away.
+
 ![Every open session in one list, those that wait first](pictures/overview-sessions.png)
 
 Six are there from the start:

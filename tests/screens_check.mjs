@@ -487,6 +487,13 @@ const listed = (n, more = {}) => ({ word: "sessions", sessions: true, data: { ..
 Object.assign(scenarios, { sessions: listed(5), "sessions-narrow": listed(5, { narrow: true, column: true }), "sessions-many": listed(200), "sessions-cards": listed(40, { cards: true }),
   "sessions-none": listed(0, { data: real }), "sessions-loading": listed(0, { topics: {} }), "sessions-unread": listed(0, { topics: { error: away } }) });
 
+// Pick a project once, its switch on: each list under a pick, the drop-down open, narrow, and Edit views
+const pick = (s, more = {}) => ({ ...s, pickOne: true, topics: { data: topics, ...s.topics, proj: "bandroom" }, ...more });
+Object.assign(scenarios, { "pick-none": { ...scenarios["full-all"], pickOne: true }, "pick-project": pick(scenarios["full-project-tasks"]),
+  "pick-open": pick(scenarios["full-project-tasks"], { choosingPick: true }), "pick-narrow": pick(scenarios["full-project-tasks"], { narrow: true, column: true }),
+  "pick-sessions": pick(listed(40)), "pick-sessions-cards": pick(listed(40, { cards: true })), "pick-messages": pick(scenarios["messages-asked"]),
+  "pick-mail": pick({ ...scenarios["full-all"], word: "mail" }), "pick-shape-edit": { ...scenarios["shape-edit"], pickOne: true } });
+
 let failed = 0;
 const check = async ([name, state]) => {
   if (name.startsWith("view-details-")) {
