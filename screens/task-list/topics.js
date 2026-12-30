@@ -5,8 +5,8 @@
 // Herdr keeps with the view.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, ScrollHandle, TextView } from "gpui-base";
-import { EVERY, itemsView, kept } from "./items.js";
-import { exec, theme } from "herdr";
+import { EVERY, itemsView, kept, pressArgs, pressSaid } from "./items.js";
+import { exec, home, theme } from "herdr";
 import * as lib from "./lib.js";
 import { bubble, freshLine, note } from "./talks.js";
 
@@ -45,6 +45,8 @@ export class Topics {
     this.decided = new Map(); // a Decisions page's name -> {raw, got, error}: what was read of the project's decisions.md
     this.reads = new Set(); // the pages whose file is being read
     this.items = new Map(); // a topic's name -> {ids, at, got, error}: what was read of the issues and pull requests on it
+    this.pressed = new Map(); // an item's id -> {busy} while its press is on its way, then what came of it (`pressSaid`)
+    this.stale = new Set(); // keys of `reads`: something was changed there, so it is read once more
     this.page = ScrollHandle.new(); // where the right side is scrolled to
     this.deep = ScrollHandle.new(); // narrow: a topic's own, so its project's page keeps its place under it
     this.sideScroll = ScrollHandle.new(); // and the left side's, for when a page takes its place
@@ -122,7 +124,8 @@ export class Topics {
   }
 
   /** A made-up state for `herdr-app check`. */
-  apply(s) { Object.assign(this, s, s.folds && { folds: new Set(s.folds) }, s.decided && { decided: new Map(Object.entries(s.decided)) }); }
+  apply(s) { Object.assign(this, s, s.folds && { folds: new Set(s.folds) }, s.decided && { decided: new Map(Object.entries(s.decided)) },
+    s.items && { items: new Map(Object.entries(s.items)) }, s.pressed && { pressed: new Map(Object.entries(s.pressed)) }); }
 
   /** The left side, as `lib.leftSide` lays it out. */
   side() { // asked many times in one draw, by each line that wants to know which project is picked
@@ -969,7 +972,8 @@ export class Topics {
   readItems(cx, force = false) {
     const pick = this.view.sought ? this.view.pick : null, name = pick?.startsWith("p:") ? pick.slice(2) : this.open;
     const ids = JSON.stringify((lib.topicOf(this.data, name)?.items ?? []).map((i) => i.ref)), was = this.items.get(name), key = `items:${name}`;
-    if (ids === "[]" || this.reads.has(key) || (!force && was?.ids === ids && Date.now() - was.at < EVERY)) return;
+    if (ids === "[]" || this.reads.has(key) || (!force && !this.stale.has(key) && was?.ids === ids && Date.now() - was.at < EVERY)) return;
+    force = this.stale.delete(key) || force;
     this.reads.add(key);
     const at = Date.now();
     cx.spawn(async (cx) => {
@@ -983,6 +987,22 @@ export class Topics {
       }
       this.reads.delete(key);
       this.items.set(name, next);
+      cx.notify();
+      if (this.stale.has(key)) this.readItems(cx); // a press came while this one was on its way
+    });
+  }
+
+  /** Close or reopen an issue, or undo that. Sent once; then the topic's items are read again, whatever came of it. */
+  pressItem(name, press, cx) {
+    if (this.pressed.get(press.ref)?.busy) return;
+    this.pressed.set(press.ref, { busy: press.what === "done" ? "Closing…" : "Reopening…" });
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await exec(`${home()}/.local/bin/items`, pressArgs(press, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`), { timeout: 150000 }).catch(() => undefined);
+      const got = pressSaid(press, r);
+      this.pressed.set(press.ref, { ...got, words: lib.plain(got.words) });
+      this.stale.add(`items:${name}`);
+      this.readItems(cx);
       cx.notify();
     });
   }
@@ -1001,7 +1021,16 @@ export class Topics {
       if (x.id || x.when) line.child(div().min_w(0).text_size(12).text_color(t.dim).child([x.id, x.when].filter(Boolean).join(" · ")));
       // a card, with no button: not a private one, nor one that is done or gone
       if (this.view.asCards && x.open) line.mx(6).my(3).py(6).border(1).border_color(t.border).rounded(8);
-      box.child(x.url ? line.cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => cx.spawn(async () => { await exec("open", [x.url]); })) : line);
+      const row = x.url ? line.cursor_pointer().hover((s) => s.bg(t.raised)).on_click((_e, cx) => cx.spawn(async () => { await exec("open", [x.url]); })) : line;
+      const done = this.pressed.get(x.ref), press = !done?.busy && x.press;
+      // beside the line and not in it, so a press doesn't also open the page
+      box.child(press || done?.busy ? h_flex().w_full().min_w(0).items_center().gap(6).pr(10).child(div().flex_1().min_w(0).child(row))
+        .child(press ? this.view.button(`item-press-${x.ref}`, press.label, (cx) => this.pressItem(name, { ref: x.ref, ...press }, cx)) : div().flex_none().text_size(12).text_color(t.dim).child(done.busy)) : row);
+      if (done?.words) {
+        const note = h_flex().w_full().min_w(0).flex_wrap().items_center().gap(8).px(10).pb(4).child(div().min_w(0).text_size(12).text_color(done.bad ? t.blocked : t.muted).child(done.words));
+        if (done.undo) note.child(this.view.button(`item-undo-${x.ref}`, "Undo", (cx) => this.pressItem(name, { ...done.undo }, cx)));
+        box.child(note);
+      }
     }
   }
 

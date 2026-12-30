@@ -99,6 +99,9 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
   `items try NAME` tries it. Without it nothing is asked anywhere. Not on the server.
 - `sources/local` is one of them: your own tasks in a file on this computer, for whoever has no task app. The top of that file has the lines for the settings, and
   `items --help` the commands. It needs no `keep`, as its file is on this disk already.
+- `sources/github` is another: issues and pull requests, through your own `gh`. An issue can be closed and opened again, on its topic's page or with
+  `items done` and `items reopen`; a pull request can't be changed, and nothing there is merged, approved or commented on. `"read_only": true` on the
+  source in the settings turns closing and reopening off.
 - `"tasks": "local"`: Overview's task list is that file, on a Mac without a server. For this the source needs `"keep": true`, as Overview keeps a copy of the list for when
   it can't be read (readable by you alone; `items forget` takes the task out of it too), and level `personal` or `open`. With a server or a `store` the setting isn't followed, and `task-session board` says so. Way back: take the line out;
   the tasks stay in their file.

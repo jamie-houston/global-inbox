@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """github: the source for issues and pull requests, by the contract in core/sources.py. Its list: pull requests that wait for your review (or your team's), your own
 open ones, and issues given to you, without archived repos, as github.com/pulls and /issues have them. It asks through `gh`, as whoever is signed in there,
-so it has no key of its own. All of the list is one question, which costs 1 of the 5000 points an hour. It only reads: there is nothing here that could change
-something at GitHub, and a test holds it to that.
+so it has no key of its own. All of the list is one question, which costs 1 of the 5000 points an hour. It changes one thing only, when its user says so:
+`done` closes an issue and `reopen` opens it again. It never merges, approves or comments, there is nothing here that could, and a test holds it to that.
+A pull request can't be changed. With `"read_only": true` in the settings entry nothing can.
 An id is NAME:owner/repo#number in small letters, as GitHub takes either spelling; an issue and a pull request share their numbers."""
+import contextlib
+import fcntl
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 from urllib.parse import urlsplit
 
 SOURCE = os.environ.get("SOURCE") or "github"
@@ -18,7 +23,12 @@ PR = f"... on PullRequest {{ {BOTH} isDraft reviewDecision %s }}"
 ISSUE = f"... on Issue {{ {BOTH} stateReason %s }}"
 SEARCHES = {"asked": "is:pr is:open archived:false review-requested:@me", "mine": "is:pr is:open archived:false author:@me", "given": "is:issue is:open archived:false assignee:@me"}
 LIST = "query { " + " ".join(f'{name}: search(query: "{words}", type: ISSUE, first: {MOST}) {{ issueCount nodes {{ {PR % ""} {ISSUE % ""} }} }}' for name, words in SEARCHES.items()) + " }"
-ONE = f"issueOrPullRequest(number: $k%d) {{ {PR % 'body viewerLatestReviewRequest { id }'} {ISSUE % 'body assignees(first: 20) { nodes { login } }'} }}"
+ONE = f"issueOrPullRequest(number: $k%d) {{ {PR % 'body viewerLatestReviewRequest { id }'} {ISSUE % 'id body assignees(first: 20) { nodes { login } }'} }}"
+CLOSE = f"mutation($id: ID!, $reason: IssueClosedStateReason!) {{ closeIssue(input: {{issueId: $id, stateReason: $reason}}) {{ issue {{ {BOTH} stateReason }} }} }}"
+REOPEN = f"mutation($id: ID!) {{ reopenIssue(input: {{issueId: $id}}) {{ issue {{ {BOTH} stateReason }} }} }}"
+CAN = {"done": None, "reopen": None}
+PRESSED = 86400  # seconds that a press is known again
+OTHERS = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CURSOR_AGENT", "ANTIGRAVITY_CONVERSATION_ID", "GI_JOB")  # `items` passes none of these on
 OWNER, REPO, NUMBER = r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}", r"[A-Za-z0-9._-]{1,100}", r"[1-9][0-9]{0,8}"  # a number that GitHub's own kind of number holds
 DECISIONS = {"APPROVED": ("open", "me", "Approved", "can be merged"), "CHANGES_REQUESTED": ("open", "me", "Changes requested", "a reviewer asks for changes"),
              "REVIEW_REQUIRED": ("waiting", "other", "Review required", "waits for a review")}
@@ -29,15 +39,22 @@ def ends(code, why):
     sys.exit(code)
 
 
-def ask(query, variables=None):
+def post(query, variables, seconds=None):
+    """The one way to GitHub: what `gh` ended with, and the head and body of what it got."""
+    r = subprocess.run(["gh", "api", "graphql", "--include", "--input", "-"], input=json.dumps({"query": query, "variables": variables or {}}), capture_output=True, text=True,
+                       encoding="utf-8", timeout=seconds, env={**os.environ, "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1", "NO_COLOR": "1"})
+    head, _, body = r.stdout.replace("\r\n", "\n").partition("\n\n")
+    return r, re.match(r"HTTP/[\d.]+ (\d{3})", head), body
+
+
+def ask(query, variables=None, seconds=None):
     """(what GitHub gave, what it said went wrong)"""
     try:
-        r = subprocess.run(["gh", "api", "graphql", "--include", "--input", "-"], input=json.dumps({"query": query, "variables": variables or {}}), capture_output=True, text=True,
-                           encoding="utf-8", env={**os.environ, "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1", "NO_COLOR": "1"})
+        r, status, body = post(query, variables, seconds)
     except OSError:
         ends(1, "there is no `gh` on PATH")
-    head, _, body = r.stdout.replace("\r\n", "\n").partition("\n\n")
-    status = re.match(r"HTTP/[\d.]+ (\d{3})", head)
+    except subprocess.TimeoutExpired:
+        ends(3, "no answer from GitHub")
     if not status:  # it never got an answer
         ends(4 if r.returncode == 4 else 3, r.stderr.strip() or f"gh ended with {r.returncode}")
     if status[1] != "200":  # 403 and 429 are its limits
@@ -77,11 +94,11 @@ def item(node, asked=False, given=False, text=False):
             turn, why = "me", "given to you"
     return {"ref": f"{SOURCE}:{node['repository']['nameWithOwner'].lower()}#{node['number']}", "kind": "pr" if pr else "issue", "title": node["title"], "url": node["url"],
             "origin": "me" if node["viewerDidAuthor"] else "other", "from": (node.get("author") or {}).get("login"), "state": state, "says": says, "turn": turn, "why": why,
-            "changed": node["updatedAt"], "version": node["updatedAt"], "can": {}, **({"text": node.get("body") or ""} if text else {})}
+            "changed": node["updatedAt"], "version": node["updatedAt"], "can": {} if pr else {"reopen" if state == "done" else "done": None}, **({"text": node.get("body") or ""} if text else {})}
 
 
 def about():
-    return {"kinds": ["pr", "issue"], "can": {}, "every": 5, "needs": ["gh"]}
+    return {"kinds": ["pr", "issue"], "can": CAN, "every": 5, "needs": ["gh"]}
 
 
 def list_():
@@ -99,25 +116,151 @@ def list_():
     return {"complete": complete, "items": list(out.values())}
 
 
-def read(*refs):
-    parts = [re.fullmatch(rf"{re.escape(SOURCE)}:({OWNER})/({REPO})#({NUMBER})", ref) for ref in refs]
-    known = {n: m for n, m in enumerate(parts) if m}
+def parsed(ref):
+    return re.fullmatch(rf"{re.escape(SOURCE)}:({OWNER})/({REPO})#({NUMBER})", ref)
+
+
+def nodes(refs, seconds=None):
+    """(what GitHub has under each of these ids, or None; who asks)"""
+    known = {n: m for n, m in enumerate(map(parsed, refs)) if m}
     data, errors = {}, []
     if known:
         what = "viewer { login } " + " ".join(f"r{n}: repository(owner: $o{n}, name: $n{n}) {{ {ONE % n} }}" for n in known)
         needs = ", ".join(f"$o{n}: String!, $n{n}: String!, $k{n}: Int!" for n in known)
-        data, errors = ask(f"query({needs}) {{ {what} }}", {k: v for n, m in known.items() for k, v in ((f"o{n}", m[1]), (f"n{n}", m[2]), (f"k{n}", int(m[3])))})
+        data, errors = ask(f"query({needs}) {{ {what} }}", {k: v for n, m in known.items() for k, v in ((f"o{n}", m[1]), (f"n{n}", m[2]), (f"k{n}", int(m[3])))}, seconds)
     if known and not data.get("viewer") or {e.get("type") for e in errors} - {"NOT_FOUND", "FORBIDDEN"}:  # it knows who asks: then one it refuses isn't visible to them
         stop(errors)
-    me, out = ((data.get("viewer") or {}).get("login") or "").lower(), []
-    for n, ref in enumerate(refs):
-        node = (data.get(f"r{n}") or {}).get("issueOrPullRequest")
+    return [(data.get(f"r{n}") or {}).get("issueOrPullRequest") for n in range(len(refs))], ((data.get("viewer") or {}).get("login") or "").lower()
+
+
+def read(*refs):
+    found, me = nodes(refs)
+    out = []
+    for ref, node in zip(refs, found):
         if not node:
-            out.append({"ref": ref.lower() if n in known else ref, "kind": "issue", "title": None, "state": "gone"})
+            out.append({"ref": ref.lower() if parsed(ref) else ref, "kind": "issue", "title": None, "state": "gone"})
             continue
         given = me in {(a or {}).get("login", "").lower() for a in (node.get("assignees") or {}).get("nodes") or []}
         out.append(item(node, asked=bool(node.get("viewerLatestReviewRequest")), given=given, text=True))
     return out
+
+
+@contextlib.contextmanager
+def presses():
+    """({id of a press: {"at", "on", "undo"}}, save). One at a time, so that two of one press send once. It holds no name of a repo and no words."""
+    folder = os.path.expanduser("~/.local/state/gi/presses")
+    path = f"{folder}/{SOURCE}.json"
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        lock = os.open(folder, os.O_RDONLY)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(path, encoding="utf-8") as f:
+                kept = {k: v for k, v in json.load(f).items() if time.time() - v["at"] < PRESSED}
+        except FileNotFoundError:
+            kept = {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        ends(5, "the file of the presses doesn't read")
+
+    def save():
+        try:
+            with open(f"{path}.new", "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+                json.dump(kept, f)
+            os.replace(f"{path}.new", path)
+        except OSError:
+            ends(5, "the file of the presses couldn't be written")
+    try:
+        yield kept, save
+    finally:
+        os.close(lock)
+
+
+def said(outcome, why=None, node=None, undo=None):
+    return {"outcome": outcome, "why": why, "item": node and item(node), "undo": undo}
+
+
+def change(ref, what):
+    """Close an issue, or open it again. It is read first: nothing is sent for one that changed, isn't an issue or is so already. An answer that
+    doesn't say what happened ends with 1, which the core calls unsure; 3 and 4 say that surely nothing was done."""
+    if any(os.environ.get(k) for k in OTHERS):
+        ends(2, "a session changes something only through `items`")
+    if what not in CAN:
+        ends(2, "can't do that")
+    given = json.load(sys.stdin)
+    value, version, press = (given.get(k) for k in ("value", "version", "press"))
+    if not parsed(ref):
+        return said("not possible", "it isn't the id of an issue")
+    if value is not None and not (what == "done" and value == {"reason": "not planned"}):
+        return said("not possible", "`done` takes no value but the reason `not planned`, and `reopen` none")
+    with presses() as (kept, save):
+        on = hashlib.sha256(f"{ref.lower()} {what}".encode()).hexdigest()
+        before = kept.get(press)
+        try:
+            node = nodes([ref], 10)[0][0]
+        except SystemExit as e:  # nothing was sent by this one; by an earlier one of the same press it may have been
+            if before:
+                raise SystemExit(1) from None
+            raise SystemExit(3 if e.code == 1 else e.code) from None
+        target = "CLOSED" if what == "done" else "OPEN"
+        if before:  # it came twice: nothing is sent again, whatever came of the first
+            if before["on"] != on:
+                return said("not possible", "that press was another change")
+            if not node or node["state"] != target:
+                ends(1, "it isn't known what came of this press")
+            return said("done", "it was done already, by the same press", node, before["undo"])
+        if not node:
+            return said("not possible", "it isn't there, or isn't visible to you")
+        if node["__typename"] != "Issue":
+            return said("not possible", "only an issue can be closed or opened here")
+        if version is not None and version != node["updatedAt"]:
+            return said("changed meanwhile", node=node)
+        if node["state"] == target:
+            return said("done", "it was so already", node)
+        was = {"reason": "not planned"} if what == "reopen" and node.get("stateReason") == "NOT_PLANNED" else None
+        kept[press] = {"at": time.time(), "on": on, "undo": None}
+        save()  # before it is sent: a program that is stopped half way must not send it twice
+
+        def unsent(code, why):
+            del kept[press]
+            save()
+            ends(code, why)
+        variables = {"id": node["id"], **({"reason": "NOT_PLANNED" if value else "COMPLETED"} if what == "done" else {})}
+        try:
+            r, status, body = post(CLOSE if what == "done" else REOPEN, variables, 15)
+        except OSError:
+            unsent(3, "there is no `gh` on PATH")
+        except subprocess.TimeoutExpired:
+            ends(1, "no answer from GitHub")
+        if not status:
+            ends(1, "no answer from GitHub")
+        if status[1] == "401":
+            unsent(4, "GitHub answered 401")
+        if status[1] in ("403", "429"):
+            unsent(3, f"GitHub answered {status[1]}")
+        if status[1] != "200":
+            ends(1, f"GitHub answered {status[1]}")
+        try:
+            got = json.loads(body)
+            after = ((got.get("data") or {}).get("closeIssue" if what == "done" else "reopenIssue") or {}).get("issue")
+            kinds = {e.get("type") for e in got.get("errors") or []}
+        except (ValueError, AttributeError, TypeError):
+            ends(1, "GitHub's answer doesn't read")
+        if not after:
+            if "RATE_LIMITED" in kinds:
+                unsent(3, "the hour's points are used up")
+            if kinds and kinds <= {"FORBIDDEN", "INSUFFICIENT_SCOPES", "NOT_FOUND", "UNPROCESSABLE"}:
+                del kept[press]
+                save()
+                return said("not possible", "GitHub refused it: " + ", ".join(sorted(kinds)))
+            ends(1, "GitHub didn't say what it did")
+        if after["state"] != target:
+            ends(1, "GitHub gave the issue as it was")
+        undo = None if what == "reopen" and node.get("stateReason") == "DUPLICATE" else {  # of which one it was a duplicate isn't known here, so it can't be put back
+            "what": "reopen" if what == "done" else "done", "value": was, "version": after["updatedAt"]}
+        kept[press]["undo"] = undo
+        with contextlib.suppress(SystemExit):  # it is done, also when that can't be written down: the press itself was, before it was sent
+            save()
+        return said("done", node=after, undo=undo)
 
 
 def ref_of(url):
@@ -130,7 +273,7 @@ def ref_of(url):
     return f"{SOURCE}:{m[1]}/{m[2]}#{m[3]}".lower() if m and parts.scheme in ("http", "https") and host in ("github.com", "www.github.com") else None
 
 
-CALLS = {"about": (about, 0), "list": (list_, 0), "read": (read, None), "ref-of": (ref_of, 1)}
+CALLS = {"about": (about, 0), "list": (list_, 0), "read": (read, None), "ref-of": (ref_of, 1), "change": (change, 2)}
 call, takes = CALLS.get(sys.argv[1] if len(sys.argv) > 1 else "", (None, 0))
 if not call or takes is not None and len(sys.argv) - 2 != takes:
     ends(2, f"knows {', '.join(CALLS)}")

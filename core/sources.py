@@ -3,7 +3,8 @@
 `run`: without `~` or `/` in front it is in this repo. `level`: who may read it (core/items.py), private without one. `every`: minutes between readings.
 `keep`: a personal one may have a copy in a file; an open one always has, a private one never. `env`: variables it gets besides HOME, PATH, LANG and SOURCE,
 its own name here. The name is the front of every id, so it stays as it is once used.
-`sessions`: what a session may change there when its user asked for it: `add`, `done` or both. Nothing without it, and never anything else.
+`read_only`: nothing is changed there, whatever the program could do.
+`sessions`: what a session may change there when its user asked for it: `add`, `done` or both. Nothing without it, never anything else, and only tasks: no issue.
 
 The calls, each a start of the program that prints JSON:
   about          {"kinds": […], "can": {…}, "every": minutes, "level": a stricter one, "needs": [programs it runs]}: the last three only if it wants them
@@ -59,6 +60,7 @@ class Source:
         self.run = run if os.path.isabs(run) else os.path.normpath(f"{ROOT}/{run}")
         self.every, self.keep, self.env = given.get("every"), given.get("keep") is True, given.get("env") or []
         self.sessions = given.get("sessions") or []
+        self.read_only = given.get("read_only") is True
 
 
 class Reading:
@@ -94,6 +96,8 @@ def wrong(name, given):
         return "`every` isn't a number of minutes"
     if given.get("keep") not in (None, True, False):
         return "`keep` is true or false"
+    if given.get("read_only") not in (None, True, False):
+        return "`read_only` is true or false"
     if not isinstance(given.get("env") or [], list) or not all(isinstance(v, str) for v in given.get("env") or []):
         return "`env` isn't a list of names"
     if not isinstance(given.get("sessions") or [], list) or not all(v in SESSIONS for v in given.get("sessions") or []):
@@ -231,7 +235,7 @@ def about(source, **k):
     for n in needs:
         if not shutil.which(n, path=paths()):
             raise Failed(f"the program `{n}` wasn't found. Install it, or if you have it, put a link to it in ~/.local/bin")
-    return {**got, "level": items.strictest(source.level, *([got["level"]] if got.get("level") is not None else []))}
+    return {**got, **({"can": {}} if source.read_only else {}), "level": items.strictest(source.level, *([got["level"]] if got.get("level") is not None else []))}
 
 
 def taken(raw, source, level, call, text=False):

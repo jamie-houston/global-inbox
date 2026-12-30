@@ -22,6 +22,31 @@ export function kept(got, before) {
   return { ...got, items: got.items.map((i) => (i.seen ? i : old.get(i.ref) ?? i)) };
 }
 
+/** What the line of an issue can be pressed to do, or nothing: only an issue, and only what its source says may be done now. */
+function pressOf(i) {
+  const what = i.kind === "issue" && i.state !== "gone" && ["done", "reopen"].find((w) => Object.hasOwn(i.can ?? {}, w));
+  return what ? { what, label: what === "done" ? "Close" : "Reopen", version: i.version } : undefined;
+}
+
+/** What `items` is called with for a press. `id`: of the press, so that the same one twice is done once. None of the issue's words goes along. */
+export function pressArgs({ ref, what, value, version }, id) {
+  return [what, ref, ...(value?.reason ? [`reason=${value.reason}`] : []), ...(version ? [`--version=${version}`] : []), `--press=${id}`, "--json"];
+}
+
+const UNSURE = "It isn't known whether this was done. The line shows what was read since; nothing is sent again by itself.";
+const NOTHING = { "changed meanwhile": "it changed since this page read it. It is read again: look, and press again", "surely not sent": "it couldn't be reached" };
+
+/** What to say under the line after a press, from what `items` gave: {words, bad, undo}. */
+export function pressSaid(press, r) {
+  let got = null;
+  try { got = JSON.parse(r.stdout); } catch { /* it gave no answer of its own */ }
+  if (got?.outcome === "done") return { words: press.what === "done" ? "Closed." : "Reopened.", bad: false, undo: got.undo ? { ref: press.ref, ...got.undo } : undefined };
+  const other = got?.outcome === "surely not sent" && got.why && got.why !== "not reachable" ? got.why : ""; // such as "not signed in"
+  if (got && got.outcome !== "unsure") return { words: `Nothing was changed: ${other || (NOTHING[got.outcome] ?? got.why ?? "it can't be done")}.`, bad: true };
+  const own = String(r?.stderr ?? "").trim(); // `items` stopped before it sent anything
+  return { words: !got && own.startsWith("Nothing was changed") ? own.split("\n")[0] : UNSURE, bad: true };
+}
+
 /** The list as it is drawn: null without items. `held`: the topic's ids; `got`: what was last read; `error`: why the command itself failed. */
 export function itemsView(held, { got, error } = {}, now = Date.now()) {
   if (!held?.length) return null;
@@ -33,7 +58,8 @@ export function itemsView(held, { got, error } = {}, now = Date.now()) {
     if (!i.seen) return { ref: i.ref, title: id, says: "", id: "", url, dot: "grey", when: "" };
     const gone = i.state === "gone", turn = TURNS[i.turn];
     const open = !gone && i.state !== "done" && !i.private && !held.find((h) => h.ref === i.ref)?.private;
-    return { ref: i.ref, ...(open && { open }), title: short(i.title || id), says: short([gone ? "Gone, or no longer visible to you" : i.says || i.state, [turn, i.why].filter(Boolean).join(": ")].filter(Boolean).join(" · ")),
+    const press = pressOf(i);
+    return { ref: i.ref, ...(open && { open }), ...(press && { press }), title: short(i.title || id), says: short([gone ? "Gone, or no longer visible to you" : i.says || i.state, [turn, i.why].filter(Boolean).join(": ")].filter(Boolean).join(" · ")),
       id: gone ? "" : `${KINDS[i.kind] ?? i.kind} ${id}`, url, dot: i.turn === "me" ? "red" : i.state === "done" || gone ? "ring" : "grey", when: one ? "" : when(i.seen) };
   });
   const notes = error ? [`These can't be read now: ${error}`] : (got?.problems ?? []).map((p) => `${p.source} can't be read now: ${p.why}.${rows.some((r) => r.says) ? " This is how it was." : ""}`);

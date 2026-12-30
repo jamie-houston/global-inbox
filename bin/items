@@ -11,6 +11,11 @@ Only for a source that keeps your own tasks, such as `sources/local`:
   items change REF FIELD=VALUE...      FIELD= with nothing behind it takes that away
   items forget REF                     out of the list and out of its daily copies, for good
   items restore FILE                   a daily copy back, only into an empty list
+
+For issues, such as at `sources/github`; never a pull request, and `"read_only": true` on the source turns it off:
+  items done REF                       the issue is closed (reason=not planned: as not planned)
+  items reopen REF                     a closed issue is open again
+
 You do these at a terminal. A Claude session can only add and finish, when you asked it to and `sessions` in the settings allows it; any other agent nothing.
 
 A source: core/sources.py says how one is named in the settings and what its program answers. Without `sources` there nothing runs.
@@ -230,7 +235,7 @@ def try_(a, found, told):
 MAY_NOT = ("Nothing was changed. The user does this, in a terminal of their own whose output goes nowhere else. A Claude session may only add and finish, "
            "where `sessions` in the settings allows it; another agent nothing")
 NUMBERS, LISTS = ("priority", "minutes"), ("about", "made_from")
-SAID = {"add": "Added", "done": "Finished", "change": "Changed", "forget": "Forgotten", "restore": "Restored"}
+SAID = {"add": "Added", "done": "Finished", "reopen": "Reopened", "change": "Changed", "forget": "Forgotten", "restore": "Restored"}
 
 
 def rules():
@@ -295,8 +300,13 @@ def change(a, found, told):
             sys.exit(f"Nothing was changed: {e}")
         if seen.state == "gone" or seen.out(place) is None or "state" not in seen.out(place):
             sys.exit("Nothing was changed: there is no such item, or it isn't shown to you")
-    value = {"add": lambda: {**values(a.fields), "title": a.title}, "change": lambda: values(a.fields), "restore": lambda: os.path.abspath(a.file)}.get(what, lambda: None)()
-    outcome, why, item, undo = sources.change(source, says, ref, what, value, getattr(a, "version", None), aloud=place == "screen")
+        if seen.kind != "task":  # `sessions` is about the user's own tasks: an issue is closed by the user alone
+            sys.exit(MAY_NOT)
+    value = {"add": lambda: {**values(a.fields), "title": a.title}, "change": lambda: values(a.fields), "done": lambda: values(a.fields) or None,
+             "restore": lambda: os.path.abspath(a.file)}.get(what, lambda: None)()
+    if what == "done" and value and set(value) != {"reason"}:
+        sys.exit("Nothing was changed. `done` takes no field but reason=\"not planned\"")
+    outcome, why, item, undo = sources.change(source, says, ref, what, value, getattr(a, "version", None), getattr(a, "press", None), aloud=place == "screen")
     if outcome in ("done", "unsure"):
         sources.after(source, ref, forgotten=what in ("forget", "restore"))
         if what == "forget" and source.name == own_tasks.NAME:
@@ -325,7 +335,7 @@ def main():
     for out in (sys.stdout, sys.stderr):
         out.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="items", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = p.add_subparsers(dest="do", metavar="list | read | try | add | done | change | forget | restore")
+    sub = p.add_subparsers(dest="do", metavar="list | read | try | add | done | reopen | change | forget | restore")
     c = sub.add_parser("list")
     c.add_argument("--json", action="store_true")
     c = sub.add_parser("read")
@@ -333,15 +343,16 @@ def main():
     c.add_argument("--json", action="store_true")
     c = sub.add_parser("try")
     c.add_argument("name", metavar="NAME")
-    for name, first in (("add", "title"), ("done", "ref"), ("change", "ref"), ("forget", "ref"), ("restore", "file")):
+    for name, first in (("add", "title"), ("done", "ref"), ("reopen", "ref"), ("change", "ref"), ("forget", "ref"), ("restore", "file")):
         c = sub.add_parser(name)
         c.add_argument(first, metavar=first.upper())
-        if name in ("add", "change"):
-            c.add_argument("fields", nargs="*" if name == "add" else "+", metavar="FIELD=VALUE")
+        if name in ("add", "change", "done"):
+            c.add_argument("fields", nargs="+" if name == "change" else "*", metavar="FIELD=VALUE")
         if first != "ref":
             c.add_argument("--in", dest="in_", metavar="NAME")
         else:
             c.add_argument("--version", metavar="VERSION", help="only if it is still this one, as `--json` gives it")
+            c.add_argument("--press", metavar="ID", help="of the press that asks: the same one twice is done once")
         c.add_argument("--json", action="store_true")
     a = p.parse_args()
     if not a.do:

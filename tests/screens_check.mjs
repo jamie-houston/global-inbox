@@ -17,6 +17,11 @@ const board = makeBoard(150);
 const withBoard = { ...real, board };
 const lone = { ...real, board: makeBoard(12) };
 const asks = (id) => `q:${id}`;
+// a topic with issues and a pull request on it: the presses, one on its way, and what came of one, with its Undo
+const hung = [1, 2, 3].map((n) => ({ ref: `github:example/garden#${n}` }));
+const oneIssue = (n, more = {}) => ({ ref: `github:example/garden#${n}`, kind: "issue", title: "The gate sticks when it rains ".repeat(n), url: `https://example.invalid/garden/issues/${n}`, state: "open", says: "Open", can: { done: null }, version: "v1", seen: Date.now() / 1000, ...more });
+const itemTopics = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "paint" ? { ...t, items: hung } : t)) })) };
+const withItems = (pressed = {}) => ({ data: itemTopics, open: "paint", items: { paint: { ids: JSON.stringify(hung.map((h) => h.ref)), at: Date.now(), got: { problems: [], items: [oneIssue(1), oneIssue(2, { state: "done", says: "Closed", can: { reopen: null } }), oneIssue(3, { kind: "pr", can: {} })] } } }, pressed });
 const tab = (id, index, name, active = false) => ({ id, index, name, named: true, active });
 const herdr = (...tabs) => ({ own: "t3", spaces: [{ id: "s1", name: "mynotes", active: true, tabs }] });
 const there = herdr(tab("t1", 1, "front desk"), tab("t2", 2, "impl"), tab("t3", 3, "Needs me", true));
@@ -116,6 +121,9 @@ const topicStates = {
   "project-second-card": topicked({}, { pick: "c:q:bandroom:rail" }),
   ...Object.fromEntries([...names, "gone"].map((n) => [`open-${n}`, topicked({ open: n, folds: [`earlier:topic:${n}`] }, { pick: n === "paint" ? "c:q:bandroom:colour" : null })])),
   "open-loose": topicked({ open: "card:demo:loose" }), "open-loose-gone": topicked({ open: "card:no:such" }),
+  "open-items": { word: "topics", data: real, status, topics: withItems() },
+  "open-items-pressed": { word: "topics", data: real, status, topics: withItems({ "github:example/garden#1": { busy: "Closing…" }, "github:example/garden#2": { words: "Closed.", undo: { ref: "github:example/garden#2", what: "reopen", version: "v2" } } }) },
+  "cards-open-items": { word: "topics", cards: true, data: real, status, topics: withItems() },
   "open-busy": topicked({ open: "paint", busy: "topic" }), "open-refused": topicked({ open: "paint" }, { notice: "a card of it is still open: “x”. Answer it first" }), "open-second-card": topicked({ open: "paint" }, { pick: "c:q:bandroom:quote" }),
   "open-card-busy": topicked({ open: "paint" }, { pick: "c:q:bandroom:colour", busy: { "bandroom:colour": "answer" } }), "open-cards-unread": topicked({ open: "paint" }, { data: { ...real, cards: null, failed: { cards: away } }, pick: "c:q:bandroom:colour" }),
   "search": { word: "needs", data: real, status, search: "sand it", topics: { data: topics } }, "search-topic": { word: "needs", data: real, status, search: "sand it", pick: "p:next-one", topics: { data: topics } },
