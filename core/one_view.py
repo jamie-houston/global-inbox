@@ -45,13 +45,14 @@ def drawn(task, now):
     return table.for_phone(table.of("task", {**task, "asleep": (task.get("asleep") or 0) > now * 1000}))
 
 
-def lines(projects, tasks, needs, notes=frozenset(), live=frozenset(), off=()):
+def lines(projects, tasks, needs, notes=frozenset(), live=frozenset(), off=(), areas=None):
     """`projects`: `core.topics.glance`'s. `tasks`: the open ones, {id, under, area}. `needs`: {project, task, id} for each card that needs
     the person, one line each. `notes`: the labels of the project notes. `live`: those of the active or warm ones: each has a line, also with
     nothing. `off`: {project, task} for each card that is put off, one each. -> [{project, area, state, needs, tasks, rest, name, first, side,
     ids}]: the projects, then what has none, by area. Every task and every card is counted on one line only. `rest` is where the line stands
     once no card of it needs the person: a screen that shows fewer or more cards than these (a filter, gi's own questions) goes by it."""
     found, here = {}, {t["id"]: t for t in tasks}
+    order = [*areas, "inbox"] if areas else AREAS  # `areas`: {label: name} of `core.areas.known`
 
     def line(project, area=None):
         return found.setdefault((project, area), {"project": project, "area": area, "needs": 0, "tasks": 0, "topics": [], "shown": False,
@@ -86,7 +87,7 @@ def lines(projects, tasks, needs, notes=frozenset(), live=frozenset(), off=()):
         it["rest"] = most["state"] if most else "tasks" if it["tasks"] else "nothing" if it["project"] in live and not all_ else "done"
         it["state"] = "needs" if it["needs"] else it["rest"]
         it["first"] = most.get("title", "") if most else ""
-        it["name"] = (_name(it["project"], notes) if it["project"] else it["area"].capitalize() if it["area"] else "No project")
+        it["name"] = (_name(it["project"], notes) if it["project"] else (areas or {}).get(it["area"]) or it["area"].capitalize() if it["area"] else "No project")
         it["side"] = (f"{sum(t['state'] == 'done' for t in all_)} of {len(all_)} done" if all_
                       else _count(it["tasks"], "task") if it["tasks"] else f"{put_off} put off" if put_off and not it["needs"]
                       else _count(sessions, "session") if sessions else "")
@@ -95,5 +96,5 @@ def lines(projects, tasks, needs, notes=frozenset(), live=frozenset(), off=()):
     # within a state the projects stay as `glance` had them, and one it didn't have comes after, by name
     place = {p["project"]: n for n, p in enumerate(projects)}
     out.sort(key=lambda it: (0, ORDER.index(it["state"]), place.get(it["project"], len(place)), it["project"].lower()) if it["project"]
-             else (1, AREAS.index(it["area"]) if it["area"] in AREAS else len(AREAS), 0, ""))
+             else (1, order.index(it["area"]) if it["area"] in order else len(order), 0, ""))
     return out

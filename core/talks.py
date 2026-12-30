@@ -3,6 +3,7 @@ line's id. Nothing is stored about it: it is worked out from the record, so a li
 import datetime
 import re
 
+from core import areas
 from core.cards import gist
 from core.said import ANSWER_WAIT, NEEDS, OWED, TALK, thread
 
@@ -35,10 +36,11 @@ def first(m):
 
 def named(words, projects):
     """The label of the one project `words` name, by its label or its note's name as whole words, or None: none, or two. `projects`: as
-    `project_notes`. A name that another found one holds doesn't count. An area's name never does: "home" and "work" are ordinary words."""
+    `project_notes`. A name that another found one holds doesn't count. The five old areas' names never do, in use as an area: "home" and
+    "work" are ordinary words. An area of one's own may share its name with a project, and then it is the project."""
     plain = lambda s: " ".join(s.lower().replace("-", " ").split())
-    text, areas = plain(words), {plain(p.get("area") or "") for p in projects}
-    found = [(m.start(), m.end(), p["label"]) for p in projects for name in {plain(p["label"] or ""), plain(p["name"])} - areas - {""}
+    text, words_of_areas = plain(words), {plain(p.get("area") or "") for p in projects} & set(areas.FIVE)
+    found = [(m.start(), m.end(), p["label"]) for p in projects for name in {plain(p["label"] or ""), plain(p["name"])} - words_of_areas - {""}
              for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text)]
     labels = {label for a, b, label in found if not any(x <= a and b <= y and y - x > b - a for x, y, _ in found)}
     return labels.pop() if len(labels) == 1 else None

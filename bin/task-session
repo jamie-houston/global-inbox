@@ -162,6 +162,7 @@ import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of 
 from sessions import Stop, local_time, records, run
 from adapters import own_tasks
 from core import answers as record_answers
+from core import areas
 from core import at_hand
 from core import buttons
 from core import cards as record_cards
@@ -369,7 +370,7 @@ def hermes_session(t):
 def named_code(p):
     """(the folder that `repo:` in a project's note names, why it can't be used or None), or None without that line. Only one in REPOS, or in what a
     link right in REPOS leads to: others can write in a note, and a run that only reads may read all of this folder."""
-    if not p["repo"]:
+    if p["repo"] in ("", "none"):
         return None
     named = os.path.relpath(os.path.join(REPOS, os.path.expanduser(p["repo"])), REPOS)
     path, top = (private_rules.really(os.path.join(REPOS, f)) for f in (named, named.split(os.sep)[0]))
@@ -396,7 +397,10 @@ def folder_for(t):
         return VAULT
     here = [p for p in project_notes() if p["folder"] == t["folder"]]
     p = task_project(t, here) or (here[0] if len(here) == 1 else None)
-    return p and code_of(p) or code_by_name(t["folder"]) or os.path.join(VAULT, t["folder"])
+    note = os.path.join(VAULT, t["folder"])
+    if p and p["repo"] == "none":
+        return note
+    return p and code_of(p) or code_by_name(t["folder"]) or p and area_code(p) or note
 
 
 def code_by_name(folder):
@@ -405,8 +409,25 @@ def code_by_name(folder):
 
 
 def starts_in(p):
-    """Where a project's sessions start: its code, else its note's folder. The repo of the folder's name is its code if the folder is its own."""
-    return code_of(p) or p["own"] and code_by_name(p["folder"]) or os.path.join(VAULT, p["folder"])
+    """Where a project's sessions start: its code, else its area's folder, else its note's. The repo of the folder's name is its code if the
+    folder is its own; `repo: none` says the note's folder, whatever else there is."""
+    note = os.path.join(VAULT, p["folder"])
+    if p["repo"] == "none":
+        return note
+    return code_of(p) or p["own"] and code_by_name(p["folder"]) or area_code(p) or note
+
+
+def area_notes():
+    return areas.notes(VAULT, project_tops())
+
+
+def area_code(p):
+    """The folder that `repo:` in the note of this project's area names, or None. One that can't be used stops it, as a project's does."""
+    a = area_notes().get(p["area"])
+    path, wrong = a and named_code(a) or (None, None)
+    if wrong:
+        raise Stop(f"`repo:` in the area note {os.path.relpath(a['path'], VAULT)} names {a['repo']}, {wrong}: put the right folder there, or take the line out")
+    return path
 
 
 def offer(t):
@@ -1788,6 +1809,51 @@ def refuse(why, command, text):
         raise Stop(f"Not saved: {why}")
 
 
+def plain_name(name):
+    """The label of a name typed for a new area or project: its folder and file are called so."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 -]*", name.strip()):
+        raise Stop(f"a name is letters, digits, spaces and dashes, not {name!r}")
+    return "-".join(name.lower().split())
+
+
+def new_note(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path, "x", encoding="utf-8") as f:
+            f.write(text)
+    except FileExistsError:
+        raise Stop(f"there is a note at {path} already")
+
+
+def area_new(name, repo=None):
+    label = plain_name(name)
+    if label in area_notes():
+        raise Stop(f"there is an area {label!r} already")
+    if repo:
+        wrong = "\n" in repo and "which is more than one line" or (named_code({"repo": repo}) or (None, "which names no folder"))[1]
+        if wrong:
+            raise Stop(f"--repo names {repo}, {wrong}")
+    path = os.path.join(VAULT, project_tops()[0], label, f"{label}.md")
+    new_note(path, f"---\ntype: area\n{f'repo: {repo}{chr(10)}' if repo else ''}---\n# {' '.join(name.split())}\n")
+    return f"made the area {label}: {path}"
+
+
+def project_new(line, area):
+    name, colon, goal = line.partition(":")
+    goal = " ".join(goal.split())
+    if not colon or not goal:
+        raise Stop('say it as "NAME: goal"')
+    label, projects = plain_name(name), project_notes()
+    if any(label in (p["label"], p["name"].lower(), os.path.basename(p["folder"]).lower()) for p in projects):
+        raise Stop(f"there is a project {label!r} already")
+    there = areas.known(area_notes(), [p["area"] for p in projects]) or areas.FIVE
+    if area not in there or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", area):
+        raise Stop(f"there is no area {area!r}: it is one of {', '.join(there)}")
+    path = os.path.join(VAULT, project_tops()[0], area, label, f"{label}.md")
+    new_note(path, f"---\ntype: project\narea: {area}\nstatus: active\ntodoist-label: {label}\n---\n{goal}\n")
+    return f"made the project {label}: {path}"
+
+
 def asking_project(name):
     """The active project with this label, note name or folder, or None."""
     return next((p for p in project_notes() if p["status"] not in ("done", "someday")
@@ -2512,13 +2578,17 @@ def decisions_page(name):
 
 
 def start_line(name):
-    """What a session that begins on this project is told, if it has decisions. It only looks if the file is there."""
+    """What a session that begins on this project is told: where its area's note is, and its decisions, if it has them."""
     p = asking_project(name) if name and name != "none" else None
-    path = p and decisions_path(p)
-    if not path or not os.path.isfile(path):
+    if not p:
         return ""
+    a = area_notes().get(p["area"])
+    area = f"Its area's note, with what is shared there: {a['path']}" if a and not private_rules.is_private(os.path.realpath(a["path"])) else ""
+    path = decisions_path(p)
+    if not os.path.isfile(path):
+        return area
     label = shlex.quote(p["label"] or p["name"])
-    return (f"What is decided on this project is in {path}: read the part you work on. Before you ask anything: `task-session decided {label} \"the question\"`. "
+    return (f"{area}{chr(10) if area else ''}What is decided on this project is in {path}: read the part you work on. Before you ask anything: `task-session decided {label} \"the question\"`. "
             f"What {OWNER} decides, also in chat: `task-session decide {label} \"what counts now\" --under HEADING` with `--from KEY` (an answered card) or `--by WHO --where WHERE`.")
 
 
@@ -4214,7 +4284,7 @@ def project_notes():
 
 def by_folder(cwd, projects):
     """The project this folder is of: the one whose `repo:` names it or the nearest folder above it, else the one whose own it is."""
-    named = [(p, *named_code(p)) for p in projects if p["repo"]]
+    named = [(p, *named_code(p)) for p in projects if p["repo"] not in ("", "none")]
     named = [(len(path), p) for p, path, wrong in named if cwd and not wrong and inside(cwd, path)]
     if named:
         nearest = [p for n, p in named if n == max(named, key=lambda x: x[0])[0]]
@@ -8174,6 +8244,7 @@ def left_side(projects, tasks, data):
     notes = project_notes()
     rows = {c["id"]: c["label"] or c["name"] for c in data["projects"]}
     on = lambda i: {"project": rows.get(i["project"]) or i.get("under"), "task": i.get("task")}
+    listed = areas.known(area_notes(), [p["area"] for p in notes] + [t.get("area") for t in tasks.values()])
     return one_view.lines(projects,
                           [{"id": t["id"], "under": t["under"] if "under" in t else (task_project(t, notes) or {}).get("label"), "area": t.get("area")}
                            for t in tasks.values()],
@@ -8465,6 +8536,11 @@ def main(argv):
     sub.add_parser("enough").add_argument("message")
     sub.add_parser("mail")
     sub.add_parser("project-of").add_argument("folder")
+    for noun, more in (("project", ("--area",)), ("area", ("--repo",))):
+        sp = sub.add_parser(noun)
+        sp.add_argument("verb", choices=("new",))
+        sp.add_argument("words")
+        sp.add_argument(*more, required=noun == "project")
     sub.add_parser("resume").add_argument("session")
     sub.add_parser("begin").add_argument("project")
     cp = sub.add_parser("captured")
@@ -8738,6 +8814,9 @@ def main(argv):
             return 0
         if a.cmd == "decide":  # the file's own lock
             print(decide(a.project, a.what, a.under, a.key, a.by, a.where, a.instead, a.via))
+            return 0
+        if a.cmd in ("project", "area"):  # no lock: each writes one new note, and never over one that is there
+            print(project_new(a.words, a.area) if a.cmd == "project" else area_new(a.words, a.repo))
             return 0
         if a.cmd == "projects":  # no lock: it only reads, and must not hold up a button
             print(projects_json())

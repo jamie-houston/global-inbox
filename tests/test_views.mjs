@@ -376,3 +376,12 @@ test("a card, then Jobs, then Back lands on the card", async () => {
   await p.settle();
   assert.deepEqual([p.view.topics.open, p.view.topics.proj, p.view.pick], [null, "garden", "c:q:q-due"]);
 });
+
+test("a list of areas that is handed in is what a view picks from and says, and a gone one is said to be gone", () => {
+  const view = { ...rules.PLAIN, area: "garden" }, areas = { garden: "Back Garden" };
+  const row = rules.picks(view, [], { areas }).find((r) => r.key === "project");
+  assert.deepEqual([row.now, row.options.filter((o) => o.label.endsWith("(area)")).length], ["Back Garden (area)", 1]);
+  assert.match(rules.words(view, {}, areas), /in Back Garden,/);
+  assert.match(rules.words({ ...view, area: "pond" }, {}, areas), /in Pond \(that area isn't there\)/);
+  assert.match(rules.words({ ...view, area: "home" }), /in Home/);
+});

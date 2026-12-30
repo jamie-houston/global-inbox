@@ -78,6 +78,32 @@ and the desk's other commands go as without one. Its own program sets the label.
 To try things without touching real sessions, use [practice](testing.md#the-lock). `TASK_SESSION_STATE`,
 `TASK_SESSION_ROLE_LABEL` and `TASK_SESSION_NO_FOCUS` do the same for state, labels and the window.
 
+## Areas
+
+A project names one area (`area:` in its note). An area is never finished: it holds a workspace, its repos and shared notes. It can have a note of its
+own, which stands where project notes stand:
+
+```
+---
+type: area
+repo: garden-workspace
+---
+# Garden
+```
+
+The file name is its label, the first heading its name on screen. `repo:` is optional and follows the rules it has in a project's note. An area
+without a note still works. Without any area note, everything is as it was. With one (`core/areas.py`), the areas are those with a note and the other
+words in use by a project or task, by name; `gi view` takes them in `area=` (and the five old words still), and says of a saved view that its area
+isn't there. The five words stay what a task's area can be (`set`, the server's task app).
+
+**Where a project's sessions start**, the first that is there: `repo:` in its note (`repo: none`: the note's own folder), the repo with the name of
+its folder, `repo:` in its area's note, the note's folder. An area's `repo:` that can't be used stops the start and names the area's note. A session
+started by hand in an area's folder is in no project, as several can share it. A session on a project is told where its area's note is
+(`decided PROJECT --start`, the SessionStart hook's line).
+
+`task-session project new "NAME: goal" --area garden` writes `areas/garden/NAME/NAME.md`, and `task-session area new "NAME" --repo FOLDER` writes
+`areas/NAME/NAME.md`. Neither writes over a note or moves one.
+
 ## Messages
 
 `task-session messages` lists what the owner said to a session from a card, and what became of it: where it went, whether it arrived,
