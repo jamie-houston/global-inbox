@@ -2098,6 +2098,21 @@ def plan_path(file):
     return next((p for p in in_tops(note_tops(), f"{glob.escape(file)}.md") if any(os.path.realpath(p).startswith(t) for t in tops) and not private_rules.is_private(os.path.realpath(p))), None)
 
 
+def check_plan_note(file):
+    """Stop if the note a plan is being filed from would show whole, without buttons for its parts and choices (`inParts` in core/plan.js).
+    A note that has had a card may be shown again as it is (the Mac's "Show the plan" comes this way). Without a note `ask_plan` says so."""
+    name = file.strip().removeprefix("[[").removesuffix("]]")
+    path = plan_path(name)
+    if not path or any(c.get("note") == name for c in all_cards().values()):
+        return
+    text = re.sub(r"(?ms)^\s*```.*?(^\s*```|\Z)", "", note_body(path))
+    parts = re.search(r"(?mis)^##[ \t]+parts[ \t]*$(.*?)(?=^##[ \t]|\Z)", text)
+    missing = "a heading `## Parts`" if not parts else None if re.search(r"(?m)^###[ \t]", parts[1]) else "a `###` line under `## Parts`"
+    if missing:
+        raise Stop(f"not filed: the note lacks {missing}, so it would show whole, with no buttons. Write under `## Parts` a `### one plain line` "
+                   "and its text for each part and, if there is something to pick, `## Choices` with a `### question?` and two or more `-` answers, the recommended one first")
+
+
 def plan_text(file):
     """What a plan's note says now, without its frontmatter and its session log: writing that changes no plan. None if there is no such note."""
     path = plan_path(file)
@@ -8817,6 +8832,8 @@ def main(argv):
             elif a.cmd == "ask":
                 if not a.who and (a.why or a.link or a.title or a.group):
                     raise Stop("--why, --link, --title and --group go with --for NAME")
+                if a.kind == "plan" and not a.who:
+                    check_plan_note(a.file or "")
                 print(ask_person(a.id, a.text, a.who, a.choice, a.why, a.link, a.title, a.group, a.slug, a.topic, a.looked) if a.who else ask_plan(a.id, a.text, a.summary, a.file, a.slug, a.topic, a.mac_only) if a.kind == "plan" else ask(a.id, a.text, a.kind, a.choice, a.slug, a.topic, a.looked))
                 if own_id() and "\n" not in a.text and len(a.text) > WALL and not (a.who and a.text.startswith("[")):
                     print("It is asked as it is, but it is one long paragraph, which is hard to read on a card. Next time: the question first, "

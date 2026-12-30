@@ -158,7 +158,7 @@ test("a closed session gets the answer when it is reopened, and Discuss reopens 
 test("a plan's yes goes to the session that filed it, and its chunks are the topic's steps", { timeout: 240000 }, async (t) => {
   const h = home(t), p = await overview(h);
   await started(h, p);
-  h.put("areas/work/gate/Gate plan.md", "## Chunk 1: Sand it\n\nBy hand.\n\n## Chunk 2: Paint it\n");
+  h.put("areas/work/gate/Gate plan.md", "## Chunk 1: Sand it\n\nBy hand.\n\n## Chunk 2: Paint it\n\n## Parts\n\n### One\n\nx\n");
   const sid = h.log()[0].sid, env = `CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=${sid}`;
   const plan = await h.run("/bin/sh", ["-c", `${env} task-session ask gate "How to paint it" --plan --summary "Sand, then paint" --file "Gate plan" --topic paint`]);
   assert.equal(plan.code, 0, plan.stderr);

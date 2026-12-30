@@ -12,7 +12,7 @@ import unittest
 import unittest.mock
 import uuid
 
-from paths import own, ROOT
+from paths import PARTS, own, ROOT
 import practice_lock
 
 practice_lock.require()
@@ -426,7 +426,7 @@ class NotUsed(Presses):
     def test_settled_or_made_again_with_a_changed_plan(self):
         for ask, words, close, why in ((lambda: self.ask(WORKER), "Red?", ["settle", "moot"], "closed"), (self.plan, "Plan 7", ["answer", "Approved"], "changed")):
             with self.subTest(why):
-                self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n")
+                self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n" + PARTS)
                 key = ask()
                 name = self.press(words, "Approved")
                 self.put(f"{self.vault}/areas/home/paint/07-x.md", "Sell the house\n")
@@ -661,7 +661,7 @@ class CutOff(Presses):
 
     def test_a_plan_whose_note_changed(self):
         def prepare():
-            self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n")
+            self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n" + PARTS)
             self.plan()
             name = self.press("Plan 7", "Approved")
             self.put(f"{self.vault}/areas/home/paint/07-x.md", "Sell the house\n")

@@ -10,7 +10,7 @@ import time
 import unittest
 import unittest.mock
 
-from paths import ROOT, part
+from paths import PARTS, ROOT, part
 import practice_lock
 
 practice_lock.require()
@@ -346,7 +346,7 @@ Task: t1
 
     def test_a_project_takes_a_question_of_every_kind(self):
         self.project()
-        ts.write(os.path.join(os.path.dirname(self.inbox), "07-x.md"), "The plan\n")
+        ts.write(os.path.join(os.path.dirname(self.inbox), "07-x.md"), "The plan\n" + PARTS)
         for n, (where, *more) in enumerate((("proj",), ("the-label", "--yesno"), ("proj", "--todo"), ("proj", "--choice", "Red", "--choice", "Blue (recommended)"),
                                             ("proj", "--plan", "--summary", "One", "--file", "07-x"))):
             self.assertEqual(self.asked(where, f"Question   {n}?", *more)[0], 0)
@@ -381,7 +381,7 @@ Task: t1
         ts.answer("proj:try-it-2", "It works")
         self.assertEqual([q["key"] for q in self.listed()], ["proj:try-it", "proj:try-it-3"])
         plan = "Plan 7 is ready\n- not a point\nPlan: words"
-        ts.write(os.path.join(os.path.dirname(self.inbox), "07-x.md"), "The plan\n")
+        ts.write(os.path.join(os.path.dirname(self.inbox), "07-x.md"), "The plan\n" + PARTS)
         self.assertEqual(self.asked("proj", "-", "--plan", "--summary", "One", "--file", "07-x", given=plan)[0], 0)
         got = self.listed()[-1]
         self.assertEqual((bare(got["text"]), got["summary"], got["file"]), (plan, ["One"], "07-x"))
@@ -445,7 +445,7 @@ Task: t1
         self.project()
         code, said = self.asked("proj", "Plan 7 is ready", "--plan", "--summary", "One", "--file", "07-x")
         self.assertEqual((code, "no note '07-x'" in said, ts.all_cards()), (1, True, {}), said)
-        ts.write(os.path.join(os.path.dirname(self.inbox), "07-x.md"), "The plan\n")
+        ts.write(os.path.join(os.path.dirname(self.inbox), "07-x.md"), "The plan\n" + PARTS)
         self.assertEqual(self.asked("proj", "Plan 7 is ready", "--plan", "--summary", "One", "--file", "[[07-x]]")[0], 0)
 
     def test_a_refusal_while_an_older_number_has_the_cards_says_what_ends_it(self):
@@ -1858,7 +1858,7 @@ class Projects(unittest.TestCase):
     def test_snooze_runs_for_its_time_covers_questions_and_survives_the_tasks_panel_list(self):
         self.file("areas/work/side/global-inbox/global-inbox inbox.md", "---\ntype: inbox\n---\n\n## FOR JORDY\n\n## FROM JORDY\n")
         self.columns = {"todo": []}
-        self.file("areas/work/side/global-inbox/stories/05-x.md", "The plan\n")
+        self.file("areas/work/side/global-inbox/stories/05-x.md", "The plan\n" + PARTS)
         ts.ask_plan("global-inbox", "Plan 5 is ready.", ["First."], "05-x")
         key = ts.cards()["items"][0]["key"]
         self.assertEqual(ts.cards()["front_desk"]["needs"], 1)
@@ -1948,7 +1948,7 @@ class Projects(unittest.TestCase):
         self.assertRaises(ts.Stop, ts.ask_plan, "global-inbox", "Plan 5 is ready.", [], "05-x")  # no summary
         self.assertRaises(ts.Stop, ts.ask_plan, "global-inbox", "Plan 5 is ready.", ["a"], "05-x]")
         self.assertRaises(ts.Stop, ts.ask_plan, "no-such", "Plan 5 is ready.", ["a"], "05-x")
-        self.file("areas/work/side/global-inbox/stories/05-x.md", "The plan\n")
+        self.file("areas/work/side/global-inbox/stories/05-x.md", "The plan\n" + PARTS)
         ts.ask_plan("global-inbox", "Plan 5 is ready.", ["First.", "Second."], "05-x")
         ts.ask_plan("global-inbox", "Plan 5 again.", ["First."], "05-x")  # A second one keeps its own slug
         card = next(i for i in ts.cards()["items"] if i["kind"] == "plan")

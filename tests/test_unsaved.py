@@ -10,7 +10,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from paths import ROOT
+from paths import PARTS, ROOT
 import practice_lock
 
 practice_lock.require()
@@ -187,19 +187,19 @@ class Commands(test_private_sessions.Sessions):
     def test_a_plans_note(self):
         note = f"{self.vault}/areas/work/paint/09-pay.md"
         ask = ("ask", "paint", "Pay it", "--plan", "--summary", "One", "--file", "09-pay")
-        self.put(note, f"---\ntype: story\n---\n\nPay it.\nFrom {BAD}\n\n## Session log\n\nx\n")
+        self.put(note, f"---\ntype: story\n---\n\nPay it.\nFrom {BAD}\n{PARTS}\n## Session log\n\nx\n")
         r = self.tried(*ask)
         self.assertEqual((r.returncode, r.stderr), (1, "task-session: Not saved: line 6 of the note [[09-pay]] looks like an account number. Write the last four digits, or say where it is kept.\n"))
         os.remove(note)
         self.nowhere("a plan")
-        self.put(note, f"Pay it.\n\n## Session log\n\nIt was {BAD}\n")  # the card doesn't keep the log
+        self.put(note, f"Pay it.\n{PARTS}\n## Session log\n\nIt was {BAD}\n")  # the card doesn't keep the log
         self.assertEqual(self.tried(*ask).returncode, 0)
         os.remove(note)
         self.nowhere("a plan's log")
 
     def test_a_plan_changed_after_it_was_asked(self):
         note = f"{self.vault}/areas/work/paint/09-pay.md"
-        self.put(note, "Pay it.\n")
+        self.put(note, "Pay it.\n" + PARTS)
         key = self.tried("ask", "paint", "Pay it", "--plan", "--summary", "One", "--file", "09-pay").stdout.split(" as ")[1].split(";")[0]
         self.put(note, f"Pay it from {BAD}, soon.\n")
         self.assertIn("the plan changed", self.tried("answer", key, "Approved").stderr)
