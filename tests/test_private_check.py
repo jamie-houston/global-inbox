@@ -71,6 +71,8 @@ class Hooks(unittest.TestCase):
         for name in ("tools/check-private.py", "tools/at_home.py", ".githooks/pre-commit", ".githooks/commit-msg", ".githooks/pre-push"):
             os.makedirs(os.path.dirname(f"{self.repo}/{name}"), exist_ok=True)
             shutil.copy(f"{ROOT}/{name}", f"{self.repo}/{name}")
+        if os.path.exists(f"{ROOT}/tools/at_home.json"):  # a clone's made-up values: the made repo's check goes by the same ones
+            shutil.copy(f"{ROOT}/tools/at_home.json", f"{self.repo}/tools/at_home.json")
         self.write("share/fine.txt", "# none\n")
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "t")
@@ -260,7 +262,7 @@ class Hooks(unittest.TestCase):
         self.assertIn("home path", self.commit(code=1))
 
     def test_the_owners_name_in_an_address_that_is_fine_passes_only_there(self):
-        name = "jam" + "ie"
+        name = at_home.ME
         address = f"https://example.org/{name}-{WORD.lower()}/x.git"
         self.write("share/fine.txt", "".join(f"{file} | {address} | where it is\n" for file in ("README.md", "share/fine.txt")))
         for file in ("README.md",):

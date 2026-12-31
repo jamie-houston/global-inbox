@@ -41,6 +41,6 @@ jobs:
           mkdir -p ~/.local/share/global-inbox
           (cd && mkdir -p Documents/ownnotes/_hermes/logs)  # the made-up notes of the values below
           printf '# words\nnobodyatall\n# people\nSomebodyelse\n' > ~/.local/share/global-inbox/private-words.txt
-          echo '{"me": "robin", "desk": "deskbot", "work_label": "work-laptop", "vault": "Documents/ownnotes", "older": "old-private", "code_folder": "areas/work/code", "inbox": "areas/work/work inbox.md", "folders": ["areas/work"]}' > ~/.local/share/global-inbox/at-home.json
+          /usr/bin/python3 -c 'import json, sys; sys.path.insert(0, "tools"); from one_run import MADE_UP; print(json.dumps(MADE_UP))' > ~/.local/share/global-inbox/at-home.json
       - name: The tests, each locked
         run: /usr/bin/python3 bin/global-inbox test --part ${{ matrix.part }}/5
