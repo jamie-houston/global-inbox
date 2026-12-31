@@ -469,14 +469,15 @@ export class Topics {
     view.placed.push(`topic-${name}`);
     const t = theme(), open = (cx) => this.show(name, cx, key);
     const press = (b) => (cx) => {
-      if (b.id === "read" || b.id === "more") return open(cx);
-      if (b.ask || b.words) { open(cx); this.asking = name; return cx.notify(); }
+      if (b.id === "more") return view.foldCard(`topic:${name}`, cx);
+      if (b.id === "read") return open(cx);
+      if (b.ask || b.words) { open(cx); this.asking = name; if (found.buttons.more.includes(b)) this.more = name; return cx.notify(); }
       if (this.busy) return;
       this.working = name;
       this.run(lib.topicCommand(found, b), cx);
     };
     const buttons = this.busy && this.working === name ? [div().py(3).text_size(12).text_color(t.working).child("Working…")]
-      : lib.cardButtons(found.buttons).map((b) => view.cardButton(`topic:${name}`, b.id, b.label, press(b), b.main));
+      : view.unfoldedCard(`topic:${name}`, lib.cardButtons(found.buttons)).map((b) => view.cardButton(`topic:${name}`, b.id, b.label, press(b), b.main));
     return view.bigCard({ head: `topic-${name}`, dot: view.dot(dot), title, line, side, on, open, buttons });
   }
 

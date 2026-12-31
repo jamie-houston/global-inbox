@@ -1806,19 +1806,19 @@ export function wholeWords(text, most) {
   return !!s && s.length <= most && !/[\p{Cc}\p{Bidi_Control}\u200b\u2028\u2029\ufeff]/u.test(s) && !s.includes("](");
 }
 
-/** A card's buttons, from the thing's `buttons`: those in sight, less a box and what stands beside it, then "More". Where a press would
+/** A card's buttons, from the thing's `buttons`: those in sight, less a box and what stands beside it, then "More" with what it unfolds, `under`. Where a press would
  *  be a yes to words that aren't in sight (`plan`, a small change, not `whole`): "Read it" and Put off only. */
 export function cardButtons(buttons, { plan = false, whole = true } = {}) {
   const show = buttons?.show ?? [], inSight = show.filter((b, n) => !("box" in b) && !(n && "box" in show[n - 1]));
   const yes = inSight.some((b) => b.id === "approve" || (b.id === "answer" && /^approve/i.test(b.value)));
   if (plan || yes || !whole) return [{ id: "read", label: READ }, ...inSight.filter((b) => b.id === "off")];
-  return [...inSight, ...(buttons?.more?.length ? [{ id: "more", label: CARD_MORE }] : [])];
+  return [...inSight, ...(buttons?.more?.length ? [{ id: "more", label: CARD_MORE, under: buttons.more.filter((b) => !("box" in b)) }] : [])];
 }
 
 /** What a card's button is on the opened card: the same answer or button there, by what it runs. */
 export function onOpened(c, b) {
   const action = b.id === "doing" ? "alone" : ACTIONS[b.id] ?? b.id;
-  return [...(c.answers ?? []), ...(c.standard ?? []), ...(c.rows?.show ?? [])]
+  return [...(c.answers ?? []), ...(c.standard ?? []), ...(c.rows?.show ?? []), ...(c.rows?.more ?? [])]
     .find((a) => (a.action === "request" ? a.value === b.id : a.action === action && (b.id !== "answer" || a.value === b.value)));
 }
 

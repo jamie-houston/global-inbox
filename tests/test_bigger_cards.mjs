@@ -353,3 +353,39 @@ test("a long answer on a button stays inside its card", async () => {
   assert.equal(button.max_w_full_, true);
   assert.equal(button.min_w_, 0);
 });
+
+test("More on a card shows more there, and each of those runs what it runs on the opened card", async () => {
+  const items = answers.cards.items.filter((i) => i.id === "t:tdate"), pick = "c:t:tdate";
+  const unfold = async () => { const p = await tab({ items }); p.view.pick = null; press(p, `${pick} more`); await p.settle(); return p; };
+  const p = await tab({ items }), shut = onCard(p, pick);
+  press(p, `${pick} more`);
+  await p.settle();
+  assert.notEqual(p.view.pick, pick, "More doesn't open the card");
+  const under = onCard(p, pick).filter((x) => !shut.includes(x));
+  assert.ok(under.length, onCard(p, pick).join(" "));
+  press(p, `${pick} more`);
+  assert.deepEqual(onCard(p, pick), shut);
+  for (const what of under) {
+    const card = await unfold();
+    press(card, `${pick} ${what}`);
+    const got = [await commands(card), card.view.snoozing, card.view.changing ?? null];
+    const opened = await tab({ items });
+    opened.view.open(pick, opened.cx);
+    opened.ids();
+    opened.click("card-more");
+    const id = what === "doing" ? "alone" : what, button = opened.ids().find((x) => x === `s-${id}` || x === id || x === `a-${id}`);
+    assert.ok(button, `${what}: ${opened.ids().join(" ")}`);
+    opened.click(button);
+    assert.deepEqual(got, [await commands(opened), opened.view.snoozing, opened.view.changing ?? null], what);
+  }
+});
+
+test("Put off under a topic card's More opens the topic with its times in sight", async () => {
+  const p = await tab();
+  const found = p.view.topics.data.projects.flatMap((x) => x.topics).find((t) => t.private === false && t.state !== "done" && t.buttons?.show.length && t.buttons.more.some((b) => b.ask) && p.ids().includes(`card:topic:${t.name} more`));
+  assert.ok(found, "no such card drawn");
+  press(p, `topic:${found.name} more`);
+  press(p, `topic:${found.name} ${found.buttons.more.find((b) => b.ask).id}`);
+  await p.settle();
+  assert.ok(p.ids().some((x) => x.startsWith("topic-off-")), p.ids().join(" "));
+});

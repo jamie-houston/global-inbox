@@ -60,6 +60,7 @@ export default class NeedsMe extends View {
     this.sessions = null; // Herdr's live list: {stopped, labelled}
     this.keptOpen = {}; // with buttons at the left: button -> what was open under it, {pick} or {topic, key}
     this.moreCard = null; // the task card whose "More" is open
+    this.rowMore = new Set(); // the cards in the list whose "More" is unfolded
     this.thread = null; // `gi show` for the picked task
     this.error = null; // why the last refresh failed, in gi's words
     this.notice = null; // why the last button failed
@@ -1807,16 +1808,34 @@ export default class NeedsMe extends View {
       this.press(s.action, cx, s.action !== "discuss" ? "-" : undefined, given, false); // what is in the box is for Ask only
   }
 
-  /** A press on a button of a card in the list: what the same button of the opened card runs. "Read it", More and what asks something
-   *  first open the card there. */
+  /** A card's buttons as they stand now: with its "More" unfolded, those under it too. */
+  unfoldedCard(id, buttons) {
+    const more = buttons.find((b) => b.id === "more");
+    if (!more || !this.rowMore.has(id)) return buttons;
+    return [...buttons.filter((b) => b !== more), ...more.under, { ...more, label: "Less" }];
+  }
+
+  foldCard(id, cx) {
+    if (!this.rowMore.delete(id)) this.rowMore.add(id);
+    cx.notify();
+  }
+
+  /** A press on a button of a card in the list: what the same button of the opened card runs. "Read it", and what asks something
+   *  first, open the card there. */
   cardPress(id, b, cx) {
-    if (b.id === "read" || b.id === "more") return this.open(id, cx);
+    if (b.id === "more") return this.foldCard(id, cx);
+    if (b.id === "read") return this.open(id, cx);
     if (b.ask || b.words) { this.open(id, cx); this.snoozing = !!b.ask; return cx.notify(); }
     const c = lib.card(this.data, id, null), a = c && lib.onOpened(c, b);
     if (!a) return;
     if (a.action === "done" && (c.board || c.taskCard)) return this.finish(c, cx);
     if (c.tool === "gi" && a.value === "close") return this.finish(c, cx, "answer", "close");
     if ([...(c.answers ?? [])].includes(a)) return this.press(a.action, cx, a.value, c, false);
+    if (lib.ASKS.includes(a.action) || a.action === "discuss") { // its choices, or its box, are on the opened card
+      this.open(id, cx);
+      [this.moreCard, this.changing] = [id, lib.ASKS.includes(a.action) ? a.action : null];
+      return cx.notify();
+    }
     this.does(c, a, cx, c);
   }
 
@@ -1855,7 +1874,7 @@ export default class NeedsMe extends View {
     const buttons = this.busy.has(thing.key) ? [words("Working…")]
       : this.holds.has(thing.key) ? [this.cardButton(r.id, "undo", "Undo (sending in a moment)", (cx) => this.unhold(thing.key, cx), true)]
       : closing ? [this.cardButton(r.id, "undo", "Undo (closing in a moment)", (cx) => this.undoDone(thing, cx), true)]
-      : thing.buttons.map((b) => this.cardButton(r.id, b.id === "answer" ? `answer:${b.value}` : b.id, b.label, (cx) => this.cardPress(r.id, b, cx), b.main));
+      : this.unfoldedCard(r.id, thing.buttons).map((b) => this.cardButton(r.id, b.id === "answer" ? `answer:${b.value}` : b.id, b.label, (cx) => this.cardPress(r.id, b, cx), b.main));
     return this.bigCard({ head: `row-${r.id}`, dot: this.dot(r.dot), title: thing.title ?? r.title, about: thing.title && thing.about, line: r.sub, side: r.note ?? r.right, on,
       whole: !!thing.title, open, buttons });
   }
