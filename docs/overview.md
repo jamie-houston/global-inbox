@@ -26,7 +26,8 @@ This is where it opens. **Left:** your projects, by where they stand (with a tas
 
 1. Look at the number beside **Projects**: so many things wait for you.
 2. Press a line at the right. It opens in its place.
-3. Answer it. The next one opens at once, and **Undo** is there for ten seconds. **Skip** leaves one for later.
+3. Answer it. The next one opens at once, and **Undo** is there for ten seconds. **Skip** leaves one for later, **Previous** goes back to it.
+   **Waiting on me** and **Plans to approve** open their first card by themselves. Private cards, tasks and stopped sessions don't come in such a row.
 
 Under each question stands what it asks of you and how long that takes, as a guess: "yes or no, 10 sec".
 
@@ -85,7 +86,7 @@ If something waits for you and your pick hides it, one line on top says so. Noth
 It is the open card in the picture above. A session that can't go on without you asks one.
 
 1. Press an answer. Or type your own, or a question back, and press **Send feedback**.
-2. Pressed the wrong one? **Undo** stands there for 4 seconds.
+2. Pressed the wrong one? **Undo** stands there for ten seconds. On a card you opened from a link or a search, for 4.
 
 Something to try, and not a question? Press **It works**, or type what you saw and press **Send feedback**.
 
@@ -108,6 +109,8 @@ Before a session builds something bigger, it shows you its plan.
 Not a yes yet? Press **Send feedback**: its session changes the plan or answers you, on the same card. What you type is kept until you send it.
 
 Nothing is built before you approve.
+
+A plan whose note changed gets its new text on the card, two minutes after the last change. A yes counts only for the text you saw.
 
 ## A queue
 
@@ -198,7 +201,7 @@ The box on top takes a quick question: **Ask**. With a server it also has **Add 
 - What you asked on a topic, a project or a plan is here too: press it to go there.
 - Did a session end without answering? Then a card comes up with **Send again** and **No answer needed**.
 
-**Do you have a front desk,** one session that you talk to about all the others? It talks Dry unless you pick another: Plain, Warm, Dry or Short. Say "talk like Plain", type `task-session personality` to see all four, or write your own in `~/.config/gi/personality.md`. It counts from the desk's next start.
+**Do you have a front desk,** one session that you talk to about all the others? It talks Dry unless you pick another: Plain, Warm, Dry or Short. Say "talk like Plain", type `task-session personality` to see all four, or write your own in `~/.config/gi/personality.md`. **⚙ Settings** has the choice too. It counts from the desk's next start.
 
 ## Search
 

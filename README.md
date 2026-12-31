@@ -14,7 +14,8 @@ There is also [a guide with pictures](https://jamie-houston.github.io/global-inb
 ## What it does
 
 - **Projects and topics:** one page says where each stands and which needs you, what stopped, and what is new since you looked.
-- **Questions on a card:** a session asks, you press an answer or type your own, and it goes on. Or put it off, and it comes back by itself.
+- **Questions on a card:** a session asks, you press an answer or type your own, and it goes on. Or put it off, and it comes back by itself. What a session asks
+  only in its window or its chat becomes a card too.
 - **Plans:** read the plan, or part by part, change or ask about it, and approve before anything bigger is built.
 - **Sessions:** start Claude on a topic's next step, go to its tab, and read what came out.
 - **Messages:** what you said, what came back, and what is still unanswered.
@@ -49,7 +50,7 @@ You need a Mac with an Apple chip, and a Claude account that includes Claude Cod
 - **Reads:** your notes folder (`areas/` and `resources/` in it, or the folders you [name yourself](#your-own-work)), and what Claude Code itself keeps of every session on this Mac (`~/.claude/sessions` and
   `~/.claude/projects`), also of those you started elsewhere. That is how it knows how a session is doing.
 - **Sends:** Overview itself sends nothing. Claude sends what it reads to Anthropic, under your account.
-- **Costs:** what your sessions use of your Claude plan. No session starts by itself: you press a button, and it waits for your `go`. An answer you press makes
+- **Costs:** what your sessions use of your Claude plan. No session starts by itself: you press a button. An answer you press makes
   the session that asked go on. **Ask**, on a topic or a project, starts a short run that can only read, stopped after two minutes or $0.25 at list price, which
   your plan covers. Which model each kind of session gets: `~/global-inbox/skills/project/bin/launch --list`.
 - **Changes in Claude's settings:** one line in `~/.claude/settings.json`, under `hooks`, `SessionStart`. It runs whenever a Claude session starts on this Mac,
@@ -59,7 +60,7 @@ You need a Mac with an Apple chip, and a Claude account that includes Claude Cod
   starts, Claude runs what it judges safe without asking you; Shift-Tab there changes that. A session could answer its own card, though it is told never to.
 - **Runs from this folder:** whoever can change it can run things as you, so don't keep it in a shared folder. `install.sh` takes macOS's "downloaded" mark
   off it: only run it if you trust who gave it to you.
-- **Stop it:** close a session's tab and that session stops. Close the Overview tab and nothing looks any more. [Take it off](#take-it-off) removes the rest.
+- **Stop it:** close a session's tab and that session stops (one with no tab gets it from **Go to session**). Close the Overview tab and nothing looks any more. [Take it off](#take-it-off) removes the rest.
 
 ## Set it up
 
@@ -158,8 +159,8 @@ You should see: a tab named Overview, with **first-project** on the left. Keep t
 3. "Trust this folder?" Within a minute Claude gets a tab, as it waits for that. Click the tab, press the down arrow, then Enter (Yes). It is the folder of this one project, and Yes lets Claude work in it. Claude asks this once
    for each project.
    Go back to the Overview tab.
-4. Claude may ask before it runs a command or writes a file. It gets a tab for that too, within a minute. For `task-session`, choose the answer that says
-   not to ask again. Everything else it asks on a card.
+4. Claude may ask before it runs a command or writes a file. It gets a tab for that too, within a minute, and the question is also a card under **Needs you**.
+   For `task-session`, answer in the tab and choose the answer that says not to ask again: the card has no such button.
 5. Within a minute you see **Needs you. Is the cat black or orange?** Press one. (In a hurry? Press **Refresh**.)
 6. Next comes the plan. Read it to the end and press **Approve**.
 7. Under **What came out** it says that the poem is there. It is in `~/overview-notes/areas/work/first-project/poem.txt`.

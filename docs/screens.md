@@ -14,7 +14,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 | `task-list` | "Overview" (first called "Needs me"): the projects with what needs the owner and every task, messages, and mail to decide under "Mail" | `gi`, `task-session`; the dashboard server for mail |
 | `email-review` | the email Review; also the header with the tabs above the Tasks column | the dashboard server |
 | `questions` | questions waiting, recorded ones and live ones | `task-session`, `hc` |
-| `task-asks` | the Asks pane, with the recorded questions added | `hc`, `task-session` |
+| `task-asks` | the old Asks pane. No longer in the layout, as Overview has a session's questions; installed until it is taken out | `hc`, `task-session` |
 | `view-details` | "Details": one question, plan, topic or task, large, in the main pane | what Overview runs for it, less `presses` and `room` |
 
 - **Where a question, plan, topic or task opens** is the layout's option `details` (Settings, Look; "Overview settings" in the palette): `column`, or `main`
