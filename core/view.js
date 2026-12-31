@@ -143,7 +143,7 @@
       const usual = t.what === "topic" || t.what === "project" ? states.indexOf(t.status) : t.what === "message" || t.what === "result" ? -time(t)
         : t.what === "task" ? (isDue(t, today) ? 3 : t.status === "idea" ? 5 : 4) : ASKS.indexOf(t.what);
       const by = view.order === "new" ? -time(t) : view.order === "old" ? time(t) || Infinity : view.order === "due" ? firstDate(t) || "9999" : 0;
-      const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(t.status)) : -1;
+      const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(t.status)) + (t.status === "idea" ? 0.5 : 0) : -1; // no plan yet: after the planned, whose numbers are Move's
       const part = view.group === "work" ? workGroup(t) : -1;
       key.set(t, part >= 0 ? [part, t.what === "session" ? states.length : usual, t.rank ?? 0] : step < 0 ? [by, usual, OVER.includes(t.status) ? -time(t) : 0] : [step, by, OVER.includes(t.status) ? -time(t) : t.rank ?? 0]);
     }

@@ -223,6 +223,11 @@ class ForTheScreen(unittest.TestCase):
         self.assertEqual(pace.times(live, COUNTED, NOW)["r"]["walk"], pace.times(live, COUNTED, NOW + 500)["r"]["walk"])
         self.assertEqual(pace.run(got["rows"], got["pace"], got["side"], NOW), pace.walk(rows, COUNTED, NOW))
 
+    def test_the_planned_keep_the_numbers_that_moving_gives_them(self):
+        one = lambda name, state, place: {"title": name, "state": state, "list": "planned", "place": place}
+        got = topics.arrange([{"project": "p", "cards": [], "sessions": [], "topics": [one("no plan", "idea", 1), one("b", "planned", 3), one("a", "planned", 2)]}])
+        self.assertEqual([t["title"] for t in got[0]["topics"]], ["a", "b", "no plan"])
+
     def test_no_speed_no_rows(self):
         self.assertIsNone(pace.moving([row("a")], {**COUNTED, "pace": 0}, NOW))
 

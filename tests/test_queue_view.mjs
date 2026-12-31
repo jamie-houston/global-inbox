@@ -25,7 +25,7 @@ test("what a line says under the name and on the right", () => {
 
 test("the queue: by where it stands, planned by place over all projects", () => {
   const t = (id, status, place, at = null) => ({ id, what: "topic", status, rank: place, at, project: id[0] });
-  const things = [t("a1", "planned", 3), t("b1", "planned", 1), t("a2", "planned", 2), t("b2", "idea", 4), t("a3", "blocked", 5), t("b3", "works", 6), t("a4", "needs", 7),
+  const things = [t("a1", "planned", 3), t("b1", "planned", 1), t("a2", "planned", 2), t("b2", "idea", 0), t("a3", "blocked", 5), t("b3", "works", 6), t("a4", "needs", 7),
     t("b4", "done", 8, "2026-03-08T10:00:00Z"), t("a5", "done", 9, "2026-03-09T10:00:00Z"), t("b5", "stopped", 10)];
   const got = rules.arrange({ ...rules.PLAIN, what: "topic", group: "queue" }, things, "2026-03-10");
   assert.deepEqual(got.map((g) => [g.name, g.things.map((x) => x.id), !!g.folded, !!g.numbered]), [

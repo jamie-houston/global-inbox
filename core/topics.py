@@ -1042,7 +1042,7 @@ def arrange(projects):
     gets its order from here, the phone's page too."""
     order = list(STANDS)
     for p in projects:
-        p["topics"].sort(key=lambda t: (order.index(t.get("list", t["state"])), t["place"]))
+        p["topics"].sort(key=lambda t: (order.index(t.get("list", t["state"])), t["state"] == "idea", t["place"]))  # no plan yet: after the planned, whose numbers are Move's
         first = p["topics"][0] if p["topics"] else None
         p["done"] = sum(t["state"] == "done" for t in p["topics"])
         p["state"], p["first"] = ("needs", p["cards"][0]["text"]) if p["cards"] else (first.get("list", first["state"]), first["title"]) if first else (None, "")

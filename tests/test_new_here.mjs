@@ -218,3 +218,11 @@ for (const [what, frame] of [["fast", 16], ["slow", 130]]) {
     assert.equal(h.y, 10 * 40);
   });
 }
+
+test("40 answers, 30 results and 30 talks, all new: a shut fold says how many, an open one draws every one", () => {
+  const t = topics({ answers: list(40, (n) => answer(n, NEW)), came: list(30, (n) => came(n, NEW)), talk: list(30, (n) => say(n, NEW)) });
+  const shut = draw(t).flatMap(all).map((x) => x.label);
+  for (const words of ["▸ Your answers · 40 · 40 new", "▸ What came out, in full · 30 · 30 new", "▸ Talks · 30 · 30 new"]) assert.ok(shut.includes(words), words);
+  const open = `${draw(unfolded(t)).map(words).join(" ")} `;
+  for (const [what, n] of [["Answer", 40], ["Result", 30], ["Talk", 30]]) for (const i of list(n, (x) => x)) assert.ok(open.includes(`${what} ${i} `), `${what} ${i}`);
+});
