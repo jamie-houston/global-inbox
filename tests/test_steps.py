@@ -809,7 +809,8 @@ class Glance(Base):
         self.assertRegex(text, r"(?s)^proj: 0 of 1 done\n[^\n]*project's index[^\n]*\nWORKING NOW\n  - Search +1 of 4 steps\n     Step 1: The box\n     .* works, on step 1 \(impl\)$")
         ts.ask("proj", "Red or blue?")
         self.assertRegex(ts.glance_text("proj"), r"NEEDS YOU\n  Red or blue\?  \(on no topic: ")
-        self.assertRegex(ts.glance_text(), r"^proj +0 of 1 done\n  Needs you: Red or blue\?\nshed +0 of 1 done\n  No plan yet: Roof$")
+        self.assertRegex(ts.glance_text(), r"^proj +0 of 1 done\n  Needs you: Red or blue\?\nshed +0 of 1 done\n  Planned: Roof$")  # the lists' word, also with no plan yet
+        self.assertRegex(ts.glance_text("shed"), r"PLANNED\n  - Roof\n     No plan yet$")
         self.assertRaises(ts.Stop, ts.glance_text, "nowhere")
         self.assertRegex(ts.topic_text("search"), r"(?s)WHERE IT STANDS\n  Working now · Step 1: The box\n\nSTEPS\n  ✓ Plan\n  ○ Step 1: The box")
 

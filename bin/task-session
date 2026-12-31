@@ -8588,7 +8588,7 @@ def glance_text(name=None):
             except Stop:
                 own = f"  ({t['name']})"
             rows.append(f"  {str(n) + '.' if state == 'planned' and p['queue'] else '-'} {t['title'] + own:<44}  {steps}".rstrip())
-            rows += [f"     {x}" for x in (t["line"], *(session_line(e, t["steps"]) for e in alive(t["sessions"])), *(f"For you to do: {titles[i]}" for i in t["made"] if i in titles)) if x]
+            rows += [f"     {x}" for x in (t["line"] or (record_topics.STANDS["idea"] if t["state"] == "idea" else ""), *(session_line(e, t["steps"]) for e in alive(t["sessions"])), *(f"For you to do: {titles[i]}" for i in t["made"] if i in titles)) if x]
         if rows:
             out.append("\n".join([head.upper() + (", IN THIS ORDER" if state == "planned" and p["queue"] else ""), *rows]))
     if alive(p["sessions"]):
