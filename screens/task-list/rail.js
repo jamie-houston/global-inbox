@@ -84,7 +84,8 @@ function press(view, key, cx) {
   if (Date.now() - view.railMoved < 500) return;
   if (key.startsWith("view:")) show(view, key.slice(5), cx);
   else go(view, key, cx);
-  reopen(view, key);
+  const was = view.main && view.keptOpen[key]?.pick;
+  if (!(key.startsWith("view:") && view.cardRow.start(cx, was))) reopen(view, key);
 }
 
 /** A view's button: what the view shows. Under a picked project as on its page; a second press leaves it. */

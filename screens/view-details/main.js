@@ -29,6 +29,7 @@ export default class Details extends Overview {
     const was = shared(lib.THERE) ?? {}; // the tab comes back with the window, with what was open in it
     this.pick = was.pick ?? null;
     this.order = was.order ?? [];
+    this.cardRow.kept = was.row ?? null;
     this.came = was.from ?? this.came;
     this.topics.open = was.topic ?? null;
     this.topics.proj = was.key ?? null;
@@ -73,20 +74,16 @@ export default class Details extends Overview {
     run("pane.close", { pane: own.pane });
   }
 
-  /** The tab was closed: an answer in its 4 seconds goes out now. */
   async close(cx) {
     this.saveTyped();
-    const held = [...this.holds.values(), ...this.closing.values()];
-    for (const x of held) { x.cancel(); x.send(cx); }
-    if (held.length) await new Promise((go) => cx.timer.after(1, go)); // the commands have begun, and run on
-    await super.close();
+    await super.close(cx);
   }
 
   get inFront() { const tab = this.herd()[1]; return spaces().find((s) => s.active)?.tabs.find((t) => t.active)?.id === tab; }
 
   save() {
     this.saveTyped();
-    const now = JSON.stringify({ pick: this.pick, topic: this.topics.open, key: this.topics.proj, order: this.order, from: this.came, kept: [...this.topics.kept] });
+    const now = JSON.stringify({ pick: this.pick, topic: this.topics.open, key: this.topics.proj, order: this.order, ...(this.cardRow.kept && { row: this.cardRow.saved }), from: this.came, kept: [...this.topics.kept] });
     if (now !== this.openThere) { this.openThere = now; setShared(lib.THERE, JSON.parse(now)); }
   }
 
@@ -102,7 +99,7 @@ export default class Details extends Overview {
 
   takes(link) { return lib.inMain(layoutOptions()) && !!link.name; }
 
-  take({ pick, topic, key, order, from, unfold }, cx) {
+  take({ pick, topic, key, order, row, from, unfold }, cx) {
     if (from) this.came = from;
     if (unfold) this.topics.kept.add(`${topic}/${unfold}`);
     this.linked = this.notice = null;
@@ -111,6 +108,8 @@ export default class Details extends Overview {
       if (topic) return this.topics.show(topic, cx, key, true);
       this.topics.open = this.topics.proj = null;
       this.open(pick, cx);
+      this.cardRow.begin(row, pick);
+      this.save();
     };
     // what stands here now is where this was come from
     if ((this.topics.open || this.pick) && (topic ? topic !== this.topics.open : pick !== this.pick)) return this.topics.visit(show);
@@ -126,7 +125,7 @@ export default class Details extends Overview {
   /** Beside what was given, everything that waits: where that ends, the next question is another project's. */
   open(id, cx) {
     const { order } = this;
-    super.open(id, cx);
+    super.open(id, cx, true);
     this.order = [...new Set([...order, ...(this.data ? this.one().ids : [])])];
     this.sheet.scroll_to_item(0);
     this.save();
@@ -145,7 +144,7 @@ export default class Details extends Overview {
 
   /** A card that was answered gives way to the next one that waits; a task that wasn't among those to nothing. */
   settle(cx) {
-    if (!this.data || (this.topics.open && !this.topics.data)) return;
+    if (this.cardRow.settle(cx) || !this.data || (this.topics.open && !this.topics.data)) return;
     const { pick } = this;
     if (pick && (!lib.wasRead(this.data, pick) || lib.card(this.data, pick, null) || this.inputs.get(pick)?.value() || this.plans.typed(pick))) return;
     if (!pick && !this.topics.open) return;
@@ -159,6 +158,8 @@ export default class Details extends Overview {
     this.movedAt = Date.now();
     this.sheet.scroll_to_item(0);
   }
+
+  toTop() { this.sheet.scroll_to_item(0); }
 
   // --- drawing ---
 
@@ -177,6 +178,7 @@ export default class Details extends Overview {
     const sheet = (id, inside) => v_flex().id(id).flex_1().min_h(0).w_full().overflow_y_scrollbar().children(inside);
     const say = (words) => root.child(div().w_full().p(16).text_size(this.big(13)).text_color(t.dim).child(words));
     if (!this.data) return this.error ? root : say("Loading…");
+    if (this.cardRow.draw(root)?.cur === "end") return root;
     if (this.topics.open) {
       const list = { kids: [], child(x) { this.kids.push(x); return this; } };
       if (this.topics.open === lib.JOBS) this.jobs.page(list);

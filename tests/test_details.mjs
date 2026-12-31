@@ -33,7 +33,8 @@ async function step(p) {
   p.ids();
   for (let i = 0; i < 6; i++) { for (const t of globalThis.fake.timers ?? []) if (t.ms <= 1) t.fire(); await p.settle(); await new Promise(setImmediate); }
 }
-const fire = async (p, ms = 4000) => { for (const t of globalThis.fake.timers.filter((t) => t.ms === ms)) t.fire(); await p.settle(); };
+const fire = async (p, ...ms) => { for (const t of globalThis.fake.timers.filter((t) => (ms.length ? ms : [4000, 10000]).includes(t.ms))) t.fire(); // 10 s: in a row
+  await p.settle(); };
 const answers = () => globalThis.fake.ran.filter(([, a]) => a[0] === "answer");
 const shared = () => globalThis.fake.shared;
 
@@ -148,7 +149,7 @@ test("an answer in its 4 seconds is sent once, whichever way it is switched, and
   q.click(q.ids().find((i) => i.startsWith("a-")));
   globalThis.fake.options = { details: "main" };
   await step(q);
-  assert.ok(q.find("undo-answer"), "Undo stays in sight");
+  assert.ok(q.find("row-undo"), "Undo stays in sight");
   await fire(q);
   assert.equal(answers().length, 1);
 });

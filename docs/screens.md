@@ -165,6 +165,11 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   brings the rule; `undo mac` leaves that name there, where it does nothing without the rule. Elsewhere than in Herdr the link opens the page, on that card ([agents.md](agents.md#the-phones-page)).
 - With nothing picked the first line at the right opens, and an answered card gives way to the next one (`settle` in `main.js`); for half a second after,
   its buttons don't press. A card with words in its box stays. A list not read yet never counts as a card gone.
+- Cards one after another (`row.js`, `cardRow` in both panels): **Waiting on me**, **Plans to approve** or a card pressed in a list begins a row, and an answer,
+  Put off or feedback brings the next card at once. The order and the words are `viewRules.row` in `core/view.js`, the same rules as the phone's page.
+  What was pressed is held for ten seconds with the name and words of its own card, and goes out sooner when the next one is pressed or the panel closes. **Undo** brings
+  that card back with its words. A card answered elsewhere gives way too, unless words are typed in it. Private cards, tasks, topic pages and stopped
+  sessions are in no row, and a card opened from a link or a search stands alone. `row` in `needs-me.view` keeps the place, by card id only.
 - Whose (all, an area or a project) is behind "Filter" on Messages and narrows Messages only. Projects has one "Filter", the views', with its Project pick. The button
   is lit and names what hides while something does. The worker's line is over the table of tasks only.
 - A plan's card shows the plan itself, marked part by part as [on the phone's page](agents.md#a-plan-the-page-can-mark-part-by-part)

@@ -99,6 +99,7 @@ test("typed words are still there after Back; a card answered elsewhere gives th
   p.click("row-c:q:bandroom:colour");
   assert.equal(p.view.inputs.get("c:q:bandroom:colour").value(), "half an answer");
   p.view.inputs.get("c:q:bandroom:colour").set_value("");
+  p.view.cardRow.kept = null; // by itself: in a row the next card comes
   p.lists.cards = { ...cards, items: cards.items.filter((i) => i.id !== "q:bandroom:colour") };
   await p.again();
   assert.equal(p.view.pick, null);

@@ -622,5 +622,58 @@
     return out;
   }
 
-  globalThis.viewRules = { TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  // --- one card after another: the row, on the phone and on the Mac ---
+  // {from: the list it was started in, ids: its cards in that order, done: id -> what was done, skipped: ids}. What a screen knows of a card it says in
+  // `at`: {held(id): pressed, and not known to have come over; card(id); open(c): may it be in a row; off(c): is it put off; lost(id): its press wasn't saved}.
+  const DID = { snooze: "put off", discuss: "asked about" };
+  const row = {
+    MS: 10000, // how long an answer waits for Undo: the person is at another card by then
+    SKIP: "Skip", PREVIOUS: "Previous", NEXT: "Next", LEAVE: "Back to the list", GONE: "That one is gone from the list.", HELD: "That one is on its way.",
+    /** It goes on from the card that was opened, and those above it come last. One card alone has none. */
+    of(from, ids, id) {
+      const i = ids.indexOf(id);
+      return i < 0 || ids.length < 2 ? null : { from, ids: [...ids.slice(i), ...ids.slice(0, i)], done: {}, skipped: [] };
+    },
+    /** "done", "open", "skipped", or "gone": answered or changed elsewhere. Worked out from the list, so a press that failed is open again. */
+    standing(r, id, at) {
+      if (at.held(id)) return "done";
+      const c = at.card(id), did = r.done[id];
+      if (did && !at.lost(id) && !(did === "answered" && c) && !(did === "put off" && c && !at.off(c))) return "done";
+      if (!c || !at.open(c)) return "gone";
+      return r.skipped.includes(id) ? "skipped" : "open";
+    },
+    /** A new list: what was answered elsewhere leaves the row, what is new joins at the end. The open one stays. true: the row is another now. */
+    catchUp(r, cur, scope, at) {
+      const before = r.ids.join();
+      r.ids = r.ids.filter((id) => id === cur || row.standing(r, id, at) !== "gone");
+      for (const id of scope) if (!r.ids.includes(id) && row.standing(r, id, at) === "open") r.ids.push(id);
+      return r.ids.join() !== before;
+    },
+    /** The next one nobody has dealt with, from here on and then from the top; "end" when there is none. */
+    next(r, cur, at) {
+      const i = r.ids.indexOf(cur), order = [...r.ids.slice(i + 1), ...r.ids.slice(0, Math.max(i, 0))];
+      return order.find((id) => row.standing(r, id, at) === "open") ?? "end";
+    },
+    did(r, id, what) {
+      r.done[id] = DID[what] ?? "answered";
+      r.skipped = r.skipped.filter((x) => x !== id);
+    },
+    skip(r, cur) { r.skipped = [...r.skipped.filter((id) => id !== cur), cur]; },
+    /** The last one that was skipped and is still there. */
+    previous: (r, cur, at) => r.skipped.filter((id) => id !== cur && row.standing(r, id, at) === "skipped").at(-1),
+    place(r, cur) { const n = r.ids.indexOf(cur) + 1; return n ? `${n} of ${r.ids.length}` : "The end"; },
+    /** The end: how many of what, the cards that are left, and the button that goes through them. */
+    ended(r, at) {
+      const left = r.ids.filter((id) => ["open", "skipped"].includes(row.standing(r, id, at))), failed = left.filter((id) => at.lost(id)), fresh = left.filter((id) => !failed.includes(id) && !r.skipped.includes(id));
+      const did = (what) => r.ids.filter((id) => r.done[id] === what && row.standing(r, id, at) === "done").length;
+      const counts = [[did("answered"), "answered"], [did("put off"), "put off"], [did("asked about"), "asked about"], [left.length - failed.length - fresh.length, "skipped"], [fresh.length, "new"], [failed.length, "not saved"]];
+      return { left, counts, head: counts.filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ") || "Nothing left here",
+        again: left.length ? `Go through the ${left.length} ${fresh.length === left.length ? "new" : failed.length || fresh.length ? "left" : "skipped"}` : "" };
+    },
+    /** What can be taken back. `words`: what was answered or typed, or until when. */
+    said: (what, words) => (what === "snooze" ? `You put it off: ${words}` : what === "discuss" ? `You wrote “${words}”` : `You answered “${words}”`),
+    lost: (name, why) => `Not saved: ${name}. ${why}`,
+  };
+
+  globalThis.viewRules = { row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

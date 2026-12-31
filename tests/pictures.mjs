@@ -64,6 +64,10 @@ for (const w of [280, 300, 374, 600, 1100]) MAC[`try-work-${w}`] = [w, TALL, "ta
 const MANY = Array.from({ length: 24 }, (_, i) => view(i % 2 ? `WWWWMMMM WWWWMMMM and more ${i}` : `Plans of the garden ${i}`, { what: "plan" }));
 for (const w of [280, 374, 600]) MAC[`try-own-${w}`] = [w, TALL, "task-list", () => ({ ...ownShown(w === 374 ? MANY.slice(0, 5) : MANY), column: true, narrow: true })];
 MAC["try-own-edit"] = [1100, TALL, "task-list", () => ({ ...ownShown(MANY.slice(0, 2)), views: { ...ownShown(MANY.slice(0, 2)).views, on: "", shaping: { box: "edit", part: "buttons" } } })];
+// Cards one after another, wide and narrow: the second one with the first's Undo, and the end
+const DARK = "c:q:recipe-site:dark", going = (cur, w) => ({ ...mac.alone({ pick: cur === "end" ? null : cur, ...(w < 700 && { column: true, narrow: true }) }),
+  row: { from: { at: "all" }, ids: [DARK, NOTES], cur, done: { [DARK]: "answered" }, skipped: cur === "end" ? [NOTES] : [], sent: [[DARK, { what: "answer", words: "Approved" }]] } });
+for (const w of [374, 1180]) for (const cur of [NOTES, "end"]) MAC[`try-row-${cur === "end" ? "end-" : ""}${w}`] = [w, TALL, "task-list", () => going(cur, w)];
 for (const n of ["try-phone-messages", "try-phone-asleep"]) PHONE[n] = ["#Messages"];
 
 const PAGES = { "home-dashboard": 700, "home-one-person": 760 }; // the other two pages a phone opens: name: height
