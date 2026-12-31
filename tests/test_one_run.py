@@ -90,6 +90,18 @@ class OneRun(Scene):
         self.assertEqual(self.read(f"{self.home}/ran"), "bb")
         self.assertEqual(self.live(), ["one\n", "one\n", "one\n"])
 
+    def test_a_new_home_takes_pythons_library_already_compiled(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("PYTHONPYCACHEPREFIX", None)
+            with one_run.compiled_library() as given:
+                if not sys.pycache_prefix:  # a Python that keeps what it compiled beside its library
+                    self.assertEqual(given, {})
+                    return
+                env = {"HOME": self.home, "PYTHONDONTWRITEBYTECODE": "1", **given}
+                at = subprocess.run([sys.executable, "-c", "import json; print(json.__cached__)"], env=env, capture_output=True, text=True, check=True).stdout.strip()
+                self.assertTrue(at.startswith(given["PYTHONPYCACHEPREFIX"] + "/"), at)
+                self.assertTrue(os.path.isfile(at), at)
+
     def test_a_run_split_over_machines_runs_every_file_once_and_those_alone_stay_alone(self):
         names = [f"test_{c}.py" for c in "abcdefg"] + ["hermes/test_h.py", *one_run.ALONE]
         seconds = {n: 40 for n in names} | {"test_a.py": 400}
