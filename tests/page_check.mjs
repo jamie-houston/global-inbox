@@ -1053,6 +1053,37 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.equal(await js(`document.querySelector('[data-k="v:p:0"]')?.value ?? ""`), "");
     });
 
+    test("a plan whose note changed: what was typed on it is on its new card, and a yes to the old one is not sent to the new", async () => {
+      sent = [];
+      await openPlan(PARTS);
+      const old = cards[0];
+      await press("Change");
+      await type("v:p:0", "half a tho");
+      await type("w:p", "and the whole");
+      cards = [{ ...old, id: "p2", first: "p" }];
+      plans = { p2: PARTS.replace("the first thing", "another thing") };
+      await js("load()");
+      await until("data.cards[0]?.id === 'p2'");
+      assert.deepEqual(await js("[drafts['w:p2'].split('\\n').sort().join('|'), drafts['w:p'] ?? null, drafts['v:p:0'] ?? null]"), ["and the whole|half a tho", null, null]);
+      assert.deepEqual(sent, []);
+      // sent from the page, and the Mac says the plan had changed by then
+      await js("localStorage.clear()");
+      await openPlan(PARTS);
+      await press("Change");
+      await type("v:p:0", "too dear");
+      await press("Send answers");
+      await until("document.getElementById('said').innerText.startsWith('Saved')");
+      const { id: on, do: what, words } = sent.at(-1);
+      assert.equal(on, "p");
+      cards = [{ ...old, id: "p3", first: "p" }];
+      plans = { p3: PARTS };
+      pressed = [{ id: "x", card: "p", do: what, text: words, at: new Date().toISOString(), state: "unused", why: "changed" }];
+      await js("load()");
+      await until("data.cards[0]?.id === 'p3'");
+      assert.equal(await js("drafts['w:p3']"), "too dear");
+      assert.equal(sent.length, 1);
+    });
+
     // find 4: words in the box and another button
     test("what goes to the person outside, and what they answered: plain words, and each button sends its own", async () => {
       const row = (id, c) => card(id, { text: c.text, choices: c.choices, kind: c.ask, summary: c.summary ?? [], project: "garden" });
