@@ -2214,11 +2214,11 @@ def note_body(path):
 
 
 def plan_fields(file):
-    """What a card keeps of its plan: the text, unless that names a private note or holds what may not be saved, and what it is known by."""
+    """What a card keeps of its plan: the text, unless that names a private note, and what it is known by."""
     text = plan_text(file) if file else None
     if text is None:
         return {}
-    return {"plan_is": hashlib.sha256(text.encode()).hexdigest(), **({} if private_rules.names_private(text) or unsaved.told(text) else {"plan": text})}
+    return {"plan_is": hashlib.sha256(text.encode()).hexdigest(), **({} if private_rules.names_private(text) else {"plan": text})}
 
 
 def still_that_plan(card):
@@ -2249,8 +2249,7 @@ def made_again(card, now, until=0):
     new.update(now, id=made_up("plan", card["id"], now.get("plan_is")), at=time.time(), first=card.get("first") or card["id"], **({"until": until} if until else {}))
     with book().record.alone():
         try:
-            words = plan_text(new["note"]) if new.get("topic") in topics_kept()[0] else None
-            steps = step_lines(new["topic"], new["note"], words, bool(new.get("private")), mac=bool(new.get("mac"))) if words is not None and not unsaved.told(words) else ()
+            steps = step_lines(new["topic"], new["note"], plan_text(new["note"]), bool(new.get("private")), mac=bool(new.get("mac"))) if new.get("topic") in topics_kept()[0] else ()
             book().put(new, record_cards.ending(record_cards.open_one(book(), card["id"]), "replaced"), *steps, known=True)  # in this order, and the same id each time: cut off in between, the plan is still there, once
         except record_cards.Closed as e:
             raise Gone(f"already {e}: {card['id'] if shut(card) and in_session() else card['key']}")

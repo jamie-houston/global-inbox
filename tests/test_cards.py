@@ -422,14 +422,14 @@ class Cards(unittest.TestCase):
         self.new.look()
         self.assertEqual(self.new.open_questions()[0]["card"]["id"], first["id"])
 
-    def test_what_may_not_be_saved_is_not_taken_from_a_note_that_changed(self):
+    def test_what_may_not_be_saved_is_cut_from_a_note_that_changed(self):
         self.plan("## Chunk 1: Paint the hall\n")
         self.new.ask_plan("paint", "Plan 7", ["One"], "07-x")
         first = self.changed("## Chunk 1: Paint the hall\n")
         value = "pass" + "word: " + "Tr0ub4dor" + "&3x"
         self.assertTrue(self.new.unsaved.told(value))
         second = self.changed(f"## Chunk 1: Paint the hall\n\n{value}\n")
-        self.assertEqual((second["first"], "plan" in second), (first["id"], False))  # the Mac's screen reads the note itself
+        self.assertEqual((second["first"], value in second["plan"], "left out" in second["plan"]), (first["id"], False, True))
         code, said = self.said("answer", first["id"], "Approved")
         self.assertEqual((code, "the plan changed" in said), (1, True), said)
 
