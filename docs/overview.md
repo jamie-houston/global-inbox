@@ -48,6 +48,8 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 2. Want it again tomorrow? Press **Save as a view** and give it a name. It becomes a button on top.
 3. Press that button to see it, press it again for everything. **⚙ Settings** renames, moves and deletes them.
 
+**⚙ Settings,** one screen for all of it: the buttons at the left, your views, the look, how the front desk talks, this computer and what is new.
+
 **Rather press than open?** **⚙ Settings** (beside **Refresh**, or at the foot of the buttons at the left) has **Show as: Lines or Cards**. A card has the thing's buttons on it. Where you couldn't see all of what you'd say yes to (a plan, a small change, a long question), it has **Read it** instead. Private things stay lines. It is for the Mac you press it on; **Lines** puts everything back.
 
 ![Overview with bigger cards: each thing with its buttons on it](pictures/overview-cards.png)

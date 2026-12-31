@@ -30,7 +30,7 @@ that number is what runs. Saving a file here changes nothing until then.
 
 | Folder | What is in it |
 |---|---|
-| `bin/` | the commands, linked from `~/.local/bin`: `global-inbox`, `task-session`, `gi`, `job`, the front desk's command, `cost-facts`, `ask-video`, and two Claude Code hooks |
+| `bin/` | the commands, linked from `~/.local/bin`: `global-inbox`, `task-session`, `gi`, `job`, the front desk's command, `cost-facts`, `ask-video`, `items`, and what Claude Code runs itself (two hooks and `private-guard`) |
 | `tools/private_rules.py` | what is private in the vault, and what a session may not open; `bin/private-guard` asks it before every tool call |
 | `tools/sessions.py` | the sessions themselves: the one file that runs Herdr and `hc` and reads what Claude keeps of them; `task-session` asks it |
 | `tools/sessions_devin.py` | what Devin keeps of its sessions, only ever read; only `tools/sessions.py` asks it |
