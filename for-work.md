@@ -30,9 +30,11 @@ Plan means: a note and a mock-up, no code yet. One at a time, after the small jo
 
 **Your gripe 5** (Edit and Edit views) is on our list, with the Settings screen.
 
-### Devin as an agent for tasks: a warning first
+### Devin as an agent for tasks: the sign-in gap is shut
 
-**Give it no real job yet.** Inside its fence it can read its own sign-in, and could copy that into the folder it works in. That copy would then be committed on the task's branch. Made-up projects are fine: `gi try devin`. We shut this first and say so here.
+Inside its fence it can read its own sign-in, and could copy that into the folder it works in. **That copy can no longer be committed:** before a run's work goes on the task's branch, `gi` looks in what is new for every agent's sign-in file, whole or by its long words. It commits nothing, names the file and never the value, and keeps the copy until you take the file out. The fence is as it was.
+
+**What gets past:** a sign-in written in another form (encoded, or cut in pieces), and what the agent says in its ending, which stays in your own record. Its own rules are still all that keep it from reading the file. **Update before its first real job,** then run `gi try devin`.
 
 ## Before that: your own buttons are on `main`, Outlook mail may start, and what changes here next
 
