@@ -18,7 +18,7 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
   it tests the copy the command is in, which has no git: those tests are skipped there, and only those (`needs_old`), also in `gi`'s test
   of an agent's change.
 - The command you type is the installed one. After a change to the runner itself (`tools/one_run.py`), type `./bin/global-inbox test`.
-- Each file runs locked, in a home folder and a copy of the code of its own, with its own `TMPDIR`. Four run side by side; those in
+- Each file runs locked, in a home folder and a copy of the code of its own, with its own `TMPDIR`. Six run side by side on a Mac with ten cores or more, else four; those in
   `ALONE` (`tools/one_run.py`) run one at a time after them (`ALONE_SIDE`). A new file that fails only beside others goes there.
 - `global-inbox test --part 2/5` runs one of five parts of them, so that five machines can share a run
   (`.github/workflows/check.yml`). The split goes by the seconds in `tools/test_seconds.json`; a file that isn't in it counts as a

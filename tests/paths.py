@@ -11,6 +11,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 BIN, TOOLS = f"{ROOT}/bin", f"{ROOT}/tools"
 sys.path[1:1] = [ROOT, TOOLS]
 
+# the run's compiled Python library (tools/one_run.py) also for the programs a test starts with an environment of its own. Only calls
+# written in a test file: what the code under test hands on to a program stays as it wrote it, for the tests that look at that
+if COMPILED := os.environ.get("PYTHONPYCACHEPREFIX"):
+    _start = subprocess.Popen.__init__
+
+    def _with_compiled(self, *args, env=None, **more):
+        caller = sys._getframe(1)
+        while caller.f_code.co_filename == subprocess.__file__:  # `run`, `check_output` and their like
+            caller = caller.f_back
+        if env is not None and os.path.realpath(caller.f_code.co_filename).startswith(f"{ROOT}/tests/"):
+            env = {"PYTHONPYCACHEPREFIX": COMPILED, **env}
+        _start(self, *args, env=env, **more)
+    subprocess.Popen.__init__ = _with_compiled
+
 with contextlib.suppress(ImportError):  # nor is this one
     import clean_up  # noqa: F401 (first: what this run makes goes when it ends)
 NOTES, ME, THEIRS, CODE = "mynotes", "jordy", {}, "areas/work/making"  # the notes' folder and the name by the owner's own file, where it is there: the guard and older numbers go by it

@@ -13,6 +13,7 @@ import signal
 import statistics
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import threading
 import time
@@ -22,7 +23,7 @@ import practice_lock
 # for tests where the owner's values (at_home.py) can't be had: a clone's, and a run behind the tests' fence
 MADE_UP = {"me": "robin", "desk": "deskbot", "work_label": "made-up-label", "vault": "Documents/ownnotes", "older": "old-private",
            "code_folder": "areas/work/code", "inbox": "areas/work/work inbox.md", "folders": ["areas/work/code", "areas/work"]}
-SIDE = 4  # files at a time
+SIDE = 6 if (os.cpu_count() or 1) >= 10 and not os.environ.get("GITHUB_ACTIONS") else 4  # files at a time: six was tried on ten cores
 ALONE_SIDE = 1  # how many of `ALONE` at a time. Two were tried: on a busy Mac two files then failed on their time limits alone
 # after the others, with none of those beside them: they start many programs of their own, or their limits are in seconds
 ALONE = ("test_gi.py", "test_gi_hub.py", "test_gi_page.py", "test_private_guard.py", "test_road.py", "test_said.py")
@@ -257,6 +258,23 @@ def ran_none(name, out):
     return total <= skipped(name, out)
 
 
+@contextlib.contextmanager
+def compiled_library():
+    """Python's own library compiled once for the whole run, as environment for its test files. Apple's Python keeps what it compiled
+    under HOME, so in every test's new home each program it started compiled the library again, three times as long. The tests' lock
+    lets them read this folder, not write into it, so no test leaves anything there for another. A Python that keeps it beside its
+    library instead (`pycache_prefix` unset) needs none."""
+    there = practice_lock.locked() and os.environ.get("PYTHONPYCACHEPREFIX")  # a run that a test of a run started: the outer run's
+    if there or not sys.pycache_prefix:
+        yield {"PYTHONPYCACHEPREFIX": there} if there else {}
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        folder = os.path.realpath(folder)
+        subprocess.run([sys.executable, "-I", "-X", f"pycache_prefix={folder}", "-m", "compileall", "-q", "-x", r"/(test|tests|idlelib|lib2to3|site-packages)/", sysconfig.get_paths()["stdlib"]],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # -I: nothing from the folder it was started in, or of the owner's. What isn't there is compiled as before
+        yield {"PYTHONPYCACHEPREFIX": folder}
+
+
 def run(copy, folder, names, node, said, stand_ins, took):
     """Run these test files of `copy`; `stand_ins`: the commands that fail in their homes. `took` is filled: {file: its seconds}. A line each as it ends. -> ({file: what `said(file, output)` gives} of those that failed, how many tests were skipped)."""
     going, failed, stopping, missed = set(), {}, threading.Event(), []
@@ -273,7 +291,7 @@ def run(copy, folder, names, node, said, stand_ins, took):
                     f.write("#!/bin/sh\necho 'stand-in: not available in tests' >&2\nexit 1\n")
                 os.chmod(f.name, 0o755)
             env = {"HOME": home, "PATH": f"{home}/.local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
-                   "LANG": os.environ.get("LANG", "en_US.UTF-8"), "TMPDIR": f"{home}/tmp", practice_lock.MARK: "1"}
+                   "LANG": os.environ.get("LANG", "en_US.UTF-8"), "TMPDIR": f"{home}/tmp", practice_lock.MARK: "1", **compiled}
             command = [sys.executable, file] if name.endswith(".py") else [node, "--test", file]
             if not practice_lock.locked():  # a test of `install` is locked already, and locks don't nest
                 command = practice_lock.command(command, [home])
@@ -309,22 +327,23 @@ def run(copy, folder, names, node, said, stand_ins, took):
 
     before = {s: signal.signal(s, stop) for s in (signal.SIGTERM, signal.SIGHUP)}
     order = sorted(names, key=lambda n: (n not in SLOW, SLOW.index(n) if n in SLOW else 0, n))
-    pool = concurrent.futures.ThreadPoolExecutor(SIDE)
-    try:
-        for alone, side in ((False, SIDE), (True, ALONE_SIDE)):
-            pool.shutdown()
-            pool = concurrent.futures.ThreadPoolExecutor(side)
-            for future in concurrent.futures.as_completed([pool.submit(one, n) for n in order if (n in ALONE) == alone]):
-                future.result()
-    except BaseException:
-        stopping.set()
-        for p in list(going):  # each is in a session of its own, so Ctrl-C doesn't reach it by itself
-            _kill(p)
-        raise
-    finally:
-        pool.shutdown(cancel_futures=True)
-        for s, handler in before.items():
-            signal.signal(s, handler)
+    with compiled_library() as compiled:
+        pool = concurrent.futures.ThreadPoolExecutor(SIDE)
+        try:
+            for alone, side in ((False, SIDE), (True, ALONE_SIDE)):
+                pool.shutdown()
+                pool = concurrent.futures.ThreadPoolExecutor(side)
+                for future in concurrent.futures.as_completed([pool.submit(one, n) for n in order if (n in ALONE) == alone]):
+                    future.result()
+        except BaseException:
+            stopping.set()
+            for p in list(going):  # each is in a session of its own, so Ctrl-C doesn't reach it by itself
+                _kill(p)
+            raise
+        finally:
+            pool.shutdown(cancel_futures=True)
+            for s, handler in before.items():
+                signal.signal(s, handler)
     return failed, sum(missed)
 
 
