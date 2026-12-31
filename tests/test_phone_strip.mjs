@@ -84,6 +84,12 @@ test("the Mac shut, or Hermes away: how old it is, and nothing in green", async 
   assert.match(css, /body\.old \.mark\.works, body\.old \.tick \{ color:var\(--dim\)/);
 });
 
+test("a phone that wakes with an old list says so at once, not when the try for a new one ends", async () => {
+  const it = await open(given()), drawn = (at) => it.run(`{ let n = 0; draw = () => { n++; }; load = loadTalk = () => {}; data.machines[0].at = ${JSON.stringify(at)}; refresh(); n; }`);
+  assert.equal(drawn(new Date(Date.now() - 6 * 3600e3).toISOString()), 1);
+  assert.equal(drawn(now()), 0, "a list of just now stays as it is");
+});
+
 test("what is new is never in a shut fold without its number, and a fold stays as it was left", async () => {
   const list = given(), t = all(list).find((x) => !x.private && x.page), since = new Date(Date.now() - 3600e3).toISOString(), later = new Date(Date.now() - 60e3).toISOString();
   Object.assign(t, { turn: "runs", list: "works", state: "works", since: Date.now() / 1000 - 60 });

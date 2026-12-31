@@ -2511,7 +2511,7 @@ wide.addEventListener("change", () => {
   if (typing) level(ALL, null, { id: shown, type: "card" }, true);
   else draw();
 });
-const refresh = () => { if (!document.hidden) { load(); loadTalk(); } };
+const refresh = () => { if (!document.hidden) { if (data?.machines.some(away)) draw(); load(); loadTalk(); } };
 at("gear").onclick = () => { if (leaf?.type !== "settings") level(ALL, null, { id: "settings", type: "settings" }); else up(); };
 at("refresh").onclick = async () => {
   const b = at("refresh");
