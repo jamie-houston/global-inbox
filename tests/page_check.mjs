@@ -948,6 +948,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.ok((await buttons()).includes("Arecommended"));
       await press("Approve");
       await until(`${q("x")} && !document.getElementById('list').innerText.includes('First part')`);
+      await until("document.getElementById('said').innerText.startsWith('Saved')"); // it leaves the list before it is sent
       assert.equal(sent[0].words, "Approved. Which host? A");
     });
 
