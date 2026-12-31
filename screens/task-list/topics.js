@@ -422,7 +422,7 @@ export class Topics {
     const column = () => (view.narrow ? v_flex().id("left").flex_1().min_w(0) : v_flex().id("left").w("33%").min_w(280).max_w(480).flex_none()).h_full().min_h(0).child(list);
     const jobs = this.opened === lib.JOBS, picked = jobs || this.opened?.startsWith("card:") ? undefined : this.key(side);
     const n = lib.counts(view.data, view.whose).needs;
-    list.child(this.row("project-all", picked === null, "", "All projects", n || lib.stalled(view.data.glance, (p) => view.shows(p)).some((x) => x.list === "needs") ? "What needs you" : "Nothing needs you", "", (cx) => this.show(null, cx, null, true), 0, n));
+    list.child(this.row("project-all", picked === null, "", "All projects", n || lib.stalled(view.data.glance, (p) => view.shows(p)).some((x) => globalThis.viewRules.listed(x) === "needs") ? "What needs you" : "Nothing needs you", "", (cx) => this.show(null, cx, null, true), 0, n));
     if (!this.data) {
       list.child(div().px(10).py(4).text_size(12).text_color(this.error ? t.blocked : t.dim).child(this.error ? `Can't read the projects: ${lib.plain(this.error, false)}` : "Loading…"));
       return column();
@@ -627,7 +627,7 @@ export class Topics {
     const rest = (list) => list.filter((x) => !lead || x.row?.id !== lead);
     this.nobody(box);
     const stopped = lib.stalled(this.data, (p) => view.shows(p));
-    const mine = stopped.filter((x) => x.list === "needs"), desk = stopped.filter((x) => x.list !== "needs"); // whose turn it is, as `stands` said
+    const mine = stopped.filter((x) => globalThis.viewRules.listed(x) === "needs"), desk = stopped.filter((x) => globalThis.viewRules.listed(x) !== "needs"); // whose turn it is, as `stands` said
     if (!groups.length && !stopped.length) box.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("needs", view.whoseWords)));
     for (const x of rest(groups)) box.child(view.entry(x));
     this.stalledTopics(box, "Needs you", "red", mine);
@@ -1036,7 +1036,7 @@ export class Topics {
     for (const g of groups) {
       const draw = () => {
         for (const e of g.rows) {
-          const why = (g.is === "desk" || g.is === "waits") && e.kept;
+          const why = ["desk", "waits", "finished"].includes(g.is) && e.kept;
           box.child(this.liveLine(e, [e.project && lib.place(view.data ?? {}, e.project).project, e.topic ?? "on no topic", why]));
         }
       };

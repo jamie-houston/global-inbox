@@ -258,7 +258,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
   afterEach(async () => { slow = 0; await until("typeof release !== 'function' || (release(), !held.length)").catch(() => {});
     await js("typeof drafts === 'object' && Object.keys(drafts).forEach((k) => delete drafts[k])").catch(() => {}); // nor words typed into a box
   });
-  beforeEach(async () => { await js("localStorage.clear()").catch(() => {}); sent = []; adds = []; addReply = null; answering = true; holding = false; held = null; cards = []; plans = {}; talk = []; noList = false; projects = []; boxes = []; acted = []; machineAt = null; fin = []; pressed = []; msgs = []; board = null; asked = []; views = []; viewsFailed = null; changed = []; refuse = null; slow = 0; refused = {}; jobsShown = null; jobsPressed = []; });
+  beforeEach(async () => { await js("localStorage.clear()").catch(() => {}); sent = []; adds = []; addReply = null; answering = true; holding = false; held = null; cards = []; plans = {}; talk = []; noList = false; projects = []; boxes = []; acted = []; machineAt = null; fin = []; pressed = []; msgs = []; board = null; asked = []; views = []; viewsFailed = null; changed = []; refuse = null; slow = 0; refused = {}; jobsShown = null; jobsPressed = []; onMessages = null; tasked = []; });
 
   test("the jobs: a line at the foot of Projects, what failed on top, the rest folded, and what a job says of itself", async () => {
     const now = Math.floor(Date.now() / 1000);
@@ -314,7 +314,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await type("on:job:Sort new mail", "How often?");
     await press("Ask");
     await until("document.querySelector('[data-k=\"on:job:Sort new mail\"]').value === ''");
-    assert.match(await onPage(), /You: How often\?/);
+    await until("document.getElementById('list').innerText.includes('You: How often?')"); // the box empties first, the list with the press comes after
     assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["box1", "box-on", "job Sort new mail | How often?"]]);
     const area = await js("thingFoot('area', 'home').map((x) => x.make().innerText).join(' ')");
     assert.match(area, /Asked on the area/);

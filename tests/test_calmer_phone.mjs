@@ -240,6 +240,15 @@ test("All projects: only a stopped topic is there, so it doesn't say that nothin
   assert.match(page(list), nothing);
 });
 
+test("All projects: a topic that is the user's or the desk's and has no card stands there, once", () => {
+  const list = { ...copy(made.phone), cards: [], tasks: { ...copy(made.phone.tasks), list: [] } }, one = (title, state, of, more = {}) => ({ id: title, kind: "topic", title, state, list: of, line: "", place: 1, cards: [], sessions: [], steps: [], ...more });
+  list.projects = [{ ...list.projects[0], cards: [], topics: [one("Built", "works", "stopped"), one("A day old", "works", "needs"), one("At a question", "needs", "needs"), one("Has a card", "needs", "needs", { cards: ["k1"] }), one("Runs", "works", "works"),
+    { id: "p", kind: "topic", private: true, state: "needs", list: "needs", place: 2, title: "A private topic", line: "", steps: [], cards: [], sessions: [] }]}];
+  const it = phone(list), text = it.page(it.of("all")).map((n) => n.textContent).join("\n");
+  assert.match(text, /Needs you · 2\n[\s\S]*A day old[\s\S]*At a question[\s\S]*With the desk · 1\n[\s\S]*Built/);
+  assert.doesNotMatch(text, /Has a card|Runs|A private topic/);
+});
+
 test("Move in the queue: what another order changes, then one press with the whole order; a private topic is neither shown nor sent", () => {
   const list = copy(made.phone), planned = (id, title, place) => ({ id, title, state: "planned", place, cards: [], steps: [], time: { words: "", walk: [0, 1, 3, 2] } });
   list.projects = [{ ...list.projects[0], topics: [planned("a".repeat(16), "Shed", 1), { kind: "topic", private: true, state: "planned", place: 2, title: "A private topic", line: "", steps: [], cards: [], sessions: [] }, planned("b".repeat(16), "Fence", 3)] }];

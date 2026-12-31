@@ -168,6 +168,9 @@ test("each stands under whose turn it is, in the pages' words; the finished ones
     ["Waiting", ["s-fresh"]], ["Finished, kept until live", ["s-built"]]], "one that works again is no longer a finished one");
   const text = p.text();
   assert.ok(text.includes("Finished, kept until live · 1") && !text.includes("built one"), "folded, with how many");
+  p.click("fold-finished");
+  assert.match(p.text(), /built one[\s\S]*Paint the shed · Finished, kept until it is live/, "and in it why each is there");
+  p.click("fold-finished");
   assert.ok(text.includes("Ended its turn without a report") && text.includes("Idle, no report yet"), "why it is still there");
   assert.ok(text.includes("Sessions 1"), "the number is what needs the user");
   p.click("fold-finished");

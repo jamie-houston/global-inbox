@@ -456,7 +456,7 @@ export function columnOf(node) {
 export const DETAILS = "view-details"; // that tab's mod
 export const JOBS = "jobs:"; // in the place of a topic's id: the page of the jobs
 export const OPEN = "needs-me.open"; // shared: what was pressed, for Details to take: {pick} or {topic, key}, and {order, from, at}, with `unfold`: the fold that must stand open
-export const THERE = "needs-me.details"; // shared: what Details has open: {pick, topic, key, order, from}. Only Details writes it
+export const THERE = "needs-me.details"; // shared: what Details has open: {pick, topic, key, order, from, kept}. Only Details writes it
 export const TYPED = "needs-me.typed"; // shared: {n, words, plans}: what is half typed and marked, one for Overview and Details. `n` goes up at each change
 export const inMain = (options) => options?.details === "main";
 /** The one rule for where a thing opens. `what`: {card: its name} (a link), {pick: its line} or {topic, key} (no topic: the project), with `overview` if it has
@@ -1339,8 +1339,8 @@ function timedRow(t, state) {
 }
 /** Of a topic that is with the desk, what the desk is to do; "" of any other. */
 export const deskWords = (t) => (t.list === "stopped" && t.act ? cap(t.act) : "");
-/** The topics whose sessions stopped and that no session is taking, of the projects shown: each is the user's or the desk's (`list`). */
-export const stalled = (glance, shows) => projectsShown(glance, shows).flatMap((p) => p.topics.filter((x) => x.state === "stopped" && !x.taking)
+/** The topics that are the user's or the desk's (`list`) with no card that says so, of the projects shown. */
+export const stalled = (glance, shows) => projectsShown(glance, shows).flatMap((p) => p.topics.filter(globalThis.viewRules.noCard)
   .map((x) => ({ ...x, line: deskWords(x) || x.line, project: p.project })));
 /** A project's key, "" for the topics without one. */
 const keyOf = (p) => p.project ?? "";
@@ -1590,14 +1590,13 @@ export function sessionView(glance, id, now = Date.now()) {
     report: said ? { text: said.text, left: leftWords(said.left), when: stampOf(said.at) } : null };
 }
 
-/** What the record says of whose turn a card is, or null: one that stands under Needs you is the user's; a message that needs work nobody has
- *  begun is the desk's; a task that is done, and a report that leaves nothing, is done. */
+/** What the record says of whose turn a card is, or null: one that stands under Needs you is the user's; a task that is done, and a
+ *  report that leaves nothing, is done. */
 export function cardTop(data, c) {
   const rules = globalThis.viewRules, top = (turn, line = "") => rules.strip({ turn, act: "", line }, c.stamp || "");
   if (needs(data).some((l) => l.id === c.pick)) return top("you");
   const m = c.pick.startsWith("m:") && (everySaid(data).find((x) => x.id === c.pick) ?? finished(data).find((x) => x.id === c.pick));
-  if (m?.needs && !m.did) return top("desk", m.needs);
-  if (c.done || m?.kind === "report" && !m.left) return top("done");
+  if (c.done || m?.kind === "report" && !leftWords(m.left)) return top("done");
   return null;
 }
 
@@ -1744,8 +1743,8 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const next = t.steps.find((s) => !s.done);
   const onStep = new Set(t.sessions.filter((e) => e.state === "works" || e.state === "waits").map((e) => e.step));
   const steps = t.steps.map((s) => {
-    const here = !s.done && (onStep.has(s.n) || (t.state === "stopped" && s === next) || (t.state === "works" && !onStep.size && s === next));
-    return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (t.state === "stopped" ? "here" : "now") : s.done ? "" : s.work ?? "" };
+    const here = !s.done && (onStep.has(s.n) || ((t.state === "stopped" || t.state === "works" && !onStep.size) && s === next));
+    return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (globalThis.viewRules.listed(t) === "works" ? "now" : "here") : s.done ? "" : s.work ?? "" };
   });
   const allDone = t.steps.length > 0 && !next;
   const cut = (key, list) => {

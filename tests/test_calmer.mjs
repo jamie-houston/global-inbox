@@ -184,12 +184,23 @@ test("All projects: a stopped topic stands under what needs the user, with Reope
   const text = p.text();
   assert.match(text, /^With the desk · 1$/m);
   assert.ok(text.indexOf("Question 1?") < text.indexOf("With the desk · 1"), "after what is asked");
-  assert.deepEqual(p.names(), ["broken-one"]);
+  assert.deepEqual(p.names(), ["at-a-dialog", "broken-one"]); // the first's session stands at a question in its own window: no card says so
   const before = globalThis.fake.ran.length;
   p.click("live-s-broken"); await p.settle();
   assert.deepEqual(globalThis.fake.ran.slice(before).map(([, a]) => a).find((a) => a[0] === "resume"), ["resume", "s-broken"]);
   p.click("topic-broken-one");
   assert.equal(p.view.topics.open, "broken-one");
+});
+
+test("All projects: every topic that is the user's or the desk's and has no card stands there once, under whose turn it is", async () => {
+  const none = (name, state, list, more) => ({ ...wait(name, null), state, list, line: "x", cards: [], sessions: [], ...more });
+  const p = await tab(world({ items: [ask(1)], more: [none("built", "works", "stopped", { act: "install it" }), none("handed", "planned", "stopped"), none("day-old", "works", "needs"),
+    none("at-a-question", "needs", "needs"), none("has-a-card", "needs", "needs", { cards: [{ id: "q:bandroom:n1", private: false }] }), none("has-its-line", "needs", "needs", { wait: { at: null, note: "" } }), none("runs", "works", "works")] }));
+  p.view.sized(400, p.cx); p.view.pick = null; p.click("project-all"); await p.settle();
+  assert.match(p.text(), /^Needs you · 3$/m);
+  assert.match(p.text(), /^With the desk · 3$/m);
+  assert.match(p.text(), /^Install it$/m);
+  assert.deepEqual(p.names(), ["day-old", "at-a-question", "at-a-dialog", "broken-one", "built", "handed"]);
 });
 
 test("All projects: a topic whose answer the front desk is about to take isn't called stopped yet", async () => {

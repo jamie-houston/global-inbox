@@ -26,6 +26,8 @@
   /** Where a thing stands, in its kind's words: a topic and a project say whose turn it is. */
   const statusWord = (what, status) => ((what === "topic" || what === "project") && LISTED[status]) || STATUS[status] || "";
   const listed = (t) => t.list ?? t.state; // from an older Mac a topic has no `list`
+  /** All projects has the cards. A topic that is the user's or the desk's and that no card and no line there says stands in it by itself. */
+  const noCard = (t) => !t.taking && !t.wait && ["needs", "stopped"].includes(listed(t)) && (t.state !== "needs" || t.cards.every((c) => c.waits_for_reply));
   const PAGE_ORDER = ["strip", "needs", "next", "done", "folded"]; // every page in Details
   const DONE_SHOWN = 3; // of what is done, the newest; the rest is folded
   /** The strip on top of a page, from what `stands` said of the thing ({turn, act, line, since}); null where that wasn't said. Nothing is worked out
@@ -620,5 +622,5 @@
     return out;
   }
 
-  globalThis.viewRules = { TURNS, statusWord, listed, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

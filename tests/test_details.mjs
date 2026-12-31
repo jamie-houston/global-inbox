@@ -230,6 +230,17 @@ test("a topic, and a task, are drawn there too, and Back goes to the tab it was 
   assert.ok(d.find("a-done"));
 });
 
+test("a fold in Details stays as it was left, also after a reload", async () => {
+  const p = await column(), d = await p.details();
+  d.view.topics.kept.add("paint/talks");
+  d.view.save();
+  const again = await p.details();
+  assert.ok(again.view.topics.kept.has("paint/talks"));
+  again.view.topics.kept.delete("paint/talks");
+  again.view.save();
+  assert.ok(!(await p.details()).view.topics.kept.has("paint/talks"));
+});
+
 test("a link in a chat opens in Details, and the column leaves it alone", async () => {
   const p = await column();
   globalThis.fake.files = { "/h/.config/gi/settings.json": JSON.stringify({ page: PAGE }) };

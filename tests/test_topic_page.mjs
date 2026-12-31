@@ -44,6 +44,21 @@ test("under Next: what is next and what it waits for, each once, and nothing of 
   }
 });
 
+test("the open step says where it is by whose turn it is, as the strip above it does", () => {
+  const side = (more) => { const g = paged(); Object.assign(g.projects[0].topics.find((t) => t.name === "paint"), { sessions: [], cards: [], ...more }); return lib.topicView(g, "paint", NOW).steps.find((s) => s.mark === "●")?.side; };
+  assert.equal(side({ state: "works", list: "works", turn: "runs" }), "now");
+  assert.equal(side({ state: "works", list: "stopped", turn: "desk" }), "here"); // reported: nothing runs
+  assert.equal(side({ state: "works", list: "needs", turn: "you" }), "here");
+  assert.equal(side({ state: "stopped" }), "here"); // from an older Mac
+});
+
+test("a report that leaves nothing is done on its own page; one that leaves something isn't", () => {
+  const top = (left) => lib.cardTop({ said: { mine: { me: "jordy", messages: [{ id: "r1", kind: "report", at: at(12), text: "Sanded", left, from: { kind: "agent", name: "a" }, to: { kind: "agent", name: "b" } }], finished: [] }, agents: [] } }, { pick: "m:s:r1", stamp: "" });
+  assert.equal(top("nothing")?.turn, "done");
+  assert.equal(top(null)?.turn, "done");
+  assert.equal(top("the last coat"), null);
+});
+
 test("over ten answers: the newest ten and \"N more\"", () => {
   const data = paged({ paint: page({ answers: Array.from({ length: 14 }, (_, i) => answer(i, i + 1)) }) });
   const cut = lib.topicView(data, "paint", NOW).answers;
