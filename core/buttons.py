@@ -149,7 +149,7 @@ def topic(t, alone):
     state, step, live = t["state"], ahead(t), is_open(t)
     wait = t.get("wait")
     if state == "needs":
-        state = t.get("asks") or ("untold" if wait and wait.get("took") else "plan, no card" if wait and wait["note"] and t.get("project") else
+        state = t.get("asks") or ("all steps done" if t.get("line") == topics.DONE_ASKED else "untold" if wait and wait.get("took") else "plan, no card" if wait and wait["note"] and t.get("project") else
                                   "window" if any(e["state"] == "waits" for e in t["sessions"]) else "you" if wait else "untold")  # "you" too with a plan and no project: no card can be made of it
     elif state == "works" and not live and any(c.get("waits_for_reply") for c in t["cards"]):
         state = "owed"

@@ -53,7 +53,7 @@ def fold(lines):
             if name and ident not in by_id:
                 by_id[ident] = {"id": ident, "name": name, "title": e.get("title") or title_of(name), "about": e.get("about") or "",
                                 "description": "", "project": e.get("project"), "tasks": [], "for": None, "notes": [], "done": 0, "at": at, "moved": False,
-                                "made": at, "reopened": 0, "put_off": 0, "plans": {}, "filed": 0, "fixes": {}, "blocked": None, "order": None, "room": None,
+                                "made": at, "reopened": 0, "put_off": 0, "let_go": 0, "plans": {}, "filed": 0, "fixes": {}, "blocked": None, "order": None, "room": None,
                                 "ok": 0, "result": None, "wrong": None, "pictures": {}, "items": [],
                                 "private": bool(e.get("private")), "by": e.get("by"), "from_before": bool(e.get("moved")), "hand": bool(e.get("hand"))}
             continue
@@ -97,10 +97,11 @@ def fold(lines):
         if do == "step":
             t["fixes"][e.get("step")] = at, e.get("is") == "done"
         if do == "blocked" and e.get("is") == "over":
-            t["blocked"] = t["blocked"] and {**t["blocked"], "over": True}
+            t["blocked"], t["let_go"] = t["blocked"] and {**t["blocked"], "over": True}, at
         elif do == "blocked":
             t["blocked"] = e if any(e.get(k) for k in ("why", "on", "until", "you")) else None
             t["put_off"] = at if t["blocked"] else t["put_off"]  # stays when it is brought back
+            t["let_go"] = t["let_go"] if t["blocked"] else at
         if do == "order":
             t["order"] = e.get("order")
         if do == "room":
@@ -111,6 +112,15 @@ def fold(lines):
 def sessions(lines):
     """{session id: its newest line}."""
     return {e["sid"]: e for e in lines}
+
+
+def turned(lines):
+    """{session id: since when it is in the state it is in}: its line is written again for a new title too."""
+    out, was = {}, {}
+    for e in lines:
+        if was.get(e["sid"]) != e["state"]:
+            out[e["sid"]], was[e["sid"]] = e["at"], e["state"]
+    return out
 
 
 def gone(lines):
@@ -411,7 +421,7 @@ def links(topic_lines, session_lines, card_lines, log):
 def work(topic_lines, session_lines, card_lines, log):
     """{name: topic} with its steps done or not, its sessions, its reports and when it was finished: what needs no clock and no open card."""
     kept, words = fold(topic_lines)
-    snapshots, (ended, back) = sessions(session_lines), gone(session_lines)
+    snapshots, (ended, back), in_state = sessions(session_lines), gone(session_lines), turned(session_lines)
     topic, named, spoken = on_topics(snapshots, kept), whose(snapshots, kept), {m["id"]: m for m in log}
     on, reports, plans, on_step, began, begun, told, asked, replied = {}, {}, {}, {}, {}, {}, {}, {}, {}
     helps = lambda sid: (snapshots.get(sid) or {}).get("helper")
@@ -444,7 +454,7 @@ def work(topic_lines, session_lines, card_lines, log):
         for e in sorted(on.get(name, []), key=since):
             said_since = [at for at in told.get(e["sid"], []) if at >= since(e)]
             left, was = back.get(e["sid"], (0, None))
-            mine.append({**e, "reported": bool(said_since), "was": was,
+            mine.append({**e, "reported": bool(said_since), "was": was, "in_state": in_state[e["sid"]],
                          # reopened, and nothing asked, reported or joined since: it changes nothing
                          "reopened": bool(left) and e["state"] in ALIVE and max([since(e), *said_since, asked.get(e["sid"], 0)]) <= left})
         t["steps"] = [dict(s, done=ticked(s, t, mine, began.get(s["id"], {}).values(), on_step.get(s["id"], []), ended, plans.get(name))) for s in numbered(t["plans"])]
@@ -530,7 +540,7 @@ def stands(t, now, today_met, desk=True, desk_up=True):
             turn, act = "you", "press Go on" if any(e["state"] in ALIVE for e in t["sessions"]) else "reopen its session" if t["sessions"] else "press Go on"
         elif t["private"]:
             turn = "you"  # the front desk is told nothing of a private topic
-        elif since_ and now - since_ >= DESK_DAY:
+        elif since_ and now - max(since_, t["let_go"]) >= DESK_DAY:  # after a wait its day starts anew
             turn, act = "you", f"open the front desk: for a day it was to {act}"
         elif not desk_up:
             act = f"{act}, when the front desk opens"
@@ -555,11 +565,11 @@ def _stands(t, now, today_met):
         return ("needs", "Plan waits for your yes" if plan else gist(asks[0]["text"]), None if plan else asks[0],
                 "you", "say yes to the plan, or what to change" if plan else "answer it", asks[0].get("at"), None)
     if stuck:
-        return "needs", "Its session is stopped at a question in its own window", None, "you", "answer it in its session's window", stuck.get("at"), None
+        return "needs", "Its session is stopped at a question in its own window", None, "you", "answer it in its session's window", stuck["in_state"], None
     if t.get("change"):  # before In progress: a session on the topic hasn't got the words by being there
         return "needs", "Your change to the plan isn't read yet", None, "desk", "read your change to the plan", t["change"]["at"], None
     if works:
-        return "works", step(works), None, "runs", None, works.get("at") or since(works), None
+        return "works", step(works), None, "runs", None if step(works) else "its session works on it", works["in_state"], None
     if handed:
         return ("planned", "Handed over: the front desk gets it when it opens" if answers.stands(handed, (), now)[0] == "saved" else "Handed over to the front desk", None,
                 "desk", "start it", handed["at"], None)
@@ -577,19 +587,23 @@ def _stands(t, now, today_met):
     if any(c["owed"] for c in t["cards"]):
         return "works", OWED, None, "waits", None, max((c.get("at") or 0 for c in t["cards"] if c["owed"]), default=0), None
     waiting = [e for e in active if not e["settled"]]
+    b = t["blocked"]
+    held_ = b and b.get("you") is None and holds(t, now, today_met)
     checked = next((e for e in waiting if e["reported"]), None)
     if checked:
         last = {m["by"]: m for m in t["reports"]}  # a chunk is ticked only once its session is closed, so one that reported it whole counts here
         said = {e.get("step") for e in waiting if e["reported"] and not last.get(e["sid"], {}).get("unfinished")}
+        at = (last.get(checked["sid"]) or {}).get("at") or checked["in_state"]
+        if held_ and (b["at"] >= at or now - at >= DESK_DAY):  # its session is kept on purpose: the desk said so after the report, or has had its day to check it
+            return "blocked", b, None, "waits", None, b["at"], None
         chunks = [s["done"] or s["id"] in said for s in t["steps"] if s["n"] and not closing_of(s)]
         built = chunks and all(chunks) and not any(s.get("release") and s["done"] for s in t["steps"])
         return ("works", "Built, waits for the install" if built else "Its session has reported and is being checked", None,
-                "desk", "install it" if built else "check what its session built", (last.get(checked["sid"]) or {}).get("at") or checked.get("at"), None)
+                "desk", "install it" if built else "check what its session built", at, None)
     spoke = lambda e: max(e.get("last") or 0, since(e))
     if any(now - spoke(e) < IDLE for e in waiting):
         return "works", step(waiting[-1]) or "Its session is idle", None, "waits", "its session to go on", max(map(spoke, waiting)), None
-    b = t["blocked"]
-    if b and b.get("you") is None and holds(t, now, today_met):
+    if held_:
         return "blocked", b, None, "waits", None, b["at"], None  # before Stopped: said after its last session began, it explains why nobody is on it
     if r and r["is"] == "waits":
         days = max(0, int((now - r["at"]) // 86400))  # by the day: the phone gets this line at every change
@@ -610,24 +624,25 @@ def _stands(t, now, today_met):
     if off and (waiting or ended or t["untaken"]):  # its card is put off: nothing is to be done about it until then, by anybody
         return "blocked", {"why": "Put off", "until": min(off), "card_off": True}, None, "waits", None, max(c["at"] for c in t["cards"]), None
     if ended:
-        return "stopped", "Its session ended without a report", None, "desk", "see why its session ended without a report", last.get("at") or since(last), last["sid"]
+        return "stopped", "Its session ended without a report", None, "desk", "see why its session ended without a report", last["in_state"], last["sid"]
     if t["untaken"]:
+        mine = t.get("untaken_private")  # a private one stays the user's
         return ("stopped", "You answered, and no session has taken it", None,
-                "you" if t.get("untaken_private") else "desk", "read your answer", t["untaken"], None)  # a private one stays the user's
+                "you" if mine else "desk", "bring your answer to a session" if mine else "read your answer", t["untaken"], None)
     ahead = next((s for s in t["steps"] if not s["done"]), None)
     if not ahead and left and left.get("result") and OPTIONAL.match(left.get("left") or "") and not paused and left["at"] >= t["reopened"]:
         return "needs", DONE_ASKED, None, "you", "close it, or say what is still to do", left["at"], None
     if ahead and (any(s["n"] for s in t["steps"]) or paused):
-        return "planned", ahead, None, "waits", None, max((s["done"] or 0 for s in t["steps"]), default=0), None
+        return "planned", ahead, None, "waits", None, max((s["done"] or 0 for s in t["steps"]), default=0) or t["made"], None
     if left and not leaves(left):
         left = {**left, "left": None if t["steps"] else LOOKED_AT if left.get("room") else UNSAID}
     waits = t["order"] is not None  # put in the order: it keeps its place there, with no plan yet
     planned = paused or not ahead and (t["steps"] or left)
     return ("planned" if planned or waits else "idea", (left or {}).get("left") or ("" if planned or not waits else STANDS["idea"]), left if left and left["left"] not in (UNSAID, LOOKED_AT) else None,
-            "waits", None, (left or {}).get("at"), None)
+            "waits", None if (left or {}).get("left") else "nothing yet: no next step is written down", (left or {}).get("at") or t["made"], None)
 
 
-def kept_for(t, e, now):
+def kept_for(t, e, now, desk=True):
     """Why an open session on a topic is still there, from what the record has. `t`: from `work`, with its open cards."""
     if any(c.get("by") == e["sid"] for c in t["cards"]):
         return "It asked something and waits for the answer"
@@ -641,7 +656,7 @@ def kept_for(t, e, now):
     if said_:
         if leaves(said_):
             return "Reported with something left"
-        return "Finished, kept until it is live" if any(not s["done"] for s in t["steps"]) and not t["finished"] else "Finished, the desk closes it"
+        return "Finished, kept until it is live" if any(not s["done"] for s in t["steps"]) and not t["finished"] else "Finished, the desk closes it" if desk else "Finished, close it when you like"
     if holds(t, now, lambda wait: False):
         return "Kept while the topic waits"
     if e["settled"]:
@@ -741,7 +756,7 @@ def page(t, state, line, said_here, seen, cover, now, dead=lambda pid: False, go
     if left and (NOTHING.fullmatch(left) or left == UNSAID):
         left = None
     asks = [c for c in t["cards"] if c["needs"]]
-    yours = state == "needs" and not asks and not t.get("change") and t["blocked"] and t["blocked"].get("you") is not None
+    yours = state == "needs" and not asks and not t.get("change") and waits_for_you(t, now)
     if state == "blocked":
         b = t["blocked"] or {}  # none: only its card is put off. With `you` only if its card was put off: what the wait is for may be more than that card
         waits = line + (f" · you: {one_line(cover(b, b['why']))}" if b.get("you") is not None and b.get("why") else "")
@@ -910,7 +925,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             "cards": [{"id": c["id"], "private": bool(c.get("private") or cover(c, "x") != "x"), **({"waits_for_reply": True} if c.get("owed") else {})} for c in t["cards"]],
             "sessions": [{"id": e["sid"], "name": seen(t, called(e), "a private session"), "role": e.get("role"), "state": e["state"],
                           "step": next((s["n"] for s in t["steps"] if s["id"] == e.get("step")), None),
-                          **({"kept": kept_for(t, e, now)} if e["state"] in ALIVE else {})} for e in reversed(t["sessions"])]})
+                          **({"kept": kept_for(t, e, now, desk)} if e["state"] in ALIVE else {})} for e in reversed(t["sessions"])]})
         shown = [{k: v for k, v in i.items() if v and k != "by"} for i in t["items"] if cover({"private": t["private"] or i["private"], "by": i["by"]}, "x") == "x"]
         if shown:  # their ids: whoever draws them asks for the rest on the person's own machine
             project(label)["topics"][-1]["items"] = shown

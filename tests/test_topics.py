@@ -365,6 +365,13 @@ class Desk(Base):
         self.later(11 * MIN)
         self.assertEqual(self.told(), "")
         self.assertEqual(self.topic()["turn"], "you")
+        self.assertNotIn("read your answer", self.topic()["act"])  # it is their own: they are to bring it to a session
+
+    def test_a_topic_always_has_one_thing_to_say(self):
+        ts.topic_new("Shed: Paint it", "proj")
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page")
+        self.assertEqual([t["title"] for p in ts.glance()["projects"] for t in p["topics"] if not (t["act"] and t["since"])], [])
 
     def test_every_branch_says_whose_turn_it_is(self):
         """A new branch of `stands` can't be added without a turn, a next thing and a since."""
@@ -385,6 +392,94 @@ class Desk(Base):
             self.assertEqual(len(getattr(value, "elts", ())), 7, ast.dump(value)[:200])
             turns = [value.elts[3].body, value.elts[3].orelse] if isinstance(value.elts[3], ast.IfExp) else [value.elts[3]]
             self.assertLessEqual({getattr(t, "value", None) for t in turns}, set(ts.record_topics.TURN), ast.unparse(value))
+            none = lambda e: isinstance(e, ast.Constant) and e.value in (None, "")
+            self.assertFalse(none(value.elts[5]), f"no since: {ast.unparse(value)}")
+            self.assertFalse(none(value.elts[4]) and none(value.elts[1]), f"nothing to do and no line that says it: {ast.unparse(value)}")
+
+    def reported(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page")
+        self.be(A)
+        ts.report("built", "It is built.", "The install.")
+        self.status[1] = "done"
+        ts.look()
+
+    def test_a_hold_the_record_knows_of_never_becomes_the_owners_turn(self):
+        """A finished session is kept open while its release waits for a day: the desk has nothing to do before it, and the owner neither."""
+        self.reported()
+        self.later(MIN)
+        ts.topic_blocked("phone-page", "The install is on Monday", until=time.strftime("%Y-%m-%d", time.localtime(ts.time.time() + 5 * DAY)))
+        self.later(2 * DAY)
+        self.assertEqual((self.topic()["state"], self.topic()["turn"]), ("blocked", "waits"))
+        self.assertIn("The install is on Monday", self.topic()["line"])
+        self.later(3 * DAY + MIN)
+        ts.look()
+        self.assertEqual(self.topic()["turn"], "desk")  # the day is there: its own day starts now, not at the report
+        self.later(DAY + MIN)
+        self.assertEqual(self.topic()["turn"], "you")
+
+    def test_a_report_after_the_hold_is_the_desks_for_a_day_and_then_waits(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page")
+        self.later(MIN)
+        ts.topic_blocked("phone-page", "The install is on Monday", until=time.strftime("%Y-%m-%d", time.localtime(ts.time.time() + 5 * DAY)))
+        self.later(MIN)
+        self.be(A)
+        ts.report("built", "It is built.", "The install.")
+        self.status[1] = "done"
+        ts.look()
+        self.assertEqual(self.topic()["turn"], "desk")
+        self.later(DAY + MIN)
+        self.assertEqual(self.topic()["turn"], "waits")
+
+    def test_since_is_when_it_began_to_work_not_when_its_line_was_written_again(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page")
+        row = lambda: next(t for p in ts.glance()["projects"] for t in p["topics"])
+        began = row()["since"]
+        self.later(5 * MIN)
+        ts.put_session(A, name="another title")
+        self.assertEqual((row()["turn"], row()["since"]), ("runs", began))
+
+    def test_what_a_hook_told_another_desk_is_not_typed_to_the_new_one(self):
+        """The new desk's own hook says it at the end of its first turn, so typed too it would be there twice."""
+        self.answered()
+        self.later(11 * MIN)
+        os.environ["FRONT_DESK_STATE"] = f"{self.root}/front-desk"
+        os.makedirs(f"{self.root}/front-desk")
+        ts.write(f"{self.root}/front-desk/an-older-desk.json", json.dumps({"answers": ts.answers(ids=True).split()}))
+        self.assertEqual(self.told(), "")
+
+    def test_a_session_whose_card_is_on_no_topic_waits_and_is_not_told(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page", "idle")
+        ts.topic_new("Old dashboard: Drop it", "proj")
+        self.be(A)
+        ts.ask("proj", "Red or blue?", slug="colour", topic="old-dashboard")
+        self.later(31 * MIN)
+        self.assertEqual(self.told(), "")
+        ts.answer("proj:colour", "Red")  # nobody has it: that is what is told, not its session beside it
+        ts.put_session(A, state="ended")
+        self.ends()
+        self.later(31 * MIN)
+        self.assertEqual(self.told().count("task-session"), 1)
+
+    def test_a_topic_that_asks_to_be_closed_has_the_button_and_closes_nothing_itself(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page")
+        self.be(A)
+        ts.report("done", "The page is live.", "Optional: a second colour.", unfinished=True)
+        self.ends()
+        ts.look()
+        self.later(30 * DAY)
+        row = next(t for p in ts.glance(paged=True)["projects"] for t in p["topics"])
+        self.assertEqual((row["state"], [b["id"] for b in ts.buttons.of("topic", {**row, "project": "proj"}, False)["show"]]), ("needs", ["done"]))
+
+    def test_with_no_front_desk_no_session_is_said_to_be_the_desks_to_close(self):
+        ts.HAS_DESK = False
+        self.reported()
+        row = next(t for p in ts.glance()["projects"] for t in p["topics"])
+        self.assertNotIn("desk", " ".join([row["act"], row["line"], *(e["kept"] for e in row["sessions"])]))
 
     def test_a_shut_desk_gets_it_when_it_opens_and_a_session_at_rest_is_not_working_now(self):
         ts.topic_join("phone-page", "x")
@@ -393,6 +488,18 @@ class Desk(Base):
         self.assertEqual(row()["turn"], "waits")  # "done…" and at rest: not "Working now"
         self.later(31 * MIN)
         self.assertEqual((row()["turn"], row()["act"]), ("desk", "see why its session sits idle, when the front desk opens"))
+
+    def test_an_open_desk_is_known_before_it_ever_asked_or_reported_anything(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page", "idle")
+        self.record(B, {"project": "none", "role": "desk", "from": "launch"})
+        with open(f"{ts.app.SESSIONS}/2.json", "w") as f:
+            json.dump({"pid": 2, "sessionId": B}, f)
+        self.status[2] = "idle"
+        self.later(31 * MIN)
+        ts.look()
+        row = next(t for p in ts.glance()["projects"] for t in p["topics"])
+        self.assertEqual((row["turn"], row["act"]), ("desk", "see why its session sits idle"))
 
     def test_a_topic_with_only_optional_things_left_asks_whether_to_close_it(self):
         ts.topic_join("phone-page", "x")

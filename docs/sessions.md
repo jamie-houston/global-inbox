@@ -172,6 +172,8 @@ A topic is one thing being worked on, by the name the owner calls it, however ma
   command: the session's record, its cards, its reports and the owner's answers carry the name.
 - Whose turn it is, what is left and what came out are worked out at each reading, by `core/topics.py`. [The record](agents.md#what-was-said)
   holds only what nothing else knows: a topic's title and words, its tasks and notes, Done, and which session is on it. It is on this Mac only.
+- What waits for the front desk is typed to it once: an answer no session took for 10 minutes, a session that stopped without a report. After a day
+  it is your turn. A wait set with `topic blocked` also covers a session kept open on purpose.
 - A topic is for one task or for none (`topic add NAME t123`; a second one is refused). A task it made for the owner is another link: `--made`. A private session's topic is private:
   its name and words are in `private.jsonl`, and so is every line that carries its name, a session on it included. Another session's `topics` and
   `cards` don't print the name, and it is no `topic=` label in Herdr.

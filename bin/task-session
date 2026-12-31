@@ -7142,22 +7142,25 @@ def desk_told():
         return {}
 
 
-def hook_told(sid):
-    """The answers' card ids the desk's own hook has told this desk session of."""
-    folder = os.environ.get("FRONT_DESK_STATE") or os.path.expanduser("~/.local/state/front-desk")
-    try:
-        return set(json.loads(read(f"{folder}/{sid}.json")).get("answers") or [])
-    except (OSError, ValueError, AttributeError):
-        return set()
+def hook_told():
+    """The answers' card ids a front desk's own hook has told it of. Also an older desk's: the hook of the new one says them at the end of its first turn."""
+    folder, out = os.environ.get("FRONT_DESK_STATE") or os.path.expanduser("~/.local/state/front-desk"), set()
+    for path in glob.glob(f"{folder}/*.json"):
+        try:
+            out.update(json.loads(read(path)).get("answers") or [])
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+    return out
 
 
 def waiting_for_desk(now):
     """{key: a line} of what the front desk is to look at and wasn't told: an answer nobody has taken, a session that stopped without a report.
     Nothing private, and nothing a day old: that is the user's turn by then, and the screens say so."""
-    told, desk, out = desk_told(), state()["main"], {}
-    heard = hook_told(desk) if desk else set()
+    told, heard, out, mine = desk_told(), hook_told(), {}, for_the_desk()
+    waits = {c.get("by") for c in all_cards().values() if not c["end"]} | {q["card"].get("by") for q in mine}  # its card says it already, on whatever topic
+    written = session_lines()
     kept, log = topics_kept()[0], {m["id"]: m for m in said_log()}
-    for q in for_the_desk():
+    for q in mine:
         card, m = q["card"], log[q["card"]["said"]]
         private = shut(card) or m.get("private") and not m.get("moved") and not m.get("mac") or (kept.get(m.get("topic")) or {}).get("private")
         if not private and ANSWER_WAITS <= now - m["at"] < record_topics.DESK_DAY and card["id"] not in heard and f"answer:{card['id']}" not in told:
@@ -7165,8 +7168,8 @@ def waiting_for_desk(now):
     for p in glance()["projects"]:
         for t in p["topics"]:
             sid = t.get("tell")
-            if sid and record_topics.IDLE <= now - t["since"] and f"session:{sid}" not in told and not is_desk(sid) \
-                    and not (labelled().get(sid) or {}).get("private"):  # the line has no word of the session's
+            if sid and record_topics.IDLE <= now - t["since"] and f"session:{sid}" not in told and sid not in waits and not is_desk(sid) \
+                    and not ((labelled().get(sid) or {}).get("private") or (written.get(sid) or {}).get("private")):  # the line has no word of the session's
                 out[f"session:{sid}"] = f"“{t['title']}”: {t['line']}. `task-session topic {t['name']}` shows it."
     return out
 
@@ -7815,7 +7818,7 @@ def look_at_started():
 
 def look_at_sessions():
     """Look at the sessions running here and write a line for each that changed: one with a topic, a card or a linked task, and
-    one on a project that Herdr can show; no other helpers. Works and idle only once that has lasted, a question and an end at once."""
+    one on a project, or a front desk, that Herdr can show; no other helpers. Works and idle only once that has lasted, a question and an end at once."""
     taken, (live, unsure) = time.time(), app.running_now()
     if not live and not any(e["state"] in record_topics.ALIVE for e in session_lines().values()):
         return
@@ -7847,7 +7850,7 @@ def look_at_sessions():
                 there = pid or live[sid][0]
                 tab, status = pid is not None, (tabs or {}).get(pid)
                 state = "works" if status == "working" else "waits" if status in ("blocked", "error") else "idle"
-                if not (before or sid in asked or sid in linked or f.get("task") or tab and not f.get("printed") and mine.get("project") not in (None, "none")):
+                if not (before or sid in asked or sid in linked or f.get("task") or tab and not f.get("printed") and (mine.get("project") not in (None, "none") or mine.get("role") in record_topics.DESKS)):
                     continue
             elif unsure or not before.get("tab") and taken - before["at"] < STARTING:  # its file may be the unread one, or not there yet
                 continue
