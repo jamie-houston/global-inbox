@@ -16,6 +16,7 @@ WORKFLOW = ".github/workflows/check.yml"
 AS_ON_MAIN = (".github", "tools/test_seconds.json", "tools/github_run.py", "bin/global-inbox", "tools/one_run.py", "tools/practice_lock.py")
 LIMIT = 20 * 60  # seconds from the push to the last part's result
 EVERY = 30  # seconds between two looks
+LEFT = []  # check branches that couldn't be deleted
 
 
 class Here(Exception):
@@ -103,7 +104,7 @@ def passed_there(root, head):
     finally:
         gone = git(root, "push", "origin", f":refs/heads/{branch}", timeout=180)
         if gone.returncode and git(root, "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}").returncode != 2:
-            print(f"the branch {branch} may still be on GitHub. Away with it: git push origin :{branch}", flush=True)
+            LEFT.append(branch)  # said with the result: a passed run's own output goes
 
 
 def wait(repo, head, branch, end):

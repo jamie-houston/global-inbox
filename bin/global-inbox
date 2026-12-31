@@ -509,6 +509,8 @@ def watch(path, fd):
         last = " / ".join(out.strip().splitlines()[-3:])[:500]
         say = (f"The whole run of {note['about']} died or didn't run (code {code}), so it did not pass: {last or 'it said nothing'}."
                f"{slept} All of it: {note['log']}")
+    for branch in github_run.LEFT:
+        say += f" The branch {branch} may still be on GitHub: git push origin :{branch}"
     keep(say=say)  # if it can't be told now, `task-session look` does
     if tell(say):
         os.remove(path)
