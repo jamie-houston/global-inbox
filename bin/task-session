@@ -2334,9 +2334,14 @@ def task_of(card):
     return next((t for t in open_tasks() if t["id"] == card["todo"]), None) if card.get("todo") else None
 
 
+def typed_to_hermes(card):
+    """Do words typed on this card go to Hermes, as an answer? On a task's card or a mail rule's they don't: somebody has to read those."""
+    return bool(card.get("hermes")) and not (card.get("todo") or card.get("only_buttons"))
+
+
 def for_hermes(card, text):
     """Does this answer go to Hermes? Typed words on a task's card or a mail rule's don't: somebody has to read those, so they go as on any card."""
-    return bool(card.get("hermes")) and (buttons.typed_to_hermes(card) or text.lower() in {c.lower() for c in card["choices"]})
+    return bool(card.get("hermes")) and (typed_to_hermes(card) or text.lower() in {c.lower() for c in card["choices"]})
 
 
 def save_answer(card, text, mid=None, after=(), pressed=False):
@@ -4010,7 +4015,7 @@ def take_asks(asks):
                 card["todo"] = a["todo"]
             if a.get("only_buttons"):  # typed words on it are for the desk
                 card["only_buttons"] = True
-            if buttons.typed_to_hermes(card):
+            if typed_to_hermes(card):
                 card["typed"] = True  # for the phone, which isn't told whose card it is
             if a.get("kind") == "double":
                 card["double"] = True
@@ -4775,7 +4780,7 @@ def cards(old_ok=False):
             else ["answer", *(["change"] if theirs else []), "talk", "snooze"] + (["pics"] if any(a["pics"] for a in q["card"].get("answers") or []) else []) + (["go"] if t and "go" in session_actions(t, in_main) else []) + (["see"] if q["card"].get("change") else []), q["text"], key=q["key"],
             ask=q["kind"], at=datetime.datetime.fromtimestamp(q["card"]["at"]).astimezone().isoformat(timespec="seconds"), choices=q["choices"], recommended=q["recommended"], version=q["card"]["id"], thread=threads.get(q["key"], []), **topic(q["task"], q),
             **({"summary": heard_rows(q["card"]) if any_session() else q["card"]["summary"], "theirs": HEARD} if q["kind"] == "heard" and q["text"] != HIDDEN else {}),
-            **({"typed": True} if buttons.typed_to_hermes(q["card"]) else {}),
+            **({"typed": True} if typed_to_hermes(q["card"]) else {}),
             **({"looked": q["card"]["looked"]} if q["card"].get("looked") and q["text"] != HIDDEN else {}), **({"task": t["id"]} if t and not plan else {}), **({"summary": q["summary"], "file": q["file"], "record": q["card"]["id"]} if plan else {}),
             **({"asked_by": q["card"]["by"]} if q["card"].get("by") and app.transcript(q["card"]["by"]) else {}), **under(t, c))
     for tid, ms in dropped.items():

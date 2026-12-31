@@ -280,6 +280,7 @@ test("each button of a card runs the task-session command the live panel runs; a
   assert.deepEqual(run("q:bandroom:colour", "answer", "grey"), ["answer", "bandroom:colour", "grey"]);
   assert.deepEqual(run("q:bandroom:colour", "discuss", "why grey?"), ["talk", "bandroom:colour", "why grey?"]);
   const exact = { tool: "task-session", key: "bandroom:colour", item: { version: "c1" } }; // the very card on the screen, never a newer one under the same key
+  assert.deepEqual(list.command("answer", { ...exact, item: {}, record: "p1" }, "Approve"), ["answer", "p1", "Approve"]); // an older `task-session` gives a plan `record` only
   for (const [action, words, want] of [["answer", "Grey", ["answer", "c1", "Grey"]], ["discuss", "why?", ["talk", "c1", "why?"]]]) assert.deepEqual(list.command(action, exact, words), want);
   assert.deepEqual(run("q:global-inbox:plan-49", "approve"), ["answer", "global-inbox:plan-49", "Approved"]);
   assert.deepEqual(run("t:t9101", "done"), ["done", "t9101"]);

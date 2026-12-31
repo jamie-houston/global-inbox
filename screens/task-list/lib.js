@@ -768,7 +768,7 @@ export function command(action, c, words) {
     }
   }
   const key = c.key, task = c.task, id = c.item?.id ?? `t:${task}`;
-  const shown = key && (c.item?.version ?? key); // the very card on the screen: a yes, a Send or feedback never goes to a newer one under the same key
+  const shown = key && (c.item?.version ?? c.record ?? key); // the very card on the screen: a yes, a Send or feedback never goes to a newer one under the same key
   switch (action) {
     case "unblock": return c.item?.topic ? ["topic", "--", "unblock", c.item.topic] : null;
     case "snooze": return w ? ["snooze", id, w] : null; // `words` is the chosen time: hour, day, week or month
