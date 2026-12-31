@@ -504,12 +504,18 @@ const workAll = (more = {}, extra = {}) => { // `extra`: what else the view says
 Object.assign(scenarios, { work: workAll(), "work-narrow": workAll({ narrow: true, inside: true }), "work-column": workAll({ narrow: true, column: true, inside: true }),
   "work-unfolded": workAll({ unfolded: { "queue:Planned": 50, "queue:Waiting": 50, "queue:No plan yet": 50 } }), "work-cards": workAll({ cards: true }), "work-area": workAll({}, { area: "home" }) });
 
-// Pick a project once, its switch on: each list under a pick, the drop-down open, narrow, and Edit views
+// Pick a project once, its switch on: each list under a pick, the drop-down open, narrow, and the Settings screen
 const pick = (s, more = {}) => ({ ...s, pickOne: true, topics: { data: topics, ...s.topics, proj: "bandroom" }, ...more });
 Object.assign(scenarios, { "pick-none": { ...scenarios["full-all"], pickOne: true }, "pick-project": pick(scenarios["full-project-tasks"]),
   "pick-open": pick(scenarios["full-project-tasks"], { choosingPick: true }), "pick-narrow": pick(scenarios["full-project-tasks"], { narrow: true, column: true }),
   "pick-sessions": pick(listed(40)), "pick-sessions-cards": pick(listed(40, { cards: true })), "pick-messages": pick(scenarios["messages-asked"]),
   "pick-mail": pick({ ...scenarios["full-all"], word: "mail" }), "pick-shape-edit": { ...scenarios["shape-edit"], pickOne: true } });
+// The Settings screen with everything on it, and at its longest: 40 views and buttons, and every release note opened
+const computer = (many, own = {}) => ({ version: "61", server: true, sources: ["orchard", "a source with a long made-up name, longer than a narrow tab"], news: Array.from({ length: many }, (_, i) => ({ title: `A made-up change, number ${i + 1}`, lines: Array.from({ length: 4 }, () => "What it does, said in a line that is long enough to go on to a second one in a narrow tab.") })),
+  tones: { soul: false, own: false, ready: ["plain", "warm", "dry", "short"].map((name) => ({ name, on: name === "dry", sounds: ["A made-up line of how it talks.", "And another, as long as they come."] })), ...own } });
+const settings = (s, more = {}) => ({ ...s, computer: computer(8), ...more });
+Object.assign(scenarios, { settings: settings(scenarios["shape-edit"]), "settings-narrow": settings(scenarios["shape-edit-narrow"]), "settings-reading": scenarios["shape-edit"], "settings-soul": settings(scenarios["shape-edit"], { computer: computer(1, { soul: true }) }),
+  "settings-longest": settings(scenarios["shape-edit"], { computer: computer(200), notes: 200 }) });
 // Buttons at the left: alone, and with Sessions, the pick and the bigger cards all on
 const railed = (s, more = {}) => ({ ...s, rail: true, ...more });
 const all3 = (s, more = {}) => railed(pick(s), { sessions: true, cards: true, ...more });
@@ -520,7 +526,7 @@ Object.assign(scenarios, { rail: railed(scenarios["full-all"]), "rail-narrow": r
 // Views as buttons: 38 of them with long names, topics and sessions among them, each with its number; the box that moves them; under a pick
 const ownViews = [...manyViews, { ...plain, name: "Work", what: "work", group: "work" }], strip = { row: ["topics", "sessions", ...ownViews.map((v) => v.name)], own: true };
 const owned = (more = {}, views = {}) => railed(viewed("Everything", more, { list: ownViews, strip, ...views }));
-Object.assign(scenarios, { "rail-own": owned(), "rail-own-narrow": owned({ narrow: true, column: true }), "rail-own-edit": owned({}, { shaping: { box: "edit", part: "buttons" } }), "rail-own-pick": pick(owned()),
+Object.assign(scenarios, { "rail-own": owned(), "rail-own-narrow": owned({ narrow: true, column: true }), "rail-own-edit": owned({}, { shaping: { box: "edit" } }), "rail-own-pick": pick(owned()),
   "rail-own-work": railed(workAll({}), { sessions: true, views: { list: ownViews, on: "Work", strip } }) });
 
 let failed = 0;

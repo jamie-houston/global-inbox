@@ -2358,13 +2358,14 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.match(await inside(), /Order the roof/);
     });
 
-    // the views: a button each, a filter of drop-downs, and their names in Edit views
+    // the views: a button each, a filter of drop-downs, and their names behind the gear
     const viewButtons = () => texts(`${where} .views button`);
     const lit = () => texts(`${where} .views button.on`);
     const says = () => text(`${where} .says span`);
     const pickView = (key, label) => js(`(() => { const s = document.querySelector('${where} [data-pick="${key}"]'), o = [...s.options].find((o) => o.textContent.replace(/ · \\d+$/, "") === ${q(label)}); if (!o) throw new Error("no " + ${q(label)} + " in " + [...s.options].map((o) => o.textContent)); s.value = o.value; s.onchange(); })()`);
     const settled = () => until("!busy && document.getElementById('said').innerText !== 'Sending…'");
     const lineIds = () => js(`[...document.querySelectorAll('${where} [data-id]')].map((b) => b.dataset.id)`);
+    const gear = async () => { await sleep(600); await js("document.getElementById('gear').click()"); await until(`document.querySelector('${where} .editor')`); };
     const viewsPage = async (list = structuredClone(START)) => {
       [views, cards, projects] = [list, madeCards(), madeUp()];
       withTasks([...someTasks(), task("t10", "todo", { title: "Buy the paint", under: "Garden shed", context: "errands", minutes: 20 })], { notes: { shed: true, "Garden shed": true }, areas: { shed: "home", "Garden shed": "home" } });
@@ -2575,9 +2576,9 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await sticks();
     });
 
-    test("Edit views gives other names, moves and takes away, each with its way back; a refusal is said and nothing is lost", async () => {
+    test("the gear's page gives the views other names, moves and takes away, each with its way back; a refusal is said and nothing is lost", async () => {
       await viewsPage();
-      await tap(`${where} .says button`, "Edit views");
+      await gear();
       await sticks();
       await snap("views-edit");
       const small = (name, what) => js(`document.querySelector('${where} [aria-label=' + JSON.stringify(${q(`${what}: ${name}`)}) + ']').click()`);
@@ -2628,7 +2629,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.deepEqual(await small(), []);
       await tap(`${where} .save button`, "Save as a view");
       assert.deepEqual(await small(), []);
-      await tap(`${where} .says button`, "Edit views");
+      await gear();
       assert.deepEqual(await small(), []);
     });
 
@@ -2679,7 +2680,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         await js(`[...document.querySelectorAll('${where} .views button')].at(-1 - ${i}).click()`);
         assert.equal(await sideways(), 0);
       }
-      await tap(`${where} .says button`, "Edit views");
+      await gear();
       await sticks();
       assert.equal(await js(`[...document.querySelectorAll('${where} .views button, ${where} .ed > *, ${where} .save > *')].every((b) => b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().left >= 0)`), true);
     });

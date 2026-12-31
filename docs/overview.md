@@ -44,19 +44,19 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 1. Press **Filter** and pick: what, which project, in which state. This is also how you keep the page to one project.
 2. Want it again tomorrow? Press **Save as a view** and give it a name. It becomes a button on top.
-3. Press that button to see it, press it again for everything. **Edit views** renames, moves and deletes them.
+3. Press that button to see it, press it again for everything. **⚙ Settings** renames, moves and deletes them.
 
-**Rather press than open?** **Edit views** has **Show as: Lines or Cards**. A card has the thing's buttons on it. Where you couldn't see all of what you'd say yes to (a plan, a small change, a long question), it has **Read it** instead. Private things stay lines. It is for the Mac you press it on; **Lines** puts everything back.
+**Rather press than open?** **⚙ Settings** (beside **Refresh**, or at the foot of the buttons at the left) has **Show as: Lines or Cards**. A card has the thing's buttons on it. Where you couldn't see all of what you'd say yes to (a plan, a small change, a long question), it has **Read it** instead. Private things stay lines. It is for the Mac you press it on; **Lines** puts everything back.
 
 ![Overview with bigger cards: each thing with its buttons on it](pictures/overview-cards.png)
 
-**Which sessions are open?** **Edit views** has **All live sessions: Off or On**. On puts **Sessions** on top, after Projects, with the number that waits for you. Every open session is there once: those that wait for you, those at work, then the idle ones, in each the longest first. Each has its project, its topic and **Go to session**. A private one says no more than on its project's page. **Off** takes it away again.
+**Which sessions are open?** **⚙ Settings** has **All live sessions: Off or On**. On puts **Sessions** on top, after Projects, with the number that waits for you. Every open session is there once: those that wait for you, those at work, then the idle ones, in each the longest first. Each has its project, its topic and **Go to session**. A private one says no more than on its project's page. **Off** takes it away again.
 
-**One project at a time?** **Edit views** has **Pick a project once: Off or On**. On puts **All projects ▾** under the words: pick one there, or press it in the list, and Projects, Sessions and Messages show only that project until **✕** or **‹ Projects**. A red line says how much waits for you elsewhere; press it to see everything again. Mail belongs to no project, and Search looks everywhere. **Off** takes it away.
+**One project at a time?** **⚙ Settings** has **Pick a project once: Off or On**. On puts **All projects ▾** under the words: pick one there, or press it in the list, and Projects, Sessions and Messages show only that project until **✕** or **‹ Projects**. A red line says how much waits for you elsewhere; press it to see everything again. Mail belongs to no project, and Search looks everywhere. **Off** takes it away.
 
 ![A picked project, its list of projects open, and what waits elsewhere](pictures/overview-pick.png)
 
-**Buttons at the left?** **Edit views** has **Buttons at the left: Off or On**. On puts **Overview, Sessions, Tasks, Messages** and **Mail** in a narrow strip in place of the words on top. **Tasks** is all your tasks, or the picked project's. A red number says how many there need you. Sessions is there only with **All live sessions** on. Without a server there is no **Mail**, and **Tasks** has only those of the agent that works alone (or your own list, if you turned one on). It takes a little room, so drag the column wider if titles break too soon.
+**Buttons at the left?** **⚙ Settings** has **Buttons at the left: Off or On**. On puts **Overview, Sessions, Tasks, Messages** and **Mail** in a narrow strip in place of the words on top. **Tasks** is all your tasks, or the picked project's. A red number says how many there need you. Sessions is there only with **All live sessions** on. Without a server there is no **Mail**, and **Tasks** has only those of the agent that works alone (or your own list, if you turned one on). It takes a little room, so drag the column wider if titles break too soon.
 
 **Your own buttons?** Any view can be one. **Edit**, at the foot of the strip, adds a button, moves it with the arrows or takes it off (nothing is deleted; Overview stays), and **Back to the starting buttons** puts the row as it was. Every change has **Undo**. After **Save as a view** there is **Put it at the left**. A view with a button leaves the row over the list. Renaming or deleting a view takes its button along. The same from a terminal: `gi buttons`, `gi buttons --add Work --place 2`, `gi buttons --take-off Messages`, `gi buttons --reset`.
 

@@ -181,6 +181,7 @@ const phoneViews = (() => {
     keep();
     draw();
     await load();
+    return !why;
   }
 
   function save() {
@@ -195,13 +196,13 @@ const phoneViews = (() => {
   }
 
   const typedKey = (name) => `view:n:${name}`;
-  /** Every name that was typed over, at Done on the Settings page. */
+  /** Every name that was typed over, at Done on the Settings page. True once all of them are saved. */
   function rename() {
     const to = (from, name) => () => { if (on === from) on = name; delete drafts[typedKey(from)]; };
     const steps = views().map((v) => [v.name, rules.nameOf(drafts[typedKey(v.name)] ?? "")]).filter(([from, name]) => name && name !== from)
       .map(([from, name]) => ({ body: { name: from, rename: name }, after: to(from, name), undo: { name, rename: from }, undone: to(name, from) }));
-    if (!steps.length) return redraw();
-    run(steps, steps.length === 1 ? "The view has its new name." : `${steps.length} views have their new names.`);
+    if (!steps.length) return true;
+    return run(steps, steps.length === 1 ? "The view has its new name." : `${steps.length} views have their new names.`);
   }
 
   const move = (v, at, by) => run([{ body: { name: v.name, place: at + by + 1 }, undo: { name: v.name, place: at + 1 } }], `“${v.name}” is moved.`);
@@ -275,7 +276,7 @@ const phoneViews = (() => {
   const settings = () => [fixed("editor", views().map((v) => v), () => div("editor", el("b", "Views on this phone"), views().length ? null : el("p", "None yet. Filter, on All projects, makes one.", "st"), ...views().map((v, at, all) => {
     const small = (words, press, label, off) => { const b = button(words, press); b.setAttribute("aria-label", `${label}: ${v.name}`); b.disabled = !!off; return b; };
     return div("ed", field(typedKey(v.name), v.name, "Name", rename), small("↑", () => move(v, at, -1), "Move up", !at), small("↓", () => move(v, at, 1), "Move down", at === all.length - 1), small("✕", () => remove(v, at), "Delete"));
-  }), button("Done", () => { rename(); up(); }, "main"))), ...(said ? [fixed("view-said", said.words, undone)] : [])];
+  }), button("Done", async () => { if ((await rename()) && leaf?.type === "settings") up(); }, "main"))), ...(said ? [fixed("view-said", said.words, undone)] : [])];
   const undone = () => div("save", el("b", said.words), button("Undo", () => run(said.back, "", said)), button("OK", () => { said = null; draw(); }));
 
   const titleOf = (x) => (x.type === "card" ? cardName(x.raw) : x.type === "project" ? x.raw.name : x.private && x.type !== "topic" ? `A private ${x.type === "fin" ? "report" : "message"}. Read it ${ON_MAC}.`

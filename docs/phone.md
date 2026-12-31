@@ -64,7 +64,7 @@ A view is a filter with a name: a button at the top of **All projects**.
 
 1. Tap one to see what is in it. Tap it again for everything.
 2. **Filter**, then **Save as a view**, makes a new one.
-3. **Edit views** gives one another name, moves it or deletes it. **Undo** puts it back.
+3. **⚙**, beside **Refresh**, gives one another name, moves it or deletes it. **Undo** puts it back. It also says what each of your computers runs, and what is new.
 
 The phone has its own views and the Mac has its own. Ask for one in a chat and it comes on both.
 

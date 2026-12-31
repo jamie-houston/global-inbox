@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Settings are behind one gear
+
+**⚙** is at the foot of the buttons at the left, or beside Refresh: the buttons, the views, the look, how the front desk talks, this computer and what's new.
+"Edit views" is gone, and **Edit** under the buttons opens the same screen. The phone's **⚙** has your views, your computers and what's new.
+
 ## An agent's sign-in stays out of its work
 
 A plain copy of an agent's sign-in is never committed: if a run's work holds one, nothing is committed and it says why, without showing it.
