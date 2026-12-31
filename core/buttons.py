@@ -6,14 +6,14 @@ WORDS = {"start": "Start", "room-now": "Start it now", "room-off": "Not any more
          "unblock": "Bring it back", "reopen": "Put it back on the list", "show-plan": "Show me the plan", "took": "I've passed it on", "say": "Ask",
          "go": "Go to session", "reopen-session": "Reopen session",
          "approve": "Approve", "change": "Change", "discuss": "Ask", "feedback": "Send feedback", "send": "Send", "see": "See the change", "pics": "Open the pictures",
-         "again": "Send again", "enough": "No answer needed", "not-right": "Not right", "back": "Bring it back",
+         "again": "Send again", "enough": "No answer needed", "not-right": "Send feedback", "back": "Bring it back",
          "ok": "OK", "ok-off": "Take the OK back",
          "start-here": "Start it here, in a tab",
          "ask": "Ask", "new": "New topic", "task": "Add as a task",
          "doing": "I'm on it", "snooze": "Put off", "pause": "Pause", "backlog": "Move to backlog", "wait": "Wait until", "due": "Date", "context": "Place",
          "desk": "Hand to the front desk", "unattended": "Run unattended", "store": "Open the task itself",
          "do-it": "Do it", "not-now": "Not now", "cant": "Can't"}
-ON_TASK = {"start": "Start a session", "off": "Not on it"}  # the same word says something else on a task. With whom, and where the task is kept, the screens say
+ON_TASK = {"start": "Start a session", "off": "Not on it", "discuss": "Send feedback"}  # the same word says something else on a task. With whom, and where the task is kept, the screens say
 MAC = {"go", "reopen-session", "see", "pics", "again", "enough", "pause", "desk", "unattended", "start-here"}  # they need a window, a terminal or a session on the Mac
 MAC_TASK = {"start", "discuss"}  # on a task these too
 HOW_LONG = {"topic": [["Tomorrow", "1"], ["1 week", "7"], ["1 month", "30"]], "card": [["1 hour", "hour"], ["Tomorrow", "day"], ["1 week", "week"], ["1 month", "month"]]}
@@ -40,11 +40,11 @@ TABLE = {
     ("topic", "done"): "*ok not-right reopen |",  # not signed off yet; `reopen` only where there is no front desk to say Not right to
     ("topic", "signed"): "ok-off |",
     ("card", "plan"): "*approve [A change, a question, anything. Or leave it empty.] feedback off go |",
-    ("card", "question"): "choices [Or type an answer] send discuss off go |",
-    ("card", "words"): "[Your answer] *send discuss off go |",
-    ("card", "small change"): "choices [Or type an answer] send discuss off see |",
-    ("card", "try"): "choices [What is wrong?] send discuss off |",
-    ("card", "outside"): "choices [What should be different?] change discuss off pics |",  # to and from the person outside (core/guest.py)
+    ("card", "question"): "choices [Or an answer of your own, or a question back] feedback off go |",
+    ("card", "words"): "[Your answer, or a question back] *feedback off go |",
+    ("card", "small change"): "choices [Or your own words, or a question] feedback off see |",
+    ("card", "try"): "choices [What did you see? Leave it empty if all is well.] feedback off go |",
+    ("card", "outside"): "choices [What should be different?] feedback off pics |",  # to and from the person outside (core/guest.py)
     ("card", "queue"): "choices [Or type an answer] send |",  # `gi` can do neither Discuss nor Put off
     ("card", "queue, ended"): "choices [Not right? Say what to do about it] send |",  # what it finished, or where it is stuck
     ("card", "queue, words"): "[Your answer] *send |",
@@ -55,7 +55,7 @@ TABLE = {
     ("card", "put off"): "*back |",
     ("message", "sent"): "go reopen-session |",
     ("message", "unread"): "*again enough go reopen-session |",
-    ("message", "result"): "[What is wrong?] not-right go reopen-session |",
+    ("message", "result"): "[What isn't right?] not-right go reopen-session |",
     ("session", "open"): "go |",
     ("session", "ended"): "reopen-session |",
     ("task", "request"): "*do-it not-now done cant |",
@@ -67,7 +67,10 @@ TABLE = {
     ("project", "any"): "[A question or a new topic] *ask new | task room",
 }
 NEXT = {("plan", "approve"): "A yes. The build starts. Notes you typed are built in.",  # under a button: what happens next
-        ("plan", "feedback"): "Not a yes. Its session changes the plan or answers you, here on this card."}
+        ("plan", "feedback"): "Not a yes. Its session changes the plan or answers you, here on this card.",
+        **{(state, "feedback"): "Goes to its session. An answer: it goes on and the card closes. A question: the reply comes here." for state in ("question", "words", "small change")},
+        ("try", "feedback"): "Not done. Its session mends it or answers you, here.",
+        ("outside", "feedback"): "Not a yes. Its session changes it or answers you, here on this card."}
 TALK_THERE = "Talk it through in its session"  # what "Go to session" says beside Send feedback
 NOT_RIGHT = {"ask": "What isn't right?", "send": "Send to the front desk"}  # what the button asks first, and the one that sends it
 SAY = {"plan": "Its buttons are on the plan", "question": "Its buttons are on the question", "owed": "Its buttons are on the question"}
@@ -115,10 +118,8 @@ def made(kind, state, word, thing):
             out["words"] = NOT_RIGHT
     if kind == "card" and (state, ident) in NEXT:
         out["next"] = NEXT[state, ident]
-    if (kind, state, ident) == ("card", "plan", "go"):
+    if kind == "card" and ident == "go" and state in ("plan", "question", "words", "try"):
         out["label"] = TALK_THERE
-    if (state, ident) == ("try", "send"):
-        out["label"] = "Not right"
     return [out]
 
 

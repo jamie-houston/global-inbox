@@ -537,6 +537,10 @@ def press(record, copies, card, do, words):
             return True, "It is a private card. Answer it on the Mac."
         if c["end"]:
             return True, "It was already answered, or closed."
+        # a page left open from before draws "Send feedback" under its box and still posts the words as an answer: typed words never are one
+        own = {"yesno": ["yes", "no"], "todo": ["it works"]}.get(c.get("ask")) or c.get("choices") or []
+        if do == "answer" and words and c.get("ask") != "plan" and words not in own and not words.startswith("Change:"):
+            do = "discuss"
         taken = {e["press"] for e in of(lines(copy), "taken")}
         waiting = [p for p in pressed(record.events) if p["card"] == card and p["do"] == do and p["id"] not in taken]
         moved = [p for p in pressed(record.events) if p["card"] == card and p["do"] in ("snooze", "back") and p["id"] not in taken]

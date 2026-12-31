@@ -250,22 +250,22 @@ test("every kind of today's card has one design: its own answers, the words box,
   const draw = (id) => list.card(both, `c:${id}`, null);
   const choose = draw("q:bandroom:colour");
   assert.deepEqual(choose.answers.map((a) => a.label), ["warm white", "grey", "neither of those"]);
-  assert.deepEqual(choose.standard.map((s) => s.label), ["Ask", "Put off", "Go to session"]);
+  assert.deepEqual(choose.standard.map((s) => s.label), ["Put off", "Talk it through in its session"]);
   assert.deepEqual([choose.before.map((m) => m.who), choose.said.map((m) => m.who), choose.waits], [["claude"], ["You"], "Being answered. The reply comes here."]);
   assert.deepEqual(draw("q:bandroom:quote").answers.map((a) => a.label), ["Yes", "No"]);
   assert.deepEqual(draw("q:bandroom:try").answers.map((a) => a.label), ["It works"]);
-  assert.deepEqual(draw("q:bandroom:try").standard.map((s) => s.label), ["Ask", "Put off"]); // no task, so no session to go to
+  assert.deepEqual(draw("q:bandroom:try").standard.map((s) => s.label), ["Put off"]); // no task, so no session to go to
   assert.deepEqual(draw("q:bandroom:free").answers, []);
   const small = list.card(withChange, "c:q:bandroom:quote", null); // A small change made in a copy
-  assert.deepEqual([small.answers.map((a) => a.label), small.standard.map((s) => s.label)], [["Approve", "No"], ["Ask", "Put off", "See the change"]]);
+  assert.deepEqual([small.answers.map((a) => a.label), small.standard.map((s) => s.label)], [["Approve", "No"], ["Put off", "See the change"]]);
   assert.deepEqual([list.command("see", small), list.command("answer", small, "Approve")], [["room-see", "bandroom:quote"], ["answer", "bandroom:quote", "Approve"]]);
   const plan = draw("q:global-inbox:plan-49");
   assert.deepEqual(plan.answers.map((a) => a.label), ["Approve"]); // the word of the bar under the plan's text
   assert.deepEqual([plan.words.label, plan.words.placeholder], ["Send feedback", "A change, a question, anything. Or leave it empty."]);
   assert.equal(plan.bullets.length, 2);
   const rows = (id) => { const { show, more } = draw(id).rows; return [show.map((s) => s.label), more.map((s) => s.label)]; };
-  assert.deepEqual(rows("t:t9101"), [["Done", "I'm on it", "Put off", "Start with Claude"], ["Wait until", "Date", "Place", "Hand to the front desk", "Run unattended", "Ask", "Open in Todoist"]]);
-  assert.deepEqual(rows("t:t9103"), [["Done", "Put off", "Go to session"], ["Wait until", "Date", "Place", "Ask", "Open in Todoist"]]);
+  assert.deepEqual(rows("t:t9101"), [["Done", "I'm on it", "Put off", "Start with Claude"], ["Wait until", "Date", "Place", "Hand to the front desk", "Run unattended", "Send feedback", "Open in Todoist"]]);
+  assert.deepEqual(rows("t:t9103"), [["Done", "Put off", "Go to session"], ["Wait until", "Date", "Place", "Send feedback", "Open in Todoist"]]);
   assert.equal(draw("t:t9103").kind, "subtask for you");
   assert.equal(list.card(both, "c:t:nope", null), null);
   assert.equal(choose.project, "Bandroom remodel");
@@ -292,9 +292,9 @@ test("each button of a card runs the task-session command the live panel runs; a
   assert.deepEqual(run("t:t9101", "backlog"), ["not-now", "t9101"]);
   assert.equal(run("q:bandroom:colour", "answer", "  "), null);
   assert.equal(run("q:global-inbox:plan-49", "change", ""), null);
-  assert.deepEqual(run("q:bandroom:colour", "discuss", "  "), ["talk", "bandroom:colour", ""]); // Discuss needs no words
+  assert.equal(run("q:bandroom:colour", "discuss", "  "), null); // feedback is never empty
   assert.equal(run("q:global-inbox:plan-49", "discuss"), null); // feedback needs words
-  assert.deepEqual(run("t:t9101", "discuss"), ["talk-task", "t9101", ""]);
+  assert.equal(run("t:t9101", "discuss"), null);
   assert.equal(run("t:t9101", "snooze"), null);
   assert.equal(list.card(both, "c:t:t9101", null).tool, "task-session");
   assert.equal(list.card(both, "q:20261220-mac-4af6aeea", null).tool, "gi");
@@ -501,13 +501,13 @@ test("a task card: its attributes read from data, Done and Move to backlog and W
   assert.equal(list.card(d, "b:nope", null), null);
   const backlog = list.card(d, `b:${d.board.columns.backlog[0].id}`, null);
   const labels = (x) => [...x.rows.show, ...x.rows.more].filter((s) => !["pause", "unattended", "desk", "store", "wait", "due", "context"].includes(s.id)).map((s) => s.label), first = (state, more = () => true) => list.card(d, `b:${d.board.columns[state].find(more).id}`, null);
-  assert.deepEqual(labels(backlog), ["Bring it back", "Done", "Go to session", "Ask"]); // already in the backlog; and not under Needs you, so nothing to put off
-  assert.deepEqual(labels(first("backlog", (t) => t.actions.length === 2)), ["Bring it back", "Done", "Start with Claude", "Ask"]);
-  assert.deepEqual(labels(c), ["Done", "I'm on it", "Put off", "Start with Claude", "Ask"]); // it has a date
+  assert.deepEqual(labels(backlog), ["Bring it back", "Done", "Go to session", "Send feedback"]); // already in the backlog; and not under Needs you, so nothing to put off
+  assert.deepEqual(labels(first("backlog", (t) => t.actions.length === 2)), ["Bring it back", "Done", "Start with Claude", "Send feedback"]);
+  assert.deepEqual(labels(c), ["Done", "I'm on it", "Put off", "Start with Claude", "Send feedback"]); // it has a date
   assert.deepEqual(labels(first("doing", (t) => t.actions[0] === "start")).slice(0, 4), ["Done", "Not on it", "Put off", "Start with Claude"]);
   assert.ok(!labels(first("doing")).includes("I'm on it"));
   assert.deepEqual([list.command("start", c, "-"), list.command("alone", c, "-"), list.command("snooze", c, "day"), list.command("discuss", c, "")],
-    [["open", "t1002"], ["doing", "t1002"], ["snooze", "t:t1002", "day"], ["talk-task", "t1002", ""]]);
+    [["open", "t1002"], ["doing", "t1002"], ["snooze", "t:t1002", "day"], null]);
   const until = Date.parse("2026-12-23T06:00:00"), asleep = { ...d, cards: { snoozed: [{ id: "t:t1002", until }] } };
   assert.match(list.card(asleep, "b:t1002", null).when, /put off until 2026-12-23 06:00$/);
   const done = list.card(d, `b:${d.board.columns.done[0].id}`, null);

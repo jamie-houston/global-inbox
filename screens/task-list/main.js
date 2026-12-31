@@ -488,7 +488,7 @@ export default class NeedsMe extends View {
   boxFor(id) {
     if (this.inputs.has(id)) return;
     const c = lib.card(this.data, id, null), ask = lib.askBox(id);
-    if (lib.asksHere(c)) return this.box(ask, "Ask about this task", (cx) => { if (this.inputs.get(ask).value().trim()) this.press("discuss", cx); });
+    if (lib.asksHere(c)) return this.box(ask, "A change or a question about this task", (cx) => { if (this.inputs.get(ask).value().trim()) this.press("discuss", cx); });
     if (c?.asked && !c.words) return this.sayBox(c.asked);
     if (!c?.words) return;
     const input = InputState.new({ placeholder: c.words.placeholder });
@@ -1773,6 +1773,7 @@ export default class NeedsMe extends View {
       if (!two) row.child(this.button(c.words.id, c.words.label, (cx) => this.press(BESIDE[c.words.id], cx), c.words.strong));
       side.child(row);
       if (two) side.child(two);
+      else if (c.words.next) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(c.words.next));
     }
     if (c.standard.length) {
       const row = h_flex().flex_wrap().gap(6);

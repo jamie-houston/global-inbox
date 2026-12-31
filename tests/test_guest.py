@@ -144,6 +144,18 @@ class Asking(Base):
                 self.assertIn(own("only Jordy presses"), self.cmd("answer", key, "Send", ok=False))
         self.assertEqual(self.on_page(), [])
 
+    def test_feedback_on_the_card_asks_the_session_to_file_it_again_in_its_place(self):
+        key = self.file()
+        self.cmd("talk", key, "say it shorter")
+        told = self.sent[-1][1]
+        for words in ("say it shorter", "file it again", "takes this card's place", "task-session reply"):
+            self.assertIn(words, told)
+        self.assertNotIn("task-session answer", told)  # only the user presses its buttons
+        self.assertEqual(self.file("Which cake, then?"), key)
+        card, = [i for i in self.items() if i.get("ask") == "send"]
+        self.assertIn("Which cake, then?", card["text"])
+        self.assertEqual(self.on_page(), [])
+
     def test_only_the_word_send_sends(self):
         for words in ("send it", "yes", "Change: Send", "Don't ask", "Approved"):
             self.cmd("answer", self.file(), words)

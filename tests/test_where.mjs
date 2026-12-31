@@ -32,7 +32,7 @@ const both = (p, what) => { const text = p.text(); assert.ok(text.includes(YOU),
 async function press(p, label, ...ids) {
   const all = [], walk = (n) => { if (n?.click && n.id_) all.push(n); for (const k of n?.kids ?? []) walk(k); };
   walk(p.view.render(p.cx));
-  const b = all.find((n) => ids.includes(n.id_)) ?? all.find((n) => /^((topic|s|a)-|(change|send|not-right)$)/.test(n.id_) && words(n) === label);
+  const b = all.find((n) => ids.includes(n.id_)) ?? all.find((n) => /^((topic|s|a)-|(change|send|feedback|not-right)$)/.test(n.id_) && words(n) === label);
   assert.ok(b, `no ${label}: ${all.map((n) => n.id_)}`);
   p.view.movedAt = 0;
   b.click({ click_count: 1 }, p.cx);
@@ -72,7 +72,7 @@ test("every button of a plan, a question, a thing to try, a message and a result
     p.view.open(pick, p.cx);
     await p.settle();
     if (b.id !== "answer" && b.id !== "approve") p.view.inputs.get(pick)?.set_value(YOU);
-    await press(p, b.label, ...(b.id === "approve" ? ["plan-approve-end"] : b.id === "feedback" ? ["plan-feedback-end"] : []));
+    await press(p, b.label, ...(b.id === "approve" ? ["plan-approve-end"] : b.id === "feedback" && c.ask === "plan" ? ["plan-feedback-end"] : []));
     if (b.ask) await press(p, "", "z-week");
     assert.ok(p.ran().length, `${what}: nothing ran`);
     if (!["discuss", "feedback", "not-right"].includes(b.id)) { assert.ok(goes !== "here" || p.view.pick, what); continue; }
@@ -137,7 +137,7 @@ test("a project's buttons: the question and its reply stay, a new topic and a ta
 });
 
 test("no kind of button was left out, but for those no made-up card has", () => {
-  const without = { topic: ["reopen"], card: ["change", "pics", "took", "unblock", "show-plan"], message: [], session: [], task: [], project: [] };
+  const without = { topic: ["reopen"], card: ["pics", "took", "unblock", "show-plan"], message: [], session: [], task: [], project: [] };
   for (const [kind, rows] of Object.entries(PLACES)) assert.deepEqual(Object.keys(rows).filter((id) => !pressed[kind]?.has(id)).sort(), without[kind].sort(), kind);
 });
 

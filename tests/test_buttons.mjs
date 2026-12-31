@@ -150,7 +150,7 @@ test("a task has one box to ask in, on its card, and what is typed there goes to
     p.view.moreCard = pick;
     await p.settle();
     const c = lib.card(p.view.data, pick, null), draw = () => { const box = el(); p.view.fillCard(box, c); return walk(box); };
-    assert.equal(draw().filter((x) => x === "Ask").length, 1, "one Ask, not in More too");
+    assert.equal(draw().filter((x) => x === "Send feedback").length, 1, "one button, not in More too");
     const input = p.view.inputs.get(lib.askBox(pick));
     input.fire("submit", p.cx);
     assert.deepEqual(said(), [], "Enter on an empty box");
@@ -163,7 +163,7 @@ test("a task has one box to ask in, on its card, and what is typed there goes to
     p.view.movedAt = 0;
     p.click("s-discuss");
     await p.settle();
-    assert.deepEqual(said().at(-1), ["talk-task", "tdo", ""], "with no words it is asked what it is about");
+    assert.equal(said().length, 1, "with no words nothing is sent");
   }
 });
 

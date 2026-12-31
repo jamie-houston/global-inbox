@@ -1,6 +1,6 @@
 {
  "topic": {"say": "here", "start": "here", "start-here": "here", "room": "here", "room-now": "here", "room-off": "here", "first": "here", "off": "here", "done": "here", "unblock": "here", "reopen": "here", "ok": "here", "ok-off": "here", "not-right": "here", "show-plan": "here", "go": "session", "reopen-session": "session"},
- "card": {"discuss": "here", "feedback": "here", "off": "here", "back": "here", "see": "here", "pics": "here", "unblock": "here", "show-plan": "here", "approve": "list", "change": "list", "answer": "list", "send": "list", "enough": "list", "took": "list", "again": "session", "go": "session"},
+ "card": {"feedback": "here", "off": "here", "back": "here", "see": "here", "pics": "here", "unblock": "here", "show-plan": "here", "approve": "list", "answer": "list", "send": "list", "enough": "list", "took": "list", "again": "session", "go": "session"},
  "message": {"not-right": "here", "enough": "here", "again": "session", "go": "session", "reopen-session": "session"},
  "session": {"go": "session", "reopen-session": "session"},
  "task": {"done": "here", "doing": "here", "off": "here", "snooze": "here", "back": "here", "pause": "here", "backlog": "here", "wait": "here", "due": "here", "context": "here", "discuss": "here", "do-it": "here", "not-now": "here", "cant": "here", "store": "tasks", "desk": "desk", "start": "session", "unattended": "session", "go": "session"},

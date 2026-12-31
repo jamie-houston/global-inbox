@@ -160,12 +160,12 @@ def in_overview(card):
     return bool(card.get("change") or card.get("ask") in guest.KINDS)
 
 
-def pressable(buttons):
+def pressable(buttons, kind=None):
     """Of a card's buttons (`core/buttons.py`) those for what may be pressed here: its answers, the box with the button beside it, and Put off."""
     kept, boxed = [], False
     for b in buttons["show"]:
         if boxed and b.get("id") == "feedback":  # this page sends no talk, so beside the box it keeps the answer that is a change
-            b = {"id": "change", "label": "Change"}
+            b = {"id": "change", "label": "Change"} if kind in ("plan", "send", "heard") else {"id": "send", "label": "Not right" if kind == "todo" else "Send"}
         if "box" in b or b.get("id") == "answer" or boxed and b.get("id") in BESIDE or b.get("id") == "off" and b.get("ask"):
             kept.append(b)
         boxed = "box" in b
@@ -204,7 +204,7 @@ def shows(mirror, views_file):
     for x in [*out["cards"], *out["fin"], *out["boxes"], *(t for p in out["projects"] for t in p["topics"])]:
         x.pop("do", None)
         buttons = x.pop("buttons", None)
-        if buttons and x.get("rec") and not x["private"] and x["id"] not in mirror.in_overview and (kept := pressable(buttons))["show"]:
+        if buttons and x.get("rec") and not x["private"] and x["id"] not in mirror.in_overview and (kept := pressable(buttons, x.get("kind")))["show"]:
             x["buttons"] = kept
     try:
         there = {"views": views.shown(views.read(views_file) if os.path.lexists(views_file) else views.first([])), "views_failed": None}

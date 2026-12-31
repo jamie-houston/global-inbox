@@ -772,7 +772,7 @@ export function command(action, c, words) {
     case "plan-card": return c.item?.note && c.item.under ? planCard(c.item.under, c.title, c.item.note, c.item.topic) : null;
     case "answer": return key && w ? ["answer", shown, w] : null;
     case "change": return key && w ? ["answer", shown, `Change: ${w}`] : null;
-    case "discuss": return !w && c.words?.id === "feedback" ? null : key ? ["talk", key, w] : task ? ["talk-task", task, w] : null; // words or none, but no empty feedback
+    case "discuss": return !w ? null : key ? ["talk", key, w] : task ? ["talk-task", task, w] : null; // never empty
     case "pics": return key ? ["person", "pictures", key] : null;
     case "see": return key ? ["room-see", key] : null;
     case "go": return c.session ? ["resume", c.session.id] : task ? ["continue", task] : c.item?.asked_by ? ["resume", c.item.asked_by] : null;

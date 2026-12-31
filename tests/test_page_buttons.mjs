@@ -43,10 +43,10 @@ test("Start is the next step, or a plan where there are no steps; none while a s
 
 test("what goes to the person outside and what they answered: Send or Go ahead, Change with words, Put off, the pictures", () => {
   const item = (c, ...more) => ({ id: "q:g:1", key: "g:1", kind: "question", title: "Garden", text: c.text, actions: ["answer", "change", "talk", "snooze", ...more], ...c });
-  for (const [c, more, labels, later] of [[sendOne, [], ["Send", "Don't ask"], ["Ask", "Put off"]], [heard, ["pics"], ["Go ahead with these"], ["Ask", "Put off", "Open the pictures"]]]) {
+  for (const [c, more, labels, later] of [[sendOne, [], ["Send", "Don't ask"], ["Put off"]], [heard, ["pics"], ["Go ahead with these"], ["Put off", "Open the pictures"]]]) {
     const shown = lib.card({ cards: filled({ items: [item(c, ...more)] })[0] }, "c:q:g:1", []);
     assert.deepEqual([shown.answers.map((a) => a.label), shown.standard.map((s) => s.label)], [labels, later]);
-    assert.deepEqual([shown.words.id, shown.bullets], ["change", c.summary ?? []]);
+    assert.deepEqual([shown.words.id, shown.bullets], ["feedback", c.summary ?? []]);
     assert.deepEqual(lib.addresses(shown.text, ...lib.ourBullets(shown)), c.ask === "send" ? ["https://made-up.invalid/prices"] : []); // the evil one is in an answer
   }
 });

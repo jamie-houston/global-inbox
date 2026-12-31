@@ -754,7 +754,7 @@ function cardButtons(c, key, before = (press) => press()) {
   const back = all.find((b) => b.id === "back"); // of a card that is put off, its one button
   if (back) return { answers: put(el("div", undefined, "btns"), button(back.label, () => send(c, "", "back"), "main")), words: null, foot: [] };
   return { answers: answers.length ? put(el("div", undefined, "btns"), ...answers) : null,
-    words: beside ? wordsRow(key, all[at].box, beside.label, (words) => before(() => said(words)), beside.main) : null,
+    words: beside ? put(el("div"), wordsRow(key, all[at].box, beside.label, (words) => before(() => said(words)), beside.main), ...(beside.next ? [el("p", beside.next, "st next")] : [])) : null,
     foot: rest.length ? [put(el("div", undefined, "foot"), ...rest.map((b) => link(b.label, b.ask ? toggle(fold) : () => send(c, (drafts[key] ?? "").trim(), b.id, [key]), "quiet"))),
       off && open.has(fold) ? choicesRow(off.ask.map(([words, value]) => [value, words]), (when) => unless([key], () => send(c, when, "snooze"))()) : null].filter(Boolean) : [] };
 }
