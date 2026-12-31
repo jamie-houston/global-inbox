@@ -586,10 +586,32 @@ def type_into(terminal, words):
 # --- what a session asks in its own window ---
 # Its words are printed for the screen that asked and kept nowhere. Only the owner answers it: a wrong key here allows something for real.
 
+REACTS = 8  # seconds a window gets to react to a key
+
+
 def prompt_at(address):
-    """What stands there, and its moment. The window is read last: it is what the key meets."""
+    """What stands there, and its moment. Nothing, if another came while it was read. Only an AI's own window is read: any program can say that it asks."""
     term = app.terminal(address, 20)
-    return prompts.read(term, app.screen(address)), prompts.moment(term)
+    now, was = prompts.read(term, app.screen(address) if app.runs_claude(term) else ""), prompts.moment(term)
+    return (now if prompts.moment(app.terminal(address, 20)) == was else None), was
+
+
+def send_after_no(address, words):
+    """Only once it rests: while it works a dialog may come up between the words and their Enter, which would say Yes to it. -> were they sent?"""
+    until = time.monotonic() + REACTS
+    while True:
+        term = app.terminal(address, 20)
+        state = (term.get("status") or {}).get("state")
+        if term.get("state") != "live" or not app.runs_claude(term) or state == "blocked":
+            return False
+        if state in ("idle", "done"):
+            with contextlib.suppress(app.Stop, subprocess.TimeoutExpired):
+                app.send_if(state, address, words)
+                return True
+            return False
+        if time.monotonic() > until:
+            return False
+        time.sleep(0.3)
 
 
 def prompt_moved(address, was, seconds):
@@ -614,7 +636,10 @@ def answer_prompt(address, known, pick, words):
         except (BlockingIOError, PermissionError):
             raise Stop("nothing was pressed: something else is being typed in that window now") from None
         try:
+            app.quiet(address)  # before the last look, so that nothing holds the key back after it
             now, was = prompt_at(address)
+        except subprocess.TimeoutExpired:
+            raise Stop("nothing was pressed: somebody is typing in its own window") from None
         except app.Stop:
             raise Stop("nothing was pressed: its window is gone") from None
         if not now or now["is"] != known:
@@ -625,16 +650,15 @@ def answer_prompt(address, known, pick, words):
             raise Stop("nothing was pressed: somebody is typing an answer in its own window")
         refused = pick is None and now["kind"] == "permission"
         if pick is None and not refused:
-            app.send_to_dialog(address, words)
+            with contextlib.suppress(subprocess.TimeoutExpired):  # whether it arrived is seen below
+                app.send_to_dialog(address, words)
         else:
             app.press(address, str(now["no"] if refused else pick))  # the number alone picks it. Never Enter: it would take what the cursor is on
-        moved = prompt_moved(address, was, 8)
+        moved = prompt_moved(address, was, REACTS)
         if moved is False:
             raise Stop("not delivered: its window did not react. Answer it there")
-        if refused:
-            if moved is None or (app.terminal(address, 20).get("status") or {}).get("state") == "blocked":
-                raise Stop("No was pressed, but your words were not sent: it asks something else now, or it is closed")
-            app.send(address, words)  # hc refuses it, should a dialog have come up since
+        if refused and (moved is None or not send_after_no(address, words)):
+            raise Stop("No was pressed, but your words were not sent: it works on, asks something else, or is closed")
     return "answered"
 
 
@@ -9263,7 +9287,7 @@ def main(argv):
             answer_run(a.topic)
             return 0
         if a.cmd == "prompt":  # what it says of itself holds no word of the prompt, but for the reading the screen asked for
-            if hand_pressed():
+            if hand_pressed() or not typist.panel():  # a terminal that a session opens for it (`hc run`) has none of a session's marks
                 raise Stop(f"only {OWNER} reads and answers what a session asks in its window, from Overview")
             if a.known is None:
                 print(json.dumps(prompt_at(a.address)[0]))

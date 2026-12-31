@@ -42,15 +42,27 @@ class Window:
 
     def __init__(self, now, then=None, reacts=True):
         self.now, self.then, self.reacts, self.keys, self.typed, self.turn, self.ms, self.live = now, then, reacts, [], [], 4, 1000, True
+        self.meanwhile, self.after, self.claude = None, "idle", True  # what comes while it waits for quiet; its state once no dialog is there; is it Claude
 
     def terminal(self, address, wait=60):
         if not self.live:
             raise self.Stop("no such terminal")
-        s = {"app": "claude-code", **({"state": "blocked", "kind": self.now["kind"], "msg": self.now["msg"]} if self.now else {"state": "working"})}
+        s = {"app": "claude-code", **({"state": "blocked", "kind": self.now["kind"], "msg": self.now["msg"]} if self.now else {"state": self.after})}
         return {"address": address, "state": "live", "turn": self.turn, "status_ms": self.ms, "status": s}
 
     def screen(self, address):
         return self.now["text"] if self.now else "at work"
+
+    def runs_claude(self, term):
+        return self.claude
+
+    def send_if(self, state, address, words):
+        assert state == self.after
+        self.send(address, words)
+
+    def quiet(self, address):
+        if self.meanwhile:
+            self.meanwhile()
 
     def moves(self):
         if self.reacts:
@@ -78,6 +90,9 @@ class Prompt(test_steps.Base):
         self.addCleanup(clean.stop)
         for k in SESSION:
             os.environ.pop(k, None)
+        panel = mock.patch.object(ts.typist, "panel", lambda: True)  # started by Overview, as far as it can tell
+        panel.start()
+        self.addCleanup(panel.stop)
 
     def run_it(self, window, *words):
         out, err = io.StringIO(), io.StringIO()
@@ -121,6 +136,9 @@ class Prompt(test_steps.Base):
             "no answers in sight": wants("make up", text="⏺ nothing\n" + RULE + "\n something"),
             "the command isn't all there": wants(long, text=permission("make one … +9 lines")),
             "another command stands there": wants(long, text=permission("rm made-up")),
+            "yes, and on the next line for good": wants("make up", text=permission("make up", ("Yes\n      and don't ask again", "No"))),
+            "a no for good": wants("make up", text=permission("make up", ("Yes", "No, and never ask again"))),
+            "ten answers": asks(choice(labels=[f"Bed {n}" for n in range(10)]), labels=" · ".join(f"Bed {n}" for n in range(10))),
             "a kind nobody knows": {**wants(long), "kind": "plan"},
         }.items():
             with self.subTest(why):
@@ -233,6 +251,59 @@ class Prompt(test_steps.Base):
         w = Window(wants("make up"), then=wants("make down"))
         self.assertIn("your words were not sent", self.press(w, self.seen(w)["is"], "--text", "Use the other"))
         self.assertEqual((w.keys, w.typed), (["3"], []))
+
+    def test_a_prompt_that_changes_while_the_key_waits_for_quiet_gets_no_key(self):
+        for words in (("--pick", "1"), ("--text", "made up")):
+            w = Window(wants("make up"))
+            known = self.seen(w)["is"]
+
+            def answered_there(w=w):  # somebody answers in the window, and the next one comes
+                w.now, w.ms = wants("make down"), w.ms + 1
+            w.meanwhile = answered_there
+            self.nothing(w, known, *words)
+
+    def test_a_prompt_that_changes_while_it_is_read_gets_no_key(self):
+        w = Window(wants("make up"))
+        known, read = self.seen(w)["is"], w.screen
+
+        def screen(address):
+            got = read(address)
+            w.ms += 1  # the same words, a new prompt
+            return got
+        w.screen = screen
+        self.nothing(w, known, "--pick", "1")
+
+    def test_only_overview_presses_not_a_script_in_a_terminal_of_its_own(self):
+        w = Window(wants("make up"))
+        known = self.seen(w)["is"]
+        with mock.patch.object(ts.typist, "panel", lambda: False):  # `hc run` starts it without a session's marks
+            self.nothing(w, known, "--pick", "1", says="only")
+            self.assertEqual(self.run_it(w)[1], "")
+
+    def test_a_program_that_only_says_it_asks_gets_nothing(self):
+        w = Window(asks(choice()))
+        w.claude = False
+        got = self.seen(w)
+        self.assertEqual(got["kind"], "unread")
+        self.nothing(w, got["is"], "--text", "made up")
+
+    def test_words_after_no_wait_until_it_is_idle(self):
+        w = Window(wants("make up"))
+        w.after = "working"  # a dialog could come up between the words and their Enter, which would say Yes to it
+        with mock.patch.object(ts, "REACTS", 0.1):
+            self.assertIn("your words were not sent", self.press(w, self.seen(w)["is"], "--text", "Use the other"))
+        self.assertEqual((w.keys, w.typed), (["3"], []))
+
+    def test_words_after_no_never_go_to_a_shell(self):
+        w = Window(wants("make up"))
+        known, press = self.seen(w)["is"], w.press
+
+        def ends(address, key):
+            press(address, key)
+            w.claude = False
+        w.press = ends
+        self.assertIn("your words were not sent", self.press(w, known, "--text", "Use the other"))
+        self.assertEqual(w.typed, [])
 
     # --- what is kept ---
 

@@ -86,6 +86,14 @@ def screen(address):
     return ""  # nothing to read: no dialog
 
 
+def quiet(address):
+    pass
+
+
+def send_if(state, address, text):
+    send(address, text)
+
+
 def press(address, key):
     raise Stop("the deck has no keys")
 

@@ -88,9 +88,22 @@ def send(address, text):
     run(["hc", "send", address, text], timeout=200)
 
 
+def send_if(state, address, text):
+    """As `send`, but only while it is in this state."""
+    run(["hc", "send", "--if", state, address, text], timeout=20)
+
+
 def screen(address):
     """What its window shows now, nothing of what scrolled away."""
     return run(["hc", "read", address], timeout=20)
+
+
+def quiet(address):
+    """Come back once nobody types in it. Else hc holds a key back until then, for seconds, and types it into whatever stands there by that time,
+    also when this command gave up on it. No keys at all wait the same way and type nothing."""
+    ask = {"jsonrpc": "2.0", "id": 1, "method": "terminal.keys", "params": {"terminal": address, "keys": []}}
+    if '"result"' not in run(["hc", "connect"], timeout=20, given=json.dumps(ask) + "\n"):
+        raise Stop("hc did not say whether somebody is typing there")
 
 
 def press(address, key):
@@ -99,8 +112,8 @@ def press(address, key):
 
 
 def send_to_dialog(address, text):
-    """As `send`, but into the dialog it is at."""
-    run(["hc", "send", "--force", address, text], timeout=60)
+    """As `send`, but into the dialog it is at. Not held back for long: another dialog may stand there by then. One that is given up on is never typed."""
+    run(["hc", "send", "--force", address, text], timeout=3)
 
 
 def send_and_wait(address, text):

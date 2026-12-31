@@ -26,6 +26,7 @@ OPTION = re.compile(r"^\s*(❯\s*)?(\d{1,2})\.\s+(.*?)\s*$")
 TOP, INNER = re.compile(r"^─{20,}\s*$"), re.compile(r"^╌{20,}\s*$")  # at the very left: what a session shows inside a dialog is always further in
 TABS = re.compile(r"^\s*←\s+.*[☐☒].*→\s*$", re.M)  # several questions in one dialog: a key would answer the wrong one
 CUT = re.compile(r"…\s*\+?\s*\d+ (more )?lines|ctrl\+o|\[[ x✔]\]|[☐☒]")  # not all of it is in sight, or more than one may be ticked
+LASTS = re.compile(r"\b(always|never|again)\b|for (this|the) (session|project)", re.I)  # more than this once
 OWN = "Type something"  # the line for an answer of one's own
 
 
@@ -61,7 +62,7 @@ def dialog(text):
             options[-1]["under"] += line.strip() + " "
         else:
             break
-    if [o["n"] for o in options] != list(range(1, len(options) + 1)):
+    if [o["n"] for o in options] != list(range(1, len(options) + 1)) or len(options) > 9:  # "10" would be the key 1 first
         return None
     over = [re.sub(r"^\s?(│ ?)?", "", l).rstrip() for l in block[:first] if not INNER.match(l)]
     return block, over, options
@@ -115,5 +116,7 @@ def permission(msg, block, over, options):
         return None
     lines = [l for l in words.split("\n") if l.strip()]
     asks = lines.pop() if lines and lines[-1].endswith("?") else "May it do this?"
+    if yes[0]["under"] or LASTS.search(" ".join([asks, no[0]["label"], no[0]["under"]])):
+        return None
     return {"kind": "permission", "title": asks.strip(), "text": "\n".join([*([] if m[1] == "Bash" else [f"{m[1]}: {m[2]}"]), *lines]),
             "choices": [{"n": yes[0]["n"], "label": "Yes, this once"}, {"n": no[0]["n"], "label": "No"}], "own": True, "no": no[0]["n"], "typing": False}

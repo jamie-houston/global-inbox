@@ -1288,8 +1288,14 @@ export default class NeedsMe extends View {
     const typed = input?.value();
     const bad = (why) => { this.notice = here() ? lib.plain(why) : `“${lib.clip(c.title, 60)}”: ${lib.plain(why, false)}`; };
     const inRow = !waited && ["answer", "approve", "discuss", "snooze"].includes(action) && this.cardRow.has(c);
+    const pressed = Date.now();
     const send = (cx) => {
     this.cardRow.out(c.pick);
+    if (c.tool === "window" && Date.now() - pressed > 20000) { // the Mac slept through its seconds of Undo
+      this.holds.delete(key);
+      bad("Nothing was pressed: this Mac slept in between. Press again.");
+      return void cx.notify();
+    }
     if (this.busy.has(key)) return void this.holds.set(key, this.later(cx, 500, send)); // another button of this card is still running
     this.holds.delete(key);
     this.busy.set(key, args[0]);

@@ -165,6 +165,19 @@ test("closing the panel sends a held answer at once, and once", async () => {
   assert.deepEqual(p.sent, [["prompt", "a1", "--is", "c1", "--pick", "1"]]);
 });
 
+test("a Mac that slept through the seconds of Undo presses nothing, and says so", async () => {
+  const p = await screen({ a1: permission() });
+  p.view.open("w:a1", p.cx);
+  p.later();
+  p.click(YES);
+  const real = Date.now;
+  Date.now = () => real() + 3600e3;
+  try { await p.fire(4000); } finally { Date.now = real; }
+  assert.deepEqual(p.sent, []);
+  assert.match(p.text(), /othing was pressed/);
+  assert.ok(!p.has("undo-answer"));
+});
+
 test("two presses give one", async () => {
   const p = await screen({ a1: choice() });
   p.view.open("w:a1", p.cx);
