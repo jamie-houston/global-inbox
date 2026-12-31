@@ -213,6 +213,7 @@ first. (Else it seems like it's never done.) The front desk stays open by nature
   `tests/test_fences.py`, `tests/test_*mail*` and `tests/hermes/test_*mail*`. No review follows: the build runs all.
 - **In global-inbox the review doesn't wait for that run**: commit, `global-inbox test --tell`, report "safe if the
   whole run passes", end the turn. The front desk hears how it ends. Only a failure comes back: mend, commit, start it again.
+  A brief that says the desk joins it: the same, but start no run.
 - **Vault commits go straight to `main`.** No branch unless the owner asks for one. If the vault is on another branch, say so before committing.
 - **Review and triage walkthroughs end in a list, not a to-do per item.** Every tip becomes a task line, a bundle of actions is split or given a "done when…", and a deadline or renewal carries its true date in the title and 📅 a few days earlier (near dates go to Todoist). Tag the list so one command brings it back. Don't wait on each item; ask only what needs the owner's answer.
 - **Values come from the source system, not placeholders.** Map to the real data even when the mapping is imperfect, name the over-match risk, and let the owner correct outliers.

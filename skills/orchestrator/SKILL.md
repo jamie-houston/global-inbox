@@ -189,6 +189,12 @@ When a wait settles:
    `hc kill <name>`; if it had a tab, then `hc kill <viewer terminal>` (the one `tab.new` returned),
    which closes that. The `hc attach` viewer needs its own kill. Leave a worker open if it isn't done, is blocked, or is
    waiting on the owner. Close only what this session started.
+   **Branches that wait together get one whole run** (global-inbox), unless the owner said "one at a time". While another review is on or another
+   reviewed branch waits, tell each review in its brief: "start no whole run, the desk joins it". Once they are in, type `global-inbox test --tell
+   --join BRANCH BRANCH…` in the repo, naming only branches a review has called safe (the run can publish them). It merges them on `main` in a branch
+   `join-…` of its own; a conflict it names, and you join without that one. PASSED: `git merge --ff-only join-…` on `main`, one install, then
+   `git worktree remove` and `git branch -d` of the join. `main` moved meanwhile: join again. FAILED: nothing goes live; the failed test mostly shows
+   whose it is. That branch goes back to a review, the others are joined again.
    A session whose next work is more than a day off, or that is past 150K, is closed too once its notes hold everything: a fresh one costs less than waking it.
    **The owner's own sessions, front desk only:** once one has been quiet for a day, read its end (`hc read`), see that what is left in it is in a task or
    a note, then ask the owner, naming it and what is left; close it only on a yes (so none stays open for nothing).

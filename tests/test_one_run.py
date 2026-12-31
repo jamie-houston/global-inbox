@@ -525,6 +525,68 @@ class NobodyWaits(Scene):
         self.assertIn("main", text)
         self.assertEqual(len(os.listdir(f"{self.home}/.local/state/global-inbox/passed")), 1)
 
+    def two_branches(self, a, b):
+        """`main` with a test, and two branches cut from it, each with one more file."""
+        self.suite(ONE)
+        self.git("branch", "-M", "main")
+        for name, (path, text) in (("one", a), ("two", b)):
+            self.git("switch", "-q", "-c", name, "main")
+            self.write(f"{self.repo}/{path}", text)
+            self.commit(name)
+        self.git("switch", "-q", "main")
+        self.git("config", "user.name", "t")  # the command merges by itself
+        self.git("config", "user.email", "t@t")
+
+    def state(self):
+        """What must stay: every branch but a joined one, and what the folder stands on."""
+        r = subprocess.run(["git", "-C", self.repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"], capture_output=True, text=True)
+        head = subprocess.run(["git", "-C", self.repo, "status", "--porcelain", "--branch"], capture_output=True, text=True).stdout
+        return [line for line in r.stdout.splitlines() if "/join-" not in line], head
+
+    def join(self, *branches):
+        return subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell", "--join", *branches], cwd=self.repo,
+                              env=self.env(), capture_output=True, text=True, timeout=30)
+
+    def joined(self):
+        return sorted(os.listdir(f"{self.repo}-wt")) if os.path.isdir(f"{self.repo}-wt") else []
+
+    def test_joined_branches_get_one_run_and_the_line_names_them(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        before = self.state()
+        r = self.join("one", "two")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.until(lambda: self.told() and not self.waits())
+        (_, text), = self.told()
+        self.assertRegex(text, r"join-\S+ .*holding one \(\w{7}\) and two \(\w{7}\), PASSED: 3 files")
+        self.assertEqual(self.state(), before)
+
+    def test_a_failure_names_the_test_and_the_branches(self):
+        self.two_branches(("tests/test_b.py", ONE.replace("pass", "self.fail()")), ("tests/test_c.py", ONE))
+        before = self.state()
+        self.assertEqual(self.join("one", "two").returncode, 0)
+        self.until(lambda: self.told() and not self.waits())
+        text = self.told()[-1][1]
+        self.assertRegex(text, r"holding one \(\w{7}\) and two \(\w{7}\), FAILED: tests/test_b\.py\.")
+        self.assertEqual(self.state(), before)
+
+    def test_a_conflict_is_named_and_nothing_is_run_or_kept(self):
+        self.two_branches(("same.txt", "one\n"), ("same.txt", "two\n"))
+        before = self.state()
+        r = self.join("one", "two")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("two doesn't merge onto main + one, in same.txt.", r.stderr)
+        self.assertEqual((self.state(), self.joined(), self.told(), self.waits()), (before, [], [], []))
+        branches = subprocess.run(["git", "-C", self.repo, "branch"], capture_output=True, text=True).stdout
+        self.assertNotIn("join-", branches)
+
+    def test_a_name_that_is_no_branch_or_nothing_new_makes_nothing(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        for name in ("three", "main"):
+            r = self.join("one", name)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn(name, r.stderr)
+        self.assertEqual((self.joined(), self.waits()), ([], []))
+
     def on_github(self, say, command="repo"):
         """The made-up repo as the public clone: GitHub is a repo in a folder, `gh` a stand-in that answers `say`."""
         self.suite(f"open({self.home + '/log'!r}, 'a').write('a\\n')\n" + ONE)

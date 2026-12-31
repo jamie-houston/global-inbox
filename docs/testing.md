@@ -40,6 +40,10 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
   into the session that started it (else the front desk). A run that dies, a commit made before its turn came and a Mac that slept are
   said too. If the process that was to say it is gone (a restart), the minute's `task-session look` says it (`timer on`). With no front
   desk open, the line waits under `task-session reports`. Notes and output: `~/.local/state/task-session/test-waits/`.
+- **`global-inbox test --tell --join BRANCH…`** is one such run for reviewed branches that wait together. It merges them on top of
+  `main` in a new branch `join-…`, in a worktree beside the others (`<repo>-wt/`); a conflict is named and nothing is kept. No other
+  branch or folder changes, and `main` stays. The line about the run names the branches and their commits; a pass holds exactly
+  `join-…`, which `git merge --ff-only` can take while `main` hasn't moved.
 - **In the clone that pushes to the public repo, `test --tell` runs on GitHub's Macs** (`tools/github_run.py`): the commit goes up
   as a branch `check/…`, after the private check has read each commit; `check.yml` runs the five parts; the branch is deleted.
   A pass of all five counts for exactly those files, as a run here does. It runs here instead, and says why, when: `.github/`,
