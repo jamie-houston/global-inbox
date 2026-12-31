@@ -41,7 +41,7 @@ export function thingsOf(data, now = Date.now(), kinds = Object.keys(KIND).filte
   const topics = [], topicOf = new Map();
   for (const p of data.glance?.projects ?? []) for (const t of p.topics) {
     const came = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply"), last = came[came.length - 1];
-    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }),
+    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : lib.deskWords(t) || t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }),
       text: () => [t.about, t.steps.length ? `Steps: ${t.steps.map((s) => `${s.done ? "✓" : "○"} ${s.name}`).join("  ")}` : "", rules.doneOf(t).out ?? (last ? `Last result: ${last.text}` : NOTHING), rules.doneOf(t).see && `See it: ${t.came_out.see}`].filter(Boolean).join("\n\n"), where: "its topic page in Overview", open: { name: t.name, key: p.project ?? "" } });
     topics.push(it); topicOf.set(t.name, it);
   }

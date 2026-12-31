@@ -33,6 +33,7 @@
   function strip({ turn, list, act, line, out }, since = "") {
     if (list === "planned") turn = list; // it waits for nothing but its turn to be built: the lists' word
     if (!TURNS[turn]) return null;
+    if (turn === "waits") line = line?.replace(/^waits for /i, "for "); // the strip's own word says "Waiting"
     const words = turn === "done" ? out || line : ["runs", "waits", "planned"].includes(turn) ? line || act : act || line;
     const also = turn === "you" || turn === "desk" ? (line && line !== words ? line : "") : turn === "waits" && act && act !== words ? `for ${act}` : "";
     const sub = [turn === "desk" && "You: nothing.", also, since && (turn === "runs" ? `for ${since}` : `since ${since}`)].filter(Boolean).join(" · ");

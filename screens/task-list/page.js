@@ -18,6 +18,13 @@ function strip(view, box, top) {
   box.child(out);
 }
 
+/** One thing under Done: what came out, and when. */
+export function doneRow(view, box, x) {
+  const t = theme();
+  box.child(h_flex().gap(10).px(10).py(1).w_full().child(div().flex_1().min_w(0).text_size(view.big(13)).child(x.text))
+    .child(div().flex_none().text_size(12).text_color(x.fresh ? t.accent : t.dim).child(x.fresh ? `new · ${x.when}` : x.when)));
+}
+
 /** A fold under the name `at`, which stays as it was left; `draw` puts what is in it into `box`. */
 export function fold(view, box, at, id, words, draw) {
   const open = view.topics.kept.has(at);

@@ -35,6 +35,9 @@ test("under Next: what is next and what it waits for, each once, and nothing of 
   const all = paged({ held: page({ next: "No plan yet", waits: "a week of numbers" }) });
   all.projects[0].topics.find((t) => t.name === "held").steps = [{ n: 0, name: "Plan", done: true }, { n: 1, name: "Sand it", done: true }];
   assert.deepEqual(lib.topicView(all, "held", NOW).ahead.map((s) => s.name), ["All steps done.", "Waits for: a week of numbers"]);
+  Object.assign(all.projects[0].topics.find((t) => t.name === "held"), { turn: "waits", list: "blocked", line: "Waits for the fence", page: { ...page(), next: "No plan yet", waits: "waits for the fence" } });
+  const held = lib.topicView(all, "held", NOW);
+  assert.deepEqual([held.top.head, held.ahead.map((s) => s.name)], ["Waiting: for the fence", ["All steps done."]]); // "waits" once
   for (const p of paged().projects) for (const t of p.topics) {
     const v = lib.topicView(paged(), t.name, NOW);
     assert.ok(v.state && !JSON.stringify(v).includes("undefined"), t.name);
@@ -272,4 +275,12 @@ test("the question of an open card is said once, and a finished step is listed o
   assert.equal(p.text().match(/Which white for the wall\?/g).length, 1);
   p.click("fold-about");
   assert.equal(p.text().match(/Sand the wall/g).length, 1);
+});
+
+test("a moment is said in words where Herdr's own words for a date look at no options", (t) => {
+  for (const name of ["toLocaleDateString", "toLocaleTimeString", "toLocaleString"]) t.mock.method(Date.prototype, name, () => "12/30/2026, 02:05:00 PM");
+  assert.equal(lib.stampOf(new Date(2026, 11, 30, 14, 5).toISOString()), "Dec 30, 2:05 PM");
+  assert.equal(lib.stampOf(new Date(2026, 0, 2, 0, 30).toISOString()), "Jan 2, 12:30 AM");
+  assert.equal(lib.stampOf(undefined), "");
+  assert.equal(lib.dayWords(new Date(2026, 11, 30, 14, 5).getTime()), "Wed, Dec 30");
 });

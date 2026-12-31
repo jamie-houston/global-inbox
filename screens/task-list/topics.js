@@ -8,7 +8,7 @@ import { v_flex, h_flex, Input, ScrollHandle, TextView } from "gpui-base";
 import { EVERY, itemsView, kept, pressArgs, pressSaid } from "./items.js";
 import { exec, home, theme } from "herdr";
 import * as lib from "./lib.js";
-import { detailsPage, fold } from "./page.js";
+import { detailsPage, doneRow, fold } from "./page.js";
 import * as pick from "./pick.js";
 import * as rail from "./rail.js";
 import { bubble, freshLine, note } from "./talks.js";
@@ -1007,8 +1007,8 @@ export class Topics {
       done: () => {
         if (!c.report) return;
         this.head(box, "Done");
-        box.child(text(c.report.when, t.dim, 12));
-        fold(view, box, `${lib.SESSIONPAGE}${id}/report`, "fold-report", (open) => `${open ? "▾" : "▸"} Its whole report`, () => box.child(text(c.report.text)));
+        doneRow(view, box, c.report);
+        if (c.report.left) box.child(text(c.report.left, t.muted, 12));
       },
     });
     return box;
@@ -1034,10 +1034,14 @@ export class Topics {
     const groups = pick.sessions(view, view.allSessions.groups);
     if (!groups.length) box.child(words(view.picked ? "No session of this project is open." : "No session is open."));
     for (const g of groups) {
-      this.head(box, g.name);
-      for (const e of g.rows) {
-        box.child(this.liveLine(e, [e.project && lib.place(view.data ?? {}, e.project).project, e.topic ?? "on no topic"]));
-      }
+      const draw = () => {
+        for (const e of g.rows) {
+          const why = (g.is === "desk" || g.is === "waits") && e.kept;
+          box.child(this.liveLine(e, [e.project && lib.place(view.data ?? {}, e.project).project, e.topic ?? "on no topic", why]));
+        }
+      };
+      if (g.is === "finished") fold(view, box, "sessions/finished", "fold-finished", (open) => `${open ? "▾" : "▸"} ${g.name} · ${g.rows.length}`, draw);
+      else { this.head(box, g.name); draw(); }
     }
     return root.child(box);
   }
@@ -1367,8 +1371,8 @@ export class Topics {
     box.child(h_flex().gap(8).items_center().px(10).pt(back ? 4 : 10).child(div().flex_1().min_w(0).text_size(this.view.big(16)).font_semibold().child(c.title)).child(div().flex_none().text_size(12).text_color(t.muted).child(c.count)));
     const count = (list) => list.filter((x) => !c.held.some((h) => h.id === x.id)).filter((x) => x.fresh || x.thread?.some((m) => m.fresh)).length;
     // a finished step that stands under Done isn't said a second time further down, unless something was said under it
-    const inDone = new Set(c.finished.filter((x) => x.kind === "step").map((x) => x.id));
-    const full = c.came.list.filter((x) => !inDone.has(x.id) || x.thread?.length);
+    const inDone = new Set(c.finished.filter((x) => x.kind === "step" && !x.thread?.length).map((x) => x.id));
+    const full = c.came.list.filter((x) => !inDone.has(x.id));
     const fresh = { answers: count(c.answers.list), came: count(full), talks: count(c.talk) }; // by fold: how much of it is new since the user looked
     let first = null; // the first new thing, once it is drawn
     const newSince = () => { if (c.news) box.child(h_flex().px(10).pt(2).child(this.view.button("new-here", `${c.news} new since you looked, ${c.looked} ↓`, (cx) => {
@@ -1415,8 +1419,8 @@ export class Topics {
     if (c.finished.length) {
       this.head(box, c.count ? `Done · ${c.count}` : "Done");
       for (const x of c.finished) {
-        box.child(h_flex().gap(10).px(10).py(1).w_full().child(div().flex_1().min_w(0).text_size(this.view.big(13)).child(x.text.replace(/^✓ Step done: /, "")))
-          .child(div().flex_none().text_size(12).text_color(x.fresh ? t.accent : t.dim).child(x.fresh ? `new · ${x.when}` : x.when)));
+        if (x.fresh && inDone.has(x.id)) mark(`came:${x.id}`);
+        doneRow(this.view, box, { ...x, text: x.text.replace(/^✓ Step done: /, "") });
       }
     }
     };

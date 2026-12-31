@@ -43,7 +43,7 @@ export function twoLines(name) {
 function number(view, key) {
   if (key === "messages") return ask.newWords(view.data).trim();
   if (key === "mail") return view.mail.label.slice(4).trim();
-  if (key === "sessions") return String(pick.sessions(view, view.allSessions.groups).find((g) => g.rows[0].state === "waits")?.rows.length || "");
+  if (key === "sessions") return String(pick.sessions(view, view.allSessions.groups).find((g) => g.is === "you")?.rows.length || "");
   if (key.startsWith("view:")) return view.views.reds?.n[key.slice(5)] ?? "";
   if (!view.data) return "";
   const p = view.picked;

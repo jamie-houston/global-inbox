@@ -15,7 +15,7 @@ export const words = (sessions) => (sessions ? [WORDS[0], SESSIONS_WORD, ...WORD
 
 /** One line under the words: what the picked one shows. */
 export const ABOUT = {
-  sessions: "Every session that is open: those that wait for you first, then those at work, then the idle ones.",
+  sessions: "Every session that is open: those that need you first, then the desk's, then those at work, then the rest.",
   tasks: "Every open task, yours and the agents', backlog included.",
   topics: "Projects by where they stand. All projects has what needs you now, and every task. A view shows a part of it: press it again for everything. Filter makes one.",
   messages: "What was said between you, your sessions and the agents in the last 30 days.",
@@ -312,7 +312,7 @@ export function oneList(data, { whose = ALL, by = byProject, open = new Map(), p
     .flatMap(([name, list]) => section(`fin:${name}`, name, list.map((d) => ({ row: { id: d.m.id }, report: d.m })), open, pick).map(report))];
   const today = localToday(new Date(now));
   const off = (data.cards?.snoozed ?? []).filter((x) => shows(x.project ?? x.under)).sort((a, b) => a.until - b.until)
-    .map((x) => { const d = new Date(x.until); return { off: { id: x.id, title: x.title, until: `until ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}` } }; });
+    .map((x) => ({ off: { id: x.id, title: x.title, until: `until ${monthDay(new Date(x.until))}` } }));
 
   const below = [
     ...reports,
@@ -584,14 +584,16 @@ export function worker(status, now = Date.now(), mix = null, queue = []) {
 
 /** When a thing was asked, on its opened card: date and time. "" if it has none. */
 export function stampOf(iso) {
-  const t = Date.parse(iso);
-  return t > 0 ? `${new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "";
+  const d = new Date(iso);
+  return d.getTime() > 0 ? `${monthDay(d)}, ${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "AM" : "PM"}` : "";
 }
+/** The month in three letters and the day. Herdr's toLocaleDateString looks at no options and gives only numbers. */
+const monthDay = (d) => `${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[d.getMonth()]} ${d.getDate()}`;
 
 /** The time alone today, else with the day in front. */
 function clockOf(iso, now) {
   const then = new Date(iso), time = then.toTimeString().slice(0, 5);
-  return then.toDateString() === new Date(now).toDateString() ? time : `${then.toLocaleString("en-US", { month: "short", day: "numeric" })}, ${time}`;
+  return then.toDateString() === new Date(now).toDateString() ? time : `${monthDay(then)}, ${time}`;
 }
 
 function working(status, now, mix, queue) {
@@ -1530,9 +1532,12 @@ function sessionRows(sessions, steps) {
   return { live: sessions.filter(live).map(row), earlier: sessions.filter((e) => !live(e)).map(row) };
 }
 
-const SESSION_GROUPS = [["waits", "Waits for you"], ["works", "Works"], ["idle", "Idle"]];
+const SESSION_STATES = { waits: "you", works: "runs", idle: "waits" }; // what an open window does -> whose turn it is, where the record says no more
+/** The heading a session stands under in the list of them all: whose turn it is, in the words of every page; two kinds that only wait have their own. */
+const sessionGroup = (x) => (x.turn !== "waits" ? x.turn : !x.topic ? "own" : x.kept.startsWith("Finished") ? "finished" : "waits");
+const SESSION_GROUPS = [["you"], ["desk"], ["runs"], ["own", "Yours, on no topic"], ["waits"], ["done"], ["finished", "Finished, kept until live"]];
 
-/** Every open session once: {groups: [{name, rows}], waits}. Two readings, joined by window: the glance's `running` (the record, its names
+/** Every open session once: {groups: [{is, name, rows}], waits}. Two readings, joined by window: the glance's `running` (the record, its names
  *  covered) and `live` (`liveAgents`), whose state wins. A row's words and button are those of its project's page. One the record
  *  hasn't read yet is "a session with no name yet" (another make of agent, which it never has, keeps Herdr's name), gone to by its window. In each group the longest first; where the two differ, since when isn't known. */
 export function sessionList(glance, live) {
@@ -1546,17 +1551,20 @@ export function sessionList(glance, live) {
     const here = r.at.map((a) => open.get(a)?.state).filter(Boolean); // it can be open in two windows
     if (r.at.length && live && !here.length) continue; // its window has closed since the glance was read
     for (const a of r.at) used.add(a);
-    const states = SESSION_GROUPS.map(([s]) => s), found = on.get(r.id);
+    const states = Object.keys(SESSION_STATES), found = on.get(r.id);
     const state = states.find((s) => here.includes(s)) ?? (states.includes(r.state) ? r.state : "idle");
     const row = sessionRows([{ ...(found?.entry ?? r), state, private: r.private }], found?.steps ?? []).live[0];
-    all.set(r.id, { ...row, state, ...(found && { onPage: true }), project: found?.project ?? r.project, topic: found?.topic, since: state === r.state && r.since ? r.since * 1000 : null });
+    const same = found?.entry.state === state; // else its window did something since: that is newer than why it was still there
+    all.set(r.id, { ...row, state, turn: (same && found.entry.turn) || SESSION_STATES[state], kept: (same && found.entry.kept) || "", ...(found && { onPage: true }), project: found?.project ?? r.project, topic: found?.topic, since: state === r.state && r.since ? r.since * 1000 : null });
   }
   for (const t of open.values()) if (!used.has(t.address)) all.set(t.address, { id: t.address, at: t.address, window: true, name: t.name,
-    state: t.state, on: t.state !== "idle", words: SESSION_WORDS[t.state], button: "Go to session", project: "", since: null });
+    state: t.state, turn: SESSION_STATES[t.state], kept: "", on: t.state !== "idle", words: SESSION_WORDS[t.state], button: "Go to session", project: "", since: null });
   const rows = [...all.values()].sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || a.name.localeCompare(b.name));
-  return { groups: SESSION_GROUPS.map(([state, name]) => ({ name, rows: rows.filter((x) => x.state === state) })).filter((g) => g.rows.length),
-    waits: rows.filter((x) => x.state === "waits").length };
+  return { groups: SESSION_GROUPS.map(([is, name]) => ({ is, name: name ?? globalThis.viewRules.TURNS[is], rows: rows.filter((x) => sessionGroup(x) === is) })).filter((g) => g.rows.length),
+    waits: rows.filter((x) => x.turn === "you").length };
 }
+
+const leftWords = (left) => (left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(left) ? `Left: ${left}` : "");
 
 export const SESSIONPAGE = "session:"; // a session where a topic's name stands (`Topics.open`): then its id
 
@@ -1579,7 +1587,7 @@ export function sessionView(glance, id, now = Date.now()) {
   return { ...line, key: keyOf(p), project: p.project ?? NONE, top: rules.strip({ turn: e.turn, act: "", line: why }, since),
     topic: t && { name: t.name, title: t.title, turn: rules.strip(t)?.head ?? "" },
     next: (t?.steps ?? []).filter((s) => !s.done).map((s) => s.name),
-    report: said ? { text: said.text, when: stampOf(said.at) } : null };
+    report: said ? { text: said.text, left: leftWords(said.left), when: stampOf(said.at) } : null };
 }
 
 /** What the record says of whose turn a card is, or null: one that stands under Needs you is the user's; a message that needs work nobody has
@@ -1623,7 +1631,7 @@ export function topicCommand(t, b, now, days) {
 export const topicButtons = (t, now = Date.now()) => (t.buttons?.show ?? []).map((b) => ({ ...b, args: topicCommand(t, b, now) }));
 
 /** The weekday, month and day of a time in ms. */
-export const dayWords = (ms) => new Date(ms).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+export const dayWords = (ms) => `${"Sun Mon Tue Wed Thu Fri Sat".split(" ")[new Date(ms).getDay()]}, ${monthDay(new Date(ms))}`;
 
 /** What the user wrote and what came back, as a page draws it. `again`: the command that sends the same words once more. */
 function talkRow(x, when) {
@@ -1747,7 +1755,7 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const answers = page.answers.map((a) => ({ id: a.id, about: clip(a.about, 200), text: a.text, at: a.at, when: when(a.at), fresh: fresh(a.at) }));
   const came = [...(t.notes ?? []).map((n) => ({ id: `note-${n}`, text: `Note: ${n}`, note: n, when: "", fresh: false })),
     ...page.came.map((x) => ({ id: x.id, kind: x.kind, text: x.kind === "step" ? `✓ Step done: ${x.text}` : x.kind === "you" ? `You: ${x.text}` : x.kind === "reply" ? `Reply: ${x.text}` : x.text,
-      left: x.left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(x.left) ? `Left: ${x.left}` : "", when: stampOf(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put, thread: (x.thread ?? []).map((m) => ({ text: `${m.you ? "You" : "Reply"}: ${m.text}`, when: when(m.at), fresh: !m.you && fresh(m.at) })) }))];
+      left: leftWords(x.left), when: stampOf(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put, thread: (x.thread ?? []).map((m) => ({ text: `${m.you ? "You" : "Reply"}: ${m.text}`, when: when(m.at), fresh: !m.you && fresh(m.at) })) }))];
   const asks = t.cards.map((x) => fresh(x.at));
   const open = t.sessions.some((e) => ["works", "waits", "idle"].includes(e.state));
   const talk = (page.talk ?? []).map((x, i, all) => ({ ...talkRow(x, when), fresh: globalThis.viewRules.unread(x, since),
@@ -1760,7 +1768,7 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const top = rules.strip({ ...t, line: asked ? "" : t.line, out: over.out }, t.since ? (t.turn === "runs" ? ago(new Date(t.since * 1000).toISOString(), now).replace(/ ago$/, "") : stampOf(new Date(t.since * 1000).toISOString())) : "");
   // what waits for this one: the same wait, read from the other side
   const holds = (data.projects ?? []).flatMap((p) => p.topics).filter((o) => o.name !== t.name && (o.waiting?.on === t.title || o.waiting?.on?.startsWith(`${t.title}, `))).map((o) => ({ name: o.name, title: o.title }));
-  const waits = page.waits && !top?.head.includes(page.waits) && { mark: "", name: `Waits for: ${page.waits}`, side: "" };
+  const waits = page.waits && !top?.head.includes(page.waits.replace(/^waits for /i, "")) && { mark: "", name: `Waits for: ${page.waits}`, side: "" };
   const ahead = [...steps.filter((s) => s.mark !== "✓").map((s) => ({ ...s })), ...(t.state === "done" ? [] : [waits].filter(Boolean))];
   // the written next line stands first, unless an open step or the strip says it already
   const written = allDone ? "All steps done." : page.next;

@@ -154,3 +154,36 @@ test("one the record still has as paused is drawn, as idle", async () => {
   const p = await tab({ glance: { ...GLANCE, running: [...GLANCE.running, known("s-back", "came back", "paused", null)] } });
   assert.ok(p.text().includes("came back"));
 });
+
+test("each stands under whose turn it is, in the pages' words; the finished ones are one line that opens", async () => {
+  const why = (id, name, kept, turn, state = "idle") => sess(id, name, state, { kept, turn });
+  const all = [why("s-card", "asker", "It asked something and waits for the answer", "you"), why("s-quiet", "quiet one", "Ended its turn without a report", "desk"), why("s-busy", "busy one", "At work", "runs", "works"),
+    why("s-fresh", "fresh one", "Idle, no report yet", "waits"), why("s-built", "built one", "Finished, kept until it is live", "waits", "idle"), why("s-again", "at it again", "Finished, kept until it is live", "waits", "idle")];
+  const running = [...all.map((e, i) => known(e.id, e.name, e.state, `b${i}`)), known("s-loose", "wanderer", "idle", "a3")];
+  const live = [...all.map((e, i) => term(`b${i}`, e.id === "s-again" || e.state === "works" ? "working" : "done", e.name)), term("a3", "done", "wanderer")];
+  const project = { ...GLANCE.projects[0], topics: [topic("shed", "Paint the shed", all)] };
+  const p = await tab({ glance: { ...GLANCE, projects: [project], running }, live });
+  const heads = p.view.allSessions.groups.map((g) => [g.name, g.rows.map((e) => e.id)]);
+  assert.deepEqual(heads, [["Needs you", ["s-card"]], ["With the desk", ["s-quiet"]], ["Working now", ["s-busy", "s-again"]], ["Yours, on no topic", ["s-loose"]],
+    ["Waiting", ["s-fresh"]], ["Finished, kept until live", ["s-built"]]], "one that works again is no longer a finished one");
+  const text = p.text();
+  assert.ok(text.includes("Finished, kept until live · 1") && !text.includes("built one"), "folded, with how many");
+  assert.ok(text.includes("Ended its turn without a report") && text.includes("Idle, no report yet"), "why it is still there");
+  assert.ok(text.includes("Sessions 1"), "the number is what needs the user");
+  p.click("fold-finished");
+  assert.ok(p.text().includes("built one"));
+  p.view.shiftedAt = 0;
+  p.click("session-s-built");
+  await p.settle();
+  assert.deepEqual(ran(), [["resume", "s-built"]]);
+  assert.ok(globalThis.fake.shared["needs-me.view"].kept.includes("sessions/finished"), "it stays as it was left");
+});
+
+test("a session's page says under Done what it last reported, and what that left", async () => {
+  const lib = await import("../screens/task-list/lib.js"), at = new Date(now * 1000).toISOString();
+  const report = (left) => ({ projects: [{ ...GLANCE.projects[0], topics: [{ ...topic("shed", "Paint the shed", [sess("s-paint", "painter", "idle", { kept: "Reported with something left", turn: "desk", said: "r1" })]),
+    page: { came: [{ id: "r1", kind: "report", text: "One wall is painted.", left, at }] } }] }] });
+  const page = lib.sessionView(report("three walls"), "s-paint");
+  assert.deepEqual([page.top.turn, page.report.text, page.report.left], ["desk", "One wall is painted.", "Left: three walls"]);
+  assert.equal(lib.sessionView(report("nothing"), "s-paint").report.left, "");
+});
