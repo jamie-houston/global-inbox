@@ -120,9 +120,16 @@ def ours(path):
     return not os.path.islink(path) and os.path.isfile(path) and digest(read(path)) in made["files"].get(path, [])
 
 
+def through(path):
+    """A panel's file, read through its link, as Herdr follows none out of a panel's folder. Never one that isn't in this folder."""
+    if not os.path.realpath(path).startswith(os.path.realpath(HERE) + "/"):
+        stop([f"{os.path.relpath(path, HERE)} leads out of this folder"])
+    return read(path)
+
+
 def install():
-    panel = {f"{at}/{n}": read(f"{HERE}/screens/{name}/{n}") for at, name in PANELS.items() for n in sorted(os.listdir(f"{HERE}/screens/{name}"))
-             if n not in HERDRS and not n.startswith(".")}  # read through links: Herdr follows none out of a panel's folder
+    panel = {f"{at}/{n}": through(f"{HERE}/screens/{name}/{n}") for at, name in PANELS.items() for n in sorted(os.listdir(f"{HERE}/screens/{name}"))
+             if n not in HERDRS and not n.startswith(".")}
     settings, wrong = claude_settings()
     if wrong:
         stop([wrong])

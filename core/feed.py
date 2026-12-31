@@ -299,6 +299,12 @@ def show(own, copy, now=None):
               if p["id"] not in taken and (p["do"] == "back" or p["do"] == "snooze" and p["text"] in cards.SNOOZE)}
     for ident, found in on_plans(events).items():
         threads[ident] = sorted([*threads.get(ident, []), *found], key=lambda m: m["at"])
+    kin = {}  # a plan's card that was made again: what was said on the ones before it is said on it
+    for c in book.values():
+        kin.setdefault(c.get("first") or c["id"], []).append(c["id"])
+    for c in book.values():
+        if c.get("first") and not c["end"]:
+            threads[c["id"]] = sorted((m for i in kin[c["first"]] if i in threads for m in threads[i]), key=lambda m: m["at"])
     takes = copy.heard.get("road", 0)
     out = {"cards": [card_row({**c, "until": asleep.get(c["id"], c["until"])}, copy.machine, threads.get(c["id"], []), now, takes)
                      for c in book.values() if not c["end"] and c["id"] not in answered],

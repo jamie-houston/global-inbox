@@ -155,6 +155,14 @@ class Alone(base.Buttons):
         self.assertEqual((self.hidden, len(self.opened)), ({}, 1))
         self.assertNotIn("--dispatched", self.opened[0])
 
+    def test_with_a_front_desk_a_session_that_is_gone_ends_also_while_herdr_is_away(self):
+        self.press()
+        self.later(ts.STARTING + 1)
+        with mock.patch.object(ts, "ALONE", False), mock.patch.object(ts.app, "terminals", side_effect=ts.Stop("away")), \
+                mock.patch.object(ts.app, "running_now", lambda: ({A: [99]}, False)):
+            ts.look()
+        self.assertEqual(ts.session_lines()[self.sid()]["state"], "ended")
+
     def test_with_a_front_desk_nothing_is_started_closed_or_given_a_tab(self):
         self.over()
         self.later(MIN)
