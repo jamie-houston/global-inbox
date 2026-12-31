@@ -19,7 +19,7 @@ const ELSEWHERE = /hermes|todoist|server|dashboard|e-?mail|settings\.json|can't 
 /** A made-up home with these settings; `run(cmd, args)` runs the real commands there. Whatever would leave the Mac notes it was called. */
 function home(t, settings, notes = false) {
   const dir = realpathSync(mkdtempSync(`${tmpdir()}/alone-`));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20 }));
   const put = (path, text, mode) => { mkdirSync(dirname(`${dir}/${path}`), { recursive: true }); writeFileSync(`${dir}/${path}`, text, { mode }); };
   put(".config/gi/settings.json", JSON.stringify(settings));
   for (const name of ["ssh", "curl", "open", "claude", "hc", "herdr-app"]) put(`bin/${name}`, `#!/bin/sh\necho "${name} $*" >> "${dir}/calls"\nexit 1\n`, 0o755);
@@ -145,5 +145,5 @@ test("the screen and the commands go by one rule for “no server”", () => {
     const theirs = JSON.parse(execFileSync("python3", ["-c", code, here, JSON.stringify(cases)], { env: { ...process.env, GI_CONFIG: dir, PYTHONDONTWRITEBYTECODE: "1" }, encoding: "utf8" }));
     assert.deepEqual([...cases, null].map((x) => lib.alone(x)), theirs);
     assert.deepEqual(theirs.map((x, i) => x && i), [0, 1, ...theirs.slice(2).map(() => false)]);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); }
 });

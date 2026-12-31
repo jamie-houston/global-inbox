@@ -69,11 +69,12 @@ def dialog(text):
 
 
 def read(term, text):
-    """{kind, is, title, text, choices: [{n, label}], own, no, buttons}. `kind`: choice, permission, or unread (only Go to session)."""
+    """{kind, is, title, text, choices: [{n, label}], own, no, buttons}. `kind`: choice, permission, or unread (only Go to session).
+    `text`: its window, or nothing where the caller doesn't know that agent's dialogs."""
     status = term.get("status") or {}
     if term.get("state") != "live" or status.get("state") != "blocked":
         return None
-    found = None if status.get("app") != "claude-code" or TABS.search(text or "") else dialog(text)
+    found = None if TABS.search(text or "") else dialog(text or "")
     out = found and not CUT.search("\n".join(found[0])) and {"question": choice, "permission": permission}.get(status.get("kind"), lambda *a: None)(status.get("msg") or "", *found)
     out = out or {"kind": "unread", **several(text or ""), "choices": [], "own": False, "no": None}
     out["is"] = hashlib.sha256(json.dumps([*moment(term), squash("\n".join(found[0])) if found else ""]).encode()).hexdigest()[:20]

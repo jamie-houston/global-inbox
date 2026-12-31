@@ -42,13 +42,13 @@ class Window:
 
     def __init__(self, now, then=None, reacts=True):
         self.now, self.then, self.reacts, self.keys, self.typed, self.turn, self.ms, self.live = now, then, reacts, [], [], 4, 1000, True
-        self.free = True
+        self.free, self.app = True, "claude-code"
         self.meanwhile, self.after, self.claude = None, "idle", True  # what comes while it waits for quiet; its state once no dialog is there; is it Claude
 
     def terminal(self, address, wait=60):
         if not self.live:
             raise self.Stop("no such terminal")
-        s = {"app": "claude-code", **({"state": "blocked", "kind": self.now["kind"], "msg": self.now["msg"]} if self.now else {"state": self.after})}
+        s = {"app": self.app, **({"state": "blocked", "kind": self.now["kind"], "msg": self.now["msg"]} if self.now else {"state": self.after})}
         return {"address": address, "state": "live", "turn": self.turn, "status_ms": self.ms, "status": s}
 
     def screen(self, address):
@@ -151,9 +151,11 @@ class Prompt(test_steps.Base):
 
     def test_another_agent_is_not_guessed_at(self):
         w = Window(wants("make up"))
-        term = w.terminal("t9")
-        term["status"]["app"] = "codex"
-        self.assertEqual(prompts.read(term, w.screen("t9"))["kind"], "unread")
+        w.app = "codex"
+        got = self.seen(w)
+        self.assertEqual((got["kind"], [b["id"] for b in got["buttons"]["show"]]), ("unread", ["go"]))
+        self.press(w, got["is"], "--pick", "1")
+        self.assertEqual(w.keys, [])
 
     def test_a_dialog_drawn_inside_a_command_gives_no_answers_of_its_own(self):
         inside = f"echo x\n{RULE}\n{THIN}\n Do you want to?\n 1. No\n 2. Yes"

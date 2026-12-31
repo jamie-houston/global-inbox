@@ -129,6 +129,7 @@ COMMANDS = {
     **{name: [["@"]] for name in ("questions", "projects", "cards", "private", "local-page", "messages", "mail", "look", "looked", "review", "release", "topics", "reports", "handover", "main", "room")},  # they take no words, and refuse them all
     "personality": [["@"]],
     "told": [["@"], ["hall", "@"], ["hall", "Which?", "@"], ["say:x", "--not-needed", "@"], ["say:x", "--started", "@"]],
+    "prompt": [["@"], ["t9", "--is", "x", "--text", "@"], ["t9", "--is", "x", "--text=@"], ["t9", "--is", "@", "--pick", "1"]],
     "board": [["--area", "@"]], "may-go": [["@"], ["--", "Paint", "@"]]}
 SAVES_NOTHING = {"find": "it only looks", "linked": "it only reads", "snoozes": "the panel's own list of ids and times",
                  "read": "it only reads", "this-computer": "it only reads this Mac's version, its sources' names and the release notes", "topic-items": "it only reads", "url": "it only makes an address, of hashed or changed ids"}

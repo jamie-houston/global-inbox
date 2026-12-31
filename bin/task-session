@@ -592,7 +592,8 @@ REACTS = 8  # seconds a window gets to react to a key
 def prompt_at(address):
     """What stands there, and its moment. Nothing, if another came while it was read. Only an AI's own window is read: any program can say that it asks."""
     term = app.terminal(address, 20)
-    now, was = prompts.read(term, app.screen(address) if app.runs_claude(term) else ""), prompts.moment(term)
+    known = app.runs_claude(term) and (term.get("status") or {}).get("app") == "claude-code"  # another agent's dialogs aren't guessed at
+    now, was = prompts.read(term, app.screen(address) if known else ""), prompts.moment(term)
     return (now if prompts.moment(app.terminal(address, 20)) == was else None), was
 
 
