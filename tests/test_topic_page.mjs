@@ -52,6 +52,15 @@ test("the open step says where it is by whose turn it is, as the strip above it 
   assert.equal(side({ state: "stopped" }), "here"); // from an older Mac
 });
 
+test("the shut fold of its sessions says that one waits for the user", async () => {
+  const p = await tab(paged());
+  p.click("project-garden"); await p.settle();
+  p.click("topic-at-a-dialog"); await p.settle();
+  assert.match(p.text(), /▸ Who worked on it · 1 · 1 waits for you/);
+  p.view.topics.show("paint", p.cx, "bandroom"); await p.settle();
+  assert.doesNotMatch(p.text(), /Who worked on it.*waits for you/);
+});
+
 test("a report that leaves nothing is done on its own page; one that leaves something isn't", () => {
   const top = (left) => lib.cardTop({ said: { mine: { me: "jordy", messages: [{ id: "r1", kind: "report", at: at(12), text: "Sanded", left, from: { kind: "agent", name: "a" }, to: { kind: "agent", name: "b" } }], finished: [] }, agents: [] } }, { pick: "m:s:r1", stamp: "" });
   assert.equal(top("nothing")?.turn, "done");

@@ -2,7 +2,7 @@
 // goes out once, and a card opens where the setting says, whoever opens it.
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as lib from "../screens/task-list/lib.js";
 import { open, PAGE } from "./mail_harness.mjs";
@@ -356,6 +356,11 @@ test("Details reloaded before Overview, at an install, takes the older copy's re
 test("the panel is Overview's own files", () => {
   const here = new URL("..", import.meta.url).pathname;
   assert.equal(readFileSync(`${here}screens/view-details/base.js`, "utf8"), readFileSync(`${here}screens/task-list/main.js`, "utf8"));
+});
+
+test("every file the panel's files load is in the panel's own folder too: an installed copy has no other", () => {
+  const dir = new URL("../screens/view-details/", import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith(".js"));
+  for (const f of files) for (const [, name] of readFileSync(new URL(f, dir), "utf8").matchAll(/^\s*(?:import|export)\b[^"']*["']\.\/([^"']+)["']/gm)) assert.ok(existsSync(new URL(name, dir)), `${f} loads ${name}`);
 });
 
 test("Details has Overview's Refresh at the top, and it reads again", async () => {

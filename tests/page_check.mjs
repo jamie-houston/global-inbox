@@ -2237,7 +2237,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.equal(await js(`document.querySelectorAll('[data-k^="on:task:"]').length`), 2);
       await type("on:task:t1", "How many?");
       await js(`[...document.querySelector('[data-k="on:task:t1"]').closest(".task").querySelectorAll("button")].find((b) => b.textContent === "Ask").click()`);
-      await until("document.querySelector('[data-k=\"on:task:t1\"]').value === ''");
+      await until("document.querySelector('[data-k=\"on:task:t1\"]').value === '' && document.body.innerText.includes('You: How many?')"); // the press is drawn with the list that comes after
       assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["box1", "box-on", "task t1 | How many?"]]);
       assert.match(await inside(), /You: How many\?/);
       tasked[0].thread.push({ you: true, text: "How many?", at: new Date(Date.now() + 1000).toISOString() });

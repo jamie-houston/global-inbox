@@ -1525,7 +1525,7 @@ const waitRows = (topics) => waitGroups(topics).map(({ name, rows }) => ({ name,
 /** Sessions as rows: {live, earlier}; each has its words and either a button (`args` for `task-session`) or a note in its place. */
 function sessionRows(sessions, steps) {
   const step = (e) => { const s = e.step === null || e.step === undefined ? null : steps.find((x) => x.n === e.step); return s ? `“${s.name}”` : ""; };
-  const row = (e) => ({ id: e.id, name: e.name, on: e.state === "works" || e.state === "waits", ...(e.private && { private: true }),
+  const row = (e) => ({ id: e.id, name: e.name, on: e.state === "works" || e.state === "waits", ...(e.state === "waits" && { asks: true }), ...(e.private && { private: true }),
     words: [SESSION_WORDS[e.state] ?? e.state, step(e) && `on ${step(e)}`, e.role && e.role !== e.name && `(${e.role})`].filter(Boolean).join(" "),
     button: e.button ?? null, args: e.args ?? null, note: e.note ?? "" });
   const live = (e) => ["works", "waits", "idle"].includes(e.state);

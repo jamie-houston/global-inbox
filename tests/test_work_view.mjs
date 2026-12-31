@@ -67,7 +67,7 @@ test("every open topic and every open session is there exactly once, and nothing
   assert.ok(at(text, "lingerer") > at(text, "Sessions on no topic"), "one of a done topic is with those on none");
 });
 
-test("the groups stand in their order, and the last three are folded to their number", async () => {
+test("the groups stand in their order, and the last two are folded to their number", async () => {
   const p = await tab(), text = p.text();
   const order = ["Needs you", "Mend the gate", "With the desk", "Working now", "Paint the shed", "painter", "Sessions on no topic", "Planned", "Waiting"].map((w) => at(text, w));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));

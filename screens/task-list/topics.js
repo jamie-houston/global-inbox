@@ -1446,11 +1446,11 @@ export class Topics {
       answered(box, c.held);
     }
     const older = c.answers.list.filter((a) => !c.held.some((h) => h.id === a.id));
-    const shut = (key, title, n, draw) => {
+    const shut = (key, title, n, draw, tail = "") => {
       const at = `${c.name}/${key}`, news = fresh[key];
       if (news && !this.kept.has(at)) first ??= { key: `fold:${key}`, at: box.kids?.length }; // the heading, where what is new is shut away
       this.headAt = box.kids?.length;
-      fold(this.view, box, at, `fold-${key}`, (open) => [`${open ? "▾" : "▸"} ${title}`, n, news && `${news} new`].filter(Boolean).join(" · "), draw);
+      fold(this.view, box, at, `fold-${key}`, (open) => [`${open ? "▾" : "▸"} ${title}`, n, news && `${news} new`, tail].filter(Boolean).join(" · "), draw);
     };
     if (c.decided.length) shut("decided", "What you decided on", c.decided.length, () => { for (const x of c.decided) this.decision(box, name, x); });
     if (older.length || c.answers.more) shut("answers", "Your answers", older.length + c.answers.more, () => {
@@ -1482,7 +1482,8 @@ export class Topics {
       for (const s of c.steps.filter((s) => s.mark === "✓" && !c.reported.some((x) => x.includes(s.name)))) box.child(text(`✓ ${s.name}`, t.muted, 12));
     });
     if (c.sessions.live.length || c.sessions.earlier.length) {
-      shut("sessions", "Who worked on it", c.sessions.live.length + c.sessions.earlier.length, () => this.sessions(box, `topic:${c.name}`, c.sessions));
+      const asks = c.sessions.live.filter((e) => e.asks).length;
+      shut("sessions", "Who worked on it", c.sessions.live.length + c.sessions.earlier.length, () => this.sessions(box, `topic:${c.name}`, c.sessions), asks ? `${asks} waits for you` : "");
     }
     shut("talks", "Talks", c.talk.length, () => this.talkLines(box, c.key, c.name, mark));
     this.writeBox(box, c.name, "Ask");

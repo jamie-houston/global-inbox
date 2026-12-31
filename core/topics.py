@@ -570,7 +570,10 @@ def _stands(t, now, today_met):
     if stuck:
         return "needs", "Its session is stopped at a question in its own window", None, "you", "answer it in its session's window", stuck["in_state"], None
     if t.get("change"):  # before In progress: a session on the topic hasn't got the words by being there
-        return "needs", "Your change to the plan isn't read yet", None, "desk", "read your change to the plan", t["change"]["at"], None
+        unread = "Your change to the plan isn't read yet"
+        if t["change"]["shut"]:
+            return "needs", unread, None, "you", "pass on your change to the plan: no session may read it", t["change"]["at"], None
+        return "needs", unread, None, "desk", "read your change to the plan", t["change"]["at"], None
     if works:
         return "works", step(works), None, "runs", None if step(works) else "its session works on it", works["in_state"], None
     if handed:
@@ -866,9 +869,9 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
     for c in card_lines.values():
         t = topics.get(c.get("topic"))
         m = said_by_id.get(c.get("said")) if t and c.get("ask") == "plan" and c["end"] and c["end"]["how"] == "answered" else None
-        if m and not m["sent"] and not m["over"] and m["id"] not in agreed and m["at"] > (t["yes"] or 0) and (
-                c.get("screen") or m.get("private") and not m.get("moved") and not m.get("mac")):
-            t["change"] = {"card": c["id"], "at": m["at"]}
+        shut = m and bool(m.get("private") and not m.get("moved") and not m.get("mac"))
+        if m and not m["sent"] and not m["over"] and m["id"] not in agreed and m["at"] > (t["yes"] or 0) and (c.get("screen") or shut):
+            t["change"] = {"card": c["id"], "at": m["at"], "shut": shut}
     for t in topics.values():
         begun = max([0, *map(since, t["sessions"]), *(m["at"] for m in t["reports"])])  # a later session, or a report, took it
         t["untaken"] = answered.get(t["name"], 0) if answered.get(t["name"], 0) > begun else 0
