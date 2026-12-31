@@ -144,6 +144,7 @@ test("an answer just given stands under the columns, can be changed there, and i
   p.view.topics.open = "paint";
   p.view.topics.was = { name: "paint", since: at(10) };
   assert.match(p.text(), /Your answers\n[\s\S]*Answer 1[\s\S]*Your answers, new since you looked[\s\S]*Answer 2/);
+  assert.match(p.text(), /Change my answer/);
   p.click("change-a2");
   p.view.inputs.get("change:a2").set_value("The other one");
   p.click("change-send");

@@ -1354,7 +1354,7 @@ export class Topics {
           .child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(a.about))
           .child(h_flex().gap(8).w_full().child(div().flex_1().min_w(0).text_size(this.view.big(13)).font_semibold().child(a.text))
             .child(div().flex_none().text_size(12).text_color(a.fresh ? t.accent : t.dim).child(a.fresh ? `new · ${a.when}` : a.when))
-            .child(this.view.button(`change-${a.id}`, "Change", (cx) => { this.changing = this.changing === a.id ? null : a.id; this.view.box(`change:${a.id}`, "Your answer now"); cx.notify(); }, this.changing === a.id))));
+            .child(this.view.button(`change-${a.id}`, "Change my answer", (cx) => { this.changing = this.changing === a.id ? null : a.id; this.view.box(`change:${a.id}`, "Your answer now"); cx.notify(); }, this.changing === a.id))));
         const input = this.changing === a.id && this.view.inputs.get(`change:${a.id}`);
         if (!input) continue;
         answers.child(div().px(10).w_full().min_w(0).text_size(12).text_color(t.muted).child("It undoes no work: what was done on the old answer stays."));
