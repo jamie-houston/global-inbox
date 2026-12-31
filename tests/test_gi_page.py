@@ -484,6 +484,25 @@ class Page(unittest.TestCase):
         self.assertEqual([send(body), send(body)], [200, 200])
         self.assertEqual([(e["id"], e["card"], e["do"], e["text"]) for e in self.forwards()], [(body["press"], ident, "say", "Which colour?")])
 
+    def test_settings_has_how_many_sources_the_mac_has_and_never_their_names(self):
+        """And the release notes. What the Mac sent that is no number isn't passed on."""
+        kept = json.loads(open(f"{self.home}/config/settings.json").read())
+        self.write("config/settings.json", json.dumps({**kept, "sources": {"made-up-secret": {"run": "sources/github"}}}))
+        self.start()
+        self.gi("sync")
+        about = self.waiting()["about"]
+        self.assertEqual(about["macs"], [{"machine": "mac", "version": None, "sources": 1}])
+        self.assertTrue(about["news"][0]["title"])
+        self.assertNotIn("made-up-secret", json.dumps(self.waiting()))
+        at = f"{self.kept}/from/mac/heard.json"
+        heard = json.loads(open(at).read())
+        with open(at, "w") as f:
+            json.dump({**heard, "computer": {"version": "/made/up", "sources": "an address", "token": "t"}}, f)
+        self.assertEqual(self.waiting()["about"]["macs"], [{"machine": "mac", "version": None, "sources": 0}])
+        with open(at, "w") as f:
+            json.dump({k: v for k, v in heard.items() if k != "computer"}, f)  # an older `gi` on the Mac
+        self.assertEqual(self.waiting()["about"]["macs"], [])
+
     def test_a_button_on_a_job_is_the_phones_on_this_page_and_one_the_job_has(self):
         """The lock is /answer's; then only a button the last list gave that job; one press sent twice is done once."""
         got = self.dashboard()

@@ -45,6 +45,7 @@ export default class NeedsMe extends View {
     this.listScroll = ScrollHandle.new(); // Messages' lines and the search's results: kept while a card takes their place
     this.foundScroll = ScrollHandle.new();
     this.cardScroll = ScrollHandle.new(); // of a topic the search found
+    this.settingsScroll = ScrollHandle.new();
     this.lookedAt = 0;
     this.word = "topics";
     this.pick = null;
@@ -506,6 +507,7 @@ export default class NeedsMe extends View {
     this.searchTimer?.cancel();
     const q = this.searchBox.value().trim().toLowerCase();
     if (!q) return this.endSearch(cx);
+    if (settingsPage.open(this)) this.views.shaping.shut(cx); // else what is opened from the results is under it
     if (!this.sought) this.back = { pick: this.pick };
     if (q !== this.sought) {
       this.kind = "";

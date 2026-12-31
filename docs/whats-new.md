@@ -61,4 +61,4 @@ On the phone the days sometimes come only after Save. If the order changed in th
 ## Your own buttons at the left
 
 Any view can be a button at the left of Overview. Press Edit under the buttons to add, move or take off; Overview itself stays.
-No buttons there? Edit views, then Buttons at the left: On. The one for all your tasks is now called Tasks.
+No buttons there? ⚙ Settings, then Buttons at the left: On. The one for all your tasks is now called Tasks.

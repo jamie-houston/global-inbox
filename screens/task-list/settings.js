@@ -17,7 +17,7 @@ export function show(view, cx) {
   view.views.shaping.open("edit");
   view.notice = null;
   view.notes = NOTES;
-  view.settingsScroll?.scroll_to_item(0);
+  view.settingsScroll.scroll_to_item(0);
   read(view, cx);
   cx.notify();
 }
@@ -32,9 +32,8 @@ export function read(view, cx) {
   cx.spawn(async (cx) => {
     try {
       const r = await view.session(["this-computer"]);
-      if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `task-session this-computer exited ${r.code}`);
-      view.computer = JSON.parse(r.stdout);
-    } catch (e) { view.computer = { failed: lib.plain(String(e?.message ?? e), false) }; }
+      view.computer = r.code === 0 ? JSON.parse(r.stdout) : { failed: true };
+    } catch { view.computer = { failed: true }; }
     cx.notify();
   });
 }
@@ -60,8 +59,7 @@ export function draw(view, root) {
   root.child(bar.child(div().flex_1().min_w(0).font_semibold().child("Settings")).child(view.button("edit-done", "Done", (cx) => done(view, cx), true, t)));
   shaping.foot(root, false); // what the last change did, with its Undo: in sight however far down the screen is
   if (view.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(view.notice));
-  const page = v_flex().id("settings").flex_1().min_h(0).w_full().overflow_y_scrollbar().gap(14).px(10).py(6).pb(16);
-  if (view.settingsScroll) page.track_scroll(view.settingsScroll);
+  const page = v_flex().id("settings").flex_1().min_h(0).w_full().overflow_y_scrollbar().track_scroll(view.settingsScroll).gap(14).px(10).py(6).pb(16);
   const head = (box, words) => box.child(div().text_size(12).font_semibold().child(words));
   for (const part of shaping.sections(head, t)) page.child(part);
   page.child(look(view, head, t)).child(computer(view, head, t)).child(news(view, head, t));
@@ -105,7 +103,7 @@ function computer(view, head, t) {
   head(box, "This computer");
   const say = (words) => box.child(div().w_full().text_size(12).text_color(t.muted).child(words));
   if (!got) say("Reading…");
-  else if (got.failed) say(`Can't read it: ${got.failed}`);
+  else if (got.failed) say("Can't read it. `task-session this-computer` in a terminal says why.");
   else {
     say(got.version ? `Version ${got.version}` : "Not an installed version");
     say(got.server ? "With a server" : "No server: everything is on this Mac");

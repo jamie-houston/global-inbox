@@ -60,3 +60,30 @@ test("Done closes it", async () => {
   await p.settle();
   assert.ok(!p.ids().includes("settings"));
 });
+
+test("Edit, pressed from far down, goes to the buttons at the top again", async () => {
+  const p = await tab(), was = globalThis.fake.scrolled?.length ?? 0;
+  p.view.editButtons(p.cx);
+  await p.settle();
+  assert.ok(p.ids().includes("settings"));
+  assert.ok((globalThis.fake.scrolled?.length ?? 0) > was);
+});
+
+test("a search closes it, so what is opened from the results isn't under it", async () => {
+  const p = await tab();
+  p.view.searchBox.set_value("made-up");
+  p.view.seek(p.cx);
+  p.view.endSearch(p.cx);
+  await p.settle();
+  assert.ok(!p.ids().includes("settings"));
+});
+
+test("a failed reading says so without a path of this computer", async () => {
+  const p = await tab();
+  const exec = globalThis.fake.exec;
+  globalThis.fake.exec = async (cmd, args, o) => (args[0] === "this-computer" ? { code: 1, stdout: "", stderr: "Traceback (most recent call last):\nFileNotFoundError: [Errno 2] No such file or directory: '/made/up/plain.md'" } : exec(cmd, args, o));
+  p.click("refresh");
+  await p.settle();
+  assert.match(p.text(), /Can't read it/);
+  assert.doesNotMatch(p.text(), /made\/up/);
+});

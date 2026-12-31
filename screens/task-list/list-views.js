@@ -98,11 +98,7 @@ export class Views extends Saved {
     (this.list ?? []).forEach((v, n) => {
       if (rules.inProject(v, here) && !(this.view.railed && this.onStrip(v.name))) row.child(this.view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.pressHere(v, here.project, cx), this.lit(v), t));
     });
-    if (this.shaping.box !== "edit") return row;
-    const out = v_flex().w_full().flex_none().child(row);
-    this.shaping.editor(out, t);
-    this.shaping.foot(out);
-    return out;
+    return row;
   }
 
   pressHere(v, key, cx) {

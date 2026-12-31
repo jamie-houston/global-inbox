@@ -527,6 +527,7 @@ Object.assign(scenarios, { rail: railed(scenarios["full-all"]), "rail-narrow": r
 const ownViews = [...manyViews, { ...plain, name: "Work", what: "work", group: "work" }], strip = { row: ["topics", "sessions", ...ownViews.map((v) => v.name)], own: true };
 const owned = (more = {}, views = {}) => railed(viewed("Everything", more, { list: ownViews, strip, ...views }));
 Object.assign(scenarios, { "rail-own": owned(), "rail-own-narrow": owned({ narrow: true, column: true }), "rail-own-edit": owned({}, { shaping: { box: "edit" } }), "rail-own-pick": pick(owned()),
+  "settings-own-longest": owned({ computer: computer(200), notes: 200 }, { shaping: { box: "edit" } }), "settings-own-narrow": owned({ narrow: true, column: true, computer: computer(8) }, { shaping: { box: "edit" } }),
   "rail-own-work": railed(workAll({}), { sessions: true, views: { list: ownViews, on: "Work", strip } }) });
 
 let failed = 0;
