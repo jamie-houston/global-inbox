@@ -196,11 +196,10 @@ function stoppedCard(data, pick) {
   const p = s.prompt, asks = p && p.kind !== "unread", permission = asks && p.kind === "permission";
   const own = asks ? rowsOf(p.buttons) : { answers: [], words: null };
   return { pick, tool: "window", number: null, task: null, key: null, address: s.address, is: asks ? p.is : null, permission, sender: { name: asks ? s.name : "session", round: false },
-    kind: permission ? "" : p?.kind === "chat" ? "In its chat" : p?.kind === "error" ? "An error" : asks ? "A choice" : "stopped", project: place(data, s.label).project,
+    kind: permission ? "" : p?.kind === "chat" ? "Written in its chat" : p?.kind === "error" ? "An error" : asks ? "A choice" : "stopped", project: place(data, s.label).project,
     when: "", title: stoppedTitle(s), text: permission ? "" : p?.text || (asks ? "" : "It stopped at a question in its own window. Answer it there."),
     code: permission ? p.text : "", hint: permission ? "“Yes, and don’t ask again” is only in its own window." : "", answers: own.answers, words: own.words, report: "", proof: null, bullets: [], due: "",
-    standard: [...(p?.buttons?.show ?? []).filter((b) => b.id === "enough").map((b) => ({ id: b.id, label: b.label, action: b.id })), { id: "go", label: "Go to session", action: "window" }],
-    stop: false, closeTask: false, before: [], marks: p?.asked ?? [] };
+    standard: [{ id: "go", label: "Go to session", action: "window" }], stop: false, closeTask: false, before: [], marks: p?.asked ?? [] };
 }
 
 /** The numbers: one on Needs you (both lists), the others only counted; snoozed cards apart; `failed` names the lists that didn't load. */

@@ -59,7 +59,8 @@ test("not rested yet, nothing asked, or not readable: no card, and it isn't aske
 test("No answer needed: away for that turn, also once a copy starts anew; the next question is a new card", async () => {
   const p = await screen(chat());
   p.view.open(ID, p.cx);
-  p.press("s-enough");
+  assert.equal(p.text().split("No answer needed").length, 2, "once");
+  p.press("a-enough");
   assert.ok(!p.there());
   assert.deepEqual(p.sent, []);
   const kept = globalThis.fake.shared["needs-me.chats"];
