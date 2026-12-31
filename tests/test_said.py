@@ -19,8 +19,7 @@ import practice_lock
 
 practice_lock.require()
 if THEIRS and os.path.exists(os.path.expanduser("~/.config/gi/settings.json")):
-    os.remove(os.path.expanduser("~/.config/gi/settings.json"))  # written again with the owner's values: `own` puts those in the words
-    made_up_settings(os.path.expanduser("~"), **THEIRS)
+    made_up_settings(os.path.expanduser("~"), over=True, **THEIRS)  # with the owner's values: `own` puts those in the words
 SIDS = [f"{n:08d}-1111-1111-1111-111111111111" for n in range(4)]
 OLD_FILES = ("said.jsonl", "reports.md")
 DAY = 86400

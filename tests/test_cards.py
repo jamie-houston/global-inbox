@@ -21,8 +21,7 @@ import practice_lock
 
 practice_lock.require()
 if THEIRS and os.path.exists(os.path.expanduser("~/.config/gi/settings.json")):
-    os.remove(os.path.expanduser("~/.config/gi/settings.json"))  # written again with the owner's values: `own` puts those in the words
-    made_up_settings(os.path.expanduser("~"), **THEIRS)
+    made_up_settings(os.path.expanduser("~"), over=True, **THEIRS)  # with the owner's values: `own` puts those in the words
 from test_said import SIDS, Cut, cut_at, load, modules_of
 
 RUNS, PARTS = 1000, 8
