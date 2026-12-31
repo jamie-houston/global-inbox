@@ -42,6 +42,7 @@ class Window:
 
     def __init__(self, now, then=None, reacts=True):
         self.now, self.then, self.reacts, self.keys, self.typed, self.turn, self.ms, self.live = now, then, reacts, [], [], 4, 1000, True
+        self.free = True
         self.meanwhile, self.after, self.claude = None, "idle", True  # what comes while it waits for quiet; its state once no dialog is there; is it Claude
 
     def terminal(self, address, wait=60):
@@ -55,6 +56,9 @@ class Window:
 
     def runs_claude(self, term):
         return self.claude
+
+    def input_free(self, address):
+        return self.free
 
     def send_if(self, state, address, words):
         assert state == self.after
@@ -246,6 +250,12 @@ class Prompt(test_steps.Base):
         w = Window(wants("make up"))
         self.assertEqual(self.press(w, self.seen(w)["is"], "--text", "Use the other"), "ok")
         self.assertEqual((w.keys, w.typed), (["3"], [("message", "Use the other")]))
+
+    def test_words_after_no_never_join_a_half_typed_line(self):
+        w = Window(wants("make up"))
+        w.free = False
+        self.assertIn("your words were not sent", self.press(w, self.seen(w)["is"], "--text", "Use the other"))
+        self.assertEqual((w.keys, w.typed), (["3"], []))
 
     def test_words_never_go_into_the_permission_that_comes_next(self):
         w = Window(wants("make up"), then=wants("make down"))

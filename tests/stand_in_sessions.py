@@ -90,7 +90,11 @@ def quiet(address):
     pass
 
 
-def send_if(state, address, text):
+def input_free(address):
+    return True
+
+
+def send_if(state, address, text, timeout=20):
     send(address, text)
 
 

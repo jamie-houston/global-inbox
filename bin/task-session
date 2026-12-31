@@ -605,6 +605,8 @@ def send_after_no(address, words):
         if term.get("state") != "live" or not app.runs_claude(term) or state == "blocked":
             return False
         if state in ("idle", "done"):
+            if not app.input_free(address):
+                return False
             with contextlib.suppress(app.Stop, subprocess.TimeoutExpired):
                 app.send_if(state, address, words)
                 return True
@@ -658,21 +660,21 @@ def answer_prompt(address, known, pick, words):
         if moved is False:
             raise Stop("not delivered: its window did not react. Answer it there")
         if refused and (moved is None or not send_after_no(address, words)):
-            raise Stop("No was pressed, but your words were not sent: it works on, asks something else, or is closed")
+            raise Stop("No was pressed, but your words were not sent: it works on, asks something else, has a half-typed line, or is closed")
     return "answered"
 
 
 def chat_at(address):
-    """What the session there only wrote in its chat, or the error it stopped on (core/chats.py), and its state."""
+    """What the session there only wrote in its chat, or the error it stopped on (core/chats.py), and its terminal as it was then."""
     term = app.terminal(address, 20)
-    labels, state = term.get("labels") or {}, (term.get("status") or {}).get("state")
-    if term.get("state") != "live" or not app.runs_claude(term) or not chats.wanted(term, labels.get(ROLE)):
-        return None, state
+    labels = term.get("labels") or {}
+    if term.get("state") != "live" or not app.runs_claude(term) or (term.get("status") or {}).get("app") != "claude-code" or not chats.wanted(term, labels.get(ROLE)):
+        return None, term
     found = app.ending(term)
     now = chats.read(term, found, time.time())
     if now and any(found and q["card"].get("by") == found[0] or q["task"] and q["task"] == labels.get("todoist") for q in open_questions()):
-        return None, state  # it has a card that waits
-    return now, state
+        return None, term  # it has a card that waits
+    return now, term
 
 
 def answer_chat(address, known, pick, words):
@@ -687,15 +689,21 @@ def answer_chat(address, known, pick, words):
             raise Stop("nothing was sent: something else is being typed in that window now") from None
         try:
             app.quiet(address)
-            now, state = chat_at(address)
+            now, was = chat_at(address)
+            free = app.input_free(address)
+            last = app.terminal(address, 20)  # the very last look: reading the chat and the window took a moment
         except subprocess.TimeoutExpired:
             raise Stop("nothing was sent: somebody is typing in its own window") from None
         except app.Stop:
             raise Stop("nothing was sent: its window is gone") from None
         if not now or now.get("is") != known or pick is not None and now["kind"] != "error":
             raise Stop(gone)
+        if not free:
+            raise Stop("nothing was sent: a half-typed line or a menu stands in its own window. Finish or clear it there first")
+        if prompts.moment(last) != prompts.moment(was) or any(last.get(k) != was.get(k) for k in ("state", "created_ms")) or not app.runs_claude(last):
+            raise Stop(gone)
         try:
-            app.send_if(state, address, words)
+            app.send_if(app.state_of(was), address, words, timeout=2)  # it waits for 3 s without a key: whoever types there now may begin another turn
         except subprocess.TimeoutExpired:
             raise Stop("it may not have arrived: look in its own window") from None
         except app.Stop:  # what hc says may hold the words

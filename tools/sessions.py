@@ -10,7 +10,9 @@ import datetime
 import glob
 import json
 import os
+import pty
 import re
+import select
 import subprocess
 import sys
 import time
@@ -88,15 +90,61 @@ def send(address, text):
     run(["hc", "send", address, text], timeout=200)
 
 
-def send_if(state, address, text):
+def send_if(state, address, text, timeout=20):
     """As `send`, but only while it is in this state, as far as hc can tell: it knows `--if` for idle and working only. For another state the caller
     has just looked; hc itself still refuses a terminal that is at a dialog."""
-    run(["hc", "send", *(["--if", state] if state in ("idle", "working") else []), address, text], timeout=20)
+    run(["hc", "send", *(["--if", state] if state in ("idle", "working") else []), address, text], timeout=timeout)
 
 
 def screen(address):
     """What its window shows now, nothing of what scrolled away."""
     return run(["hc", "read", address], timeout=20)
+
+
+def line_free(painted):
+    """Is Claude's input line there, with nothing typed in it? `painted`: the window with its colours, as what is grey there is only Claude's own suggestion."""
+    rows = painted.replace("\r", "").split("\n")
+    rules = [i for i, l in enumerate(rows) if re.sub(r"\x1b\[[^a-zA-Z]*[a-zA-Z]", "", l).startswith("─" * 8)][-2:]
+    if len(rules) < 2:
+        return False
+    grey, turned, chars = False, False, []
+    for codes, other, c in re.findall(r"\x1b\[([\d;:]*)m|(\x1b\[[^a-zA-Z]*[a-zA-Z])|(.)", "\n".join(rows[rules[0] + 1:rules[1]]), re.S):
+        if c:
+            chars.append((c, grey, turned))
+        elif not other:
+            codes = re.sub(r"[34]8;(2;\d*;\d*;\d*|5;\d*)", "", codes).split(";")  # a colour's own numbers
+            for n in codes if any(codes) else ["0"]:
+                grey = n == "2" or grey and n not in ("0", "22")
+                turned = n == "7" or turned and n not in ("0", "27")
+    typed = [c for i, (c, g, t) in enumerate(chars) if not c.isspace() and not g and not (t and chars[i + 1:] and chars[i + 1][1])]  # the cursor on its first letter
+    return typed == ["❯"]
+
+
+def input_free(address):
+    """Can words be typed there without joining a half-typed line, or landing in a menu? Only watched: no key, no other size. In doubt, no."""
+    ours, its = pty.openpty()
+    watch, out, until = None, b"", time.monotonic() + 3
+    try:
+        watch = subprocess.Popen(["hc", "attach", "--observe", address], stdin=its, stdout=its, stderr=its, start_new_session=True)
+        while time.monotonic() < until:
+            if select.select([ours], [], [], 0.1)[0]:
+                got = os.read(ours, 65536)
+                if b"\x1b[c" in got:
+                    os.write(ours, b"\x1b[?62c")  # it asks what it is shown on, and waits for that
+                out += got
+            elif line_free(out.decode(errors="replace")):
+                return True
+            elif len(out) > 500:  # all of it is there
+                return False
+    except OSError:
+        pass
+    finally:
+        if watch:
+            watch.kill()
+            watch.wait()
+        os.close(ours)
+        os.close(its)
+    return False
 
 
 def quiet(address):

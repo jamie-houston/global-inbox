@@ -6,6 +6,7 @@ import * as lib from "../screens/task-list/lib.js";
 import { open } from "./mail_harness.mjs";
 import { cards as made, makeBoard, status, topics } from "./needs_fixture.mjs";
 
+const Details = (await import("../screens/view-details/main.js")).default;
 const BIRD = "zebrafinch", ID = "w:a1";
 const term = (more = {}) => ({ address: "a1", state: "live", status: "done", name: "bench", labels: { project: "garden" }, turn: 1, ...more });
 const chat = (is = "chat-1", asked = [`m-${is}`]) => ({ kind: "chat", is, asked, title: `Shall I feed the ${BIRD}?`, text: "It is noon.", buttons: { show: [{ box: "Type an answer" },
@@ -128,4 +129,49 @@ test("an error: what went wrong, and Continue", async () => {
 test("a permission is never opened by itself, a chat question may be", () => {
   const data = (kind) => ({ stopped: [{ address: "a1", prompt: { kind } }] });
   assert.deepEqual(["permission", "unread", "chat", "error", "choice"].map((k) => lib.opensItself(data(k), ID)), [false, false, true, true, true]);
+});
+
+/** Details beside it, with this card open. */
+async function details(p) {
+  globalThis.fake.options = { details: "main" };
+  p.view.toDetails({ pick: ID });
+  const d = p.beside(Details);
+  globalThis.fake.panes = [...globalThis.fake.panes, { mod: "view-details", pane: "p5", tab: "t5" }];
+  globalThis.fake.spaces = [{ id: "s1", name: "work", active: true, tabs: [{ id: "t5", name: "Details", active: true }, { id: "t2", name: "bench", active: false }] }];
+  d.pass = async () => { for (let i = 0; i < 3; i++) { d.text(); for (const t of globalThis.fake.timers.filter((t) => t.ms === 1)) t.fire(); d.cx.tick(); d.cx.sessions?.(); await d.settle(); } };
+  await d.pass();
+  return d;
+}
+
+test("in Details: the question, a line to type and No answer needed, and what is done there is done in the list too", async () => {
+  const p = await screen(chat()), d = await details(p);
+  assert.match(d.text(), /Shall I feed the zebrafinch/);
+  assert.match(d.text(), /Written in its chat/);
+  d.view.movedAt = 0;
+  d.view.inputs.get(ID).set_value("not today");
+  d.click("feedback");
+  await d.settle();
+  for (const t of globalThis.fake.timers.filter((t) => t.ms === 4000)) t.fire();
+  await d.settle();
+  assert.deepEqual(p.sent, [["prompt", "a1", "--is", "chat-1", "--text=not today"]]);
+  await p.watch(); await d.pass();
+  assert.ok(!p.there());
+  const q = await screen(chat("chat-3")), e = await details(q);
+  e.view.movedAt = 0;
+  e.click("a-enough");
+  await q.watch(); await e.pass();
+  assert.ok(!q.there());
+  assert.doesNotMatch(e.text(), /zebrafinch/);
+});
+
+test("a half-typed answer is still there after a look at the session's window", async () => {
+  const p = await screen(chat());
+  p.view.open(ID, p.cx);
+  p.view.inputs.get(ID).set_value("not tod");
+  const [space] = globalThis.fake.spaces, front = (id) => { globalThis.fake.spaces = [{ ...space, tabs: space.tabs.map((t) => ({ ...t, active: t.id === id })) }]; };
+  front("t2"); await p.watch();
+  assert.ok(!p.there());
+  front("t1"); await p.watch();
+  p.view.open(ID, p.cx);
+  assert.equal(p.view.inputs.get(ID).value(), "not tod");
 });

@@ -74,11 +74,14 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   more than nine answers and agents other than Claude Code have only Go to session. The words stay in memory: not in the record, a log or anything sent; the phone doesn't have them.
   Overview's tab has the number of what needs you in its name.
 - A question a session only wrote in its chat is a card too (`core/chats.py`, the same command). Two minutes after a turn ended, the last message is read from
-  Claude's own transcript, once a turn, and only its last 256 KB; no hook. By rule: a "?" in its last two lines, without the "Session: done" line under them. An error
-  (`status: error`) is a card at once, with "Continue". None for a worker, for a session with an open card, or while its window is in the tab in front; a new turn takes it
-  away. A session that repeats the question with no word of yours in between makes no second card. "No answer needed" keeps only a mark of the message, a hash (`needs-me.chats`).
-  Words go only if it is still that session, turn and message. hc's own check (`--if`) knows only `idle` and `working`: for one that is `done`, a turn that begins in the instant
-  between the last look and the sending can't be ruled out.
+  Claude's own transcript, once a turn, and only its last 256 KB; no hook. By rule: a "?" in its last two lines, without the "Session: done" line under them, and not one
+  it only shows (a quote, code, another session's words). An error (`status: error`) is a card at once, with "Continue". None for a worker, for a session with an open card,
+  or while its window is in the tab in front; a new turn takes it away. A session that repeats the question makes no second card, also after a word of yours: you have seen it
+  by then. Only a short one ("Shall I go on?") is new after your word. "No answer needed" keeps only a mark of the message, a hash (`needs-me.chats`).
+  Words go only if it is still that session, turn and message, looked at once more right before, and only into an empty input line: a half-typed line would go along with them,
+  and a menu would take their Enter. `input_free` sees that with `hc attach --observe`, which types and resizes nothing; what is grey there is Claude's own suggestion.
+  hc's own check (`--if`) knows only `idle` and `working`: for one that is `done`, a turn that another session begins in the instant between the last look and the sending
+  can't be ruled out. A person who types there holds the words back, and after two seconds they are dropped.
 - "Projects" (`topics.js`) has at the left (a third, 280 to 480 px) "All projects", then every project by where it stands, then what has
   no project, by area (`leftSide` in `lib.js`, from the `lines` of [the one reading](sessions.md#steps-and-where-a-topic-stands)). More than six in a
   state shows five and "N more". One whose topics all wait has at its right the day the first is back, or "no date". A project with nothing has a line under "Nothing open", and its page says so. At the right is what is picked: All projects, a project, or a topic. The column's width is on a box
