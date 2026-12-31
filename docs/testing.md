@@ -45,6 +45,15 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
   one the review of that branch ended with: a branch that is past it is refused, as the run can publish it. No other
   branch or folder changes, and `main` stays. The line about the run names the branches and their commits; a pass holds exactly
   `join-…`, which `git merge --ff-only` can take while `main` hasn't moved.
+- **`global-inbox live BRANCH=COMMIT [--close NAME]…`** is for the front desk, after a review called that commit safe. A process of its own
+  waits until exactly those files have a pass that an install would trust, it is between 7:00 and 22:00 and no install or whole run is at work. Then
+  `main` takes the commit (fast forward only), `install hermes`, `install mac`, push, `hc kill` of each named session, and a `join-…`
+  worktree and branch are removed. Each install has to end with its check's own "ok"; an exit code isn't enough. Before each step it looks again: a quiet Mac
+  (45 minutes at most), before 23:00, `main` still on that commit. It stops at the first that is off, undoes nothing, and tells the desk one line.
+  An install that hangs for 45 minutes is told, not killed. A session at work by then stays open. Only the front desk's session can type it, and it
+  closes neither that one nor one the owner started. It refuses a branch
+  with a `By-hand:` line in a commit message, a `main` that has moved, uncommitted changes, and a push without the private check. One at
+  a time; `live --off` withdraws one that still waits. Ticking the release step and the topic's result stay the desk's.
 - **In the clone that pushes to the public repo, `test --tell` runs on GitHub's Macs** (`tools/github_run.py`): the commit goes up
   as a branch `check/…`, after the private check has read each commit; `check.yml` runs the five parts; the branch is deleted.
   A pass of all five counts for exactly those files, as a run here does. It runs here instead, and says why, when: `.github/`,

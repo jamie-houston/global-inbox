@@ -193,7 +193,12 @@ When a wait settles:
    reviewed branch waits, tell each review in its brief: "start no whole run, the desk joins it". Once they are in, type `global-inbox test --tell
    --join BRANCH=COMMIT BRANCH=COMMIT…` in the repo, with only branches a review has called safe and the last commit its report names
    (the run can publish them). It merges them on `main` in a branch `join-…` of its own; a conflict it names, and you join without that one. PASSED: `git merge --ff-only join-…` on `main`, one install.
-   `main` moved meanwhile: join again. FAILED: nothing goes live; the failed test mostly shows whose it is. That branch goes back to a review, the
+   `main` moved meanwhile: join again. **By itself instead** (global-inbox): right after the join, or later, `global-inbox live BRANCH=COMMIT
+   --close NAME…`, BRANCH the `join-…` (or one reviewed branch that holds `main`) and COMMIT the one the run is of. Type it only when a review
+   has called everything in it safe. It waits for the pass, for 7:00 to 22:00 and for a quiet Mac, then merges, installs hermes and mac,
+   pushes, closes only the named sessions and removes the join, and you hear one line. "Left open": that session was at work. STOPPED: nothing was undone; read the log it names
+   and go on by hand from there. Yours still: the topic's ticks and `topic result`. It takes no branch with a `By-hand:` commit line,
+   and `global-inbox live --off` withdraws one that waits. FAILED: nothing goes live; the failed test mostly shows whose it is. That branch goes back to a review, the
    others are joined again. Either way `git worktree remove` and `git branch -D` of the join once it is done with: nothing else clears it.
    A session whose next work is more than a day off, or that is past 150K, is closed too once its notes hold everything: a fresh one costs less than waking it.
    **The owner's own sessions, front desk only:** once one has been quiet for a day, read its end (`hc read`), see that what is left in it is in a task or
