@@ -70,7 +70,8 @@
        "role": "impl",
        "state": "works",
        "step": null,
-       "note": "no longer saved"
+       "note": "no longer saved",
+       "kept": "At work"
       }
      ],
      "asks": "question",
@@ -164,7 +165,9 @@
       "show": [],
       "more": [],
       "say": "Its buttons are on the question"
-     }
+     },
+     "turn": "you",
+     "act": "Try it on the phone."
     },
     {
      "id": "4794f01b524d",
@@ -214,7 +217,9 @@
       ],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "you",
+     "act": "Plan waits for your yes"
     },
     {
      "id": "c0b7730e39da",
@@ -298,7 +303,9 @@
       "show": [],
       "more": [],
       "say": "Its buttons are on the plan"
-     }
+     },
+     "turn": "you",
+     "act": "Plan waits for your yes"
     },
     {
      "id": "2f50e5bce888",
@@ -362,7 +369,9 @@
       ],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "runs",
+     "act": ""
     },
     {
      "id": "e459b2d03158",
@@ -411,7 +420,9 @@
       "show": [],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "runs",
+     "act": ""
     },
     {
      "id": "6240a17287ac",
@@ -476,7 +487,9 @@
       "show": [],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "runs",
+     "act": ""
     },
     {
      "id": "1cf30dafb9ac",
@@ -554,7 +567,9 @@
        }
       ],
       "say": ""
-     }
+     },
+     "turn": "waits",
+     "act": "Starts by itself when there is room · handed over today"
     },
     {
      "id": "c3e096be22c6",
@@ -610,7 +625,9 @@
        }
       ],
       "say": ""
-     }
+     },
+     "turn": "waits",
+     "act": "It hangs in there · waits for Shed"
     },
     {
      "id": "10188f03045a",
@@ -666,7 +683,9 @@
        }
       ],
       "say": ""
-     }
+     },
+     "turn": "waits",
+     "act": "The shop is shut · until 2999-01-02"
     },
     {
      "id": "4e76ac3522c2",
@@ -744,7 +763,9 @@
        }
       ],
       "say": ""
-     }
+     },
+     "turn": "waits",
+     "act": ""
     },
     {
      "id": "13f8bb954893",
@@ -811,7 +832,9 @@
       ],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "done",
+     "act": ""
     },
     {
      "id": "d8db9f861988",
@@ -932,7 +955,9 @@
       ],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "done",
+     "act": ""
     }
    ],
    "cards": [

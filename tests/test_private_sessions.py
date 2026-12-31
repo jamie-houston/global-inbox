@@ -490,13 +490,14 @@ class Sessions(unittest.TestCase):
     def test_an_ordinary_session_gets_no_private_word_and_the_overview_does(self):
         ts, mid = self.spoken()
         ts.note_passed(mid, "came", text=f"{SECRET} came", private=True, at=time.time())
-        self.assertEqual([what for what, out in self.looks().items() if SECRET not in out], [])  # the Overview tab and a plain terminal
+        self.assertEqual([what for what, out in self.looks().items() if SECRET not in out], ["topics"])  # the Overview tab and a plain terminal; the list says where a topic stands, not what came back
         for env in ({"sid": "clean"}, {"sid": "dirty"}, {"sid": "other"}, {"CODEX_THREAD_ID": "x"}, {"GI_JOB": "/x/job"}):
             for what, out in self.looks(**env).items():
                 self.assertNotIn(SECRET, out, (what, env))
                 self.assertNotIn("private/Diary", out, (what, env))
-                self.assertIn(PRIVATE_REPORT if what == "reports" else "(private: read it on the Mac)", out, (what, env))
-        self.assertTrue(all(SECRET in out for out in self.looks("launched", GI_PRIVATE="1").values()))  # the guard lets this one open the words themselves
+                if what != "topics":  # it says where a topic stands, not what came back
+                    self.assertIn(PRIVATE_REPORT if what == "reports" else "(private: read it on the Mac)", out, (what, env))
+        self.assertTrue(all(SECRET in out for what, out in self.looks("launched", GI_PRIVATE="1").items() if what != "topics"))  # the guard lets this one open the words themselves
 
     def test_everything_else_is_the_same_for_a_session(self):
         """Ids, states and which card needs Jordy don't change with who looks, and ordinary words stay."""

@@ -116,7 +116,7 @@ class Base(unittest.TestCase):
         return next((t for t in ts.topics()["topics"] if t["name"] == name), None)
 
     def state(self, name="phone-page"):
-        return self.topic(name)["state"]
+        return ts.record_topics.group(self.topic(name))  # whose turn: a list's heading
 
 
 class Turns(Base):
@@ -124,25 +124,25 @@ class Turns(Base):
         """Criterion 2: the card, the answer, the report and the closing move it; `join` is what `launch` runs."""
         self.task("t2", "The page", folder="areas/x/proj")
         ts.topic_join("phone-page", "Answer from the phone", "proj")
-        self.assertEqual(self.state(), "new")
+        self.assertEqual(self.state(), "planned")
         self.session(A, "phone-page")
         t = self.topic()
-        self.assertEqual((t["state"], t["word"], t["title"], t["line"]), ("theirs", "working", "Phone page", "Answer from the phone"))
+        self.assertEqual((self.state(), t["title"]), ("runs", "Phone page"))
         self.be(A)
         ts.ask("t2", "Red or blue?", None, ["Red", "Blue"])
         self.assertEqual({q["topic"] for q in ts.open_questions()}, {"phone-page"})
         t = self.topic()
-        self.assertEqual((t["state"], t["line"], [c["id"] for c in t["cards"]]), ("yours", "Red or blue?", ["q:proj:q-t2-1"]))
+        self.assertEqual((t["state"], t["line"], [c["id"] for c in t["cards"]]), ("needs", "Red or blue?", ["q:proj:q-t2-1"]))
         ts.answer("proj:q-t2-1", "Red")
         t = self.topic()
-        self.assertEqual((t["state"], [(x["about"], x["text"]) for x in t["said"]]), ("theirs", [("Red or blue?", "Red")]))
+        self.assertEqual((t["state"], [(x["about"], x["text"]) for x in t["said"]]), ("works", [("Red or blue?", "Red")]))
         ts.report("build: done, 14 files, mac-85", "The page is on.", "A test with a trick page.")
         self.status[1] = "done"
         t = self.topic()
-        self.assertEqual((t["state"], t["word"], t["left"]), ("theirs", "being checked", ["A test with a trick page."]))
+        self.assertEqual((t["turn"], t["line"], t["left"]), ("desk", "Its session has reported and is being checked", ["A test with a trick page."]))
         self.ends()
         t = self.topic()
-        self.assertEqual((t["state"], t["line"], [c["text"] for c in t["came"]]), ("result", "The page is on.", ["The page is on."]))
+        self.assertEqual((self.state(), [c["text"] for c in t["came"]]), ("planned", ["The page is on."]))
 
     def test_a_report_without_plain_words_shows_its_first_line(self):
         ts.topic_join("phone-page", "x")
@@ -150,7 +150,7 @@ class Turns(Base):
         self.be(A)
         ts.report("First line.\nSecond line.")
         self.ends()
-        self.assertEqual(self.topic()["line"], "First line.")
+        self.assertEqual(self.topic()["came"][0]["text"], "First line.")
 
     def test_a_session_killed_before_it_reports_is_stopped_and_says_so(self):
         ts.topic_join("phone-page", "x")
@@ -158,7 +158,7 @@ class Turns(Base):
         self.ends()
         self.later(5 * MIN)
         t = self.topic()
-        self.assertEqual(t["state"], "stopped")
+        self.assertEqual((t["state"], t["turn"]), ("stopped", "desk"))
         self.assertIn("ended without a report", t["line"])
 
     def test_a_long_cards_line_is_its_first_words_without_the_marks(self):
@@ -176,7 +176,6 @@ class Turns(Base):
         self.task("t1", "Aardvark", due=time.strftime("%Y-%m-%d"))
         ts.topic_join("phone-page", "x")
         ts.topic_log("for", "phone-page", todo="t1")
-        self.assertEqual(self.topic()["line"], "Aardvark")
         self.note("## FOR JORDY\n\n### [w]\nRed or blue?\nTopic: phone-page\n\n**Answer:**\n\n## FROM JORDY\n")
         self.assertEqual([c["text"] for c in self.topic()["cards"]], ["Red or blue?", "Aardvark"])
 
@@ -191,11 +190,7 @@ class Turns(Base):
         ts.write(f"{ts.VAULT}/areas/x/proj/49-answers.md", "x")
         ts.topic_add("phone-page", "49-answers")
         ts.topic_add("phone-page", A, "The page is on.")
-        self.assertEqual((self.topic()["at"], self.state()), (at, "result"))
-        self.later(2 * DAY)
-        self.assertEqual(self.state(), "done")
-        ts.topic_reopen("phone-page")  # this does: it is back for another week
-        self.assertEqual(self.state(), "result")
+        self.assertEqual((self.topic()["at"], self.state()), (at, "planned"))
 
     def test_the_last_session_counts_not_an_older_one_that_never_reported(self):
         ts.topic_join("phone-page", "x")
@@ -203,28 +198,28 @@ class Turns(Base):
         self.ends()
         self.later(MIN)
         self.session(B, "phone-page", pid=2)
-        self.assertEqual(self.state(), "theirs")
+        self.assertEqual(self.state(), "runs")
         self.be(B)
         ts.report("done")
         self.ends(2)
-        self.assertEqual(self.state(), "result")
+        self.assertEqual(self.state(), "planned")
 
     def test_thirty_idle_minutes_with_nothing_asked_is_stopped(self):
         ts.topic_join("phone-page", "x")
         self.session(A, "phone-page", "idle")
         self.later(28 * MIN)
-        self.assertEqual((self.state(), self.topic()["word"]), ("theirs", "idle"))
+        self.assertEqual((self.state(), self.topic()["line"]), ("waits", "Its session is idle"))
         self.later(4 * MIN)
-        self.assertEqual(self.state(), "stopped")
+        self.assertEqual(self.state(), "desk")
         self.assertIn("idle", self.topic()["line"])
         self.status[1] = "working"  # A long command: nothing written for half an hour, but at work
-        self.assertEqual(self.state(), "theirs")
+        self.assertEqual(self.state(), "runs")
 
     def test_a_session_stopped_at_a_permission_question_is_jordys_turn(self):
         ts.topic_join("phone-page", "x")
         self.session(A, "phone-page", "blocked")
         t = self.topic()
-        self.assertEqual((t["state"], t["cards"]), ("yours", []))
+        self.assertEqual((t["turn"], t["cards"]), ("you", []))
         self.assertIn("own window", t["line"])
 
     def test_an_answer_nobody_has_taken_is_stopped_until_a_session_is_there(self):
@@ -240,22 +235,22 @@ class Turns(Base):
         self.session(B, "work-comparison", pid=2)
         self.be(B)
         ts.ask("t1", "Which day?")  # no project: the task goes on the topic too
-        self.assertEqual([self.state(), self.state("work-comparison")], ["yours", "yours"])
+        self.assertEqual([self.state(), self.state("work-comparison")], ["you", "you"])
         self.ends(1)
         self.ends(2)
         ts.answer("proj:plan-50-topics", "Approved")
         ts.answer(ts.json.loads(ts.questions())[0]["key"], "Friday")
         for name in ("phone-page", "work-comparison"):
             t = self.topic(name)
-            self.assertEqual(t["state"], "stopped", name)
-            self.assertIn("no session has taken it", t["line"])
+            # an approved plan is the desk's to start, and the screens say Planned; the other answer is for it to hand on
+            self.assertEqual(ts.record_topics.group(t), {"phone-page": "planned", "work-comparison": "desk"}[name], (t["state"], t["line"]))
         self.later(MIN)
         self.session("33333333-1111-1111-1111-111111111111", "phone-page", pid=3)
-        self.assertEqual(self.state(), "theirs")
+        self.assertEqual(self.state(), "runs")
         self.be("33333333-1111-1111-1111-111111111111")
         ts.report("done")  # it left the card where it was: its report says the answer was taken
         self.ends(3)
-        self.assertEqual(self.state(), "result")
+        self.assertEqual(self.state(), "planned")
 
     def test_an_answered_card_without_a_topic_shows_too_once_its_project_has_nobody(self):
         self.note("## FOR JORDY\n\n### [scope]\nLeave it?\n\n**Answer:**\n\n### [old]\nBefore the record.\n\n**Answer:** yes\n")
@@ -274,10 +269,10 @@ class Turns(Base):
         ts.ask_plan("proj", "Plan 50 is ready", ["one"], "50-topics")
         self.ends()
         ts.snooze("q:proj:plan-50-topics", "day")
-        self.assertEqual(self.state(), "asleep")
+        self.assertEqual(self.state(), "waits")
         ts.unsnooze("q:proj:plan-50-topics")
         ts.later("proj:plan-50-topics", "week")
-        self.assertEqual(self.state(), "asleep")
+        self.assertEqual(self.state(), "waits")
 
     def test_a_claude_p_inside_a_topics_session_is_not_its_session(self):
         ts.topic_join("phone-page", "x")
@@ -288,7 +283,7 @@ class Turns(Base):
         self.later(MIN)
         self.record(B, self.saved()[A])
         self.speaks(B, "user", "2+2", entry="sdk-cli")
-        self.assertEqual(self.state(), "result")
+        self.assertEqual(self.state(), "planned")
 
 
 class Leaving(Base):
@@ -299,20 +294,13 @@ class Leaving(Base):
         ts.report("done")
         self.ends()
 
-    def test_a_result_is_done_after_seven_days_and_a_stopped_topic_never(self):
-        """Criterion 7, with a made-up clock."""
+    def test_a_result_stays_until_it_is_marked_done_and_a_stopped_one_becomes_yours_after_a_day(self):
         self.result()
         ts.topic_join("old-dashboard", "y")
         self.session(B, "old-dashboard", pid=2)
         self.ends(2)
-        self.later(6 * DAY)
-        self.assertEqual(self.state(), "result")
-        self.later(DAY + MIN * 2)
-        self.assertEqual(self.state(), "done")
-        self.later(23 * DAY)
-        self.assertEqual((self.state(), self.state("old-dashboard")), ("done", "stopped"))
-        ts.topic_reopen("phone-page")
-        self.assertEqual(self.state(), "result")
+        self.later(8 * DAY)
+        self.assertEqual((self.state(), self.state("old-dashboard")), ("planned", "you"))
 
     def test_done_takes_it_off_and_anything_new_brings_it_back(self):
         self.result()
@@ -321,7 +309,7 @@ class Leaving(Base):
         self.assertEqual(self.state(), "done")
         self.later(MIN)
         self.session(B, "phone-page", pid=2)
-        self.assertEqual(self.state(), "theirs")
+        self.assertEqual(self.state(), "runs")
 
     def test_done_asks_for_an_open_card_and_a_working_session_first(self):
         ts.topic_join("phone-page", "x")
@@ -341,7 +329,7 @@ class Leaving(Base):
         self.task("t7", "Tick me", due="2000-01-01")
         self.result()
         ts.topic_add("phone-page", "t7")
-        self.assertEqual((self.state(), self.topic()["line"]), ("yours", "Tick me"))
+        self.assertEqual([c["text"] for c in self.topic()["cards"] if c["needs"]], ["Tick me"])
         self.later(MIN)
         ts.topic_done("phone-page")
         self.assertEqual(self.state(), "done")
@@ -351,7 +339,7 @@ class Leaving(Base):
         self.result()
         ts.topic_add("phone-page", "t7")
         t = self.topic()
-        self.assertEqual((t["state"], t["left"]), ("result", ["Some day"]))
+        self.assertEqual((ts.record_topics.group(t), t["left"]), ("planned", ["Some day"]))
 
 
 class Names(Base):
@@ -360,7 +348,7 @@ class Names(Base):
             ts.topic_join("phone-page")
         self.assertEqual(ts.topic_join("T3 Code", "Compare it"), "t3-code")
         self.assertEqual(ts.topic_join("t3-code"), "t3-code")
-        self.assertEqual((self.topic("t3-code")["title"], self.topic("t3-code")["line"]), ("T3 Code", "Compare it"))
+        self.assertEqual((self.topic("t3-code")["title"], self.topic("t3-code")["about"]), ("T3 Code", "Compare it"))
         self.assertRaises(ts.Stop, ts.topic_new, "T3 code: again")
         ts.topic_new("Old dashboard: Check it: then drop it", "proj")
         t = self.topic("old-dashboard")
@@ -388,7 +376,7 @@ class Names(Base):
         self.ends()
         ts.topic_add("video-review", A, "Asking about a video works.", "Nothing.")
         t = self.topic("video-review")
-        self.assertEqual((t["state"], t["line"], t["notes"], t["left"]), ("result", "Asking about a video works.", ["taxes"], ["Nothing."]))
+        self.assertEqual((self.state("video-review"), t["came"][0]["text"], t["notes"], t["left"]), ("desk", "Asking about a video works.", ["taxes"], ["Nothing."]))  # it reported before it was put on the topic
         self.assertEqual(self.saved()[A]["role"], "impl")
         ts.put_record(A, "none", "put-in")  # Put in… keeps the topic
         self.assertEqual(ts.record_topics.on_topics(ts.session_lines(), ts.topics_kept()[0])[A], "video-review")
@@ -398,7 +386,7 @@ class Names(Base):
         with open(f"{ts.STATE}/topics.jsonl", "w") as f:
             f.write('{"ev": "new", "at": 1, "name": "phone-page", "title": "Phone page", "about": "x"}\n{"ev": "done", "name"\n{"ev": "done"}\n[1]\n')
         ts.take_topics()
-        self.assertEqual((self.state(), self.topic()["title"]), ("new", "Phone page"))
+        self.assertEqual((self.state(), self.topic()["title"]), ("planned", "Phone page"))
         self.assertFalse(os.path.exists(f"{ts.STATE}/topics.jsonl"))
         self.assertEqual(len(os.listdir(f"{ts.STATE}/aside")), 1)
 
@@ -407,7 +395,7 @@ class Names(Base):
         ts.topic_join("work-comparison", "Learn from it")
         self.away = True
         data = ts.topics()
-        self.assertEqual((data["tasks_as_of"], [t["state"] for t in data["topics"]]), ("never", ["new"]))
+        self.assertEqual((data["tasks_as_of"], [t["state"] for t in data["topics"]]), ("never", ["idea"]))
         self.away = False
         self.task("t7", "Tick me", due="2000-01-01")
         ts.topic_add("work-comparison", "t7")
@@ -415,7 +403,7 @@ class Names(Base):
         self.away = True
         data = ts.topics()
         self.assertRegex(data["tasks_as_of"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d$")
-        self.assertEqual((data["topics"][0]["state"], data["topics"][0]["line"]), ("yours", "Tick me"))
+        self.assertEqual([c["text"] for c in data["topics"][0]["cards"]], ["Tick me"])
         self.assertIn("Todoist", ts.topics_text(data).split("\n")[0])
         self.assertRaises(ts.Stop, ts.cards)  # the number on Needs you still refuses to come from an old list
 
@@ -437,9 +425,8 @@ class Names(Base):
         ts.topic_add("phone-page", "t7")
         ts.topic_new("Old dashboard: Drop it")
         text = ts.topics_text(ts.topics())
-        self.assertRegex(text, r"YOUR TURN\n.*Phone page +Tick me")
-        self.assertRegex(text, r"NOT STARTED\n.*Old dashboard +Drop it")
-        self.assertRegex(ts.topic_text("Phone page"), r"(?s)^Phone page +Your turn · proj\nAnswer from the phone\n.*YOUR TURN\n  Tick me")
+        self.assertRegex(text, r"PLANNED\n(.*\n)*.*Old dashboard +Drop it")
+        self.assertRegex(ts.topic_text("Phone page"), r"(?s)^Phone page +Planned · proj\nAnswer from the phone\n.*NEEDS YOU\n  Tick me")
 
 
 class Home(Base):
@@ -503,8 +490,8 @@ class Start(Home):
             return next(iter(json.loads(out.stdout)["topics"]), None)
 
         self.launched("phone-page", "--about", "Answer from the phone")
-        found = self.until(look, lambda t: t["state"] == "theirs")
-        self.assertEqual((found["name"], found["state"], found["project"]), ("phone-page", "theirs", "proj"))
+        found = self.until(look, lambda t: t["state"] == "works")
+        self.assertEqual((found["name"], found["state"], found["project"]), ("phone-page", "works", "proj"))
         # the topic is the hook's, which `claude` runs first: what it was started with is written after it
         self.assertTrue(self.until(lambda: os.path.exists(f"{home}/argv"), bool))
         with open(f"{home}/argv") as f:
@@ -638,9 +625,9 @@ class Looking(Base):
         self.speaks(A, "assistant", "one more thing")
         ts.look()
         self.later(25 * MIN)
-        self.assertEqual((self.state(), self.topic()["word"]), ("theirs", "idle"))  # 25 minutes after it last spoke, not 45
+        self.assertEqual((self.state(), self.topic()["line"]), ("waits", "Its session is idle"))  # 25 minutes after it last spoke, not 45
         self.later(10 * MIN)
-        self.assertEqual(self.state(), "stopped")
+        self.assertEqual(self.state(), "desk")
 
     def test_herdr_away_changes_no_state_but_an_end_is_still_seen(self):
         ts.topic_join("phone-page", "x")
@@ -673,7 +660,7 @@ class Looking(Base):
         self.speaks(A, "assistant", "one more thing")
         ts.look()
         self.later(25 * MIN)  # 34 minutes after its first words, 25 after its last
-        self.assertEqual(self.state(), "theirs")
+        self.assertEqual(self.state(), "waits")
 
     def test_a_short_list_from_herdr_writes_nothing_for_two_minutes(self):
         ts.topic_join("phone-page", "x")
