@@ -215,15 +215,15 @@ class Page(unittest.TestCase):
         """A page left open from before draws "Send feedback" and still posts it as an answer: it is never one (`core/feed.py`)."""
         book = said.Said(f"{self.home}/state", "mac")
         book.record.write(road.line(True))
-        book.add(card("a"), card("w", ask="words", text="What name?"), card("y", ask="yesno", text="Now?"), card("t", ask="todo", text="Try it"), card("c", text="Which door?"))
+        book.add(card("a"), card("w", ask="words", text="What name?"), card("y", ask="yesno", text="Now?"), card("t", ask="todo", text="Try it"), card("c", text="Which door?"), card("h", text="These dinners?", typed=True))
         self.gi("sync")
         self.start()
         ids = {c["text"]: c["id"] for c in self.waiting()["cards"]}
-        for text, words in (("Which colour?", "why these two?"), ("What name?", "what for?"), ("Now?", "Change: later"), ("Try it", "it works"), ("Which door?", "blue")):
+        for text, words in (("Which colour?", "why these two?"), ("What name?", "what for?"), ("Now?", "Change: later"), ("Try it", "it works"), ("Which door?", "blue"), ("These dinners?", "Tue rice")):
             self.assertEqual(self.press(ids[text], words)[0], 200, words)
         self.gi("sync")
         got = [(e["do"], e["text"]) for e in road.pressed(book.record.refresh().events, hub.copies(book.record))]
-        self.assertEqual(got, [("discuss", "why these two?"), ("discuss", "what for?"), ("answer", "Change: later"), ("answer", "it works"), ("answer", "blue")])
+        self.assertEqual(got, [("discuss", "why these two?"), ("discuss", "what for?"), ("answer", "Change: later"), ("answer", "it works"), ("answer", "blue"), ("answer", "Tue rice")])
 
     def test_a_card_of_the_mac_is_shown_read_and_answered(self):
         book = said.Said(f"{self.home}/state", "mac")

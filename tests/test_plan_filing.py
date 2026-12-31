@@ -98,6 +98,22 @@ class Feedback(Base):
         self.assertFalse(ts.record_said.owed(ts.record_said.talk(ts.book().log(), ts.time.time()).get(now["key"]), ts.time.time(), now["at"]))
 
 
+class OnThisMacOnly(Base):
+    def test_filed_again_after_feedback_it_stays_on_this_mac(self):
+        """What feedback tells the session to run has no `--mac-only`: the new version keeps what the card had."""
+        self.note_says(PARTS)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ts.main(["ask", "proj", "Plan is ready", "--plan", "--summary", "one", "--file", "70-search", "--topic", "search", "--mac-only"]), 0)
+        ts.to_main = lambda message, focus=True: None
+        card = next(c for c in ts.all_cards().values() if not c["end"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ts.main(["talk", card["key"], "Make the box blue"]), 0)
+        self.later(5)
+        self.files()
+        now = next(c for c in ts.all_cards().values() if not c["end"])
+        self.assertEqual((now["key"], bool(now.get("mac"))), (card["key"], True))
+
+
 class OnPlan(Base):
     def test_the_session_that_files_a_plan_is_on_step_plan(self):
         self.begins(A, kind="deploy")

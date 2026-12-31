@@ -1763,8 +1763,8 @@ def find_card(key):
     card = record_cards.find(all_cards(), key)
     if card and not card["end"]:
         return card
-    if card and card["end"]["how"] == "replaced" and card.get("ask") == "plan":  # it was answered by its id: by its key it would be the new one
-        raise Gone("the plan changed since it was shown, so nothing is saved. Look again: its card has the new one")
+    if card and card["end"]["how"] == "replaced":  # it was named by its id: by its key it would be the new one
+        raise Gone(f"the {'plan' if card.get('ask') == 'plan' else 'card'} changed since it was shown, so nothing is saved. Look again: its card has the new one")
     raise Gone(f"already {card['end']['how']}: {key}" if card else f"no unanswered question {key!r}; see: task-session questions")
 
 
@@ -1934,6 +1934,13 @@ def at_the_end(body, item):
     """The note with this item as the last one under FOR ME."""
     end = FOR_OWNER.search(body).end(1)
     return body[:end].rstrip("\n") + "\n\n" + item.rstrip("\n") + "\n\n" + body[end:]
+
+
+def talked_over(ask, where, fits):
+    """The open card of this kind at `where` that `fits` and had feedback since it was filed: one filed again takes its place. Or None."""
+    talked = record_said.talk(book().log(), time.time())
+    return next((c for c in all_cards().values() if not c["end"] and c.get("ask") == ask and c["key"].startswith(f"{where}:")
+                 and c["key"] in talked and talked[c["key"]][-1]["at"] >= c["at"] and fits(c)), None)
 
 
 def new_question(q, project, tid, slugs, also=lambda card: (), by=None, stands=None):
@@ -2175,11 +2182,9 @@ def ask_plan(project, text, summary, file, slug=None, topic=None, mac_only=False
     with locked("topics.lock") if topic else contextlib.nullcontext():
         where = inbox_name(path) if path else card_place(found)
         # filed again after feedback on it: the same plan, so it takes that card's place
-        talked = record_said.talk(book().log(), time.time())
-        stands = next((c["key"] for c in all_cards().values() if not c["end"] and c.get("ask") == "plan" and c.get("note") == file and c["key"].startswith(f"{where}:")
-                       and c["key"] in talked and talked[c["key"]][-1]["at"] >= c["at"]), None)
-        key = new_question({**shape(text, "plan", []), "summary": summary, "file": file, "topic": topic, "mac": mac_only}, where, None, numbered(asked_slug(slug or f"plan-{file}")),
-                           lambda card: step_lines(topic, file, words, bool(card.get("private")), mac=bool(card.get("mac"))) if topic else (), stands=stands)
+        old = talked_over("plan", where, lambda c: c.get("note") == file) or {}
+        key = new_question({**shape(text, "plan", []), "summary": summary, "file": file, "topic": topic, "mac": mac_only or bool(old.get("mac"))}, where, None, numbered(asked_slug(slug or f"plan-{file}")),
+                           lambda card: step_lines(topic, file, words, bool(card.get("private")), mac=bool(card.get("mac"))) if topic else (), stands=old.get("key"))
         if topic:
             on_plan(topic)
             said = steps_found(topic, file) if record_topics.headings(words) else said
@@ -2331,7 +2336,7 @@ def task_of(card):
 
 def for_hermes(card, text):
     """Does this answer go to Hermes? Typed words on a task's card or a mail rule's don't: somebody has to read those, so they go as on any card."""
-    return bool(card.get("hermes")) and (not (card.get("todo") or card.get("only_buttons")) or text.lower() in {c.lower() for c in card["choices"]})
+    return bool(card.get("hermes")) and (buttons.typed_to_hermes(card) or text.lower() in {c.lower() for c in card["choices"]})
 
 
 def save_answer(card, text, mid=None, after=(), pressed=False):
@@ -2827,7 +2832,7 @@ def discussing(card, text, t):
     change = (f"file it again with `task-session person ask` (it takes this card's place), then `{reply_with}` with what you changed" if outside else
               f"change the note, file the plan again (`task-session ask PROJECT \"…\" --plan --summary \"…\" --file NOTE`; it takes this card's place), "
               f"then `{reply_with}` with what you changed" if plan else f"do it, then `{reply_with}` with what you did")
-    own = ("Only they press its buttons: never answer it yourself." if outside else
+    own = ("Only they press its buttons: never answer it yourself." if outside or card.get("hermes") else
            f"If they say not to do it at all: `task-session answer {shlex.quote(name)} \"No: <their words>\"`." if plan else
            f"Their own answer to the question: `task-session answer {shlex.quote(name)} \"<their words, as they wrote them>\"`; that closes the card, then go on.")
     message = (f"{Owner} sent feedback on an open {'plan' if plan else 'card' if outside else 'question'} {where}. The text between the tags "
@@ -3082,10 +3087,10 @@ def ask_person(where, text, name, choices=(), why=None, links=(), title=None, gr
     # each question's id is made here, at random: it says nothing of the card, and a Send that was cut off and tried again gives the same ones
     q = {**shape(words, None, []), "kind": "send", "choices": [guest.SEND, guest.DONT], "topic": topic, "looked": looked, "send": [{"id": uuid.uuid4().hex[:16], **one} for one in asked]}
     # after feedback the new one takes the old card's place, as a plan's does: two would leave the old words to be sent
-    talked = record_said.talk(book().log(), time.time())
-    stands = next((c["key"] for c in all_cards().values() if not c["end"] and c.get("ask") == "send" and c.get("topic") == topic
-                   and c["key"].startswith(f"{inbox_name(path)}:") and c["key"] in talked and talked[c["key"]][-1]["at"] >= c["at"]), None)
-    key = new_question(q, inbox_name(path), None, numbered(asked_slug(slug)) if slug else (f"send-{uuid.uuid4().hex[:6]}" for _ in itertools.count()), stands=stands)
+    # only from the session that filed it or was handed the feedback: another one's card is about something else
+    handed_to = {(m["key"], (m["sent"] or {}).get("sid")) for m in book().log() if m["kind"] == "discuss" and m.get("key")}
+    old = talked_over("send", inbox_name(path), lambda c: c.get("topic") == topic and (c.get("by") == sid or (c["key"], sid) in handed_to)) or {}
+    key = new_question(q, inbox_name(path), None, numbered(asked_slug(slug)) if slug else (f"send-{uuid.uuid4().hex[:6]}" for _ in itertools.count()), stands=old.get("key"))
     return f"filed as {key}. Nothing goes to {who['name']} before {OWNER} presses Send, and the answers come back to this project{asked_as(key)}{'' if topic else no_topic()}"
 
 
@@ -4005,6 +4010,8 @@ def take_asks(asks):
                 card["todo"] = a["todo"]
             if a.get("only_buttons"):  # typed words on it are for the desk
                 card["only_buttons"] = True
+            if buttons.typed_to_hermes(card):
+                card["typed"] = True  # for the phone, which isn't told whose card it is
             if a.get("kind") == "double":
                 card["double"] = True
             if a.get("kind") == "dinners":
@@ -4761,13 +4768,14 @@ def cards(old_ok=False):
                            "title": (t or {}).get("title") or q.get("title") or q["project"] or "Question",
                            "until": int(q["until"] * 1000), "at": datetime.datetime.fromtimestamp(q["card"]["at"]).astimezone().isoformat(timespec="seconds"), "text": q["text"], **({"summary": q["summary"], "record": q["card"]["id"]} if plan else {}),
                            **under(t, c), **topic(q["task"], q)})
-            continue  # Approve = answer "Approved"; Change = answer "Change: …"; Discuss = talk
+            continue  # Approve = answer "Approved"; Send feedback = talk
         add("plan" if plan else "question", "q:" + q["key"], c, "needs",
             (t or {}).get("title") or q.get("title") or q["project"] or "Question",
             ["approve", "change", "discuss", "snooze"] if plan
             else ["answer", *(["change"] if theirs else []), "talk", "snooze"] + (["pics"] if any(a["pics"] for a in q["card"].get("answers") or []) else []) + (["go"] if t and "go" in session_actions(t, in_main) else []) + (["see"] if q["card"].get("change") else []), q["text"], key=q["key"],
-            ask=q["kind"], at=datetime.datetime.fromtimestamp(q["card"]["at"]).astimezone().isoformat(timespec="seconds"), choices=q["choices"], recommended=q["recommended"], thread=threads.get(q["key"], []), **topic(q["task"], q),
+            ask=q["kind"], at=datetime.datetime.fromtimestamp(q["card"]["at"]).astimezone().isoformat(timespec="seconds"), choices=q["choices"], recommended=q["recommended"], version=q["card"]["id"], thread=threads.get(q["key"], []), **topic(q["task"], q),
             **({"summary": heard_rows(q["card"]) if any_session() else q["card"]["summary"], "theirs": HEARD} if q["kind"] == "heard" and q["text"] != HIDDEN else {}),
+            **({"typed": True} if buttons.typed_to_hermes(q["card"]) else {}),
             **({"looked": q["card"]["looked"]} if q["card"].get("looked") and q["text"] != HIDDEN else {}), **({"task": t["id"]} if t and not plan else {}), **({"summary": q["summary"], "file": q["file"], "record": q["card"]["id"]} if plan else {}),
             **({"asked_by": q["card"]["by"]} if q["card"].get("by") and app.transcript(q["card"]["by"]) else {}), **under(t, c))
     for tid, ms in dropped.items():

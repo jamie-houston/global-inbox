@@ -279,8 +279,9 @@ test("each button of a card runs the task-session command the live panel runs; a
   const run = (id, action, w) => list.command(action, list.card(both, `c:${id}`, null), w);
   assert.deepEqual(run("q:bandroom:colour", "answer", "grey"), ["answer", "bandroom:colour", "grey"]);
   assert.deepEqual(run("q:bandroom:colour", "discuss", "why grey?"), ["talk", "bandroom:colour", "why grey?"]);
+  const exact = { tool: "task-session", key: "bandroom:colour", item: { version: "c1" } }; // the very card on the screen, never a newer one under the same key
+  for (const [action, words, want] of [["answer", "Grey", ["answer", "c1", "Grey"]], ["discuss", "why?", ["talk", "c1", "why?"]]]) assert.deepEqual(list.command(action, exact, words), want);
   assert.deepEqual(run("q:global-inbox:plan-49", "approve"), ["answer", "global-inbox:plan-49", "Approved"]);
-  assert.deepEqual(run("q:global-inbox:plan-49", "change", "split it"), ["answer", "global-inbox:plan-49", "Change: split it"]);
   assert.deepEqual(run("t:t9101", "done"), ["done", "t9101"]);
   assert.deepEqual(run("t:t9101", "discuss", "later?"), ["talk-task", "t9101", "later?"]);
   assert.deepEqual(run("t:t9101", "snooze", "week"), ["snooze", "t:t9101", "week"]);
@@ -291,7 +292,6 @@ test("each button of a card runs the task-session command the live panel runs; a
   assert.deepEqual(run("t:t9101", "off"), ["doing", "t9101", "--off"]);
   assert.deepEqual(run("t:t9101", "backlog"), ["not-now", "t9101"]);
   assert.equal(run("q:bandroom:colour", "answer", "  "), null);
-  assert.equal(run("q:global-inbox:plan-49", "change", ""), null);
   assert.equal(run("q:bandroom:colour", "discuss", "  "), null); // feedback is never empty
   assert.equal(run("q:global-inbox:plan-49", "discuss"), null); // feedback needs words
   assert.equal(run("t:t9101", "discuss"), null);
@@ -517,7 +517,7 @@ test("a task card: its attributes read from data, Done and Move to backlog and W
 test("no button but the task card's own `agent` choice gives a task to an agent", () => {
   const d = withBoard(40);
   const c = list.card(d, "b:t1002", null);
-  const every = ["done", "backlog", "wait", "answer", "approve", "discuss", "go", "start", "alone", "close", "stop", "snooze", "change", "label", "agent", "agent-claude"]
+  const every = ["done", "backlog", "wait", "answer", "approve", "discuss", "go", "start", "alone", "close", "stop", "snooze", "label", "agent", "agent-claude"]
     .flatMap((a) => [list.command(a, c, "2026-12-30"), list.command(a, c, "agent"), list.command(a, c, "@agent")]);
   for (const args of every.filter(Boolean)) {
     assert.ok(["done", "not-now", "waiting", "answer", "talk-task", "continue", "open", "doing", "snooze"].includes(args[0]), `unexpected command ${args.join(" ")}`);

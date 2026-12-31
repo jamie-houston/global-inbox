@@ -768,7 +768,7 @@ export function command(action, c, words) {
     }
   }
   const key = c.key, task = c.task, id = c.item?.id ?? `t:${task}`;
-  const shown = key && (c.record ?? key); // a plan's answer names the very version on the screen, so a yes never goes to a newer one
+  const shown = key && (c.item?.version ?? key); // the very card on the screen: a yes, a Send or feedback never goes to a newer one under the same key
   switch (action) {
     case "unblock": return c.item?.topic ? ["topic", "--", "unblock", c.item.topic] : null;
     case "snooze": return w ? ["snooze", id, w] : null; // `words` is the chosen time: hour, day, week or month
@@ -777,8 +777,7 @@ export function command(action, c, words) {
     // the card goes to the phone as any plan's: a plan that names people too, by its owner's own choice
     case "plan-card": return c.item?.note && c.item.under ? planCard(c.item.under, c.title, c.item.note, c.item.topic) : null;
     case "answer": return key && w ? ["answer", shown, w] : null;
-    case "change": return key && w ? ["answer", shown, `Change: ${w}`] : null;
-    case "discuss": return !w ? null : key ? ["talk", key, w] : task ? ["talk-task", task, w] : null; // never empty
+    case "discuss": return !w ? null : key ? ["talk", shown, w] : task ? ["talk-task", task, w] : null; // never empty
     case "pics": return key ? ["person", "pictures", key] : null;
     case "see": return key ? ["room-see", key] : null;
     case "go": return c.session ? ["resume", c.session.id] : task ? ["continue", task] : c.item?.asked_by ? ["resume", c.item.asked_by] : null;
@@ -1817,7 +1816,7 @@ export function cardButtons(buttons, { plan = false, whole = true } = {}) {
 
 /** What a card's button is on the opened card: the same answer or button there, by what it runs. */
 export function onOpened(c, b) {
-  const action = b.id === "doing" ? "alone" : ACTIONS[b.id] ?? b.id;
+  const action = b.id === "doing" ? "alone" : c.rows ? b.id : ACTIONS[b.id] ?? b.id; // on a task `off` is "Not on it"
   return [...(c.answers ?? []), ...(c.standard ?? []), ...(c.rows?.show ?? []), ...(c.rows?.more ?? [])]
     .find((a) => (a.action === "request" ? a.value === b.id : a.action === action && (b.id !== "answer" || a.value === b.value)));
 }

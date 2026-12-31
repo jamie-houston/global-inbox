@@ -5,7 +5,7 @@ from core import room, topics
 WORDS = {"start": "Start", "room-now": "Start it now", "room-off": "Not any more", "room": "When there is room", "first": "First", "off": "Put off", "done": "Done",
          "unblock": "Bring it back", "reopen": "Put it back on the list", "show-plan": "Show me the plan", "took": "I've passed it on", "say": "Ask",
          "go": "Go to session", "reopen-session": "Reopen session",
-         "approve": "Approve", "change": "Change", "discuss": "Ask", "feedback": "Send feedback", "send": "Send", "see": "See the change", "pics": "Open the pictures",
+         "approve": "Approve", "discuss": "Ask", "feedback": "Send feedback", "send": "Send", "see": "See the change", "pics": "Open the pictures",
          "again": "Send again", "enough": "No answer needed", "not-right": "Send feedback", "back": "Bring it back",
          "ok": "OK", "ok-off": "Take the OK back",
          "start-here": "Start it here, in a tab",
@@ -43,6 +43,7 @@ TABLE = {
     ("card", "question"): "choices [Or an answer of your own, or a question back] feedback off go |",
     ("card", "words"): "[Your answer, or a question back] *feedback off go |",
     ("card", "small change"): "choices [Or your own words, or a question] feedback off see |",
+    ("card", "hermes"): "choices [Or type an answer] send off |",  # Hermes hears an answer only: no session is behind it to send feedback to
     ("card", "try"): "choices [What did you see? Leave it empty if all is well.] feedback off go |",
     ("card", "outside"): "choices [What should be different?] feedback off pics |",  # to and from the person outside (core/guest.py)
     ("card", "queue"): "choices [Or type an answer] send |",  # `gi` can do neither Discuss nor Put off
@@ -168,8 +169,13 @@ def topic(t, alone):
     return state, lambda word: bool(door(t, word)) if word in ("go", "reopen-session") else can.get(word, True)
 
 
+def typed_to_hermes(c):
+    """Do words typed on this card of the record go to Hermes, as an answer? On a task's card or a mail rule's they don't: somebody has to read those."""
+    return bool(c.get("typed") or c.get("hermes") and not (c.get("todo") or c.get("only_buttons")))
+
+
 def card(c, alone):
-    """`c`: a card of `task-session cards`, or with `queue` a question of `gi`'s. `off`: it was put off."""
+    """`c`: a card of `task-session cards`, or with `queue` a question of `gi`'s. `off`: it was put off. `typed`: `typed_to_hermes`."""
     ask, given = c.get("ask"), c.get("choices")
     if c.get("queue"):
         return ("queue, ended" if c["kind"] != "question" else "queue" if given else "queue, words"), lambda word: True
@@ -183,6 +189,8 @@ def card(c, alone):
         state = "plan"
     elif ask in ("send", "heard"):
         state = "outside"
+    elif c.get("typed"):
+        state = "hermes"
     elif given == room.APPROVE:
         state = "small change"
     else:
