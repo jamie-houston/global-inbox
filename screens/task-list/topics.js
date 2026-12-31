@@ -224,9 +224,11 @@ export class Topics {
   /** From a line of Messages or the search to where it was written; Back comes to that list. `at`: `askedOn` of lib.js. */
   toAsked(at, cx) {
     const v = this.view, name = at.talk ? lib.TALKPAGE + at.talk : at.name;
+    const unfold = at.name && !at.talk && !at.pick ? "talks" : null; // what was looked for is not left folded away
+    if (unfold) this.kept.add(`${at.name}/${unfold}`);
     if (v.main && name) { // both stand where they were
       if (at.talk) this.readTalk(at.talk, cx);
-      return this.show(name, cx, at.key);
+      return v.toDetails({ topic: name, key: at.key ?? "", ...(unfold && { unfold }) });
     }
     this.visit(() => {
       v.choose("topics", cx);
@@ -326,7 +328,7 @@ export class Topics {
     if (!text) return;
     this.view.looked(cx); // Enter too
     // typing into a busy front desk can take minutes
-    this.run(["topic", "--", "not-right", name, text], cx, (said) => { if (input.value().trim() === text) input.set_value(""); this.wrong = null; this.told = `It is back under Planned. ${said}`; this.view.save(); }, 240000);
+    this.run(["topic", "--", "not-right", name, text], cx, (said) => { if (input.value().trim() === text) input.set_value(""); this.wrong = null; this.kept.add(`${name}/came`); this.told = `It is back under Planned. ${said}`; this.view.save(); }, 240000);
   }
 
   /** What is on its way for this topic, sent here or in the other copy, whose box has the same words until it is taken. */
@@ -344,7 +346,7 @@ export class Topics {
       try {
         const r = await this.view.session(lib.sayArgs(name, text, this.view.jobs.about(name)), 240000); // typing into a busy session can take minutes
         if (r.code !== 0) this.view.notice = lib.plain((r.stderr || r.stdout).trim() || `task-session topic exited ${r.code}`);
-        else { done?.(); if (input && input.value().trim() === text) { input.set_value(""); this.view.save(); } }
+        else { done?.(); this.kept.add(`${name}/talks`); if (input && input.value().trim() === text) { input.set_value(""); this.view.save(); } }
       } catch (e) {
         this.view.notice = lib.plain(e?.message ?? e);
       }
@@ -1373,8 +1375,10 @@ export class Topics {
       const shut = Object.keys(fresh).filter((k) => fresh[k] && !this.kept.has(`${c.name}/${k}`));
       if (!shut.length) return this.toNew(c.name, this.drawn.first, this.drawn.kids, scroll, cx);
       for (const k of shut) this.kept.add(`${c.name}/${k}`);
+      const was = this.drawn; // the places are known once the opened folds are drawn, which a busy Mac takes its time for
+      const go = (tries) => (cx) => (this.drawn === was && tries ? void cx.timer.after(50, go(tries - 1)) : this.toNew(c.name, this.drawn.first, this.drawn.kids, scroll, cx));
       cx.notify();
-      cx.timer.after(50, (cx) => this.toNew(c.name, this.drawn.first, this.drawn.kids, scroll, cx));
+      cx.timer.after(50, go(20));
     }))); };
     this.headAt = undefined;
     const mark = (key) => { const at = box.kids?.length; first ??= { key, at: this.headAt === at - 1 ? at - 1 : at }; }; // with its heading, if that is right above

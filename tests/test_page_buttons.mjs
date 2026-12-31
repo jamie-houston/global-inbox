@@ -133,6 +133,7 @@ test("an answer undone within its 4 seconds reaches nobody; left alone it is sen
 test("Change on an old answer is held too, then sent with its id; it says it undoes nothing", async () => {
   const p = await tab(glance({ "next-one": page({ answers: [{ id: "m1", about: "Which colour?", text: "Red", at }] }) }), {}, true);
   await open_(p, "next-one");
+  p.click("fold-answers");
   p.click("change-m1");
   assert.match(p.text(), /It undoes no work/);
   p.view.inputs.get("change:m1").set_value("Blue");

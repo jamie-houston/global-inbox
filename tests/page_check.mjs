@@ -1249,11 +1249,11 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     test("a project's page is as before, and Back goes again step by step", async () => {
       await projectsPage();
       await tap("#left .pl", "Recipe site");
-      assert.match(await inside(), /Recipe site\s+1 of 7 done[\s\S]*Needs you · 1[\s\S]*Search[\s\S]*Stopped · 1[\s\S]*In progress · 1[\s\S]*Planned · 1\s+next: Topic next[\s\S]*Waiting · 1\s+first back Jan 5[\s\S]*No plan yet · 1[\s\S]*Done · 1[\s\S]*Sessions on no topic[\s\S]*loose helper/i);
+      assert.match(await inside(), /Recipe site\s+1 of 7 done[\s\S]*Needs you · 1[\s\S]*Search[\s\S]*With the desk · 1[\s\S]*Working now · 1[\s\S]*Planned · 1\s+next: Topic next[\s\S]*Waiting · 1\s+first back Jan 5[\s\S]*No plan yet · 1[\s\S]*Done · 1[\s\S]*Sessions on no topic[\s\S]*loose helper/i);
       assert.match(await inside(), /sat idle for 2 hours, with nothing asked/);
       await tap(`${where} .row`, "Topic works");
       await tap(`${where} button`, "Steps and tasks"); // folded until pressed
-      assert.match(await inside(), /‹ Recipe site[\s\S]*Topic works[\s\S]*In progress[\s\S]*1 of 2 steps done[\s\S]*Step 1: the first part\s+now[\s\S]*builder\s+works, on step 1 \(impl\)[\s\S]*a private session\s+is idle[\s\S]*1 earlier/i);
+      assert.match(await inside(), /‹ Recipe site[\s\S]*Topic works[\s\S]*Working now[\s\S]*1 of 2 steps done[\s\S]*Step 1: the first part\s+now[\s\S]*builder\s+works, on step 1 \(impl\)[\s\S]*a private session\s+is idle[\s\S]*1 earlier/i);
       assert.doesNotMatch(await inside(), /old one/);
       await tap(`${where} button`, "earlier");
       await js("load()"); // the 20-second refresh keeps the open topic and the fold
@@ -2480,7 +2480,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     test("a project and All projects are folded by state, nothing sticks out folded or unfolded, and what is unfolded outlasts a refresh and a reload", async () => {
       await calmPage();
       await tap("#left .pl", "Recipe site");
-      inOrder(await inside(), ["Needs you · 7", "to try, 4 steps, 3 min", "Due · 5", "1 late", "Stopped · 1", "In progress · 1", "Planned · 1", "next: Topic next", "Waiting · 4", "first back", "1 without a date", "No plan yet · 1", "Tasks · 2", "1 to do · 1 in the backlog", "Done · 2", "1 to sign off"]);
+      inOrder(await inside(), ["Needs you · 7", "to try, 4 steps, 3 min", "Due · 5", "1 late", "With the desk · 1", "Working now · 1", "Planned · 1", "next: Topic next", "Waiting · 4", "first back", "1 without a date", "No plan yet · 1", "Tasks · 2", "1 to do · 1 in the backlog", "Done · 2", "1 to sign off"]);
       await sticks();
       assert.ok(await js(`[...document.querySelectorAll('${where} .short')].every((e) => e.getBoundingClientRect().height <= 2 * parseFloat(getComputedStyle(e).lineHeight) + 1)`), "two rows at most");
       await shot72("calm-project");

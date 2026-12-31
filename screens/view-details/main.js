@@ -101,8 +101,9 @@ export default class Details extends Overview {
 
   takes(link) { return lib.inMain(layoutOptions()) && !!link.name; }
 
-  take({ pick, topic, key, order, from }, cx) {
+  take({ pick, topic, key, order, from, unfold }, cx) {
     if (from) this.came = from;
+    if (unfold) this.topics.kept.add(`${topic}/${unfold}`);
     this.linked = this.notice = null;
     const show = () => {
       this.order = order ?? [];
