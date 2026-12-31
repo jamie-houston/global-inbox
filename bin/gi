@@ -59,7 +59,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # on Hermes
 sys.path[1:1] = [ROOT, f"{ROOT}/tools"]
 import adapters
 from adapters import ask_folder, person
-from core import areas, buttons, cards as asked_of, compare, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, strip, unsaved, views as shaped
+from core import areas, buttons, cards as asked_of, compare, computer, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, strip, unsaved, views as shaped
 from core.hub import SENT, Hub, as_sent, copies, ident, named, repaired, split, take as keep
 from core.record import CLOSE, NotTaken, Record, clean, clock, held as is_held, spoken
 from core.routes import Routes
@@ -932,7 +932,8 @@ def page(a, s, record, routes):
         if s.get("waits"):
             threading.Thread(target=keep_push_list, args=(s, locked_to.address), daemon=True).start()
         phone_page.serve(a.socket, locked_to, lambda: {**for_phone(Record(STATE, s["machine"]), tasks.read()), **views_shown(Record(STATE, s["machine"])),
-                                                             "jobs": jobs_shown(jobs_there.read(), Record(STATE, s["machine"]))}, given_there,
+                                                             "jobs": jobs_shown(jobs_there.read(), Record(STATE, s["machine"])),
+                                                             "about": about_shown(Record(STATE, s["machine"]))}, given_there,
                          lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view, on_link, jobs_there.press)
     except (OSError, ValueError, KeyError) as e:
         raise Refused(f"the page isn't on: {type(e).__name__}, {e}")
@@ -944,6 +945,17 @@ def views_shown(record):
         return {"views": shaped_views(record), "views_failed": None}
     except Refused as e:
         return {"views": None, "views_failed": str(e)}
+
+
+def about_shown(record):
+    """The phone's Settings: the newest release notes, and what each Mac said of itself with its last sync."""
+    macs = []
+    for c in copies(record):
+        said = c.heard.get("computer")
+        if isinstance(said, dict):
+            number, many = said.get("version"), said.get("sources")
+            macs.append({"machine": c.machine, "version": number if isinstance(number, str) and number.isdigit() else None, "sources": many if type(many) is int else 0})
+    return {"news": computer.news(5), "macs": macs}
 
 
 def push_list(record, address):

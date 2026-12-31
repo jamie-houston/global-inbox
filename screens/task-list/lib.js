@@ -9,7 +9,7 @@ export const WORDS = [["topics", "Projects"], ["messages", "Messages"], ["mail",
 /** The word on top for a kept or saved one. "needs" (Needs you) and "tasks" are both Projects now: everything on All projects, and its
  *  table of tasks. A page kept from before still says "needs" and "tasks". */
 export const wordOf = (w, sessions = false) => (w === "needs" ? "topics" : words(sessions).some(([k]) => k === w) ? w : "topics");
-/** The words on top. "Sessions", after Projects, only with its switch on in Edit views. */
+/** The words on top. "Sessions", after Projects, only with its switch on, on the Settings screen. */
 export const SESSIONS_WORD = ["sessions", "Sessions"];
 export const words = (sessions) => (sessions ? [WORDS[0], SESSIONS_WORD, ...WORDS.slice(1)] : WORDS);
 

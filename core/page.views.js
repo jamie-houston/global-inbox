@@ -1,4 +1,4 @@
-// The views of the phone's page: the buttons on All projects, Filter, Edit views, and what a pressed one shows. The list of them is the server's own
+// The views of the phone's page: the buttons on All projects, Filter, the views on the Settings page, and what a pressed one shows. The list of them is the server's own
 // (`gi view` there; POST /view changes it); what fits one, its order and its words are view.js's, loaded before this. Here: what the page has, turned
 // into view.js's things, and the drawing. A view only shows. Loaded before page.js, whose helpers it uses once that is there.
 const LOCAL = globalThis.giLocal ?? null, ON_MAC = LOCAL ? "in Overview" : "on the Mac"; // LOCAL: the page for this Mac's own browsers, where only a card's buttons send (page.local.js)
@@ -195,13 +195,12 @@ const phoneViews = (() => {
   }
 
   const typedKey = (name) => `view:n:${name}`;
-  /** Every name that was typed over, and Edit views closes. */
+  /** Every name that was typed over, at Done on the Settings page. */
   function rename() {
     const to = (from, name) => () => { if (on === from) on = name; delete drafts[typedKey(from)]; };
     const steps = views().map((v) => [v.name, rules.nameOf(drafts[typedKey(v.name)] ?? "")]).filter(([from, name]) => name && name !== from)
       .map(([from, name]) => ({ body: { name: from, rename: name }, after: to(from, name), undo: { name, rename: from }, undone: to(name, from) }));
-    if (!steps.length) return edit(false);
-    steps.at(-1).after = ((f) => () => { f(); what = ""; })(steps.at(-1).after);
+    if (!steps.length) return redraw();
     run(steps, steps.length === 1 ? "The view has its new name." : `${steps.length} views have their new names.`);
   }
 
@@ -215,11 +214,6 @@ const phoneViews = (() => {
   // --- drawing --------------------------------------------------------------------
 
   const div = (className, ...inside) => put(el("div", undefined, className), ...inside);
-  function edit(shown) {
-    what = shown ? "edit" : "";
-    for (const k of Object.keys(drafts)) if (k.startsWith("view:n:")) delete drafts[k];
-    redraw();
-  }
   const filter = () => { [what, showAll] = [what === "filter" ? "" : "filter", false]; redraw(); };
 
   function field(key, value, label, enter) {
@@ -239,17 +233,16 @@ const phoneViews = (() => {
     const out = [], names = views().map((x) => x.name);
     if (names.length) {
       out.push(fixed("views", [names, on], () => div("views", ...names.map((name) => {
-        const b = button(name, () => { what = what === "edit" ? what : ""; said = null; show(on === name && !draft ? "" : name); }, on === name ? "on" : "");
+        const b = button(name, () => { what = ""; said = null; show(on === name && !draft ? "" : name); }, on === name ? "on" : "");
         b.setAttribute("aria-pressed", on === name);
         return b;
       }))));
     }
     if (data.views_failed) out.push(fixed("views-failed", data.views_failed, () => el("p", `Can't read your views, so everything shows. ${data.views_failed}`, "st no note")));
-    out.push(fixed("says", [words, what], () => div("says", el("span", words), link(what === "filter" ? "Close filter" : "Filter", filter), LOCAL ? null : link("Edit views", () => (what === "edit" ? rename() : edit(true))))));
+    out.push(fixed("says", [words, what], () => div("says", el("span", words), link(what === "filter" ? "Close filter" : "Filter", filter))));
     if (what === "filter") out.push(drops(v));
-    if (what === "edit") out.push(editor());
     if (draft) out.push(saver(v));
-    if (said) out.push(fixed("view-said", said.words, () => div("save", el("b", said.words), button("Undo", () => run(said.back, "", said)), button("OK", () => { said = null; draw(); }))));
+    if (said) out.push(fixed("view-said", said.words, undone));
     return out;
   }
 
@@ -278,10 +271,12 @@ const phoneViews = (() => {
     });
   }
 
-  const editor = () => fixed("editor", views().map((v) => v), () => div("editor", el("b", "Views on this phone"), ...views().map((v, at, all) => {
+  /** On the Settings page: names, places and Delete, and under them what the last change did, with its Undo. */
+  const settings = () => [fixed("editor", views().map((v) => v), () => div("editor", el("b", "Views on this phone"), views().length ? null : el("p", "None yet. Filter, on All projects, makes one.", "st"), ...views().map((v, at, all) => {
     const small = (words, press, label, off) => { const b = button(words, press); b.setAttribute("aria-label", `${label}: ${v.name}`); b.disabled = !!off; return b; };
     return div("ed", field(typedKey(v.name), v.name, "Name", rename), small("↑", () => move(v, at, -1), "Move up", !at), small("↓", () => move(v, at, 1), "Move down", at === all.length - 1), small("✕", () => remove(v, at), "Delete"));
-  }), button("Done", rename, "main")));
+  }), button("Done", () => { rename(); up(); }, "main"))), ...(said ? [fixed("view-said", said.words, undone)] : [])];
+  const undone = () => div("save", el("b", said.words), button("Undo", () => run(said.back, "", said)), button("OK", () => { said = null; draw(); }));
 
   const titleOf = (x) => (x.type === "card" ? cardName(x.raw) : x.type === "project" ? x.raw.name : x.private && x.type !== "topic" ? `A private ${x.type === "fin" ? "report" : "message"}. Read it ${ON_MAC}.`
     : x.type === "msgs" ? headline(x.raw.text) : x.raw.title);
@@ -430,5 +425,5 @@ const phoneViews = (() => {
     return [...head(got?.found.length), ...unusedAnswers(), ...(v ? view(v, got) : everything()), ...foldedAway(v)];
   }
 
-  return { all, choices, clear, fresh, onProject, shape, thingsOf, worked, outside };
+  return { all, choices, clear, fresh, onProject, settings, shape, thingsOf, worked, outside };
 })();

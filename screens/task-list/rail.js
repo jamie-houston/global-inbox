@@ -1,4 +1,4 @@
-// "Buttons at the left" (a switch in Edit views): a narrow strip beside Overview's own panel, in place of the words on top. Each button is a
+// "Buttons at the left" (a switch on the Settings screen): a narrow strip beside Overview's own panel, in place of the words on top. Each button is a
 // list that is always there or one of the saved views, in the order `gi buttons` keeps (none kept: the starting row). A button shows what its
 // word or its view shows; "Tasks" is all the tasks, or the picked project's. With "details" set it also shows again there what was open under it.
 import { div } from "gpui-kit";
@@ -8,6 +8,7 @@ import * as ask from "./ask-box.js";
 import * as lib from "./lib.js";
 import * as shape from "./list-shape.js";
 import * as pick from "./pick.js";
+import * as settingsPage from "./settings.js";
 
 /** The one button that is lit. A saved view that has no button stands under Overview, also one of tasks. */
 export function lit(view) {
@@ -125,9 +126,9 @@ function go(view, key, cx) {
   }
 }
 
-/** The strip, and beside it what was drawn without it. Only the buttons scroll: "Edit" stays in sight under them. */
+/** The strip, and beside it what was drawn without it. Only the buttons scroll: "Edit" and the gear stay in sight under them. */
 export function draw(view, content) {
-  const t = theme(), on = lit(view), list = buttons(view), keys = list.map(([k]) => k).join("\n");
+  const t = theme(), open = view.views.shaping.box === "edit", on = open ? "" : lit(view), list = buttons(view), keys = list.map(([k]) => k).join("\n");
   if (view.railKeys !== undefined && view.railKeys !== keys) view.railMoved = Date.now(); // a press just then may have been meant for another
   view.railKeys = keys;
   const rows = v_flex().id("strip-list").w_full().flex_1().min_h(0).gap(4).overflow_y_scroll();
@@ -144,6 +145,9 @@ export function draw(view, content) {
   }
   const edit = h_flex().id("strip-edit").w_full().h(28).flex_none().justify_center().items_center().rounded(6).cursor_pointer().text_size(10.5).text_color(t.dim)
     .hover((s) => s.bg(t.raised)).child("Edit").on_click((e, cx) => { if (!(e?.click_count > 1)) view.editButtons(cx); });
-  const strip = v_flex().id("rail").w(58).flex_none().h_full().pt(8).pb(6).px(3).gap(4).border_r(1).border_color(t.border).child(rows).child(edit);
+  const gear = v_flex().id("gear").w_full().min_h(34).flex_none().justify_center().items_center().rounded(6).cursor_pointer().text_size(10.5)
+    .bg(open ? t.selected : t.background).text_color(open ? t.foreground : t.dim).hover((s) => s.bg(t.raised))
+    .child(div().text_size(13).child("⚙")).child(div().child("Settings")).on_click((e, cx) => { if (!(e?.click_count > 1)) settingsPage.press(view, cx); });
+  const strip = v_flex().id("rail").w(58).flex_none().h_full().pt(8).pb(6).px(3).gap(4).border_r(1).border_color(t.border).child(rows).child(edit).child(gear);
   return h_flex().size_full().bg(t.background).text_color(t.foreground).child(strip).child(v_flex().flex_1().min_w(0).h_full().child(content));
 }

@@ -1,4 +1,4 @@
-// "Pick a project once" (a switch in Edit views): the project whose page is open (`topics.proj`) also counts under the other words.
+// "Pick a project once" (a switch on the Settings screen): the project whose page is open (`topics.proj`) also counts under the other words.
 // There is no second thing to keep: pressing a project picks it, and All projects, ✕ or "‹ Projects" clears it. Mail and Search stay whole.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";

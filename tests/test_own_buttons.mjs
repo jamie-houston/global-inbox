@@ -58,7 +58,7 @@ async function tab(h, { rail = true, sessions = false, pick = null, view = {}, h
   await p.read();
   return p;
 }
-const strip = (p) => p.ids().filter((id) => id.startsWith("rail-") && !["rail-off", "rail-on"].includes(id)) // off, on: the switch in Edit views
+const strip = (p) => p.ids().filter((id) => id.startsWith("rail-") && !["rail-off", "rail-on"].includes(id)) // off, on: the switch on the Settings screen
   .filter((id) => id !== "rail").map((id) => id.slice(5));
 const lit = (p) => strip(p).filter((k) => p.find(`rail-${k}`).weight === "semibold");
 const press = async (p, key) => { p.ids(); p.view.railMoved = 0; p.click(`rail-${key}`); await p.settle(); };
@@ -201,7 +201,7 @@ test("what gi does shows at the next reading", async () => {
 test("Edit adds, moves and takes off, each with Undo, and gi buttons shows the same", async () => {
   const h = home(), p = await tab(h, { view: { word: "messages" } });
   await click(p, "strip-edit");
-  assert.deepEqual(lit(p), ["topics"]);
+  assert.deepEqual(lit(p), []); // the gear alone
   const same = () => assert.deepEqual(strip(p).map((k) => k.replace("view:", "")), h.row().filter((k) => k !== "sessions")); // All live sessions is off
   const undo = async (was) => { await click(p, "shape-undo"); assert.deepEqual(h.row(), was); same(); };
   let was = h.row();
@@ -238,12 +238,11 @@ test("Back to the starting buttons: the row as at the start, every view still th
   assert.deepEqual(strip(p), ["topics", "view:Questions", "view:Asks"]);
 });
 
-test("a view deleted or renamed in Edit views takes its button along, and Undo brings it back in its place", async () => {
+test("a view deleted or renamed on the Settings screen takes its button along, and Undo brings it back in its place", async () => {
   const h = home();
   h.ok("buttons", "--add", "Asks", "--place", "2");
   const p = await tab(h);
   await click(p, "strip-edit");
-  await click(p, "part-views");
   await click(p, "delete-0");
   assert.deepEqual(strip(p), FIXED);
   await click(p, "shape-undo");

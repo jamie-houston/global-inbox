@@ -1,4 +1,4 @@
-// Shaping a view on the Mac: the drop-downs, "Save as a view", Change and Edit views, on made-up data. The commands run the real `gi`, in a
+// Shaping a view on the Mac: the drop-downs, "Save as a view", Change and the Settings screen, on made-up data. The commands run the real `gi`, in a
 // home folder of the test, and what they leave in `views.json` is held against what is typed by hand.
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
@@ -119,7 +119,7 @@ test("make, change, rename, move and delete are the same by button and by comman
   assert.notDeepEqual(after, before);
 
   before = mac.list();
-  p.click("shape-edit");
+  p.click("gear");
   p.views.shaping.names.get("Home").set_value("At home");
   p.views.shaping.names.get("Due today").set_value("Today");
   await p.press("edit-done");
@@ -130,7 +130,7 @@ test("make, change, rename, move and delete are the same by button and by comman
   assert.equal(p.views.on, "Home");
 
   before = mac.list();
-  p.click("shape-edit");
+  p.click("gear");
   other.typed("--rename=Home", "--", "At home"); other.typed("--rename=Due today", "--", "Today");
   await p.press("down-0"); other.typed("--place=2", "--", before[0].name);
   both("moved down");
@@ -254,7 +254,7 @@ test("a reading that began before a change doesn't put the old list back", async
   const asked = () => globalThis.fake.ran.filter(([, a]) => a[0] === "questions").length, was = asked();
   p.view.refresh(p.cx); // has the old list, and waits for another one
   while (asked() === was) await new Promise((r) => setTimeout(r, 1));
-  p.click("shape-edit");
+  p.click("gear");
   p.click("delete-0");
   for (let n = 0; n < 200 && p.view.busy.has("views"); n++) await new Promise((r) => setTimeout(r, 5));
   assert.equal(p.views.list.length, old.length - 1);
@@ -333,7 +333,7 @@ test("tasks can be picked by priority and by label too, one of each, and it is w
 
 test("an Undo that is refused can be pressed again", async (t) => {
   const mac = machine(t), p = await tab(mac), before = mac.list();
-  p.click("shape-edit");
+  p.click("gear");
   await p.press("delete-1");
   mac.typed("Due today", "what=plan"); // An agent makes one by that name
   await p.press("shape-undo");
@@ -371,11 +371,11 @@ test("a list that can't be written is said in plain words; the picks, the views 
   assert.equal(p.views.on, "Week");
 });
 
-test("Edit views pressed again is Done: names typed over are kept", async (t) => {
+test("the gear pressed again is Done: names typed over are kept", async (t) => {
   const mac = machine(t), p = await tab(mac);
-  p.click("shape-edit");
+  p.click("gear");
   p.views.shaping.names.get("Due today").set_value("Today");
-  await p.press("shape-edit");
+  await p.press("gear");
   assert.deepEqual([mac.list()[1].name, p.views.shaping.box], ["Today", ""]);
 });
 

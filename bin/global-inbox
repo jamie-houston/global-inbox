@@ -1287,7 +1287,7 @@ def release(rows, copy, commit):
     return out.getvalue()
 
 
-GI = ("bin/gi", "core", "adapters", "bin/ask-video")  # the Mac's `gi` and `ask-video`: what Hermes gets as the rows `../` in `targets`
+GI = ("bin/gi", "core", "adapters", "bin/ask-video", "docs/whats-new.md")  # the Mac's `gi` and `ask-video`: what Hermes gets as the rows `../` in `targets`
 HERMES_TESTS = "tests/hermes"
 HOME_LIST, HOME_JOBS = "targets.home", "jobs.about.home.json"  # the vault's part of `targets` and of `jobs.about.json`
 HERMES_CHECK = ".hermes/alerts/modules/system-check.py"

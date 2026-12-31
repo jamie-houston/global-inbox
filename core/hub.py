@@ -14,7 +14,7 @@ import shutil
 import threading
 import time
 
-from core import guest, road, said, snapshots, unsaved
+from core import computer, guest, road, said, snapshots, unsaved
 from core.record import CARDS, NotTaken, Record, State, clean, now
 from core.store import WAITS, NotSent, Unsure
 
@@ -230,6 +230,8 @@ def take(record, batch):
         copy.hear(touched=int(time.time()) - batch["idle"] if says else None, road=batch.get("road", 0), whole=not last or copy.last() >= last["n"])
         # that machine's own jobs, for the list of them. None sent: it has none, or is an older `gi`; what it said before goes
         copy.hear(jobs=batch["jobs"] if type(batch.get("jobs")) is list else [], jobs_at=int(time.time()))
+        # which numbered copy it runs and how many sources it has, for the phone's Settings. An older `gi` sends none
+        copy.hear(computer=batch["computer"] if type(batch.get("computer")) is dict else None)
         pictured = keep_pictures(copy, batch)
         with open(f"{copy.folder}/routes.md.new", "w", encoding="utf-8") as f:
             f.write(batch["routes"])
@@ -304,7 +306,7 @@ class Hub:
             known = copy.heard.get("marks") or {}
             known = known if copy.heard.get("ours") == ours and copy.heard.get("pictures") == snapshots.digest(known) else {}
             delta = None if mine is None else {"whole": not known, "new": {of: e for of, e in mine.items() if known.get(of) != marks[of]}, "gone": [of for of in known if of not in marks]}
-            reply = self.adapter.swap({"pictures": delta, **({} if idle is None else {"idle": int(idle)}), **({"jobs": jobs} if jobs else {}), "road": road.VERSION, "machine": self.record.machine, "record": ours, "routes": self.routes.text, "lines": lines,
+            reply = self.adapter.swap({"pictures": delta, **({} if idle is None else {"idle": int(idle)}), **({"jobs": jobs} if jobs else {}), "computer": computer.short(), "road": road.VERSION, "machine": self.record.machine, "record": ours, "routes": self.routes.text, "lines": lines,
                                        "at": named(at) if at else None, "last": named(all_bare[-1] if all_bare else None),
                                        "got": {"of": copy.heard.get("of"), **named(copy.events[-1] if copy.events else None)}})
             if reply["machine"] != self.adapter.name:

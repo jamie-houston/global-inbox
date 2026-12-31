@@ -131,7 +131,7 @@ COMMANDS = {
     "told": [["@"], ["hall", "@"], ["hall", "Which?", "@"], ["say:x", "--not-needed", "@"], ["say:x", "--started", "@"]],
     "board": [["--area", "@"]], "may-go": [["@"], ["--", "Paint", "@"]]}
 SAVES_NOTHING = {"find": "it only looks", "linked": "it only reads", "snoozes": "the panel's own list of ids and times",
-                 "read": "it only reads", "topic-items": "it only reads", "url": "it only makes an address, of hashed or changed ids"}
+                 "read": "it only reads", "this-computer": "it only reads this Mac's version, its sources' names and the release notes", "topic-items": "it only reads", "url": "it only makes an address, of hashed or changed ids"}
 
 
 class Commands(test_private_sessions.Sessions):

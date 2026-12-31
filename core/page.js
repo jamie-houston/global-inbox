@@ -962,6 +962,7 @@ const placeNow = () => ({ proj, topic, card: leaf && { id: leaf.id, type: leaf.t
 /** Its name, as it is now. */
 function placeName({ proj: p, topic: t, card: c, search, msgs: m }) {
   if (c?.type === "jobs") return "Jobs";
+  if (c?.type === "settings") return "Settings";
   if (c?.type === "talk") return headline(talkAt(c.id)?.rows[0].text ?? "Talk");
   if (c?.type === "link") return led?.name === c.id && led.got?.text ? headline(led.got.text).replaceAll("**", "") : "Back";
   if (c) {
@@ -1289,6 +1290,15 @@ function jobRow(j, now) {
     }
     return put(el("div", undefined, "job"), row, facts, ...jobActions(j), ...inside_(thingFoot("job", j.id)));
   });
+}
+
+/** Behind the gear: the views, what each Mac said of itself, and what is new. */
+function settingsPage() {
+  const { news = [], macs = [] } = data.about ?? {};
+  const says = (m) => `${m.machine}: ${m.version ? `version ${m.version}` : "not an installed version"}, ${m.sources === 1 ? "1 source" : `${m.sources || "no"} sources`}`;
+  return [fixed("settings:head", "", () => put(el("div", undefined, "jobshead"), el("h2", "Settings"))), ...phoneViews.settings(),
+    fixed("settings:computers", macs, () => put(el("div", undefined, "about"), el("h3", "This computer"), ...(macs.length ? macs.map((m) => el("p", says(m))) : [el("p", "No computer has said anything yet.", "st")]))),
+    fixed("settings:news", news, () => put(el("div", undefined, "about"), el("h3", "What's new"), ...news.flatMap((n) => [el("p", n.title), ...n.lines.map((words) => el("p", words, "st"))])))];
 }
 
 function jobsPage() {
@@ -2122,6 +2132,7 @@ function inside() {
     return [bar(from ?? name), going ? fixed(`going:${going.n}`, "", () => put(el("section", undefined, "card"), el("h3", going.name), saidBy("You answered: ", going.words), el("p", "Not sent yet.", "st"))) : card ? node(card, "card") : !got || got.state === "open" ? empty("Looking for that card…") : fixed(`link:${leaf.id}`, [got, got.waits && waits()], () => linkNode(got))];
   }
   if (leaf?.type === "jobs") return [bar(from ?? "Projects"), ...jobsPage()];
+  if (leaf?.type === "settings") return [bar(from ?? "Projects"), ...settingsPage()];
   if (leaf?.type === "talk") return [bar(from ?? (topic ? topicOf(proj, topic)?.title ?? name : place === "msgs" && proj === null ? "Messages" : name)), ...talkPage(leaf.id)];
   if (leaf?.row) return rowNodes(rowNow(), up);
   if (leaf) {
@@ -2275,6 +2286,7 @@ document.addEventListener("click", (e) => {
 }, true);
 
 function draw() {
+  at("gear").hidden = Boolean(LOCAL) || !data;
   if (data) phoneViews.fresh(data);
   frame();
   if (!data) return;
@@ -2453,6 +2465,7 @@ wide.addEventListener("change", () => {
   else draw();
 });
 const refresh = () => { if (!document.hidden) { load(); loadTalk(); } };
+at("gear").onclick = () => { if (leaf?.type !== "settings") level(ALL, null, { id: "settings", type: "settings" }); else up(); };
 at("refresh").onclick = async () => {
   const b = at("refresh");
   b.disabled = true;

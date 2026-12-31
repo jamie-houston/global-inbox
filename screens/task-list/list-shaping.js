@@ -1,5 +1,6 @@
 // The saved views, for Overview (list-views.js): which there are, which is pressed, and what is picked beside it.
-// Under the views' buttons: what is shown in words, "Filter" with its drop-downs, "Save as a view", and "Edit views". Nothing is kept until a button
+// Under the views' buttons: what is shown in words, "Filter" with its drop-downs, "Save as a view". The views' names, places and the buttons at the left are
+// changed on the Settings screen (settings.js), which draws what `sections` here gives it. Nothing is kept until a button
 // here runs `gi view`; each one can be undone. What a pick means is core/view.js's, the words and commands list-shape.js's.
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
@@ -59,13 +60,12 @@ export class Saved {
 export class Shaping {
   constructor(views) {
     this.views = views;
-    this.box = ""; // what is open: "filter", "name" (of a view to save) or "edit"
-    this.part = "views"; // of "edit": "views", or "buttons" for those at the left
+    this.box = ""; // what is open: "filter", "name" (of a view to save) or "edit" (the Settings screen)
     this.menu = ""; // the drop-down whose choices are showing
     this.showAll = false; // those with nothing in them too
     this.counts = null; // {key, data, menu, n}: the number of each choice, worked out before the draw
     this.input = null; // the name box
-    this.names = new Map(); // Edit views: a view's name -> its box
+    this.names = new Map(); // the Settings screen: a view's name -> its box
     this.said = null; // what the last change did, with the way back: {words, back: [step]}
   }
 
@@ -73,7 +73,12 @@ export class Shaping {
   get list() { return this.views.list ?? []; }
   get now() { return shape.full(this.views.shape); }
 
-  shut() { this.box = this.menu = ""; this.said = null; }
+  /** Whatever is open here closes. Names typed on the Settings screen are kept first, as at its Done. */
+  shut(cx) {
+    if (this.box === "edit" && cx) this.rename(cx);
+    this.box = this.menu = "";
+    this.said = null;
+  }
 
   /** The boxes to type a name in: made after a reading or a press, as Herdr refuses that while drawing. */
   boxes() {
@@ -90,7 +95,6 @@ export class Shaping {
 
   open(box) {
     this.box = this.box === box ? "" : box;
-    this.part = "views";
     this.menu = "";
     this.boxes();
   }
@@ -191,12 +195,8 @@ export class Shaping {
 
   put(name, cx) { this.buttons(shape.buttonArgs(name), shape.offArgs(name), cx, `“${lib.clip(name, 60)}” is at the left.`); }
 
-  strip(box, t) {
+  strip(box, head, t) {
     const { view, views } = this, row = this.row;
-    const head = (words) => box.child(div().text_size(12).font_semibold().child(words));
-    head("Buttons at the left");
-    const kept = v_flex().id("saved-buttons").w_full().gap(6);
-    if (row.length > 5) kept.h(150).overflow_y_scrollbar();
     row.forEach((e, n) => {
       const name = shape.label(e), why = e === "sessions" && !view.listSessions ? " (shows when All live sessions is on)" : e === "mail" && view.alone ? " (needs a server)" : "";
       const line = h_flex().w_full().gap(6).items_center().child(div().flex_1().min_w(0).truncate().child(name + why));
@@ -204,20 +204,17 @@ export class Shaping {
       if (n) line.child(view.button(`button-up-${n}`, "↑", move(-1), false, t));
       if (n < row.length - 1) line.child(view.button(`button-down-${n}`, "↓", move(1), false, t));
       if (e !== "topics") line.child(view.button(`button-off-${n}`, "Take off", (cx) => this.buttons(shape.offArgs(e), shape.buttonArgs(e, n), cx, `“${lib.clip(name, 60)}” is off. Nothing is deleted.`), false, t));
-      kept.child(line);
+      box.child(line);
     });
-    box.child(kept);
     const names = [...shape.FIXED.values(), ...shape.FIXED.keys()];
     const offers = [...[...shape.FIXED].filter(([k]) => !row.includes(k) && !(k === "mail" && view.alone)),
       ...this.list.filter((v) => !row.includes(v.name) && !names.includes(v.name)).map((v) => [`view:${v.name}`, v.name])];
     if (offers.length) {
-      head("Add");
-      box.child(div().id("button-offers").w_full().max_h(90).overflow_y_scroll().child(h_flex().w_full().flex_wrap().gap(6)
-        .children(offers.map(([key, name]) => view.button(`offer-${key}`, lib.clip(name, 40), (cx) => this.put(name, cx), false, t)))));
+      head(box, "Add");
+      box.child(h_flex().id("button-offers").w_full().flex_wrap().gap(6)
+        .children(offers.map(([key, name]) => view.button(`offer-${key}`, lib.clip(name, 40), (cx) => this.put(name, cx), false, t))));
     }
-    const foot = h_flex().w_full().flex_wrap().gap(6);
-    if (views.strip?.own) foot.child(view.button("buttons-reset", "Back to the starting buttons", (cx) => this.buttons(["buttons", "--reset"], shape.rowArgs(row), cx, "These are the starting buttons."), false, t));
-    box.child(foot.child(view.button("edit-done", "Done", () => { this.box = ""; }, true, t)));
+    if (views.strip?.own) box.child(h_flex().child(view.button("buttons-reset", "Back to the starting buttons", (cx) => this.buttons(["buttons", "--reset"], shape.rowArgs(row), cx, "These are the starting buttons."), false, t)));
   }
 
   // --- drawing ---
@@ -228,10 +225,8 @@ export class Shaping {
     const link = (id, words, press, lit) => view.button(id, words, press, lit, t);
     const says = line().child(div().flex_1().min_w(160).text_size(12).text_color(t.dim).child(`${shape.says(v, projects)}${n === null ? "" : ` · ${n}`}`));
     for (const b of this.kept()) says.child(b);
-    out.child(says.child(link("shape-filter", this.box === "filter" ? "Close filter" : "Filter", () => this.open("filter"), this.box === "filter" || !!views.draft))
-      .child(link("shape-edit", "Edit views", (cx) => (this.box === "edit" ? this.rename(cx, true) : this.open("edit")), this.box === "edit")));
+    out.child(says.child(link("shape-filter", this.box === "filter" ? "Close filter" : "Filter", () => this.open("filter"), this.box === "filter" || !!views.draft)));
     if (this.box === "filter") this.drops(out, v, projects, t);
-    if (this.box === "edit") this.editor(out, t);
     this.foot(out);
   }
 
@@ -242,11 +237,11 @@ export class Shaping {
   }
 
   /** Under the picks: keep them, or put them back; and what the last change did, with its Undo. */
-  foot(out) {
+  foot(out, saving = true) {
     const t = theme(), { view, views } = this;
     const line = () => h_flex().w_full().flex_wrap().gap(6).items_center().px(10).py(4);
     const link = (id, words, press, lit) => view.button(id, words, press, lit, t);
-    this.saver(out, line, link, this.now, views.projects());
+    if (saving) this.saver(out, line, link, this.now, views.projects());
     if (view.busy.has("views")) out.child(line().child(div().text_size(12).text_color(t.working).child("Saving…")));
     const offer = this.said?.offer, put = offer && view.railed && views.onStrip && !this.row.includes(offer);
     if (this.said) out.child(line().child(div().flex_1().min_w(160).text_size(12).child(this.said.words))
@@ -293,36 +288,22 @@ export class Shaping {
     out.child(bar.child(back(was ? "Put back" : "Clear")));
   }
 
-  editor(out, t) {
-    const { view } = this, box = v_flex().id("edit-views").w_full().gap(6).px(10).py(6).bg(t.surface);
-    const head = (words) => box.child(div().text_size(12).font_semibold().child(words));
-    if (view.railed && this.views.onStrip) {
-      const part = (id, words, key) => view.button(id, words, () => { this.part = key; this.boxes(); }, this.part === key, t);
-      box.child(h_flex().flex_wrap().gap(6).child(part("part-views", "Views", "views")).child(part("part-buttons", "Buttons at the left", "buttons")));
-      if (this.part === "buttons") { this.strip(box, t); return out.child(box); }
-    }
-    // The switches first, and only the list of views scrolls: below a long list they and Done were out of sight.
-    // Herdr's scrolling box takes its size from `h`, not from `max_h`: with a most alone it is cut off and never moves.
-    const saved = v_flex().id("saved-views").w_full().gap(6);
-    if (this.list.length > 4) saved.h(150).overflow_y_scrollbar();
-    head("Switches");
-    const shows = (id, words, on) => view.button(id, words, (cx) => { view.asCards = on; view.save(); cx.notify(); }, !!view.asCards === on, t);
-    box.child(h_flex().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("Show as")).child(shows("cards-off", "Lines", false)).child(shows("cards-on", "Cards", true)));
-    const sessions = (id, words, on) => view.button(id, words, (cx) => view.showSessions(on, cx), !!view.listSessions === on, t);
-    box.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("All live sessions")).child(sessions("sessions-off", "Off", false)).child(sessions("sessions-on", "On", true)));
-    const once = (id, words, on) => view.button(id, words, (cx) => view.showPick(on, cx), !!view.pickOne === on, t);
-    box.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("Pick a project once")).child(once("pick-off", "Off", false)).child(once("pick-on", "On", true)));
-    const strip = (id, words, on) => view.button(id, words, (cx) => view.showRail(on, cx), !!view.rail === on, t);
-    box.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child("Buttons at the left")).child(strip("rail-off", "Off", false)).child(strip("rail-on", "On", true)));
-    head("Views on this Mac");
+  /** The first two parts of the Settings screen: the buttons at the left, and the views. The screen scrolls, so neither has a box of its own. */
+  sections(head, t) {
+    const { view } = this, left = v_flex().id("saved-buttons").w_full().gap(6);
+    head(left, "Buttons at the left");
+    if (view.rail && this.views.onStrip) this.strip(left, head, t);
+    else left.child(div().text_size(12).text_color(t.dim).child("Off: the words on top are in their place. Switch them on under Look."));
+    const views = v_flex().id("saved-views").w_full().gap(6);
+    head(views, "Views on this Mac");
+    if (!this.list.length) views.child(div().text_size(12).text_color(t.dim).child("None yet. Filter, on All projects, makes one."));
     this.list.forEach((v, n) => {
       const input = this.names.get(v.name), row = h_flex().w_full().gap(6).items_center();
       row.child(input ? this.field(input) : div().flex_1().min_w(0).child(lib.clip(v.name, 60)));
       if (n) row.child(view.button(`up-${n}`, "↑", (cx) => this.move(v, -1, cx), false, t));
       if (n < this.list.length - 1) row.child(view.button(`down-${n}`, "↓", (cx) => this.move(v, 1, cx), false, t));
-      saved.child(row.child(view.button(`delete-${n}`, "Delete", (cx) => this.remove(v, cx), false, t)));
+      views.child(row.child(view.button(`delete-${n}`, "Delete", (cx) => this.remove(v, cx), false, t)));
     });
-    box.child(saved);
-    out.child(box.child(h_flex().child(view.button("edit-done", "Done", (cx) => this.rename(cx, true), true, t))));
+    return [left, views];
   }
 }

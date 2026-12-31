@@ -171,6 +171,7 @@ from core import feed as record_feed
 from core import guest, hub, on_topics, one_view, road
 from core import local_page as local
 from core import looks as record_looks
+from core import computer
 from core import personality as tones
 from core import record as record_file
 from core import room as record_room
@@ -8705,13 +8706,27 @@ def unattended(tid):
     return f"running {tid} unattended in {folder} ({term})"
 
 
+def desk_soul():
+    """The soul.md of the desk's own program, where there is one with words in it: it counts before the four."""
+    soul = os.path.expanduser(f"~/.config/{DESK}/soul.md") if DESK else None
+    return soul if soul and os.path.isfile(soul) and tones.words(soul)[0] else None
+
+
 def personality(name, printed):
     """How the front desk talks (core/personality.py). Where the desk's program has a soul.md of its own, that counts and is left alone."""
-    soul = os.path.expanduser(f"~/.config/{DESK}/soul.md") if DESK else None
-    soul = soul if soul and os.path.isfile(soul) and tones.words(soul)[0] else None
+    soul = desk_soul()
     if printed:
         return tones.printed(ROOT, f"{STATE}/personality-told", OWNER)
     return tones.pick(ROOT, name, soul) if name else tones.listing(ROOT, soul)
+
+
+def this_computer():
+    """What Overview's Settings screen shows and can pick from: core/computer.py, and the four ways a front desk talks."""
+    soul = desk_soul()
+    now = None if soul else tones.on(ROOT)[0]
+    return {**computer.here(), "news": computer.news(100),
+            "tones": {"soul": bool(soul), "own": not soul and now is None,
+                      "ready": [{"name": n, "on": n == now, "sounds": [computer.plain(x) for x in tones.ready(ROOT, n)[1].splitlines() if x.strip()]} for n in tones.NAMES]}}
 
 
 def main(argv):
@@ -8901,6 +8916,7 @@ def main(argv):
     zp.add_argument("item")
     zp.add_argument("when", choices=tuple(record_cards.SNOOZE))
     sub.add_parser("unsnooze").add_argument("item")
+    sub.add_parser("this-computer")  # what Overview's Settings screen shows: version, server, sources, release notes
     pp = sub.add_parser("personality")  # how the front desk talks: the four, or NAME to pick one
     how = pp.add_mutually_exclusive_group()
     how.add_argument("name", nargs="?")
@@ -8921,6 +8937,9 @@ def main(argv):
         except (Stop, OSError, UnicodeDecodeError) as e:
             print(f"task-session: {e}", file=sys.stderr)
             return 1
+        return 0
+    if a.cmd == "this-computer":  # nor here: the screen only reads
+        print(json.dumps(this_computer()))
         return 0
     if a.cmd == "personality":  # nor here: the desk waits for it as it starts
         try:

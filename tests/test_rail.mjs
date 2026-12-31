@@ -1,4 +1,4 @@
-// Buttons at the left (a switch in Edit views, off until switched on): a strip in place of the words on top. Made-up data only.
+// Buttons at the left (a switch on the Settings screen, off until switched on): a strip in place of the words on top. Made-up data only.
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -62,7 +62,7 @@ test("each button shows the same list, with the same number, as the word it stan
     const want = listed(old);
     const p = await tab({ sessions: true });
     await press(p, key);
-    assert.deepEqual(listed(p), want.filter((x) => !x.startsWith("w-")), key);
+    assert.deepEqual(listed(p), want.filter((x) => !x.startsWith("w-") && !x.startsWith("gear ")), key); // the gear stands at the foot of the buttons
   }
   const p = await tab({ sessions: true });
   assert.deepEqual([number(p, "topics"), number(p, "sessions"), number(p, "tasks")], ["3", "2", "1"]);

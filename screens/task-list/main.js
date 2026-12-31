@@ -12,6 +12,7 @@ import { bubble, messageLine, note } from "./talks.js";
 import * as ask from "./ask-box.js";
 import * as pick from "./pick.js";
 import * as rail from "./rail.js";
+import * as settingsPage from "./settings.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
@@ -195,10 +196,9 @@ export default class NeedsMe extends View {
     this.save();
   }
 
-  /** The switch "Buttons at the left", in Edit views. */
+  /** The switch "Buttons at the left", on the Settings screen. */
   showRail(on, cx) {
     this.rail = on;
-    this.views.shaping.part = "views";
     this.views.turn++; // a reading that began before this has no row
     if (on) cx.spawn(async (cx) => { await this.views.readStrip(); this.settle(cx); cx.notify(); });
     if (!on) {
@@ -209,19 +209,8 @@ export default class NeedsMe extends View {
     cx.notify();
   }
 
-  /** "Edit", under the buttons at the left: Edit views, at the buttons. */
-  editButtons(cx) {
-    if (this.word !== "topics" || this.topics.opened) this.choose("topics", cx);
-    this.topics.inside = true;
-    this.pick = null;
-    const { shaping } = this.views;
-    shaping.shut();
-    shaping.open("edit");
-    shaping.part = "buttons";
-    this.settle(cx);
-    this.save();
-    cx.notify();
-  }
+  /** "Edit", under the buttons at the left: the Settings screen, which begins with them. */
+  editButtons(cx) { settingsPage.show(this, cx); }
 
   /** The setting was switched. A card that is open here goes back to its line, unless its answer is still on its way. */
   turned(cx) {
@@ -298,7 +287,7 @@ export default class NeedsMe extends View {
   /** Is Herdr's live list of agents read: for the list of all sessions, or a view of topics and sessions that is shown. */
   get readsLive() { return this.listSessions || !!this.views?.wantsLive; }
 
-  /** The switch of the list of all sessions, in Edit views. Off, nothing of it is read, unless a view shows sessions. */
+  /** The switch of the list of all sessions, on the Settings screen. Off, nothing of it is read, unless a view shows sessions. */
   showSessions(on, cx) {
     this.listSessions = on;
     if (this.data) {
@@ -310,7 +299,7 @@ export default class NeedsMe extends View {
     cx.notify();
   }
 
-  /** The switch "Pick a project once", in Edit views. Off, nothing but the open page looks at the pick. */
+  /** The switch "Pick a project once", on the Settings screen. Off, nothing but the open page looks at the pick. */
   showPick(on, cx) {
     const was = this.picked;
     this.pickOne = on;
@@ -923,7 +912,7 @@ export default class NeedsMe extends View {
   choose(word, cx, view = "") {
     this.views.on = view;
     this.views.draft = word === "tasks" && !view ? TASKS : null;
-    this.views.shaping.shut();
+    this.views.shaping.shut(cx);
     this.endSearch(cx, false);
     this.notice = this.linked = this.wanted = this.pickGone = null;
     if (word === "tasks" && this.picked) word = "topics"; // the project's page has its tasks
@@ -1283,7 +1272,8 @@ export default class NeedsMe extends View {
       const b = this.button("filter", hides ? `Filter: ${lib.clip(hides, 40)} ▾` : "Filter ▾", (cx) => this.toggleFilter(cx), !!hides);
       bar.child(hides ? b.text_color(t.accent).font_semibold() : b);
     }
-    bar.child(this.button("refresh", "Refresh", (cx) => { this.refresh(cx, true); this.mail.refresh(cx); }));
+    bar.child(this.button("refresh", "Refresh", (cx) => { this.refresh(cx, true); this.mail.refresh(cx); if (settingsPage.open(this)) settingsPage.read(this, cx); }));
+    if (!this.railed) bar.child(this.button("gear", "⚙ Settings", (cx) => settingsPage.press(this, cx), settingsPage.open(this)));
     const s = !this.column && lib.sessionButton(this.herd()[0], this.came); // the column stands beside the sessions: nothing to go back to
     if (s) bar.child(this.button("session", s.label, (cx) => this.goSession(cx), s.alive));
     if (this.searchBox) {
@@ -1291,10 +1281,10 @@ export default class NeedsMe extends View {
         .on_key_down((e, cx) => { if (e.keystroke === "escape") this.endSearch(cx); }));
     }
     const about = div().w_full().min_w(0).px(10).pb(6).text_size(11.5).text_color(t.dim).child(this.sought ? `Everywhere${this.alone ? "" : " but Mail"}: tasks, questions, plans, messages and finished work. Esc clears.` : lib.ABOUT[this.list]);
-    const under = pick.line(this);
+    const under = settingsPage.open(this) ? null : pick.line(this);
     const all = v_flex().border_b(1).border_color(t.border).child(bar);
     if (under) all.child(under);
-    return all.child(about);
+    return settingsPage.open(this) ? all.pb(2) : all.child(about);
   }
 
   /** The "whose" choices as buttons: All, then areas, then projects. Used in the row under the picker and in the popup. */
@@ -1980,6 +1970,7 @@ export default class NeedsMe extends View {
     const root = v_flex().id("overview").size_full().bg(t.background).text_color(t.foreground).text_size(13).child(this.top())
       .on_size_change((size, cx) => this.sized(size.width, cx));
     if (this.linked) root.child(this.linkedBar());
+    if (settingsPage.open(this) && !this.sought) return settingsPage.draw(this, root);
     if (this.sought && this.data) {
       for (const trouble of [lib.failedWords(this.data), lib.saidFailed(this.data)]) if (trouble) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(trouble));
       if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
