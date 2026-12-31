@@ -338,8 +338,9 @@ def run_tests(copy, only=None, folder="tests", also=(), part=None):
 
 
 def said_skipped(run, head):
-    print(f"TESTS SKIPPED at the install of {head[:7]}: these exact files, with this Python and node, passed a whole run of "
-          f"{run['files']} test files{' on GitHub' + chr(39) + 's Macs' if run.get('where') == 'github' else ''} at {datetime.datetime.fromtimestamp(run['at']):%Y-%m-%d %H:%M} in {run['root']} "
+    there = run.get("where") == "github"  # with GitHub's own Python and node
+    print(f"TESTS SKIPPED at the install of {head[:7]}: these exact files{'' if there else ', with this Python and node,'} passed a whole run of "
+          f"{run['files']} test files{' on GitHub' + chr(39) + 's Macs' if there else ''} at {datetime.datetime.fromtimestamp(run['at']):%Y-%m-%d %H:%M} in {run['root']} "
           f"({run['seconds']} seconds).", flush=True)
 
 
@@ -413,7 +414,7 @@ def on_github(root, head):
     seconds, why = github_run.run(root, head)
     if why:
         return 0, 0, why
-    one_run.write_passed(key, ROOT, root, files, seconds, where="github")
+    one_run.write_passed(key, root, root, files, seconds, where="github")  # GitHub ran the commit's own runner, not this command's
     return files, round(seconds), ""
 
 

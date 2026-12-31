@@ -28,7 +28,7 @@ if "/workflows/" in path:
     branch = re.search(r"branch=([^&]+)", path)[1]
     open(home + "/branch", "w").write(branch)
     open(home + "/up", "a").write(os.popen("git -C %s/github.git branch --list 'check/*'" % home).read())
-    run = {{"id": 7, "head_sha": sha, "head_branch": branch, "event": "push", "path": ".github/workflows/check.yml",
+    run = {{"id": 7, "head_sha": sha, "head_branch": branch, "event": "push", "run_attempt": 2 if say == "a rerun" else 1, "path": ".github/workflows/check.yml",
            "head_repository": {{"full_name": "made-up/repo"}},
            "status": "in_progress" if say in ("silent", "no machine") else "completed", "conclusion": "failure" if say == "failed" else "success"}}
     if say == "another commit":
@@ -125,6 +125,7 @@ class GitHub(unittest.TestCase):
     def test_anything_but_a_clean_pass_runs_here_and_leaves_no_branch(self):
         for say, words in (("failed", "tests (3): failure"), ("four parts", "didn't have the 5 parts"), ("no machine", "no machine"),
                            ("silent", "no answer"), ("another commit", "no answer"), ("a fork", "no answer"), ("a pull request", "no answer"),
+                           ("a rerun", "no answer"),
                            ("unreached", "wasn't reached")):
             with self.subTest(say):
                 seconds, why = self.answer(say)
@@ -138,7 +139,8 @@ class GitHub(unittest.TestCase):
 
     def test_what_judges_the_run_has_to_be_as_on_main_and_then_nothing_goes_up(self):
         for name in (".github/workflows/check.yml", ".github/workflows/more.yml", "tools/test_seconds.json", "tools/github_run.py",
-                     "bin/global-inbox", "tools/one_run.py", "tools/practice_lock.py"):
+                     "bin/global-inbox", "tools/one_run.py", "tools/practice_lock.py", "tools/at_home.py", "tools/practice_hermes.py",
+                     "tools/rehearse.py", "tools/shapes.py", "core/settings.py"):
             with self.subTest(name):
                 self.git("reset", "-q", "--hard", "main")
                 self.write(f"{self.repo}/{name}", "changed\n")
@@ -155,14 +157,28 @@ class GitHub(unittest.TestCase):
         self.assertIn("private check", self.answer("passed")[1])
         self.assertEqual(self.left_up(), "")
 
+    def test_a_delete_that_hangs_is_said_and_the_pass_stands(self):
+        real = github_run.git
+
+        def git(root, *args, timeout=60):
+            if args[0] == "push" and args[-1].startswith(":"):
+                raise subprocess.TimeoutExpired("git", timeout)
+            return real(root, *args, timeout=timeout)
+
+        self.patch(mock.patch.object(github_run, "git", git))
+        self.patch(mock.patch.object(github_run, "LEFT", []))
+        self.assertEqual(self.answer("passed")[1], "")
+        self.assertEqual(github_run.LEFT, [self.left_up().strip()])
+
     def test_one_run_at_a_time_there(self):
         with github_run.turn():
             self.assertIn("another run", self.answer("passed")[1])
 
     def test_one_setting_turns_it_off_and_it_is_only_for_the_public_clone(self):
         self.assertTrue(github_run.on(self.repo))
-        self.git("config", "globalinbox.githubchecks", "false")
-        self.assertFalse(github_run.on(self.repo))
+        for off in ("false", "no", "off", "0"):  # as git itself reads them
+            self.git("config", "globalinbox.githubchecks", off)
+            self.assertFalse(github_run.on(self.repo), off)
         self.git("config", "--unset", "globalinbox.githubchecks")
         self.git("config", "--unset", "globalinbox.public")
         self.assertFalse(github_run.on(self.repo))

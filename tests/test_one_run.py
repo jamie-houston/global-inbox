@@ -468,8 +468,8 @@ class NobodyWaits(Scene):
         folder = f"{self.home}/.local/state/task-session/test-waits"
         return sorted(f for f in os.listdir(folder) if f.endswith(".json")) if os.path.isdir(folder) else []
 
-    def start(self):
-        r = subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell"], cwd=self.repo, env=self.env(),
+    def start(self, command=None):
+        r = subprocess.run([sys.executable, f"{command or self.repo}/bin/global-inbox", "test", "--tell"], cwd=self.repo, env=self.env(),
                            capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout
@@ -489,7 +489,7 @@ class NobodyWaits(Scene):
         self.assertIn("main", text)
         self.assertEqual(len(os.listdir(f"{self.home}/.local/state/global-inbox/passed")), 1)
 
-    def on_github(self, say):
+    def on_github(self, say, command="repo"):
         """The made-up repo as the public clone: GitHub is a repo in a folder, `gh` a stand-in that answers `say`."""
         self.suite(f"open({self.home + '/log'!r}, 'a').write('a\\n')\n" + ONE)
         self.write(f"{self.home}/stand-ins/gh", github.GH.format(python=sys.executable, home=self.home), 0o755)
@@ -501,7 +501,7 @@ class NobodyWaits(Scene):
             self.git("config", name, value)
         self.write(f"{self.home}/say", say)
         self.write(f"{self.home}/sha", subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip())
-        self.assertIn("on GitHub's Macs", self.start())
+        self.assertIn("on GitHub's Macs", self.start(f"{self.home}/{command}" if command != "repo" else None))
         self.until(lambda: self.told() and not self.waits())
         return self.told()[-1][1]
 
@@ -510,7 +510,20 @@ class NobodyWaits(Scene):
         self.assertEqual(self.log(), [])
         r = subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "install", "mac"], cwd=self.home, env=self.env(), capture_output=True, text=True)
         self.assertIn("1 test files on GitHub's Macs at", r.stdout, r.stdout + r.stderr)
+        self.assertNotIn("with this Python", r.stdout)  # GitHub's are its own
         self.assertEqual(self.log(), [])
+
+    def test_a_pass_there_is_noted_for_the_runner_that_ran_there(self):
+        """The command typed may be an older one than the commit's, which is what GitHub runs: at an install that one's pass isn't its own."""
+        self.suite(ONE)  # the stand-in for `task-session` too
+        for folder in ("bin", "tools", "core"):
+            shutil.copytree(f"{self.repo}/{folder}", f"{self.home}/older/{folder}", symlinks=True)
+        with open(f"{self.home}/older/tools/one_run.py", "a") as f:
+            f.write("# older\n")
+        self.assertIn("on GitHub's Macs.", self.on_github("passed", "older"))
+        folder = f"{self.home}/.local/state/global-inbox/passed"
+        record = json.loads(self.read(f"{folder}/{os.listdir(folder)[0]}"))
+        self.assertEqual(record["runner"], one_run._runner(self.repo))
 
     def test_a_failure_on_githubs_macs_runs_the_tests_here_and_says_so(self):
         said = self.on_github("failed")

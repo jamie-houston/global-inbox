@@ -12,8 +12,10 @@ import time
 
 PARTS = 5  # as the matrix in check.yml
 WORKFLOW = ".github/workflows/check.yml"
-# a pass counts only while these are as on `main`: a branch that changed one could write its own pass
-AS_ON_MAIN = (".github", "tools/test_seconds.json", "tools/github_run.py", "bin/global-inbox", "tools/one_run.py", "tools/practice_lock.py")
+# a pass counts only while these are as on `main`: a branch that changed one could write its own pass. The last five are what
+# `global-inbox` loads before it runs a test
+AS_ON_MAIN = (".github", "tools/test_seconds.json", "tools/github_run.py", "bin/global-inbox", "tools/one_run.py", "tools/practice_lock.py",
+              "tools/at_home.py", "tools/practice_hermes.py", "tools/rehearse.py", "tools/shapes.py", "core/settings.py")
 LIMIT = 20 * 60  # seconds from the push to the last part's result
 EVERY = 30  # seconds between two looks
 LEFT = []  # check branches that couldn't be deleted
@@ -33,7 +35,7 @@ def config(root, name):
 
 
 def on(root):
-    return config(root, "globalinbox.public") == "true" and config(root, "globalinbox.githubchecks") != "false"
+    return config(root, "globalinbox.public") == "true" and git(root, "config", "--type=bool", "--get", "globalinbox.githubchecks").stdout.strip() != "false"
 
 
 def as_on_main(root, head):
@@ -102,8 +104,12 @@ def passed_there(root, head):
         print(f"on GitHub's Macs as {branch}; up to {LIMIT // 60} minutes.", flush=True)
         wait(repo, head, branch, began + LIMIT)
     finally:
-        gone = git(root, "push", "origin", f":refs/heads/{branch}", timeout=180)
-        if gone.returncode and git(root, "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}").returncode != 2:
+        try:
+            gone = not git(root, "push", "origin", f":refs/heads/{branch}", timeout=180).returncode
+            gone = gone or git(root, "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}").returncode == 2
+        except subprocess.TimeoutExpired:
+            gone = False
+        if not gone:
             LEFT.append(branch)  # said with the result: a passed run's own output goes
 
 
@@ -114,6 +120,7 @@ def wait(repo, head, branch, end):
         found = api(f"repos/{repo}/actions/workflows/{os.path.basename(WORKFLOW)}/runs?head_sha={head}&branch={branch}&event=push")
         runs = [r for r in (found or {}).get("workflow_runs", [])
                 if r.get("head_sha") == head and r.get("head_branch") == branch and r.get("event") == "push" and r.get("path") == WORKFLOW
+                and r.get("run_attempt") == 1  # started again by hand, it says nothing about the first try
                 and (r.get("head_repository") or {}).get("full_name", "").lower() == repo.lower()]
         heard = heard or found is not None
         if runs:

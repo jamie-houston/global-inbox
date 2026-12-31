@@ -43,7 +43,7 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
 - **In the clone that pushes to the public repo, `test --tell` runs on GitHub's Macs** (`tools/github_run.py`): the commit goes up
   as a branch `check/…`, after the private check has read each commit; `check.yml` runs the five parts; the branch is deleted.
   A pass of all five counts for exactly those files, as a run here does. It runs here instead, and says why, when: `.github/`,
-  `tools/test_seconds.json`, `tools/github_run.py`, `bin/global-inbox`, `tools/one_run.py` or `tools/practice_lock.py` differ from
+  `tools/test_seconds.json`, `bin/global-inbox` or a file it loads (`AS_ON_MAIN` in `tools/github_run.py`) differ from
   `main`; another run has GitHub's Macs; GitHub or the push fails; a part fails or gets no machine; no answer in 20 minutes.
   A line for each goes to `~/.local/state/global-inbox/github-runs.jsonl`. A pass there says nothing about this Mac's macOS or the
   owner's own values; the try on a copy and the fences still run here, at the install. Off: `git config globalinbox.githubchecks false`.
