@@ -373,6 +373,8 @@ export default class NeedsMe extends View {
     const { shaping, ...views } = s.views ?? {};
     Object.assign(this.views, { list: null, error: null, strip: null, reds: null, on: "", draft: s.word === "tasks" && !views.on ? TASKS : null, ...views });
     Object.assign(this.views.shaping, shaping);
+    this.computer = s.computer ?? null;
+    this.notes = s.notes;
     this.views.sync();
     this.choosingAgent = s.choosingAgent ?? false;
     this.said = s.said ?? false;
