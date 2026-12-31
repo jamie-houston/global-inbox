@@ -1,8 +1,11 @@
 """The working copy a run gets, on a branch of its own. The worker does the git part and names the git folder itself, with hooks off:
 nothing an agent leaves in the copy decides what git does, and no setting of the owner's starts a program from there. Nothing here merges or pushes."""
 import os
+import re
 import shutil
 import subprocess
+
+import adapters
 
 
 class CopyError(Exception):
@@ -48,10 +51,47 @@ def own(work):
         raise CopyError("the run made a git repo of its own in the copy, and git would run what that says")
 
 
+def secrets(data):
+    """What of a sign-in file must not turn up anywhere: its long words of letters and figures. Not its addresses, which code may well name."""
+    words = re.findall(rb"[A-Za-z0-9_+/=.$|~-]{20,}", re.sub(rb"[a-z]+://[^\s\"']+", b" ", data))
+    return {w for w in words if re.search(rb"[0-9]", w) and re.search(rb"[A-Za-z]", w)}
+
+
+def signed_in(work, env, off):
+    """Raises CopyError if what would be committed holds an agent's sign-in: its fence lets it read that and write here. Looked for in every
+    agent's file, before anything is added, and never said. A keychain database, encrypted, is known by how it begins. Words in another form
+    (encoded, cut up) get past."""
+    known = []
+    for who, path in adapters.sign_ins():
+        try:
+            with open(os.path.expanduser(path), "rb") as f:
+                data = f.read()
+        except OSError:  # not signed in on this computer
+            continue
+        if data.strip():
+            known.append((who, path, data.strip(), secrets(data)))
+    new = git(work, "diff", "--name-only", "-z", "--no-renames", "HEAD", env=env, off=off) + "\0" + git(work, "ls-files", "-z", "--others", "--exclude-standard", env=env, off=off)
+    for name in filter(None, new.split("\0")):
+        at, spelled = f"{work}/{name}", os.fsencode(name)
+        if os.path.islink(at):
+            held = os.fsencode(os.readlink(at))
+        elif os.path.isfile(at):
+            with open(at, "rb") as f:
+                held = f.read()
+        else:
+            held = b""  # taken away
+        whose = next((f"what is in {who}'s sign-in file ({path})" for who, path, whole, words in known
+                      if whole in held or any(w in held or w in spelled for w in words)), "a keychain database" if held.startswith(b"kych") else None)
+        if whose:
+            where = "a file's name" if any(w in spelled for *_, words in known for w in words) else name
+            raise CopyError(f"nothing was committed: {where} holds {whose}, which is never shown or committed. Take it out of {work}.")
+
+
 def commit(work, gitdir, message):
     own(work)
     env = {"GIT_DIR": gitdir, "GIT_WORK_TREE": work}
     off = quiet(work, env)
+    signed_in(work, env, off)
     git(work, "add", "-A", env=env, off=off)
     if git(work, "config", "--get-regexp", r"^filter\.lfs\.", env=env, ok=True) and ".lfsconfig" in git(work, "diff", "--cached", "--name-only", env=env).casefold().splitlines():
         raise CopyError("the run changed .lfsconfig, which tells git-lfs what address to call")

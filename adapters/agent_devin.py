@@ -27,6 +27,7 @@ WAITS = (f"{settings.owner(start=True)} hasn't said yet that what it reads may g
 KEEP = ("USER", "LOGNAME", "LANG", "TERM")  # no keys, and not HOME: it gets one of its own
 HOSTS = "server.codeium.com"  # the model, who is signed in, the team's settings
 SIGN_IN = "~/.local/share/devin/credentials.toml"
+SIGN_INS = (SIGN_IN,)
 OTHERS = ("agents_standard", "cursor", "windsurf", "claude", "copilot", "codex", "kiro", "opencode", "zed", "cloud")  # whose settings it would take over
 
 

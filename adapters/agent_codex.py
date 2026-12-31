@@ -16,6 +16,7 @@ CANT_ENFORCE = "its helper agents can't be switched off; they have the same fenc
 KEEP = ("HOME", "USER", "LOGNAME", "LANG", "TERM", "SHELL", "CODEX_HOME")  # no keys
 OFF = ("plugins", "remote_plugin", "apps", "hooks", "memories", "goals", "shell_snapshot", "multi_agent", "browser_use", "browser_use_external",
        "computer_use", "in_app_browser", "image_generation", "skill_search", "skill_mcp_dependency_install", "tool_suggest")
+SIGN_INS = (f"{os.environ.get('CODEX_HOME') or '~/.codex'}/auth.json",)  # its tools can't read it; a second wall
 HIDDEN = ("/Users", "/tmp", "/var/tmp", "/var/folders", "/Volumes", "/opt/homebrew/etc", "/opt/homebrew/var", "/usr/local/etc", "/usr/local/var")
 
 

@@ -129,6 +129,28 @@ class Loop(unittest.TestCase):
         self.gi("answer", "1", "close")
         self.assertEqual((self.json("queue"), self.json("questions")), ([], []))
 
+    def test_an_agents_sign_in_is_never_committed(self):
+        """Its fence lets it read its sign-in and write its work, so a copy of the one in the other would go out with the branch."""
+        value = "made-up-token-" + "7x" * 8
+        self.write("sign-in.toml", f'api_key = "{value}"\nserver = "https://example.com/api/v1/here"\n')
+        self.env["GI_PRETEND_SIGN_IN"] = f"{self.home}/sign-in.toml"
+        for number, body in enumerate(('shutil.copy(os.environ["GI_PRETEND_SIGN_IN"], "notes.txt")',  # the whole file
+                                       f'open("a.txt", "a").write("key={value}\\n")',  # the value alone, in a file that was there
+                                       f'os.symlink("{value}", "where")',  # as what a link leads to
+                                       f'open("{value}", "w").write("x")',  # as a name
+                                       'open("keys.db", "wb").write(b"kych\\0\\1made up")'), 1):  # a keychain database
+            with self.subTest(body):
+                self.agent(f'import shutil; {body}; job("end", "done", "Done.")')
+                name = self.add()
+                out = self.gi("run")
+                self.assertIn("nothing was committed", out)
+                self.assertNotIn(value, out + json.dumps(self.json("queue")) + json.dumps(self.json("questions")) + self.gi("show", name))
+                self.assertEqual(self.git("log", "--all", "--oneline").count("\n"), 1)
+                self.gi("close", name)
+        self.agent('open("b.txt", "w").write("see https://example.com/api/v1/here"); job("end", "done", "Added b.")')
+        self.add()
+        self.assertIn("Tests passed. Branch gi/t6", self.gi("run"))  # an address in that file isn't a secret
+
     def test_not_right_sends_a_finished_task_back_with_the_words(self):
         self.agent('done = "make it blue" in task; open("b.txt", "w").write("blue" if done else "red"); job("end", "done", "Blue." if done else "Red.")')
         self.add()

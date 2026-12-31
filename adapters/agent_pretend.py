@@ -9,6 +9,7 @@ SHELL = True
 ASKS_TESTS = True
 LOOKS_UP = True
 CANT_ENFORCE = "everything"
+SIGN_INS = tuple(filter(None, [os.environ.get("GI_PRETEND_SIGN_IN")]))
 
 
 def start(run):
