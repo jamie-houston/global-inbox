@@ -63,7 +63,7 @@ ROUND = {
     "hc": {
         "bin/front-desk": 3,
         "bin/front-desk-hook": 4,
-        "bin/global-inbox": 4,
+        "bin/global-inbox": 5,  # one of them closes a session: nothing in task-session does that
         "bin/session-start-hook": 1,
         "screens/questions/engine.js": 2,
         "screens/questions/main.js": 6,

@@ -746,7 +746,7 @@ def check_terminals():
     """Every live Herdr terminal running `claude` has `project` and `role` labels. One without is a note, never a break
     (a session started before the hook, or by a start path that doesn't pass its project, shows under Not filed): named so it is found."""
     try:
-        live = json.loads(subprocess.run(["hc", "ls", "--json"], capture_output=True, text=True, timeout=15).stdout)["terminals"]
+        live = terminals(15)
         bare = []
         for t in live:
             if t.get("state") != "live":
@@ -1649,8 +1649,8 @@ def desk():
     return (found[1], bool(found[2])) if found else ("", False)
 
 
-def terminals():
-    return json.loads(subprocess.run(["hc", "ls", "--json"], capture_output=True, text=True, check=True, timeout=60).stdout)["terminals"]
+def terminals(wait=60):
+    return json.loads(subprocess.run(["hc", "ls", "--json"], capture_output=True, text=True, timeout=wait).stdout)["terminals"]
 
 
 def to_close(names, front):
