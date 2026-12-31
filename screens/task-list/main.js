@@ -1681,7 +1681,7 @@ export default class NeedsMe extends View {
     const t = theme();
     const head = h_flex().gap(8).items_center()
       .child(div().w(9).h(9).flex_none().rounded(c.sender.round ? 5 : 2).bg(t.muted))
-      .child(div().flex_1().min_w(0).text_size(this.big(12)).text_color(t.muted).child([c.sender.name, c.kind, c.project, c.when].filter(Boolean).join(" · ")));
+      .child(div().flex_1().min_w(0).text_size(this.big(12)).text_color(t.muted).child([c.sender.name, c.kind, c.project, c.stamp && !c.due ? "" : c.when, c.stamp].filter(Boolean).join(" · ")));
     side.child(head);
     const topic = lib.topicWith(this.topics.data, c.item, { task: c.task, message: c.pick.startsWith("m:s:") && c.pick.slice(4) });
     if (topic && topic.name !== this.topics.open) side.child(h_flex().child(this.button("card-topic", `Topic: ${lib.clip(topic.title, 60)} ›`, (cx) => this.topics.fromCard(topic, c, cx))));

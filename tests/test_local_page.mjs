@@ -190,3 +190,11 @@ test("why it can't be opened is said under the buttons", async () => {
   await p.settle();
   assert.match(p.text(), /another program on this Mac has port 8737/);
 });
+
+test("on the page a card and a topic's result say when, date and time", async () => {
+  const list = JSON.parse(JSON.stringify(LIST)), STAMP = /Dec 20, \d{1,2}:00 [AP]M/;
+  list.projects[0].topics[0].page.came = [{ id: "x1", kind: "report", text: "The frame is up.", left: "", at: LIST.cards[0].at, thread: [] }];
+  const p = await phone({ list });
+  assert.match(p.run(`card("c1")`).textContent, STAMP);
+  assert.match(p.nodes(p.run(`topicNodes()`)).map((n) => n.textContent).find((t) => t.startsWith("The frame is up.")) ?? "", STAMP);
+});

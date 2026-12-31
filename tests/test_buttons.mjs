@@ -88,6 +88,23 @@ test("every plan, question, thing to try, message and result is as in the table"
   }
 });
 
+const STAMP = /[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d [AP]M/;
+
+test("every opened card that was asked says when, date and time, and so do a topic's results", async () => {
+  const p = await tab();
+  for (const [name, pick] of [...LINES, ["a result", "m:s:f1"]]) {
+    p.view.open(pick, p.cx);
+    await p.settle();
+    const box = el();
+    p.view.fillCard(box, lib.card(p.view.data, pick, null));
+    assert.match(words(box), STAMP, name);
+  }
+  const t = lib.topicOf(p.view.topics.data, TOPICS[0][1].name), was = t.page.came;
+  t.page.came = [{ id: "x1", kind: "report", text: "The walls stand.", at: new Date().toISOString() }];
+  assert.match(lib.topicView(p.view.topics.data, t.name).came.list.at(-1).when, STAMP);
+  t.page.came = was;
+});
+
 /** A task's, closed and with More open. */
 const ofTask = (p, pick) => {
   const c = lib.card(p.view.data, pick, null), draw = () => { const box = el(); p.view.pick = pick; p.view.fillCard(box, c); return walk(box); };

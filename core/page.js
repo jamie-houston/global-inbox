@@ -65,6 +65,12 @@ function when(iso) {
     : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** When a thing was asked, on its card: date and time. */
+function stamp(iso) {
+  const d = new Date(iso);
+  return iso ? `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "";
+}
+
 function ago(iso) {
   const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
   return s < 120 ? `${s} seconds ago` : s < 7200 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} hours ago` : `${Math.round(s / 86400)} days ago`;
@@ -670,7 +676,7 @@ function drawChat() {
 // --- cards -------------------------------------------------------------------
 
 function byLine(c, project) {
-  return put(el("div", undefined, "by"), el("b", project), c.from ? el("span", c.from) : null, c.at ? el("span", when(c.at)) : null, c.private ? el("span", "private") : null);
+  return put(el("div", undefined, "by"), el("b", project), c.from ? el("span", c.from) : null, c.at ? el("span", stamp(c.at)) : null, c.private ? el("span", "private") : null);
 }
 
 const projectOf = (c) => c.project || (c.private ? "Private" : "No project");
@@ -807,7 +813,7 @@ function planNodes(c) {
   const key = `w:${c.id}`, text = plans[c.id], may = mayPress(c), out = [c.title ? el("h3", `Plan: ${c.title}`) : linked(el("h3"), headline(c.text))];
   if (c.title) out.push(linked(el("p", undefined, "words"), c.text));
   // which plan this is: its key never changes, and names its project
-  out.push(el("p", [c.id, c.at && new Date(c.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })].filter(Boolean).join(" · "), "st"));
+  out.push(el("p", c.id, "st")); // when it was asked stands in the line above
   if (c.summary.length) out.push(put(el("ul"), ...c.summary.map((s) => linked(el("li"), s))));
   const talk = thread(c);
   if (talk) out.push(talk);
@@ -1978,7 +1984,12 @@ function newest(key, list, older) {
 
 /** One thing on the page: its words, when it was at the right, and what goes under. */
 function entry(fresh, words, at, ...under) {
-  const out = put(el("div", undefined, "entry"), put(el("div", undefined, "l"), words, el("span", fresh ? `new · ${when(at)}` : when(at), fresh ? "when new" : "when")),
+  return toldEntry(fresh, words, when(at), ...under);
+}
+
+/** `told`: when, already in words. */
+function toldEntry(fresh, words, told, ...under) {
+  const out = put(el("div", undefined, "entry"), put(el("div", undefined, "l"), words, el("span", fresh ? `new · ${told}` : told, fresh ? "when new" : "when")),
     ...under);
   if (fresh) out.dataset.fresh = "1";
   return out;
@@ -2072,7 +2083,7 @@ function topicView(t) {
   if (notes.length || came.length) out.push(sect(`came:${t.id}`, "What came out", 0), ...notes.map(noteNode));
   if (came.length) {
     const word = { step: "✓ Step done: ", you: "You: ", reply: "Reply: " };
-    const rows = came.map((x) => ({ fresh: x.fresh, node: entry(x.fresh, linked(el("span"), `${word[x.kind] ?? ""}${x.text}`), x.at,
+    const rows = came.map((x) => ({ fresh: x.fresh, node: toldEntry(x.fresh, linked(el("span"), `${word[x.kind] ?? ""}${x.text}`), stamp(x.at),
       x.left && !NOTHING_LEFT.test(x.left) ? el("p", `Left: ${x.left}`, "st") : null, ...(x.thread ?? []).map((m) => bubble(m.you ? "You" : "Reply", m.text))) }));
     out.push(fixed(`came-list:${t.id}`, [came, page.older_came, open.has(`all-came:${t.id}`), came.map((x) => when(x.at))],
       () => put(el("div"), ...newest(`all-came:${t.id}`, rows, page.older_came))));

@@ -403,11 +403,12 @@ test("an issue's lines are read on the timer too, only while the tab is in front
   assert.equal(reads(), 1);
 });
 
-test("an opened plan says which one it is: its key and date", async () => {
+test("an opened plan says which one it is, and when it was asked", async () => {
   cards.items.find((i) => i.kind === "plan").at = "2030-03-04T12:00:00Z"; // the last test of the file
   const p = await column();
   p.click(`row-${PLANNED}`);
   const d = await p.details();
   await step(d);
-  assert.match(d.text(), /global-inbox:plan-49 · Mar 4/);
+  assert.match(d.text(), /global-inbox:plan-49/);
+  assert.match(d.text(), / · Mar 4, \d{1,2}:00 [AP]M$/m);
 });
