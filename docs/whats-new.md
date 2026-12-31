@@ -2,6 +2,11 @@
 
 Newest first.
 
+## On the Mac, cards come one after another
+
+Press **Waiting on me** or **Plans to approve** and the first card opens. Answer it and the next one is there, as on the phone.
+**Undo** stays for ten seconds and brings the card back. **Skip** and **Previous** are on top.
+
 ## Every page begins with whose turn it is
 
 A topic's page says on top whose turn it is, **Needs you**, **With the desk**, **Working now**, **Waiting** or **Done**, and the one next thing.

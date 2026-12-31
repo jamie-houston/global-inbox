@@ -542,6 +542,14 @@ Object.assign(scenarios, { "rail-own": owned(), "rail-own-narrow": owned({ narro
   "settings-own-longest": owned({ computer: computer(200), notes: 200 }, { shaping: { box: "edit" } }), "settings-own-narrow": owned({ narrow: true, column: true, computer: computer(8) }, { shaping: { box: "edit" } }),
   "rail-own-work": railed(workAll({}), { sessions: true, views: { list: ownViews, on: "Work", strip } }) });
 
+// Cards one after another: the second of forty in a row of three hundred, with the first one's Undo; and the end, with all of them skipped
+const many300 = Array.from({ length: 300 }, (_, n) => card(n)), ids300 = many300.map((c) => `c:${c.id}`);
+const inRow = (cur, more = {}) => ({ data: { ...real, board, cards: { ...cards, items: many300.slice(0, 40) } }, pick: cur === "end" ? null : cur,
+  row: { from: { at: "all" }, ids: ids300, cur, done: { [ids300[0]]: "answer" }, skipped: cur === "end" ? ids300.slice(1) : [], sent: [[ids300[0], { what: "answer", words: long, name: long }]] }, ...more });
+Object.assign(scenarios, { "row-wide": viewed("", inRow(ids300[1])), "row-narrow": viewed("", inRow(ids300[1], { narrow: true, column: true })), "row-rail": railed(viewed("", inRow(ids300[1]))),
+  "row-end": viewed("", inRow("end")), "row-end-narrow": viewed("", inRow("end", { narrow: true, column: true })),
+  "view-details-row": detail(ids300[1], inRow(ids300[1])), "view-details-row-end": detail(null, inRow("end")) });
+
 let failed = 0;
 const check = async ([name, state]) => {
   if (name.startsWith("view-details-")) {

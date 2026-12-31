@@ -393,6 +393,7 @@ export default class NeedsMe extends View {
     if (s.mail) this.mail.apply(s.mail);
     if (s.topics) { this.topics.apply(s.topics); if (this.topics.open) this.sayBox(this.topics.open); this.projectBox(this.topics.proj); if (this.topics.changing) this.box(`change:${this.topics.changing}`, "Your answer now"); }
     this.views.prepare(); // as after a reading, which has the projects by then
+    if (s.row) { this.cardRow.kept = { ...s.row, place: this.cardRow.place }; this.cardRow.sent = new Map(s.row.sent); }
     for (const [record, got] of Object.entries(s.plans ?? {})) this.plans.put(record, got);
     this.plans.marks = s.marks ?? {};
     this.plans.folds = new Set(s.folds ?? []);

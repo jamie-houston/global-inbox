@@ -26,7 +26,7 @@ This is where it opens. **Left:** your projects, by where they stand (with a tas
 
 1. Look at the number beside **Projects**: so many things wait for you.
 2. Press a line at the right. It opens in its place.
-3. Answer it. The next one opens.
+3. Answer it. The next one opens at once, and **Undo** is there for ten seconds. **Skip** leaves one for later.
 
 Under each question stands what it asks of you and how long that takes, as a guess: "yes or no, 10 sec".
 
