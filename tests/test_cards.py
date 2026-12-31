@@ -404,7 +404,7 @@ class Cards(unittest.TestCase):
         self.plan("Paint the hall\n")
         self.new.ask_plan("paint", "Plan 7", ["One"], "07-x")
         first = self.changed("Paint the hall\n")
-        self.assertEqual(self.changed("Paint the st", ago=10)["id"], first["id"])  # somebody is typing
+        self.assertEqual(self.changed("Paint the st", ago=90)["id"], first["id"])  # somebody is typing
         second = self.changed("Paint the stairs\n")
         self.assertEqual((second["plan"], second["first"], second["key"]), ("Paint the stairs", first["id"], first["key"]))
         self.assertEqual(self.changed("Paint the stairs\n")["id"], second["id"])

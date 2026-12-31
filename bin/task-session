@@ -2256,7 +2256,7 @@ def made_again(card, now, until=0):
             raise Gone(f"already {e}: {card['id'] if shut(card) and in_session() else card['key']}")
 
 
-STILL = 2 * 60  # seconds a plan's note is left alone before its card follows it, or each save would make one
+PLAN_STILL = 2 * 60  # seconds a plan's note is left alone before its card follows it, or each save would make one
 
 
 def plans_again():
@@ -2265,7 +2265,7 @@ def plans_again():
     for card in [c for c in all_cards().values() if not c["end"] and c.get("ask") == "plan" and c.get("note")]:
         paths = plan_paths(card["note"])
         try:
-            if len(paths) != 1 or time.time() - os.path.getmtime(paths[0]) < STILL:
+            if len(paths) != 1 or time.time() - os.path.getmtime(paths[0]) < PLAN_STILL:
                 continue
             now = plan_fields(card["note"])
         except OSError:  # it went this very moment
