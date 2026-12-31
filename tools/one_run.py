@@ -32,7 +32,7 @@ SLOW = ("test_global_inbox.py", "test_compare.py", "test_hermes_apply.py", "test
 LIMIT = 600  # seconds for one file
 COUNTS = 24 * 3600  # how long a passed whole run counts for the same files
 # what decides how a run runs: a pass counts only for an install whose own are the same
-RUNNER = ("bin/global-inbox", "tools/one_run.py", "tools/practice_lock.py")
+RUNNER = ("bin/global-inbox", "tools/github_run.py", "tools/one_run.py", "tools/practice_lock.py")
 
 # Started by git itself (a hook, an alias, `rebase --exec`), a run is told which repo it is in, and that outranks `git -C`: in a
 # worktree `give_git` then took `origin` out of the real repo. Every git call here and in `global-inbox` names its folder instead.
@@ -139,13 +139,13 @@ def forget(key):
         os.remove(_record(key))
 
 
-def write_passed(key, runner, root, count, seconds):
+def write_passed(key, runner, root, count, seconds, where=None):
     """A whole run passed: `runner` is the folder of the command that ran it, `root` the one it tested."""
     os.makedirs(os.path.dirname(_record(key)), exist_ok=True)
     for old in os.scandir(os.path.dirname(_record(key))):
         if time.time() - old.stat().st_mtime > COUNTS:
             os.remove(old.path)
-    record = {"at": time.time(), "key": key, "runner": _runner(runner), "root": root, "files": count, "seconds": round(seconds)}
+    record = {"at": time.time(), "key": key, "runner": _runner(runner), "root": root, "files": count, "seconds": round(seconds), **({"where": where} if where else {})}
     with open(_record(key) + ".new", "w") as f:
         json.dump({**record, "seal": _seal(record)}, f)
     os.replace(_record(key) + ".new", _record(key))

@@ -100,6 +100,7 @@ FILES = {
     "nudges.log": "log: nudges",
     "picks.jsonl": "log: what was picked on review cards",
     "whole-runs.jsonl": "log: each passed whole run with its files' seconds; only counted from",
+    "github-runs.jsonl": "log: each run that was to go to GitHub's Macs, where it ran and why; only counted from",
     "private.json": "settings: Hermes's ids and accounts",
     "rank.json": "home: what the ranking last saw",
     "reviews.json": "home: what was decided about each alert",

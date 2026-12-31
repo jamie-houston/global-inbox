@@ -20,6 +20,7 @@ sys.path.insert(1, f"{ROOT}/core")  # as `global-inbox` has it
 import one_run  # noqa: E402
 import rehearse  # noqa: E402
 import test_global_inbox as made  # noqa: E402: its scene is borrowed, not its tests
+import test_github_run as github  # noqa: E402: its stand-in for `gh`
 
 SECRET = "zebrasecret"
 # the end of a made-up test file: one test, so that it ran something
@@ -487,6 +488,35 @@ class NobodyWaits(Scene):
         self.assertIn("PASSED", text)
         self.assertIn("main", text)
         self.assertEqual(len(os.listdir(f"{self.home}/.local/state/global-inbox/passed")), 1)
+
+    def on_github(self, say):
+        """The made-up repo as the public clone: GitHub is a repo in a folder, `gh` a stand-in that answers `say`."""
+        self.suite(f"open({self.home + '/log'!r}, 'a').write('a\\n')\n" + ONE)
+        self.write(f"{self.home}/stand-ins/gh", github.GH.format(python=sys.executable, home=self.home), 0o755)
+        self.write(f"{self.home}/hooks/pre-push", "#!/bin/sh\nexit 0\n", 0o755)
+        subprocess.run(["git", "init", "-q", "--bare", f"{self.home}/github.git"], check=True)
+        self.git("branch", "-M", "main")
+        for name, value in (("remote.origin.url", "https://github.com/made-up/repo.git"), ("remote.origin.pushurl", f"{self.home}/github.git"),
+                            ("core.hookspath", f"{self.home}/hooks"), ("globalinbox.public", "true")):
+            self.git("config", name, value)
+        self.write(f"{self.home}/say", say)
+        self.write(f"{self.home}/sha", subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip())
+        self.assertIn("on GitHub's Macs", self.start())
+        self.until(lambda: self.told() and not self.waits())
+        return self.told()[-1][1]
+
+    def test_a_pass_on_githubs_macs_runs_nothing_here_and_an_install_takes_it(self):
+        self.assertRegex(self.on_github("passed"), r"PASSED: 1 files in \d+ seconds, on GitHub's Macs\.")
+        self.assertEqual(self.log(), [])
+        r = subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "install", "mac"], cwd=self.home, env=self.env(), capture_output=True, text=True)
+        self.assertIn("1 test files on GitHub's Macs at", r.stdout, r.stdout + r.stderr)
+        self.assertEqual(self.log(), [])
+
+    def test_a_failure_on_githubs_macs_runs_the_tests_here_and_says_so(self):
+        said = self.on_github("failed")
+        self.assertIn("It ran here, not on GitHub: it didn't pass on GitHub (tests (3): failure).", said)
+        self.assertIn("PASSED", said)
+        self.assertEqual(self.log(), ["a"])
 
     def test_started_with_ctrl_c_ignored_the_run_has_it_back(self):
         """As under `nohup … &`: every child would ignore it too, and a test that sends it to a worker waits for nothing."""

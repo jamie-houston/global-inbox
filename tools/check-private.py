@@ -5,7 +5,7 @@ Prints file:line: what, and exits 1 if anything is found (2 if it can't check).
 The hooks in `.githooks/` run it on git's own things instead of a folder, where only what is new counts:
 --staged (what is about to be committed), --message FILE, --push REMOTE (every commit that goes out, each by itself; git's lines on stdin).
 --on switches the hooks on. Off again: git config --unset core.hooksPath
-Git config `globalinbox.public true`: only `main` can be pushed, and this Mac's own mail address is a find too, unless it is GitHub's no-reply one.
+Git config `globalinbox.public true`: only `main` and `check/…` can be pushed, and this Mac's own mail address is a find too, unless it is GitHub's no-reply one.
 The words are in no repo: ~/.local/share/global-inbox/private-words.txt, one a line, a leading * matches inside other words too.
 --fine: finds that are fine, with all that is in them, `FILE | found text | why` a line.
 The owner's first name (also in a name like `waits_for_NAME`), folders, dates, time zones and story numbers are finds like the others."""
@@ -228,8 +228,8 @@ def pushed(remote, stops, fine):
         _, local, ref, there = line.split()
         if not local.strip("0"):
             continue  # takes a branch away: nothing goes out
-        if public and ref not in ("refs/heads/main", "refs/heads/try-github-macs"):  # the second: for one try on GitHub's Macs, then taken out
-            said.append(f"{ref}: only main can be pushed")
+        if public and ref != "refs/heads/main" and not ref.startswith("refs/heads/check/"):  # `check/…`: the whole run on GitHub's Macs (tools/github_run.py)
+            said.append(f"{ref}: only main and check/… can be pushed")
         not_these = [f"^{there}"] if there.strip("0") else ["--not", f"--remotes={remote}"]
         for row in git("rev-list", "--reverse", "--timestamp", "--parents", local, *not_these).split("\n"):
             if row:

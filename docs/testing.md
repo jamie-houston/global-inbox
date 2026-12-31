@@ -22,7 +22,7 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
   `ALONE` (`tools/one_run.py`) run one at a time after them (`ALONE_SIDE`). A new file that fails only beside others goes there.
 - `global-inbox test --part 2/5` runs one of five parts of them, so that five machines can share a run
   (`.github/workflows/check.yml`). The split goes by the seconds in `tools/test_seconds.json`; a file that isn't in it counts as a
-  middle one. A part counts for no install.
+  middle one. A part counts for no install, and one with a skipped test fails.
 - A line per file with its seconds and how many of its tests were skipped, the output of each that failed, exit code 1 if any did.
   A whole run that passed keeps each file's seconds, a line in `~/.local/state/global-inbox/whole-runs.jsonl`.
   Every file runs, every time. A file in which no test ran (empty, none in it, every one skipped) fails.
@@ -40,6 +40,13 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
   into the session that started it (else the front desk). A run that dies, a commit made before its turn came and a Mac that slept are
   said too. If the process that was to say it is gone (a restart), the minute's `task-session look` says it (`timer on`). With no front
   desk open, the line waits under `task-session reports`. Notes and output: `~/.local/state/task-session/test-waits/`.
+- **In the clone that pushes to the public repo, `test --tell` runs on GitHub's Macs** (`tools/github_run.py`): the commit goes up
+  as a branch `check/…`, after the private check has read each commit; `check.yml` runs the five parts; the branch is deleted.
+  A pass of all five counts for exactly those files, as a run here does. It runs here instead, and says why, when: `.github/`,
+  `tools/test_seconds.json`, `tools/github_run.py`, `bin/global-inbox`, `tools/one_run.py` or `tools/practice_lock.py` differ from
+  `main`; another run has GitHub's Macs; GitHub or the push fails; a part fails or gets no machine; no answer in 20 minutes.
+  A line for each goes to `~/.local/state/global-inbox/github-runs.jsonl`. A pass there says nothing about this Mac's macOS or the
+  owner's own values; the try on a copy and the fences still run here, at the install. Off: `git config globalinbox.githubchecks false`.
 - A file is given 10 minutes.
 - `install mac` runs `tests/` this way. `install hermes` runs `tests/hermes/`, the shapes, the seams and the homes. The ranking scripts in
   `tests/hermes/fixtures/rank/` are started by `tests/hermes/test_rank.py`. One set runs only by hand: `skills/project/bin/test_launch.py`.
@@ -77,7 +84,7 @@ It needs the word list in `~/.local/share/global-inbox/` and refuses without one
 - Off: `git config --unset core.hooksPath`. Past it once: `--no-verify`.
 - It doesn't see: a private thing that is no word on the list and fits no pattern, a word split over lines or written in code (base64, `%20` before it), what a
   picture shows (it asks for a look), and the names of branches and tags. A rebase or cherry-pick, an author, and a message line that begins with `#` are looked at only at the push.
-- In a clone that pushes to the public repo: `git config globalinbox.public true` lets only `main` out and stops excusing this Mac's own mail address, unless it is GitHub's no-reply one.
+- In a clone that pushes to the public repo: `git config globalinbox.public true` lets only `main` and `check/…` out and stops excusing this Mac's own mail address, unless it is GitHub's no-reply one.
 
 ## The pictures in the docs
 
