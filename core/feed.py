@@ -93,8 +93,8 @@ def card_row(c, machine, thread, now, takes=road.VERSION):
             "recommended": c.get("recommended"), "summary": c.get("summary") or [], "project": c.get("project"), "plan": bool(c.get("plan")), **({"heard": c["heard"]} if c.get("heard") else {}), **({"quiet": True} if c.get("quiet") else {}), **({"first": c["first"]} if c.get("first") else {}), **({"looked": c["looked"]} if c.get("looked") else {}),
             "thread": topics.spoken(thread),
             # the person spoke last, within a day: a session has it, so it isn't in the number (as `task-session cards` has it)
-            "waiting": said.owed(thread, now), "replied": said.replied(thread),
-            "buttons": buttons.for_phone(buttons.of("card", {"kind": "plan" if c.get("ask") == "plan" else "question", "ask": c.get("ask"), "choices": c.get("choices") or [], "recommended": c.get("recommended"),
+            "waiting": said.owed(thread, now, c["at"]), "replied": said.replied(thread),
+            "buttons": buttons.for_phone(buttons.of("card", {"kind": "plan" if c.get("ask") == "plan" else "question", "ask": c.get("ask"), "choices": c.get("choices") or [], "recommended": c.get("recommended"), "typed": buttons.typed_to_hermes(c),
                                                                  "off": takes >= 4 and (c["until"] or 0) > now}))}
 
 
@@ -537,6 +537,10 @@ def press(record, copies, card, do, words):
             return True, "It is a private card. Answer it on the Mac."
         if c["end"]:
             return True, "It was already answered, or closed."
+        # a page left open from before draws "Send feedback" under its box and still posts the words as an answer: typed words never are one
+        own = {"yesno": ["yes", "no"], "todo": ["it works"]}.get(c.get("ask")) or c.get("choices") or []
+        if do == "answer" and words and c.get("ask") != "plan" and words not in own and not words.startswith("Change:") and not buttons.typed_to_hermes(c):
+            do = "discuss"
         taken = {e["press"] for e in of(lines(copy), "taken")}
         waiting = [p for p in pressed(record.events) if p["card"] == card and p["do"] == do and p["id"] not in taken]
         moved = [p for p in pressed(record.events) if p["card"] == card and p["do"] in ("snooze", "back") and p["id"] not in taken]

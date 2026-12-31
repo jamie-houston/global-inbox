@@ -65,6 +65,12 @@ function when(iso) {
     : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** When a thing was asked, on its card: date and time. */
+function stamp(iso) {
+  const d = new Date(iso);
+  return iso ? `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "";
+}
+
 function ago(iso) {
   const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
   return s < 120 ? `${s} seconds ago` : s < 7200 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} hours ago` : `${Math.round(s / 86400)} days ago`;
@@ -357,7 +363,7 @@ function takeBack(h) {
 
 /** A card that turned private since isn't named any more. */
 const nameNow = (id, name) => (data.cards.find((c) => c.id === id)?.private ? "A private card" : name);
-const SAID_DID = { answer: (w) => `You answered “${w}”`, discuss: (w) => `You asked “${w}”`, snooze: (w) => `You put it off: ${SNOOZES.find(([v]) => v === w)?.[1]}` };
+const SAID_DID = { answer: (w) => `You answered “${w}”`, discuss: (w) => `You wrote “${w}”`, snooze: (w) => `You put it off: ${SNOOZES.find(([v]) => v === w)?.[1]}` };
 /** What can still be taken back, else what wasn't saved. */
 function strip() {
   const out = el("div", undefined, "held"), h = held.findLast((x) => !x.sent && x.what !== "back");
@@ -536,11 +542,10 @@ function dropPlans() {
 }
 
 /** A box and its button, which waits for words. */
-function wordsRow(key, hint, label, press, main, second = null) {
-  const made = (words, go, main) => button(words, () => go((drafts[key] ?? "").trim()), main ? "main" : "");
-  const all = [made(label, press, main), ...(second ? [made(...second)] : [])];
-  const check = () => { for (const b of all) b.disabled = !(drafts[key] ?? "").trim(); };
-  const out = put(el("div", undefined, "send"), box(key, hint, check), ...all);
+function wordsRow(key, hint, label, press, main) {
+  const made = button(label, () => press((drafts[key] ?? "").trim()), main ? "main" : "");
+  const check = () => { made.disabled = !(drafts[key] ?? "").trim(); };
+  const out = put(el("div", undefined, "send"), box(key, hint, check), made);
   check();
   return out;
 }
@@ -671,7 +676,7 @@ function drawChat() {
 // --- cards -------------------------------------------------------------------
 
 function byLine(c, project) {
-  return put(el("div", undefined, "by"), el("b", project), c.from ? el("span", c.from) : null, c.at ? el("span", when(c.at)) : null, c.private ? el("span", "private") : null);
+  return put(el("div", undefined, "by"), el("b", project), c.from ? el("span", c.from) : null, c.at ? el("span", stamp(c.at)) : null, c.private ? el("span", "private") : null);
 }
 
 const projectOf = (c) => c.project || (c.private ? "Private" : "No project");
@@ -750,11 +755,11 @@ function cardButtons(c, key, before = (press) => press()) {
   const all = shownOf(c), at = all.findIndex((b) => b.box), beside = at < 0 ? null : all[at + 1];
   const best = (b, i) => { const out = button(b.label, unless([key], () => send(c, b.value)), b.main ? "main" : ""); if (c.recommended === i) out.append(el("span", "recommended", "rec")); return out; };
   const answers = all.filter((b) => b.id === "answer").map(best), rest = all.slice(at + 2), off = rest.find((b) => b.ask), fold = `snooze:${c.id}`;
-  const said = (words) => send(c, beside.id === "change" ? `Change: ${words}` : words, "answer", [key]);
+  const said = (words) => (beside.id === "feedback" ? send(c, words, "discuss", [key]) : send(c, beside.id === "change" ? `Change: ${words}` : words, "answer", [key]));
   const back = all.find((b) => b.id === "back"); // of a card that is put off, its one button
   if (back) return { answers: put(el("div", undefined, "btns"), button(back.label, () => send(c, "", "back"), "main")), words: null, foot: [] };
   return { answers: answers.length ? put(el("div", undefined, "btns"), ...answers) : null,
-    words: beside ? wordsRow(key, all[at].box, beside.label, (words) => before(() => said(words)), beside.main) : null,
+    words: beside ? put(el("div"), wordsRow(key, all[at].box, beside.label, (words) => before(() => said(words)), beside.main), ...(beside.next ? [el("p", beside.next, "st next")] : [])) : null,
     foot: rest.length ? [put(el("div", undefined, "foot"), ...rest.map((b) => link(b.label, b.ask ? toggle(fold) : () => send(c, (drafts[key] ?? "").trim(), b.id, [key]), "quiet"))),
       off && open.has(fold) ? choicesRow(off.ask.map(([words, value]) => [value, words]), (when) => unless([key], () => send(c, when, "snooze"))()) : null].filter(Boolean) : [] };
 }
@@ -808,29 +813,35 @@ function planNodes(c) {
   const key = `w:${c.id}`, text = plans[c.id], may = mayPress(c), out = [c.title ? el("h3", `Plan: ${c.title}`) : linked(el("h3"), headline(c.text))];
   if (c.title) out.push(linked(el("p", undefined, "words"), c.text));
   // which plan this is: its key never changes, and names its project
-  out.push(el("p", [c.id, c.at && new Date(c.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })].filter(Boolean).join(" · "), "st"));
+  out.push(el("p", c.id, "st")); // when it was asked stands in the line above
   if (c.summary.length) out.push(put(el("ul"), ...c.summary.map((s) => linked(el("li"), s))));
   const talk = thread(c);
   if (talk) out.push(talk);
-  const beside = () => Object.entries(marks[c.id] ?? {}).filter(([, m]) => m === "Change" || m === "Ask").map(([i]) => `v:${c.id}:${i}`); // the parts' boxes in sight
-  const { words: change, foot } = cardButtons(c, key, (press) => unless(beside(), press)());
+  // the notes at the parts go with either button, so both are worked out at the press: typing draws nothing
+  const noted = () => Object.entries(marks[c.id] ?? {}).filter(([, m]) => m && m !== "OK").map(([i]) => `v:${c.id}:${i}`);
+  const reply = (form) => planReply(form, (i) => (noted().includes(`v:${c.id}:${i}`) ? drafts[`v:${c.id}:${i}`] : ""), (i) => picks[c.id]?.[i], drafts[key] ?? "");
+  const all = shownOf(c), there = all.find((b) => b.id === "approve"), back = all.find((b) => b.id === "feedback");
+  const goes = (form, which) => () => {
+    const words = reply(form)[which];
+    if (!words) return say("Type something first.", true);
+    send(c, words, which === "feedback" ? "discuss" : "answer", [key, ...noted()]);
+  };
+  const { words: change, foot } = cardButtons(c, key, (press) => unless(noted(), press)()); // only the page for this Mac keeps this row: its Change takes no notes
+  const boxed = () => (back ? box(key, all.find((b) => b.box).box) : change); // above the two buttons; the page for this Mac keeps its own row
+  const bar = (form) => { const r = reply(form); return approveBar(r.words, r.label, goes(form, "approve"), back ? [back.label, goes(form, "feedback")] : null, r.notes, c.title, [there?.next, back?.next]); };
   if (!c.plan) return [...out, el("p", `Read this one ${ON_MAC}.`, "st wait"), change, ...foot];
   if (text === undefined) return [...out, el("p", "Loading the plan…", "st"), change, ...foot];
   if (text === null) return [...out, el("p", "Can't fetch the plan's text now.", "st wait"), link("Try again", () => { delete plans[c.id]; draw(); }), change, ...foot];
   const form = inParts(text);
-  if (!form) return [...out, markdown(text), change, may ? approveBar("Read it to the end, then approve", "Approve", unless([key], () => send(c, "Approved", "answer", [key])), null, false, [], c.title) : null, ...foot].filter(Boolean);
+  if (!form) return [...out, markdown(text), may ? boxed() : change, may ? bar(null) : null, ...foot].filter(Boolean);
 
   const mine = (marks[c.id] ??= {}), chosen = (picks[c.id] ??= {}), note = (i) => `v:${c.id}:${i}`;
   out.push(el("h4", "What is in it"));
   form.parts.forEach(([name, body], i) => {
-    const fold = `part:${c.id}:${i}`, shown = open.has(fold);
+    const fold = `part:${c.id}:${i}`, shown = open.has(fold), noted = mine[i] && mine[i] !== "OK"; // "Change" and "Ask": marks of before
     const part = put(el("div", undefined, "part"), put(button(undefined, toggle(fold), "head"), el("span", i + 1, "st"), el("span", `${name} ${shown ? "▴" : "▾"}`)));
-    const three = el("div", undefined, "three");
-    for (const word of ["OK", "Change", "Ask"]) {
-      three.append(button(word, () => { mine[i] = mine[i] === word ? undefined : word; draw(); }, mine[i] === word ? "on" : ""));
-    }
-    if (may) part.append(three);
-    if (mine[i] === "Change" || mine[i] === "Ask") part.append(box(note(i), mine[i] === "Ask" ? "What do you want to know?" : "What should be different?"));
+    if (may) part.append(link(noted ? "− note" : "+ note", () => { mine[i] = noted ? undefined : "Note"; draw(); }));
+    if (noted) part.append(box(note(i), "A change or a question about this part"));
     if (shown) part.append(put(el("div", undefined, "d"), markdown(body)));
     out.push(part);
   });
@@ -851,17 +862,15 @@ function planNodes(c) {
     if (open.has(fold)) out.push(markdown(form.rest));
   }
   if (!may) return [...out, ...foot];
-  const notes = form.parts.map((_, i) => note(i));
-  const reply = () => planReply(form, (i) => mine[i], (i) => drafts[note(i)], (i) => chosen[i]); // at the press: typing draws nothing
-  const goes = (which) => unless([key], () => (reply().missing ? say(reply().missing, true) : send(c, reply()[which], "answer", notes)));
-  const r = reply();
-  out.push(approveBar(r.words, r.label, goes("answer"), r.approve === undefined ? null : [r.approveLabel, goes("approve")], r.lead, r.notes, c.title));
-  return [...out, el("p", "Or change the plan as a whole:", "st"), change, ...foot];
+  return [...out, boxed(), bar(form), ...foot].filter(Boolean);
 }
 
-/** `lead`: the second button is the main one. */
-const approveBar = (words, label, press, yes, lead, notes = [], plan = null) => put(el("div", undefined, "bar"), put(el("span", words), ...[plan && `Plan: ${plan}`, ...notes].filter(Boolean).map((n) => el("small", n))),
-  button(label, press, lead ? "" : "main"), yes ? button(...yes, lead ? "main" : "") : null);
+/** Two buttons side by side, each with its line of what happens next. */
+const approveBar = (words, label, press, other, notes = [], plan = null, next = []) => {
+  const one = (b, i) => put(el("div", undefined, "one"), b, ...(next[i] ? [el("small", next[i])] : []));
+  return put(el("div", undefined, "bar"), put(el("span", words), ...[plan && `Plan: ${plan}`, ...notes].filter(Boolean).map((n) => el("small", n))),
+    one(button(label, press, "main"), 0), other ? one(button(...other), 1) : null);
+};
 
 function finNode(f) {
   const out = el("section", undefined, "card");
@@ -875,7 +884,7 @@ function finNode(f) {
   const [ask, no] = !LOCAL && f.buttons?.show || [], key = `fin:${f.id}`, on = f.thread ?? [];
   for (const m of on) out.append(bubble(m.you ? "You" : "Reply", m.text));
   if (!(f.pressed ?? []).some(going_)) out.append(...awaited(on, () => act(f.id, "not-right", on.at(-1).text)));
-  if (no) out.append(wordsRow(key, f.asks ? viewRules.RESULT_BOX : ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main, f.asks && ["Ask", (words) => act(f.id, "ask", words, key)]));
+  if (no) out.append(wordsRow(key, ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main));
   if (f.asks) out.append(...inside_(thingTalks("result", f.id)));
   for (const p of f.pressed ?? []) out.append(pressEntry(p));
   return out;
@@ -913,7 +922,7 @@ function pressedNode(p) {
   out.dataset.id = p.id;
   if (p.title) out.append(el("p", p.title));
   const [did, words] = p.do in PRESSED ? pressedWords(p) : p.do === "snooze" ? ["You put it off: ", SNOOZES.find(([value]) => value === p.text)?.[1] ?? p.text] : p.do === "back" ? ["You brought it back", ""]
-    : [p.do === "discuss" ? "You said: " : "You answered: ", p.text || (p.private ? "(private)" : "(no words)")];
+    : [p.do === "discuss" ? "You wrote: " : "You answered: ", p.text || (p.private ? "(private)" : "(no words)")];
   out.append(put(el("p", undefined, "words"), el("b", did), words));
   out.append(p.state === "waiting" ? el("p", waits(), "st wait") : p.state === "taken" ? el("p", "The Mac has it.", "st") : el("p", notUsed(p), "st no"));
   return out;
@@ -1975,7 +1984,12 @@ function newest(key, list, older) {
 
 /** One thing on the page: its words, when it was at the right, and what goes under. */
 function entry(fresh, words, at, ...under) {
-  const out = put(el("div", undefined, "entry"), put(el("div", undefined, "l"), words, el("span", fresh ? `new · ${when(at)}` : when(at), fresh ? "when new" : "when")),
+  return toldEntry(fresh, words, when(at), ...under);
+}
+
+/** `told`: when, already in words. */
+function toldEntry(fresh, words, told, ...under) {
+  const out = put(el("div", undefined, "entry"), put(el("div", undefined, "l"), words, el("span", fresh ? `new · ${told}` : told, fresh ? "when new" : "when")),
     ...under);
   if (fresh) out.dataset.fresh = "1";
   return out;
@@ -2069,7 +2083,7 @@ function topicView(t) {
   if (notes.length || came.length) out.push(sect(`came:${t.id}`, "What came out", 0), ...notes.map(noteNode));
   if (came.length) {
     const word = { step: "✓ Step done: ", you: "You: ", reply: "Reply: " };
-    const rows = came.map((x) => ({ fresh: x.fresh, node: entry(x.fresh, linked(el("span"), `${word[x.kind] ?? ""}${x.text}`), x.at,
+    const rows = came.map((x) => ({ fresh: x.fresh, node: toldEntry(x.fresh, linked(el("span"), `${word[x.kind] ?? ""}${x.text}`), stamp(x.at),
       x.left && !NOTHING_LEFT.test(x.left) ? el("p", `Left: ${x.left}`, "st") : null, ...(x.thread ?? []).map((m) => bubble(m.you ? "You" : "Reply", m.text))) }));
     out.push(fixed(`came-list:${t.id}`, [came, page.older_came, open.has(`all-came:${t.id}`), came.map((x) => when(x.at))],
       () => put(el("div"), ...newest(`all-came:${t.id}`, rows, page.older_came))));

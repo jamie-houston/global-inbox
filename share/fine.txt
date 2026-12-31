@@ -37,18 +37,18 @@ skills/project/bin/launch | mattpocock-skills@claude-plugins-official | a public
 skills/project/bin/launch | commit-commands@anthropic-plugin-directory | a public plugin of Claude Code
 share/fine.txt | https://github.com/jamie-houston/global-inbox.git | the line above, in this list
 share/install.py | ~/src | the same
-docs/pictures/overview-cards.png | 49bcda72e700 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-cards.png | b9828dd95053 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-column.png | 34aa3a2b5d6e | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-done.png | 9b21aa63a918 | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-messages.png | 4a4ac439eb0d | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-pick.png | c64b44930917 | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-plan.png | 01283fdaaac4 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-messages.png | 8d07f2a899b1 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-pick.png | 3080aa1a36c4 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-plan.png | 1af298d44137 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-project.png | 021e972199fd | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-projects.png | 9e2b1d4ae6de | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-projects.png | 853fd5a8455b | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-rail.png | 171a500abe26 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-sessions.png | 71ab05269d84 | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-search.png | 19331c1017a2 | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-topic.png | 0ac80deb4321 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-search.png | f74f67418b1d | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-topic.png | d80eb9867c0c | looked at: Overview with made-up projects (tests/pictures.mjs)
 tools/check-private.py | 1::2 | every second one of a list, in Python
 hermes/answer-question.py | Home Assistant | a home automation program
 hermes/answer-question.py | Telegram | a chat service
@@ -142,19 +142,19 @@ docs/screens.md | https://github.com/sachin-philip/herdr-agent-ask | the public 
 docs/pictures/how-it-fits.svg | http://www.w3.org/2000/svg | the name of the picture format
 skills/project/bin/test_launch.py | ~/Documents/{launch.vault_name( | the folder of the rule, in a test
 docs/pictures/home-dashboard.png | 3648f26c5e19 | looked at: made-up projects, tasks and mail
-docs/pictures/home-mail.png | 0dd038b896ff | looked at: made-up projects, tasks and mail
+docs/pictures/home-mail.png | 0950635b6f98 | looked at: made-up projects, tasks and mail
 docs/pictures/home-one-person.png | 8d5e62092191 | looked at: made-up projects, tasks and mail
-docs/pictures/home-projects.png | 09817222deb7 | looked at: made-up projects, tasks and mail
-docs/pictures/home-tasks.png | dd359639b753 | looked at: made-up projects, tasks and mail
-docs/pictures/home-views.png | 89008e81a77f | looked at: made-up projects, tasks and mail
+docs/pictures/home-projects.png | bf518a63f46e | looked at: made-up projects, tasks and mail
+docs/pictures/home-tasks.png | 3a1d102a429d | looked at: made-up projects, tasks and mail
+docs/pictures/home-views.png | 0135ed36512f | looked at: made-up projects, tasks and mail
 docs/pictures/phone-all.png | a094e7260302 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-messages.png | c1d35e9e28b9 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-plan.png | f93556b09d4f | looked at: made-up projects, tasks and mail
+docs/pictures/phone-messages.png | d18c0079fbb5 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-plan.png | 00226cffec65 | looked at: made-up projects, tasks and mail
 docs/pictures/phone-project.png | 711a8faa830a | looked at: made-up projects, tasks and mail
 docs/pictures/phone-projects.png | 10236b68ee84 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-question.png | e2a56882af33 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-question.png | 07735f28ee40 | looked at: made-up projects, tasks and mail
 docs/pictures/phone-tasks.png | e2d401a5d28c | looked at: made-up projects, tasks and mail
-docs/pictures/phone-topic.png | 1d673457bfa2 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-topic.png | 6e6e1aac3a04 | looked at: made-up projects, tasks and mail
 bin/ask-video | https://generativelanguage.googleapis.com/v1beta/models/{MODEL} | the service's public address, which the code calls or reads
 bin/ask-video | https://www.youtube.com/watch?v=… | the service's public address, which the code calls or reads
 bin/ask-video | https://youtu.be/… | the service's public address, which the code calls or reads

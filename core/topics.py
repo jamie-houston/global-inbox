@@ -549,7 +549,7 @@ def handed_waits(t, m):
     return not m["over"] and max(t["begun"], t["finished"] or 0, t["reopened"], t["put_off"]) <= m["at"]
 
 
-ROOM_LOOKS, OWED = "It is being looked at, as there was room", "A reply to you is owed"  # In progress with no session of its own at work
+ROOM_LOOKS, OWED = "It is being looked at, as there was room", "With its session: a reply to you is owed"  # In progress with no session of its own at work
 
 
 def stands(t, now, today_met):
@@ -793,7 +793,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
     for c in card_lines.values():
         if c["end"]:
             continue
-        owed = said.owed(threads.get(c["key"]), now)
+        owed = said.owed(threads.get(c["key"]), now, c["at"])
         card = {**c, "owed": owed, "needs": c["until"] <= now and not owed}
         name = c.get("topic") or link.get(c.get("todo"))
         if name in topics:

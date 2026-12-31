@@ -24,7 +24,7 @@ const BOARD = "needs-me.board"; // shared: the last task list read, so a tab ope
 /** The live copies by their mod: Overview, and Details beside it (view-details). Herdr runs all panels in one place, so each sees what the other has read
  *  and is sending; it ends with the window. What is typed and marked is kept apart, under `lib.TYPED`. */
 const copies = () => (globalThis.overviewCopies ??= new Map());
-const BESIDE = { send: "answer", change: "change", "not-right": "not-right" }; // what the button beside a card's box does
+const BESIDE = { send: "answer", feedback: "discuss", "not-right": "not-right" }; // what the button beside a card's box does
 const DOT = { green: "ansi2", red: "ansi1", yellow: "ansi3", grey: "dim" };
 
 export default class NeedsMe extends View {
@@ -60,6 +60,7 @@ export default class NeedsMe extends View {
     this.sessions = null; // Herdr's live list: {stopped, labelled}
     this.keptOpen = {}; // with buttons at the left: button -> what was open under it, {pick} or {topic, key}
     this.moreCard = null; // the task card whose "More" is open
+    this.rowMore = new Set(); // the cards in the list whose "More" is unfolded
     this.thread = null; // `gi show` for the picked task
     this.error = null; // why the last refresh failed, in gi's words
     this.notice = null; // why the last button failed
@@ -488,14 +489,13 @@ export default class NeedsMe extends View {
   boxFor(id) {
     if (this.inputs.has(id)) return;
     const c = lib.card(this.data, id, null), ask = lib.askBox(id);
-    if (lib.asksHere(c)) return this.box(ask, "Ask about this task", (cx) => { if (this.inputs.get(ask).value().trim()) this.press("discuss", cx); });
+    if (lib.asksHere(c)) return this.box(ask, "A change or a question about this task", (cx) => { if (this.inputs.get(ask).value().trim()) this.press("discuss", cx); });
     if (c?.asked && !c.words) return this.sayBox(c.asked);
     if (!c?.words) return;
     const input = InputState.new({ placeholder: c.words.placeholder });
     if (this.savedWords[id]) input.set_value(this.savedWords[id]); // what was half typed when the user left
-    // Enter on an empty box sends nothing: Ask without words takes its button
+    // Enter on an empty box sends nothing
     input.on("submit", (_e, cx) => {
-      if (c.asked) return this.busy.has(this.keyOf(c)) ? undefined : this.topics.sayBeside(c.asked, input, cx); // Ask changes nothing, "Not right" does
       if (c.words.id === "send" || input.value().trim()) this.press(BESIDE[c.words.id], cx); // as the button beside it
     });
     input.on("change", () => this.save()); // kept as it is typed, so closing the tab loses none of it
@@ -1202,14 +1202,12 @@ export default class NeedsMe extends View {
     if (!c) return;
     const key = this.keyOf(c), here = () => this.pick === c.pick; // the user may be on another card when this one's command ends
     if (this.busy.has(key) || this.holds.has(key) || this.sentThere(c)) return;
-    if (action === "not-right" && c.asked && this.topics.onItsWay(c.asked)) return; // these words are being asked
     this.looked(cx); // Enter in a box too
     if (c.board && action !== "done" && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
     const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(action === "discuss" && c.taskCard ? lib.askBox(c.pick) : c.pick);
-    const words = value ?? input?.value();
+    const words = value ?? (action === "discuss" && !c.taskCard ? this.plans.feedback(c) : undefined) ?? input?.value(); // a plan's notes go with its box
     const args = lib.command(action, c, words);
     if (!args) { this.notice = action === "wait" ? lib.WAIT_BAD : "Type something first."; cx.notify(); return; }
-    if (action === "change" && c.record && this.plans.typed(c.pick)) { this.notice = lib.SEND_FIRST; cx.notify(); return; } // the parts' words would be left behind
     const typed = input?.value();
     const bad = (why) => { this.notice = here() ? lib.plain(why) : `“${lib.clip(c.title, 60)}”: ${lib.plain(why, false)}`; };
     const send = (cx) => {
@@ -1226,7 +1224,7 @@ export default class NeedsMe extends View {
         if (r.code !== 0) bad((r.stderr || r.stdout).trim() || `${c.tool} ${args[0]} exited ${r.code}`);
         // tasks share the boxes for a date. A button that sends no words leaves what was typed for Discuss
         else if (input && input.value() === typed && (here() || input !== this.waitBox && input !== this.dueBox) && !["pause", "desk", "unattended"].includes(action)) input.set_value("");
-        if (r.code === 0 && c.record && (action === "answer" || action === "change")) { this.plans.forget(c.pick); this.save(); }
+        if (r.code === 0 && c.record && (action === "answer" || action === "discuss")) { this.plans.forget(c.pick); this.save(); }
         if (r.code === 0 && ["not-right", "pause", "desk", "unattended", "request"].includes(action)) this.told = { pick: c.pick, words: r.stdout.trim() };
         if (r.code === 0 && action === "snooze" && r.stdout.includes("this Mac only")) bad(r.stdout.trim()); // Hermes didn't take it
         if (r.code !== 0) this.closed.delete(ref);
@@ -1239,7 +1237,7 @@ export default class NeedsMe extends View {
     });
     };
     // an answer is held back, as Done is; one that already waited (`given`) isn't held twice
-    if (!waited && ["answer", "approve", "change"].includes(action)) return this.hold(key, cx, send);
+    if (!waited && ["answer", "approve"].includes(action)) return this.hold(key, cx, send);
     send(cx);
   }
 
@@ -1684,7 +1682,7 @@ export default class NeedsMe extends View {
     const t = theme();
     const head = h_flex().gap(8).items_center()
       .child(div().w(9).h(9).flex_none().rounded(c.sender.round ? 5 : 2).bg(t.muted))
-      .child(div().flex_1().min_w(0).text_size(this.big(12)).text_color(t.muted).child([c.sender.name, c.kind, c.project, c.when].filter(Boolean).join(" · ")));
+      .child(div().flex_1().min_w(0).text_size(this.big(12)).text_color(t.muted).child([c.sender.name, c.kind, c.project, c.stamp && !c.due ? "" : c.when, c.stamp].filter(Boolean).join(" · ")));
     side.child(head);
     const topic = lib.topicWith(this.topics.data, c.item, { task: c.task, message: c.pick.startsWith("m:s:") && c.pick.slice(4) });
     if (topic && topic.name !== this.topics.open) side.child(h_flex().child(this.button("card-topic", `Topic: ${lib.clip(topic.title, 60)} ›`, (cx) => this.topics.fromCard(topic, c, cx))));
@@ -1767,11 +1765,14 @@ export default class NeedsMe extends View {
       side.child(row);
     }
     const input = c.words ? this.inputs.get(c.pick) : null;
+    const two = input && c.record && this.planBar(c, "-end"); // a plan's two buttons stand together under its box
     if (input) {
       const row = h_flex().flex_wrap().gap(6).items_center().w_full()
         .child(div().flex_1().min_w(160).border(1).border_color(t.accent).rounded(6).px(8).py(2).child(Input.new(input)));
-      row.child(this.button(c.words.id, c.words.label, (cx) => this.press(BESIDE[c.words.id], cx), c.words.strong));
+      if (!two) row.child(this.button(c.words.id, c.words.label, (cx) => this.press(BESIDE[c.words.id], cx), c.words.strong));
       side.child(row);
+      if (two) side.child(two);
+      else if (c.words.next) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(c.words.next));
     }
     if (c.standard.length) {
       const row = h_flex().flex_wrap().gap(6);
@@ -1807,16 +1808,34 @@ export default class NeedsMe extends View {
       this.press(s.action, cx, s.action !== "discuss" ? "-" : undefined, given, false); // what is in the box is for Ask only
   }
 
-  /** A press on a button of a card in the list: what the same button of the opened card runs. "Read it", More and what asks something
-   *  first open the card there. */
+  /** A card's buttons as they stand now: with its "More" unfolded, those under it too. */
+  unfoldedCard(id, buttons) {
+    const more = buttons.find((b) => b.id === "more");
+    if (!more || !this.rowMore.has(id)) return buttons;
+    return [...buttons.filter((b) => b !== more), { ...more, label: "Less" }, ...more.under]; // Less stands where More stood: a second press there runs nothing
+  }
+
+  foldCard(id, cx) {
+    if (!this.rowMore.delete(id)) this.rowMore.add(id);
+    cx.notify();
+  }
+
+  /** A press on a button of a card in the list: what the same button of the opened card runs. "Read it", and what asks something
+   *  first, open the card there. */
   cardPress(id, b, cx) {
-    if (b.id === "read" || b.id === "more") return this.open(id, cx);
+    if (b.id === "more") return this.foldCard(id, cx);
+    if (b.id === "read") return this.open(id, cx);
     if (b.ask || b.words) { this.open(id, cx); this.snoozing = !!b.ask; return cx.notify(); }
     const c = lib.card(this.data, id, null), a = c && lib.onOpened(c, b);
     if (!a) return;
     if (a.action === "done" && (c.board || c.taskCard)) return this.finish(c, cx);
     if (c.tool === "gi" && a.value === "close") return this.finish(c, cx, "answer", "close");
     if ([...(c.answers ?? [])].includes(a)) return this.press(a.action, cx, a.value, c, false);
+    if (lib.ASKS.includes(a.action) || a.action === "discuss") { // its choices, or its box, are on the opened card
+      this.open(id, cx);
+      [this.moreCard, this.changing] = [id, lib.ASKS.includes(a.action) ? a.action : null];
+      return cx.notify();
+    }
     this.does(c, a, cx, c);
   }
 
@@ -1855,7 +1874,7 @@ export default class NeedsMe extends View {
     const buttons = this.busy.has(thing.key) ? [words("Working…")]
       : this.holds.has(thing.key) ? [this.cardButton(r.id, "undo", "Undo (sending in a moment)", (cx) => this.unhold(thing.key, cx), true)]
       : closing ? [this.cardButton(r.id, "undo", "Undo (closing in a moment)", (cx) => this.undoDone(thing, cx), true)]
-      : thing.buttons.map((b) => this.cardButton(r.id, b.id === "answer" ? `answer:${b.value}` : b.id, b.label, (cx) => this.cardPress(r.id, b, cx), b.main));
+      : this.unfoldedCard(r.id, thing.buttons).map((b) => this.cardButton(r.id, b.id === "answer" ? `answer:${b.value}` : b.id, b.label, (cx) => this.cardPress(r.id, b, cx), b.main));
     return this.bigCard({ head: `row-${r.id}`, dot: this.dot(r.dot), title: thing.title ?? r.title, about: thing.title && thing.about, line: r.sub, side: r.note ?? r.right, on,
       whole: !!thing.title, open, buttons });
   }

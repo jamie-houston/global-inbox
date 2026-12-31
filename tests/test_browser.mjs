@@ -5,7 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
-import { browser, goesWithMe, myTurn, patternOf } from "./browser.mjs";
+import { answered, browser, goesWithMe, myTurn, patternOf } from "./browser.mjs";
 
 test("the browser is the newest headless shell, never Jordy's Chrome", (t) => {
   const caches = mkdtempSync(`${tmpdir()}/browsers-`);
@@ -54,4 +54,9 @@ test("only a temporary folder of the run's own can go with it", (t) => {
   t.after(() => { rmSync(link); rmSync(folder, { recursive: true }); });
   mkdirSync(`${folder}/in-abc123`);
   for (const wrong of ["", undefined, ".", "/", "/tmp", tmpdir(), `${folder}/`, `${folder}/in-abc123`, link, `${tmpdir()}/none-abc123`]) assert.throws(() => patternOf(wrong), `${wrong}`); // not `goesWithMe`: with its check broken, it would do it
+});
+
+test("a browser that never answers is given up on, with a word about where it can't run", async () => {
+  assert.equal(await answered(Promise.resolve(7), "Runtime.enable", 50), 7);
+  await assert.rejects(answered(new Promise(() => {}), "Runtime.enable", 50), /no answer to Runtime\.enable in 0\.05 s.*practice/);
 });

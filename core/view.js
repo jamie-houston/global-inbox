@@ -502,7 +502,6 @@
   // Run now, Pause, Turn on again: what a job's `press` allows, decided on Hermes. Pause asks once more.
   const JOB_BUTTONS = [["run", "Run now"], ["pause", "Pause"], ["resume", "Turn on again"]];
   const jobButtons = (j) => JOB_BUTTONS.filter(([what]) => j.press?.includes(what));
-  const RESULT_BOX = "Ask, or say what isn't right"; // the one box of a result that has both buttons
   const JOB_SURE = { ask: "Pause it? It won't run by itself until you turn it on again.", yes: "Yes, pause", no: "Keep it on" };
 
   /** What an opened job says: [[name, words]], without the ones with nothing to say. */
@@ -601,5 +600,5 @@
     return out;
   }
 
-  globalThis.viewRules = { linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, RESULT_BOX, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

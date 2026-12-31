@@ -49,3 +49,11 @@ export function goesWithMe(folder) {
   beside.unref();
   beside.stdin.unref();
 }
+
+/** `reply`, or an error after `ms`: inside the locked practice Chrome starts and lets itself be asked, but its page process never answers. */
+export function answered(reply, what, ms = 60000) {
+  let late;
+  return Promise.race([reply, new Promise((_, no) => (late = setTimeout(no, ms,
+    new Error(`the browser gave no answer to ${what} in ${ms / 1000} s. It can't run inside the locked practice: run \`node --test tests/page_check.mjs\` outside it`))))])
+    .finally(() => clearTimeout(late));
+}

@@ -106,7 +106,7 @@ class Desk(unittest.TestCase):
         self.desk(role="boss")
         self.assertIn("saved, for Overview", self.ts("report", "The gate is painted.").stdout)
         self.assertEqual(self.typed(), [])
-        for args in (["review"], ["main"], ["handover"], ["release"], ["not-right", "x", "y"]):
+        for args in (["review"], ["main"], ["handover"], ["release"]):
             self.assertIn("isn't the front desk's", self.ts(*args).stderr)
 
 

@@ -32,7 +32,7 @@ const both = (p, what) => { const text = p.text(); assert.ok(text.includes(YOU),
 async function press(p, label, ...ids) {
   const all = [], walk = (n) => { if (n?.click && n.id_) all.push(n); for (const k of n?.kids ?? []) walk(k); };
   walk(p.view.render(p.cx));
-  const b = all.find((n) => ids.includes(n.id_)) ?? all.find((n) => /^((topic|s|a)-|(change|send|not-right)$)/.test(n.id_) && words(n) === label);
+  const b = all.find((n) => ids.includes(n.id_)) ?? all.find((n) => /^((topic|s|a)-|(change|send|feedback|not-right)$)/.test(n.id_) && words(n) === label);
   assert.ok(b, `no ${label}: ${all.map((n) => n.id_)}`);
   p.view.movedAt = 0;
   b.click({ click_count: 1 }, p.cx);
@@ -72,10 +72,10 @@ test("every button of a plan, a question, a thing to try, a message and a result
     p.view.open(pick, p.cx);
     await p.settle();
     if (b.id !== "answer" && b.id !== "approve") p.view.inputs.get(pick)?.set_value(YOU);
-    await press(p, b.label, ...(b.id === "approve" ? ["plan-send-end"] : []));
+    await press(p, b.label, ...(b.id === "approve" ? ["plan-approve-end"] : b.id === "feedback" && c.ask === "plan" ? ["plan-feedback-end"] : []));
     if (b.ask) await press(p, "", "z-week");
     assert.ok(p.ran().length, `${what}: nothing ran`);
-    if (b.id !== "discuss" && b.id !== "not-right") { assert.ok(goes !== "here" || p.view.pick, what); continue; }
+    if (!["discuss", "feedback", "not-right"].includes(b.id)) { assert.ok(goes !== "here" || p.view.pick, what); continue; }
     assert.deepEqual([p.view.pick, p.view.topics.open], [pick, null], `${what}: it stays open`);
     Object.assign(kind === "card" ? card(p, c.id) : p.now.messages.finished[0], { thread: thread(), replied: true, waits: "" });
     await p.fresh();

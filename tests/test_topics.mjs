@@ -95,7 +95,7 @@ test("one topic: its steps ticked or not, and of each session a button or the wo
   assert.deepEqual(v.sessions.live.map((e) => [e.words, e.button, e.note]), [["working on “fix it” (impl)", "Go to session", ""], ["idle (impl)", null, "open in the Claude app"]]);
   assert.deepEqual(v.sessions.earlier.map((e) => [e.button, e.note]), [["Reopen session", ""], [null, "no longer saved"], [null, "its folder is gone"]]);
   assert.deepEqual(lib.topicView(topics, "broken-one").steps, []);
-  assert.deepEqual(lib.topicView(filled(topics)[0], "shipped").show.map((b) => b.label), ["OK", "Not right"]);
+  assert.deepEqual(lib.topicView(filled(topics)[0], "shipped").show.map((b) => b.label), ["OK", "Send feedback"]);
   assert.equal(lib.topicView(topics, "no-such"), null);
 });
 

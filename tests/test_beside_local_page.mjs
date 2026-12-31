@@ -21,7 +21,7 @@ test("what the phone's page asks for and sends, press by press", async () => {
   await p.settle();
   assert.deepEqual(p.take(), [["GET", "/plan/c2", {}, null]]);
   p.run("held.length = 0; pickedAt = 0");
-  await p.press("card('c2')", "Approve all");
+  await p.press("card('c2')", "Approve");
   p.run("release()");
   await p.settle();
   assert.deepEqual(p.take(), [post("/answer", { id: "c2", words: "Approved. Which colour? red", do: "answer" }), ["GET", "/waiting", {}, null]]);

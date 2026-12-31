@@ -144,6 +144,40 @@ class Asking(Base):
                 self.assertIn(own("only Jordy presses"), self.cmd("answer", key, "Send", ok=False))
         self.assertEqual(self.on_page(), [])
 
+    def test_feedback_on_the_card_asks_the_session_to_file_it_again_in_its_place(self):
+        key = self.file()
+        self.cmd("talk", key, "say it shorter")
+        told = self.sent[-1][1]
+        for words in ("say it shorter", "file it again", "takes this card's place", "task-session reply"):
+            self.assertIn(words, told)
+        self.assertNotIn("task-session answer", told)  # only the user presses its buttons
+        self.assertEqual(self.file("Which cake, then?"), key)
+        card, = [i for i in self.items() if i.get("ask") == "send"]
+        self.assertIn("Which cake, then?", card["text"])
+        self.assertEqual(self.on_page(), [])
+
+    def test_send_on_the_old_words_sends_nothing_once_the_card_was_filed_again(self):
+        """The Mac's screen names the very card it shows, as the phone does: between two looks its words may have changed."""
+        key = self.file()
+        old, = [i["version"] for i in self.items() if i.get("ask") == "send"]
+        self.cmd("talk", old, "say it shorter")
+        self.file("Which cake, then?")
+        for args in (("answer", old, "Send"), ("talk", old, "and add plums")):
+            self.assertIn("changed since it was shown", self.cmd(*args, ok=False))
+        self.assertEqual(self.on_page(), [])
+        new, = [i["version"] for i in self.items() if i.get("ask") == "send"]
+        self.assertNotEqual(new, old)
+        self.cmd("answer", new, "Send")
+        self.assertEqual([q["text"] for q in self.on_page()], ["Which cake, then?"])
+        self.assertTrue(key)
+
+    def test_another_sessions_card_never_takes_the_place_of_one_with_feedback(self):
+        key = self.file()
+        self.cmd("talk", key, "say it shorter")
+        self.open(OTHER)
+        self.assertNotEqual(self.file("Which paint?", by=OTHER), key)
+        self.assertEqual(len([i for i in self.items() if i.get("ask") == "send"]), 2)
+
     def test_only_the_word_send_sends(self):
         for words in ("send it", "yes", "Change: Send", "Don't ask", "Approved"):
             self.cmd("answer", self.file(), words)

@@ -485,7 +485,7 @@
      "about": "What it is",
      "description": "",
      "state": "planned",
-     "line": "Starts by itself when there is room \u00b7 handed over today",
+     "line": "Starts by itself when there is room · handed over today",
      "since": null,
      "private": true,
      "for": null,
@@ -563,7 +563,7 @@
      "about": "What it is",
      "description": "",
      "state": "blocked",
-     "line": "It hangs in there \u00b7 waits for Shed",
+     "line": "It hangs in there · waits for Shed",
      "since": null,
      "private": true,
      "for": null,
@@ -580,7 +580,7 @@
      "decided": [],
      "page": {
       "next": "No plan yet",
-      "waits": "It hangs in there \u00b7 waits for Shed",
+      "waits": "It hangs in there · waits for Shed",
       "answers": [],
       "came": [],
       "talk": [],
@@ -619,7 +619,7 @@
      "about": "What it is",
      "description": "",
      "state": "blocked",
-     "line": "The shop is shut \u00b7 until 2999-01-02",
+     "line": "The shop is shut · until 2999-01-02",
      "since": null,
      "private": true,
      "for": null,
@@ -636,7 +636,7 @@
      "decided": [],
      "page": {
       "next": "No plan yet",
-      "waits": "The shop is shut \u00b7 until 2999-01-02",
+      "waits": "The shop is shut · until 2999-01-02",
       "answers": [],
       "came": [],
       "talk": [],
@@ -1151,6 +1151,7 @@
     "at": "2026-12-26T04:00:50-06:00",
     "choices": [],
     "recommended": null,
+    "version": "c0ffee000001",
     "thread": [],
     "topic": "phone-page",
     "buttons": {
@@ -1225,6 +1226,7 @@
     "at": "2026-12-26T04:00:50-06:00",
     "choices": [],
     "recommended": null,
+    "version": "c0ffee000002",
     "thread": [],
     "looked": "the notes",
     "buttons": {
@@ -1295,6 +1297,7 @@
     "at": "2026-12-26T04:00:50-06:00",
     "choices": [],
     "recommended": null,
+    "version": "c0ffee000003",
     "thread": [
      {
       "who": "jordy",
@@ -1313,19 +1316,17 @@
      "show": [
       {
        "id": "approve",
-       "label": "Approve all",
-       "main": true
+       "label": "Approve",
+       "main": true,
+       "next": "A yes. The build starts. Notes you typed are built in."
       },
       {
        "box": "What should be different?"
       },
       {
-       "id": "change",
-       "label": "Change"
-      },
-      {
-       "id": "discuss",
-       "label": "Discuss"
+       "id": "feedback",
+       "label": "Send feedback",
+       "next": "Not a yes. Its session changes the plan or answers you, here on this card."
       },
       {
        "id": "off",

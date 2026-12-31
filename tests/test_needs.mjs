@@ -44,10 +44,10 @@ test("two cards at once: each runs its own command, the other keeps its buttons,
   p.click("a-c-Yes");
   p.click("row-c:t:t9101");
   const talked = p.hold("talk-task");
-  p.click("card-more");
+  p.view.inputs.get("ask:c:t:t9101").set_value("why");
   p.click("s-discuss");
   assert.match(p.text(), /Working…/);
-  assert.deepEqual(p.ran(), [["answer", "bandroom:colour", "grey"], ["answer", "bandroom:quote", "yes"], ["talk-task", "t9101", ""]]);
+  assert.deepEqual(p.ran(), [["answer", "bandroom:colour", "grey"], ["answer", "bandroom:quote", "yes"], ["talk-task", "t9101", "why"]]);
   p.answers.answer = { code: 1, stderr: "not saved" };
   answered();
   await new Promise((r) => setTimeout(r, 20));
@@ -273,15 +273,14 @@ test("each word on top says what it shows, and nothing on the screen says mix", 
   assert.doesNotMatch(p.text(), /\bmix/i);
 });
 
-test("Discuss with nothing typed sends on a question, a plan and a task", async () => {
+test("feedback with nothing typed sends nothing, on a question and on a task", async () => {
   const p = await tab("needs");
-  for (const id of ["q:bandroom:colour", "q:global-inbox:plan-49", "t:t9101"]) {
+  for (const [id, button] of [["q:bandroom:colour", "feedback"], ["t:t9101", "s-discuss"]]) {
     p.click(`row-c:${id}`);
-    if (id === "t:t9101") p.click("card-more"); // A task's card keeps Discuss behind More
-    p.click("s-discuss");
+    p.click(button);
     await p.settle();
   }
-  assert.deepEqual(p.ran(), [["talk", "bandroom:colour", ""], ["talk", "global-inbox:plan-49", ""], ["talk-task", "t9101", ""]]);
+  assert.deepEqual(p.ran(), []);
 });
 
 test("a plan shows all its points", async () => {
@@ -309,6 +308,7 @@ test("a task's card starts it with Claude, or only marks it, from Needs you and 
   p.click("row-b:t1002");
   for (const id of ["s-start", "s-alone", "s-discuss"]) {
     p.view.waitBox.set_value("2027-01-0"); // the date being typed is no word for a session
+    if (id === "s-discuss") p.view.inputs.get("ask:b:t1002").set_value("why");
     p.click(id);
     await p.settle();
   }
@@ -316,7 +316,7 @@ test("a task's card starts it with Claude, or only marks it, from Needs you and 
   p.click("z-day");
   await p.settle();
   assert.deepEqual(p.ran(), [["open", "t9101"], ["doing", "t9101"], ["continue", "t9103"],
-    ["open", "t1002"], ["doing", "t1002"], ["talk-task", "t1002", ""], ["snooze", "t:t1002", "day"]]);
+    ["open", "t1002"], ["doing", "t1002"], ["talk-task", "t1002", "why"], ["snooze", "t:t1002", "day"]]);
 });
 
 test("a task started under Needs you is shown so in Tasks at once", async () => {

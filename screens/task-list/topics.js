@@ -469,14 +469,15 @@ export class Topics {
     view.placed.push(`topic-${name}`);
     const t = theme(), open = (cx) => this.show(name, cx, key);
     const press = (b) => (cx) => {
-      if (b.id === "read" || b.id === "more") return open(cx);
-      if (b.ask || b.words) { open(cx); this.asking = name; return cx.notify(); }
+      if (b.id === "more") return view.foldCard(`topic:${name}`, cx);
+      if (b.id === "read") return open(cx);
+      if (b.ask || b.words) { open(cx); this.asking = name; if (found.buttons.more.includes(b)) this.more = name; return cx.notify(); }
       if (this.busy) return;
       this.working = name;
       this.run(lib.topicCommand(found, b), cx);
     };
     const buttons = this.busy && this.working === name ? [div().py(3).text_size(12).text_color(t.working).child("Working…")]
-      : lib.cardButtons(found.buttons).map((b) => view.cardButton(`topic:${name}`, b.id, b.label, press(b), b.main));
+      : view.unfoldedCard(`topic:${name}`, lib.cardButtons(found.buttons)).map((b) => view.cardButton(`topic:${name}`, b.id, b.label, press(b), b.main));
     return view.bigCard({ head: `topic-${name}`, dot: view.dot(dot), title, line, side, on, open, buttons });
   }
 
@@ -758,15 +759,7 @@ export class Topics {
     const [, kind, id] = name.match(/^on:([a-z]+):(.*)$/s), all = lib.thingTalks(this.data, kind, id), t = theme();
     for (const x of all.slice(0, THING_TALKS)) box.child(this.talkLine(h_flex().id(`on-${x.id}`), x, (cx) => this.view.follow({ name: `talk/${x.id}` }, cx)));
     if (all.length > THING_TALKS) box.child(div().px(10).text_size(12).text_color(t.dim).child(`${all.length - THING_TALKS} older: in Messages, or Search`));
-    if (!beside) return this.writeBox(box, name, "Ask");
-    if (this.onItsWay(name)) return box.child(div().px(10).text_size(12).text_color(t.working).child("On its way…"));
-    box.child(h_flex().px(10).child(this.view.button("thing-ask", "Ask", (cx) => this.sayBeside(name, beside, cx))));
-  }
-
-  /** Ask with the words of a box that stands there for more than Ask. It is emptied once they were taken. */
-  sayBeside(name, input, cx) {
-    const words = input.value().trim();
-    this.say(name, cx, words, () => { if (input.value().trim() === words) { input.set_value(""); this.view.save(); } });
+    if (!beside) this.writeBox(box, name, "Ask"); // a result's own box has Send feedback, and no Ask
   }
 
   /** Open a talk's own page; Back comes to where this was, with the line it was opened from in sight. */
@@ -1361,7 +1354,7 @@ export class Topics {
           .child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(a.about))
           .child(h_flex().gap(8).w_full().child(div().flex_1().min_w(0).text_size(this.view.big(13)).font_semibold().child(a.text))
             .child(div().flex_none().text_size(12).text_color(a.fresh ? t.accent : t.dim).child(a.fresh ? `new · ${a.when}` : a.when))
-            .child(this.view.button(`change-${a.id}`, "Change", (cx) => { this.changing = this.changing === a.id ? null : a.id; this.view.box(`change:${a.id}`, "Your answer now"); cx.notify(); }, this.changing === a.id))));
+            .child(this.view.button(`change-${a.id}`, "Change my answer", (cx) => { this.changing = this.changing === a.id ? null : a.id; this.view.box(`change:${a.id}`, "Your answer now"); cx.notify(); }, this.changing === a.id))));
         const input = this.changing === a.id && this.view.inputs.get(`change:${a.id}`);
         if (!input) continue;
         answers.child(div().px(10).w_full().min_w(0).text_size(12).text_color(t.muted).child("It undoes no work: what was done on the old answer stays."));

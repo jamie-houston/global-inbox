@@ -267,7 +267,7 @@ class Discuss(Presses):
         self.look()
         (to, words), = self.sent
         self.assertEqual(to, "desk")
-        for part in (own("Jordy says: Why red?"), "<question-data>\nRed?\n</question-data>", f'task-session reply {key} "', "do not answer it yourself"):
+        for part in (own("Jordy says: Why red?"), "<question-data>\nRed?\n</question-data>", f'task-session reply {key} "', "never answer yes, for them"):
             self.assertIn(part, words)
         self.assertEqual((self.became(name), self.answers(), list(self.page())), (("taken", None), [], ["Red?"]))
         self.look()

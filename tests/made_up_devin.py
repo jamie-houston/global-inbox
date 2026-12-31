@@ -72,7 +72,7 @@ def hears(text):
     if "answered:" in text:
         run("task-session", "report", "Painted it.", "--result", "The gate is painted.", "--left", "nothing")
         keep("assistant", "Done and reported.", finish_reason="stop")
-    elif "wants to discuss" in text:
+    elif "sent feedback on" in text and "task-session reply " in text:
         run("task-session", "reply", text.split("task-session reply ")[1].split(" ")[0], "Blue hides the dirt.")
     elif "pressed Start" in text:
         run("task-session", "topic", os.environ["GI_TOPIC"])

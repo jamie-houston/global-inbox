@@ -115,7 +115,7 @@ export function todays(data) {
 
 /** Cards the user discussed that wait for a session's reply: shown under the ones that need the user and not counted. `task-session` says which. */
 export const waitingForReply = (data, whose = ALL) => (data.cards?.items ?? []).filter((i) => i.waits_for_reply)
-  .map((i) => ({ ...cardLine(data, i), dot: "yellow", needs: false, what: "awaiting a reply" })).filter((l) => visible(l, whose));
+  .map((i) => ({ ...cardLine(data, i), dot: "yellow", needs: false, what: "with its session" })).filter((l) => visible(l, whose));
 
 /** One line from today's card. A family request says who asked. */
 function cardLine(data, i, today = localToday()) { // `today`: from who has many, as asking the clock is slow in Herdr
@@ -582,6 +582,12 @@ export function worker(status, now = Date.now(), mix = null, queue = []) {
   return { ...strip, text: `A split with Hermes was repaired ${when === "now" ? "just now" : `${when} ago`} · ${strip.text}` }; // in front: the end is cut off first
 }
 
+/** When a thing was asked, on its opened card: date and time. "" if it has none. */
+export function stampOf(iso) {
+  const t = Date.parse(iso);
+  return t > 0 ? `${new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "";
+}
+
 /** The time alone today, else with the day in front. */
 function clockOf(iso, now) {
   const then = new Date(iso), time = then.toTimeString().slice(0, 5);
@@ -650,7 +656,7 @@ export function card(data, pick, thread, now = Date.now()) {
     pick, tool: "gi", number: q?.number ?? null, task: t?.id ?? q?.task ?? null, closes: `gi:${t?.id ?? q?.task}`, ref: t?.attrs?.ref ?? null,
     sender: q ? { name: q.from?.name ?? "", round: round(q.from) } : { name: t.agent ?? "", round: false },
     title: q?.title ?? t.title, text: q?.text ?? "", kind: q ? kindWords(q.kind) : stateWords(t),
-    project: q?.project ?? t?.attrs?.project ?? "", when: q ? ago(q.asked, now) : "",
+    project: q?.project ?? t?.attrs?.project ?? "", when: q ? ago(q.asked, now) : "", stamp: stampOf(q?.asked),
     report: t?.report ?? "", proof: null, bullets: [], due: "",
     ...rowsOf(q?.buttons),
     stop: t?.state === "doing", closeTask: !!t && !q && t.state !== "doing",
@@ -669,11 +675,11 @@ export const BRING_BACK = "Bring it back"; // on a line of what was put off: a c
 /** The three rows of a card, from its `buttons`: {answers, words, standard}. */
 export function rowsOf(buttons) {
   const all = [...(buttons?.show ?? []), ...(buttons?.more ?? [])], at = all.findIndex((b) => "box" in b), beside = at < 0 ? null : all[at + 1];
-  const out = { answers: [], words: beside && { placeholder: all[at].box, id: beside.id, label: beside.label, strong: !!beside.main }, standard: [] };
+  const out = { answers: [], words: beside && { placeholder: all[at].box, id: beside.id, label: beside.label, strong: !!beside.main, ...(beside.next && { next: beside.next }) }, standard: [] };
   for (const b of all) {
     if (b === beside || "box" in b) continue;
     const action = ACTIONS[b.id] ?? b.id;
-    out[PLACES[b.id] ?? "answers"].push({ id: b.id === "answer" ? `c-${b.label}` : action, label: b.label, action, value: b.value, strong: !!b.main, ...(b.ask && { ask: b.ask }) });
+    out[PLACES[b.id] ?? "answers"].push({ id: b.id === "answer" ? `c-${b.label}` : action, label: b.label, action, value: b.value, strong: !!b.main, ...(b.ask && { ask: b.ask }), ...(b.next && { next: b.next }) });
   }
   return out;
 }
@@ -701,7 +707,7 @@ function todayCard(data, pick, now) {
   const c = {
     pick, tool: "task-session", item: i, number: null, task: i.task ?? null, key: i.key ?? null,
     sender: { name: ["question", "plan", "unanswered"].includes(i.kind) ? "session" : i.kind === "waits" ? "topic" : LIST, round: false }, message: i.message ?? null,
-    title: i.title, text: i.text ?? "", kind: KIND_CARD[i.kind] ?? i.kind, project: place(data, i.project ?? i.under).project, when: i.due ? `due ${i.due}` : "",
+    title: i.title, text: i.text ?? "", kind: KIND_CARD[i.kind] ?? i.kind, project: place(data, i.project ?? i.under).project, when: i.due ? `due ${i.due}` : "", stamp: stampOf(i.at),
     report: "", proof: null, bullets: i.summary ?? [], due: i.due ?? "", deadline: i.deadline ?? "", plan: i.file ?? "", looked: globalThis.viewRules.lookedAt(i),
     ...(task ? { answers: [], words: null, standard: [], rows: taskOf(i.buttons) } : rowsOf(i.buttons)),
     record: i.kind === "plan" && i.file ? i.record ?? null : null, // a plan's text is read by this (card-plan.js)
@@ -762,7 +768,7 @@ export function command(action, c, words) {
     }
   }
   const key = c.key, task = c.task, id = c.item?.id ?? `t:${task}`;
-  const shown = key && (c.record ?? key); // a plan's answer names the very version on the screen, so a yes never goes to a newer one
+  const shown = key && (c.item?.version ?? key); // the very card on the screen: a yes, a Send or feedback never goes to a newer one under the same key
   switch (action) {
     case "unblock": return c.item?.topic ? ["topic", "--", "unblock", c.item.topic] : null;
     case "snooze": return w ? ["snooze", id, w] : null; // `words` is the chosen time: hour, day, week or month
@@ -771,8 +777,7 @@ export function command(action, c, words) {
     // the card goes to the phone as any plan's: a plan that names people too, by its owner's own choice
     case "plan-card": return c.item?.note && c.item.under ? planCard(c.item.under, c.title, c.item.note, c.item.topic) : null;
     case "answer": return key && w ? ["answer", shown, w] : null;
-    case "change": return key && w ? ["answer", shown, `Change: ${w}`] : null;
-    case "discuss": return key ? ["talk", key, w] : task ? ["talk-task", task, w] : null; // words or none
+    case "discuss": return !w ? null : key ? ["talk", shown, w] : task ? ["talk-task", task, w] : null; // never empty
     case "pics": return key ? ["person", "pictures", key] : null;
     case "see": return key ? ["room-see", key] : null;
     case "go": return c.session ? ["resume", c.session.id] : task ? ["continue", task] : c.item?.asked_by ? ["resume", c.item.asked_by] : null;
@@ -828,7 +833,6 @@ export function sessionButton(spaces, id) {
 
 // --- a plan by its parts ---------------------------------------------------------------------------------
 
-export const SEND_FIRST = "You typed something: send it, or clear it first";
 const sigOf = (text) => { let h = 5381; for (let i = 0; i < text.length; i++) h = (Math.imul(h, 33) ^ text.charCodeAt(i)) >>> 0; return `${text.length}.${h}`; };
 
 /** `task-session plan --json`'s {plan, before} by its parts, each {name, body, key, sig, asBefore}; null: it isn't written in parts. */
@@ -850,8 +854,8 @@ export function planForm({ plan, before }) {
 /** A part's mark. An OK was for the words as they were: a changed part loses it. A Change or an Ask stays, with what was typed. */
 export const markOf = (state, part) => { const m = state?.parts[part.key]; return m && (m.sig === part.sig || m.mark !== "OK") ? m.mark : undefined; };
 export const chosenOf = (state, [question, options]) => Math.max(0, options.indexOf(state?.picks[question]));
-export const planReply = (form, state, words) => globalThis.planRules.planReply(form, (i) => markOf(state, form.parts[i]), words,
-  (i) => (form.choices[i][1].includes(state?.picks[form.choices[i][0]]) ? chosenOf(state, form.choices[i]) : undefined)); // nothing: not picked
+export const planReply = (form, state, words, whole) => globalThis.planRules.planReply(form, (i) => { const m = markOf(state, form.parts[i]); return m && m !== "OK" ? words(i) : ""; }, // "Change" and "Ask": marks of before
+  (i) => (form.choices[i][1].includes(state?.picks[form.choices[i][0]]) ? chosenOf(state, form.choices[i]) : undefined), whole); // nothing: not picked
 
 
 // The addresses in a card's words, to be pressed where they stand. The phone page's rule (core/page.js): data from a session, so https only,
@@ -1305,12 +1309,11 @@ function messageCard(data, pick, now) {
   const report = m.kind === "report" && (m.result || m.left);
   const inQueue = m.tool === "gi" && (data.queue ?? []).some((t) => t.id === m.task);
   const rows = rowsOf(m.buttons), asks = m.kind === "report" && m.tool === "task-session" && m.asks;
-  if (asks && rows.words) rows.words.placeholder = globalThis.viewRules.RESULT_BOX;
   return {
     pick, tool: m.tool, number: null, task: m.task ?? null, key: m.key ?? null, ref: null, item: null, message: m.message, ...(asks && { asked: onThing("result", m.message) }), session: m.session ?? null,
     chat: m.from.kind === "person" || report || m.about || m.text !== oneLine(m.text) ? { mine: m.from.kind === "person", who: m.from.kind === "person" ? "You" : nameOf(data, m.from), text: m.text, when: ago(m.at, now) } : null,
     sender: { name: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`, round: round(m.from) }, title: (report && m.result) || m.about || oneLine(m.text), text: report || m.about || m.text !== oneLine(m.text) ? m.text : "",
-    kind: m.kind, project: place(data, m.project).project, when: ago(m.at, now), report: "", proof: null, due: "", plan: "",
+    kind: m.kind, project: place(data, m.project).project, when: ago(m.at, now), stamp: stampOf(m.at), report: "", proof: null, due: "", plan: "",
     bullets: [report && m.left && `Left: ${m.left}`, m.says, m.session && `Session${m.session.title ? ` “${clip(m.session.title, 80)}”` : ""}: ${m.session.alive ? "still open" : "ended"}`].filter(Boolean),
     came: m.came ? { text: m.came.text, when: ago(m.came.at, now) } : null, ...rows,
     standard: [...rows.standard, ...(inQueue ? [{ id: "task", label: "Show its task", action: "show-task" }] : [])],
@@ -1715,7 +1718,7 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const answers = page.answers.map((a) => ({ id: a.id, about: clip(a.about, 200), text: a.text, when: when(a.at), fresh: fresh(a.at) }));
   const came = [...(t.notes ?? []).map((n) => ({ id: `note-${n}`, text: `Note: ${n}`, note: n, when: "", fresh: false })),
     ...page.came.map((x) => ({ id: x.id, text: x.kind === "step" ? `✓ Step done: ${x.text}` : x.kind === "you" ? `You: ${x.text}` : x.kind === "reply" ? `Reply: ${x.text}` : x.text,
-      left: x.left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(x.left) ? `Left: ${x.left}` : "", when: when(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put, thread: (x.thread ?? []).map((m) => ({ text: `${m.you ? "You" : "Reply"}: ${m.text}`, when: when(m.at), fresh: !m.you && fresh(m.at) })) }))];
+      left: x.left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(x.left) ? `Left: ${x.left}` : "", when: stampOf(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put, thread: (x.thread ?? []).map((m) => ({ text: `${m.you ? "You" : "Reply"}: ${m.text}`, when: when(m.at), fresh: !m.you && fresh(m.at) })) }))];
   const asks = t.cards.map((x) => fresh(x.at));
   const open = t.sessions.some((e) => ["works", "waits", "idle"].includes(e.state));
   const talk = (page.talk ?? []).map((x, i, all) => ({ ...talkRow(x, when), fresh: globalThis.viewRules.unread(x, since),
@@ -1802,19 +1805,19 @@ export function wholeWords(text, most) {
   return !!s && s.length <= most && !/[\p{Cc}\p{Bidi_Control}\u200b\u2028\u2029\ufeff]/u.test(s) && !s.includes("](");
 }
 
-/** A card's buttons, from the thing's `buttons`: those in sight, less a box and what stands beside it, then "More". Where a press would
+/** A card's buttons, from the thing's `buttons`: those in sight, less a box and what stands beside it, then "More" with what it unfolds, `under`. Where a press would
  *  be a yes to words that aren't in sight (`plan`, a small change, not `whole`): "Read it" and Put off only. */
 export function cardButtons(buttons, { plan = false, whole = true } = {}) {
   const show = buttons?.show ?? [], inSight = show.filter((b, n) => !("box" in b) && !(n && "box" in show[n - 1]));
   const yes = inSight.some((b) => b.id === "approve" || (b.id === "answer" && /^approve/i.test(b.value)));
   if (plan || yes || !whole) return [{ id: "read", label: READ }, ...inSight.filter((b) => b.id === "off")];
-  return [...inSight, ...(buttons?.more?.length ? [{ id: "more", label: CARD_MORE }] : [])];
+  return [...inSight, ...(buttons?.more?.length ? [{ id: "more", label: CARD_MORE, under: buttons.more.filter((b) => !("box" in b)) }] : [])];
 }
 
 /** What a card's button is on the opened card: the same answer or button there, by what it runs. */
 export function onOpened(c, b) {
-  const action = b.id === "doing" ? "alone" : ACTIONS[b.id] ?? b.id;
-  return [...(c.answers ?? []), ...(c.standard ?? []), ...(c.rows?.show ?? [])]
+  const action = b.id === "doing" ? "alone" : c.rows ? b.id : ACTIONS[b.id] ?? b.id; // on a task `off` is "Not on it"
+  return [...(c.answers ?? []), ...(c.standard ?? []), ...(c.rows?.show ?? []), ...(c.rows?.more ?? [])]
     .find((a) => (a.action === "request" ? a.value === b.id : a.action === action && (b.id !== "answer" || a.value === b.value)));
 }
 

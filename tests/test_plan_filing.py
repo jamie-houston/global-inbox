@@ -61,6 +61,59 @@ class Filing(Base):
         self.assertEqual((code, len(self.plans())), (0, 1), said)
 
 
+class Feedback(Base):
+    """Send feedback on a plan: it is never a yes, the session that wrote the card gets it, and a new version takes the card's place."""
+
+    def setUp(self):
+        super().setUp()
+        self.note_says(PARTS)
+        self.files()
+        self.card = next(q for q in ts.open_questions() if q["kind"] == "plan")
+        self.sent = []
+        ts.to_main = lambda message, focus=True: self.sent.append(message)
+
+    def plans(self):
+        return [q for q in ts.open_questions() if q["kind"] == "plan"]
+
+    def says(self, words):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ts.main(["talk", self.card["key"], words]), 0)
+
+    def test_it_is_never_a_yes_and_says_so_to_the_session(self):
+        self.says("Looks good, go")
+        self.assertEqual(len(self.plans()), 1)
+        self.assertEqual(len(self.sent), 1)
+        for words in ("It is not a yes", "A change", "A question", "task-session reply", "task-session ask"):
+            self.assertIn(words, self.sent[0])
+        self.assertFalse([m for m in ts.book().log() if m["kind"] == "answer"])
+
+    def test_filed_again_it_takes_the_open_cards_place_and_needs_the_user_again(self):
+        self.says("Make the box blue")
+        self.later(5)
+        self.note_says(PARTS.replace("\nx\n", "\nblue\n"))
+        self.files()
+        self.assertEqual([q["key"] for q in self.plans()], [self.card["key"]])
+        now = next(c for c in ts.all_cards().values() if not c["end"])
+        self.assertIn("blue", now["plan"])
+        self.assertFalse(ts.record_said.owed(ts.record_said.talk(ts.book().log(), ts.time.time()).get(now["key"]), ts.time.time(), now["at"]))
+
+
+class OnThisMacOnly(Base):
+    def test_filed_again_after_feedback_it_stays_on_this_mac(self):
+        """What feedback tells the session to run has no `--mac-only`: the new version keeps what the card had."""
+        self.note_says(PARTS)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ts.main(["ask", "proj", "Plan is ready", "--plan", "--summary", "one", "--file", "70-search", "--topic", "search", "--mac-only"]), 0)
+        ts.to_main = lambda message, focus=True: None
+        card = next(c for c in ts.all_cards().values() if not c["end"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ts.main(["talk", card["key"], "Make the box blue"]), 0)
+        self.later(5)
+        self.files()
+        now = next(c for c in ts.all_cards().values() if not c["end"])
+        self.assertEqual((now["key"], bool(now.get("mac"))), (card["key"], True))
+
+
 class OnPlan(Base):
     def test_the_session_that_files_a_plan_is_on_step_plan(self):
         self.begins(A, kind="deploy")

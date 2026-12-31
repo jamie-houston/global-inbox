@@ -67,17 +67,16 @@ test("a plan's marks and the words at them are one too", async () => {
   const p = await column();
   p.click(`row-${PLANNED}`);
   const d = await p.details();
-  d.click("mark-0-Change");
+  d.click("note-0");
   d.view.plans.box(PLANNED, 0).set_value("smaller");
   d.view.save();
-  d.click("mark-1-OK");
   await step(p);
   globalThis.fake.options = {};
   await step(p);
   p.click(`row-${PLANNED}`);
   await p.settle();
   assert.equal(p.view.plans.box(PLANNED, 0).value(), "smaller");
-  assert.equal(Object.keys(p.view.plans.marks[PLANNED].parts).length, 2);
+  assert.equal(Object.keys(p.view.plans.marks[PLANNED].parts).length, 1);
   p.view.plans.box(PLANNED, 0).set_value("smaller still");
   p.view.save();
   await step(d);
@@ -210,7 +209,7 @@ test("Details draws the card, then the next one pressed in its place; a tab that
   assert.deepEqual(globalThis.fake.commands.at(-1), ["tab.select", { id: "t5" }]);
   await step(d);
   assert.equal(d.view.pick, PLANNED);
-  assert.ok(d.find("plan-send"));
+  assert.ok(d.find("plan-approve"));
   globalThis.fake.spaces = [SPACES[0], { ...SPACES[1], tabs: [{ id: "t5" }] }];
   p.click(`row-${COLOUR}`);
   assert.deepEqual(globalThis.fake.commands.slice(-2), [["tab.new", { name: "Details", mod: "view-details" }], ["pane.close", { pane: "p5" }]]);
@@ -404,11 +403,12 @@ test("an issue's lines are read on the timer too, only while the tab is in front
   assert.equal(reads(), 1);
 });
 
-test("an opened plan says which one it is: its key and date", async () => {
+test("an opened plan says which one it is, and when it was asked", async () => {
   cards.items.find((i) => i.kind === "plan").at = "2030-03-04T12:00:00Z"; // the last test of the file
   const p = await column();
   p.click(`row-${PLANNED}`);
   const d = await p.details();
   await step(d);
-  assert.match(d.text(), /global-inbox:plan-49 · Mar 4/);
+  assert.match(d.text(), /global-inbox:plan-49/);
+  assert.match(d.text(), / · Mar 4, \d{1,2}:00 [AP]M$/m);
 });
