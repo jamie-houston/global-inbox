@@ -9,7 +9,7 @@ What runs on the Mac is a numbered copy of a commit, so saving a file here chang
   live BRANCH=COMMIT [--close NAME]…
                    for the front desk, with a commit a review called safe: by itself, once its whole run has passed, in the daytime and while no
                    install or run is at work, it takes main there, installs hermes and mac, pushes, closes the named sessions and removes a join.
-                   Stops at the first thing that is off, undoes nothing, says one line. A commit message line `By-hand: what` keeps a branch out.
+                   Stops at the first thing that is off, undoes nothing, says one line. Only from the front desk's own session. A commit message line `By-hand: what` keeps a branch out.
                    `live --off` withdraws one that still waits.
   undo mac      point the links back at the number that was live before this one
   versions      list the numbers; * is live
@@ -1567,9 +1567,15 @@ def practice(argv):
 
 
 # `live`: what the desk did by hand after a pass, by itself. It stops at the first thing that is off and undoes nothing
-DAY = range(7, 23)  # the hours in which something is put live; before and after, it waits for the morning
+DAY = range(7, 23)  # the hours in which a step is taken; it begins only before the last of them, so it doesn't end half done at night
 LOOK = 2  # seconds between two looks while it waits
+WAIT_LIMIT = 45 * 60  # seconds it waits for a quiet Mac once `main` has the commit
+STEP_LIMIT = 45 * 60  # seconds for one command; an install that has to run every test takes about 20 minutes
 STEPS = ("main merged", "Hermes installed", "the Mac installed", "pushed")
+
+
+def hour():
+    return time.localtime().tm_hour
 
 
 def held(path):
@@ -1625,17 +1631,47 @@ def not_ready(branch, head):
         return f"main has moved and {head[:7]} doesn't hold it: join again"
     if head == git("rev-parse", "main"):
         return f"{branch} holds nothing that main hasn't"
-    by_hand = re.findall(r"(?im)^by-hand:[ \t]*(.*)$", git("log", "--format=%B", f"main..{head}"))
+    by_hand = re.findall(r"(?im)^[^\w\n]*by[- ]hand[^\w\n]*:[^\w\n]*(.*)$", git("log", "--format=%B", f"main..{head}"))
     if by_hand:
         return f"it needs a step by hand, so it is never put live by itself ({'; '.join(by_hand)[:200]})"
+    return "" if push_guarded() else "the private check at push is off"
+
+
+def push_guarded():
     hooks = subprocess.run(["git", "-C", REPO, "config", "--get", "core.hookspath"], capture_output=True, text=True).stdout.strip()
-    if not hooks or not os.access(os.path.join(REPO, hooks, "pre-push"), os.X_OK):
-        return "the private check at push is off"
-    return ""
+    return bool(hooks) and os.access(os.path.join(REPO, hooks, "pre-push"), os.X_OK)
+
+
+def desk():
+    """(the front desk's terminal or "", was this typed there?)"""
+    r = subprocess.run([sys.executable, f"{ROOT}/bin/task-session", "main", "--who"], capture_output=True, text=True, timeout=60)
+    found = re.search(r"^the front desk is (\S+)( \(this session\))?$", r.stdout, re.M)
+    return (found[1], bool(found[2])) if found else ("", False)
+
+
+def terminals():
+    return json.loads(subprocess.run(["hc", "ls", "--json"], capture_output=True, text=True, check=True, timeout=60).stdout)["terminals"]
+
+
+def to_close(names, front):
+    """The terminals of these names now: a name can be another's by the time everything is live. Never the desk's, or one that no session started."""
+    found, there = [], terminals() if names else []
+    for name in names:
+        those = [t for t in there if name in (t["address"], t.get("name"))]
+        if len(those) != 1:
+            raise Stop(f"{len(those)} open terminals are called {name}. Nothing was done.")
+        if those[0]["address"] == front or not those[0].get("parent"):
+            raise Stop(f"{name} is the front desk, or the owner started it, so this doesn't close it. Nothing was done.")
+        found.append({"name": name, "address": those[0]["address"]})
+    return found
 
 
 def go_live(said, close):
     """`live BRANCH=COMMIT`: checked now, then a process of its own waits and does it. -> at once; the desk hears one line."""
+    front, here = desk()
+    if not here:
+        raise Stop("only the front desk puts something live by itself, and this isn't its session. Nothing was done.")
+    close = to_close(list(dict.fromkeys(close)), front)
     branch, _, commit = said.partition("=")
     r = subprocess.run(["git", "-C", REPO, "rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}"], capture_output=True, text=True)
     head = r.stdout.strip()
@@ -1672,82 +1708,131 @@ def go_live(said, close):
             subprocess.Popen([sys.executable, os.path.realpath(__file__), "live-run", f"{name}.json", str(f.fileno()), str(lock.fileno())],
                              cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
                              pass_fds=(f.fileno(), lock.fileno()))
-    print(f"{what} goes live by itself once its whole run has passed, between {DAY.start}:00 and {DAY.stop}:00, when no install or run is at work. "
+    print(f"{what} goes live by itself once its whole run has passed, between {DAY.start}:00 and {DAY[-1]}:00, when no install or run is at work. "
           f"The desk hears one line. Withdraw it before then: `global-inbox live --off`. Its output: {note['log']}")
 
 
 def live_off():
+    for path in glob.glob(f"{WAITS}/going-*.json"):
+        if held(path):
+            with open(path) as f:
+                raise Stop(f"{json.load(f)['what']} is going live now; it can't be withdrawn.")
     for path in glob.glob(f"{WAITS}/live-*.json"):
         if not held(path):
             continue
         with open(path) as f:
-            note = json.load(f)
-        if note.get("going"):
-            raise Stop(f"{note['what']} is going live now; it can't be withdrawn.")
-        os.remove(path)
-        print(f"withdrawn: {note['what']} isn't put live. Nothing was done.")
+            what = json.load(f)["what"]
+        try:
+            os.remove(path)  # its process renames it to begin: only one of the two can
+        except FileNotFoundError:
+            raise Stop(f"{what} is going live now; it can't be withdrawn.") from None
+        print(f"withdrawn: {what} isn't put live. Nothing was done.")
         return
     print("nothing waits to go live.")
 
 
 class Stopped(Exception):
-    """A step of `live` that didn't end well: (the step, why)."""
+    """A step of `live` that didn't end well: (where, why, had it switched to the new number?)."""
 
 
-def step(name, command):
-    """One command of `live`, its output in the log. -> the output"""
+def step(name, command, log, good=""):
+    """One command of `live`. It has to end well, say `good` and name nothing broken: an exit code alone was 0 once with a check that failed."""
     print(f"$ {' '.join(command)}", flush=True)
-    r = subprocess.run(command, cwd=REPO, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    print(r.stdout, end="", flush=True)
-    if r.returncode:
-        lines = [l for l in r.stdout.splitlines() if l.strip()]
-        why = next((l for l in lines if "BROKEN" in l), lines[-1] if lines else f"code {r.returncode}")
-        if "BROKEN" in why and name.startswith("install"):
-            why = f"it is in place, but its check says: {why}"
-        raise Stopped(name, why.strip()[:300])
-    return r.stdout
+    start = os.path.getsize(log)
+    p = subprocess.Popen(command, cwd=REPO, stdin=subprocess.DEVNULL)  # writes into the log itself, so it can go on if this ends
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        p.wait(timeout=STEP_LIMIT)
+    with open(log, "rb") as f:
+        f.seek(start)
+        out = f.read().decode(errors="replace")
+    lines = [l.strip() for l in out.splitlines() if l.strip()]
+    switched = bool(re.search(r"^(mac-)?\d+ is live", out, re.M))
+    if p.returncode is None:  # not killed: that could leave it half switched
+        raise Stopped(name, f"it hasn't ended in {STEP_LIMIT // 60} minutes and still runs (process {p.pid}), so it may yet go live", switched)
+    bad = [l for l in lines if "BROKEN" in l or "problem(s)" in l]
+    if p.returncode or bad or good not in lines + [""]:
+        why = (bad or [l for l in lines if "couldn't look" in l] or lines[-1:] or [f"code {p.returncode}"])[0]
+        raise Stopped(name, why[:300], switched)
+
+
+def in_turn(name, head):
+    """Before each step after the merge: a quiet Mac, the daytime, and `main` as this left it."""
+    end = time.monotonic() + WAIT_LIMIT
+    while busy():
+        if time.monotonic() > end:
+            raise Stopped(f"the wait before {name}", f"an install or a whole run was at work for {WAIT_LIMIT // 60} minutes")
+        time.sleep(LOOK)
+    if hour() not in DAY:
+        raise Stopped(f"the look before {name}", "it is night")
+    if (git("rev-parse", "--abbrev-ref", "HEAD"), git("rev-parse", "HEAD"), git("status", "--porcelain")) != ("main", head, ""):
+        raise Stopped(f"the look before {name}", f"{REPO} isn't as this left it: another commit or branch, or uncommitted changes")
+
+
+def close_one(one, log):
+    """-> what became of it. One that is at work, or the desk by now, stays."""
+    now = next((t for t in terminals() if t["address"] == one["address"]), None)
+    if not now:
+        return f"{one['name']} was closed already"
+    if now.get("status") == "working" or now["address"] == desk()[0]:
+        return f"{one['name']} left open, as it is at work or the front desk"
+    step(f"closing {one['name']}", ["hc", "kill", one["address"]], log)
+    return f"{one['name']} closed"
 
 
 def put_live(note, keep):
     """The steps, in the order the desk had. -> what to say"""
-    what, branch, head, done = note["what"], note["branch"], note["head"], []
+    what, branch, head, log, done = note["what"], note["branch"], note["head"], note["log"], []
+    left = [*STEPS, *(f"{one['name']} closed" for one in note["close"])]
+
+    def begins(name):
+        keep(say=f"Putting {what} live broke off at {name} (the Mac restarted?), which may be half done. Done before it: {', '.join(done) or 'nothing'}. Look before anything else.")
 
     def did(word):
         done.append(word)
-        keep(say=f"Putting {what} live stopped part way (the Mac restarted?). Done: {', '.join(done)}. Look before anything else.")
-
-    def quiet():
-        while busy():
-            time.sleep(LOOK)
+        left[:] = left[1:]
 
     try:
+        begins("the merge")
         r = github_run.git(REPO, "fetch", "-q", "origin", "main", timeout=180)
         if r.returncode or subprocess.run(["git", "-C", REPO, "merge-base", "--is-ancestor", "FETCH_HEAD", head]).returncode:
-            raise Stopped("the look at the public main", "it couldn't be fetched" if r.returncode else "it holds commits that this one hasn't")
-        step("the merge", ["git", "-C", REPO, "merge", "-q", "--ff-only", head])
+            raise Stopped("the look at the public main", "it couldn't be fetched" if r.returncode else "it holds commits that this one hasn't", False)
+        why = not_ready(branch, head)  # the fetch can take minutes
+        if why:
+            raise Stopped("the look before the merge", why, False)
+        step("the merge", ["git", "-C", REPO, "merge", "-q", "--ff-only", head], log)
         did(STEPS[0])
-        for name, word in (("hermes", STEPS[1]), ("mac", STEPS[2])):
-            quiet()
-            step(f"install {name}", [SELF, "install", name])
-            did(word)
-        r = github_run.git(REPO, "push", "--no-follow-tags", "origin", "main", timeout=180)  # through the push guard, as ever
+        for name, good in (("hermes", "check: Hermes ok."), ("mac", "check: ok.")):
+            begins(f"install {name}")
+            in_turn(f"install {name}", head)
+            step(f"install {name}", [SELF, "install", name], log, good)
+            did(left[0])
+        begins("the push")
+        in_turn("the push", head)
+        if not push_guarded():
+            raise Stopped("the push", "the private check at push is off", False)
+        try:
+            r = github_run.git(REPO, "push", "--no-follow-tags", "origin", f"{head}:refs/heads/main", timeout=180)  # through the push guard, as ever
+        except subprocess.TimeoutExpired:
+            raise Stopped("the push", "no answer in 3 minutes, so it may have arrived: look", False) from None
         print(r.stderr, end="", flush=True)
         if r.returncode:
             lines = [l for l in r.stderr.splitlines() if l.strip()]
-            raise Stopped("the push", (lines[0] if lines else "git refused it")[:300])
+            raise Stopped("the push", (lines[0] if lines else "git refused it")[:300], False)
         did(STEPS[3])
-        for name in note["close"]:
-            step(f"closing {name}", ["hc", "kill", name])
-            did(f"{name} closed")
+        for one in note["close"]:
+            begins(f"closing {one['name']}")
+            did(close_one(one, log))
         if branch.startswith("join-"):  # the join's own branch and folder; no other
+            begins("removing the join")
             for block in git("worktree", "list", "--porcelain").split("\n\n"):
                 if f"branch refs/heads/{branch}" in block.splitlines():
-                    step("removing the join's folder", ["git", "-C", REPO, "worktree", "remove", block.splitlines()[0].removeprefix("worktree ")])
-            step("removing the join's branch", ["git", "-C", REPO, "branch", "-q", "-d", branch])
-            did("the join removed")
+                    step("removing the join's folder", ["git", "-C", REPO, "worktree", "remove", block.splitlines()[0].removeprefix("worktree ")], log)
+            step("removing the join's branch", ["git", "-C", REPO, "branch", "-q", "-d", branch], log)
+            done.append("the join removed")
     except Exception as e:
-        where, why = e.args if isinstance(e, Stopped) else ("an unexpected fault", f"{type(e).__name__}: {e}"[:300])
-        left = [w for w in [*STEPS, *(f"{n} closed" for n in note["close"])] if w not in done]
+        where, why, switched = (*e.args, False)[:3] if isinstance(e, Stopped) else ("an unexpected fault", f"{type(e).__name__}: {e}"[:300], False)
+        if switched:
+            did(f"{left[0]} but not all right")
         return (f"Putting {what} live STOPPED at {where}. Done: {', '.join(done) or 'nothing'}. Not done: {', '.join(left) or 'only the clearing'}.", why)
     return (f"{what} is LIVE: {', '.join(done)}. By hand: the topic's ticks and results.", "")
 
@@ -1771,7 +1856,7 @@ def watch_live(path, fd):
             why = not_ready(note["branch"], note["head"])
             if not why and time.time() - began > one_run.COUNTS:
                 why = "it waited a day"
-            if not why and note["head"] not in runs_going() and time.localtime().tm_hour in DAY and not busy():
+            if not why and note["head"] not in runs_going() and hour() in DAY[:-1] and not busy():
                 there, old = passed(note["head"])
                 if there:
                     break
@@ -1782,7 +1867,9 @@ def watch_live(path, fd):
                 break
             time.sleep(LOOK)
         if not why:
-            keep(going=True)
+            going = f"{WAITS}/going-{os.path.basename(path)}"
+            os.rename(path, going)  # withdrawn in this moment: it is gone, and nothing begins
+            path = going
             say, more = put_live(note, keep)
     except FileNotFoundError:
         if not os.path.exists(path):

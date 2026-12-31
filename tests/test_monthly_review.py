@@ -127,7 +127,7 @@ class MonthlyReview(unittest.TestCase):
     def test_the_review_can_not_push_install_or_start_helpers(self):
         self.assertEqual(self.run_it("run").returncode, 0)
         shut = next(x for x in self.lines("launched") if x.startswith("--disallowedTools="))
-        for what in ("Workflow", "git push", "global-inbox install", "ssh"):
+        for what in ("Workflow", "git push", "global-inbox install", "global-inbox live", "ssh"):
             self.assertIn(what, shut)
 
     def test_the_same_note_gives_no_second_card(self):

@@ -31,6 +31,7 @@ class Live(unittest.TestCase):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.home = os.path.realpath(d.name)
+        self.command = f"{self.home}/repo/bin/global-inbox"
         self.repo, self.join = f"{self.home}/repo", f"{self.home}/repo-wt/join-made-up"
         os.makedirs(f"{self.repo}/core")
         os.makedirs(f"{self.repo}/bin")
@@ -42,10 +43,16 @@ class Live(unittest.TestCase):
         if os.path.exists(f"{ROOT}/tools/at_home.json"):
             shutil.copy(f"{ROOT}/tools/at_home.json", f"{self.repo}/tools/at_home.json")
         self.write(f"{self.home}/.config/gi/settings.json", json.dumps({"repo": self.repo, "server": {"hosts": ["made-up"]}}))
-        self.write(f"{self.repo}/bin/task-session", "#!/usr/bin/env python3\nimport os, sys\nopen(os.environ['HOME'] + '/said', 'a').write(sys.argv[2] + '\\n')\n")
-        self.write(f"{self.home}/.local/bin/global-inbox", '#!/bin/sh\necho "$1 $2" >> "$HOME/did"\n'
-                   'if [ -f "$HOME/broken-$2" ]; then echo "mac-2 is live"; echo "check: BROKEN: a made-up field"; echo "global-inbox: check found 1 problem(s)."; exit 1; fi\n')
-        self.write(f"{self.home}/stand-ins/hc", '#!/bin/sh\necho "hc $1 $2" >> "$HOME/did"\n')
+        self.write(f"{self.repo}/bin/task-session", "#!/usr/bin/env python3\nimport os, sys\nhome = os.environ['HOME']\n"
+                   "if sys.argv[1] == 'main':\n    sys.exit(print(open(home + '/desk').read()))\nopen(home + '/said', 'a').write(sys.argv[2] + '\\n')\n")
+        self.write(f"{self.home}/desk", "the front desk is t1 (this session)")
+        # `then-mac`: what the stand-in does at `install mac` before it says anything; `code`: what it ends with when its check is broken
+        self.write(f"{self.home}/.local/bin/global-inbox", '#!/bin/sh\necho "$1 $2" >> "$HOME/did"\n[ ! -f "$HOME/then-$2" ] || . "$HOME/then-$2"\n'
+                   '[ "$2" = mac ] && echo "mac-2 is live (made up)." || echo "2 is live on Hermes (was 1); 1 file(s) changed."\n'
+                   'if [ -f "$HOME/broken-$2" ]; then cat "$HOME/broken-$2"; exit $(cat "$HOME/code"); fi\n[ "$2" = mac ] && echo "check: ok." || echo "check: Hermes ok."\n')
+        self.write(f"{self.home}/code", "1")
+        self.write(f"{self.home}/stand-ins/hc", '#!/bin/sh\nif [ "$1" = ls ]; then cat "$HOME/terminals"; else echo "hc $1 $2" >> "$HOME/did"; fi\n')
+        self.terminals()
         self.write(f"{self.home}/hooks/pre-push", '#!/bin/sh\necho "push" >> "$HOME/did"\ntest ! -f "$HOME/refuse"\n')
         self.env = {"HOME": self.home, "PATH": f"{self.home}/stand-ins:{os.environ['PATH']}", "TMPDIR": os.environ["TMPDIR"],
                     "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null", "TZ": self.zone(12), practice_lock.MARK: "1"}
@@ -60,6 +67,20 @@ class Live(unittest.TestCase):
         self.git("worktree", "add", "-q", "-b", "join-made-up", self.join)
         self.head = self.add_to_join("one")
         self.addCleanup(self.tool, "live", "--off", code=None)
+
+    def terminals(self, w1="done"):
+        self.write(f"{self.home}/terminals", json.dumps({"terminals": [
+            {"address": "t1", "name": "desk", "parent": "t0", "status": "working"}, {"address": "t2", "status": "done"},
+            {"address": "t3", "name": "w1", "parent": "t1", "status": w1}]}))
+
+    def changed_tool(self, old, new):
+        """The command from a folder of its own, with one line of it changed for a test."""
+        shutil.copytree(self.repo, f"{self.home}/tool", ignore=shutil.ignore_patterns(".git"))
+        with open(f"{self.home}/tool/bin/global-inbox") as f:
+            text = f.read()
+        self.assertEqual(text.count(old), 1)
+        self.write(f"{self.home}/tool/bin/global-inbox", text.replace(old, new))
+        self.command = f"{self.home}/tool/bin/global-inbox"
 
     def zone(self, hour):
         """A time zone in which it is `hour` o'clock now."""
@@ -94,7 +115,7 @@ class Live(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def tool(self, *args, code=0):
-        r = subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", *args], env=self.env, cwd=self.home, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, self.command, *args], env=self.env, cwd=self.home, capture_output=True, text=True)
         if code is not None:
             self.assertEqual(r.returncode, code, r.stdout + r.stderr)
         return r.stdout + r.stderr
@@ -131,21 +152,114 @@ class Live(unittest.TestCase):
         said = self.said()
         self.assertIn(f"join-made-up ({self.head[:7]}) is LIVE: main merged, Hermes installed, the Mac installed, pushed, w1 closed, the join removed.", said)
         self.assertNotIn("\n", said)
-        self.assertEqual(self.read("did").split("\n")[:4], ["install hermes", "install mac", "push", "hc kill w1"])
+        self.assertEqual(self.read("did").split("\n")[:4], ["install hermes", "install mac", "push", "hc kill t3"])
         self.assertEqual((self.git("rev-parse", "main"), self.public()), (self.head, self.head))
         self.assertFalse(os.path.exists(self.join))
         self.assertEqual(self.git("branch", "--list", "join-made-up"), "")
 
     def test_a_check_that_says_broken_stops_it_and_everything_stays(self):
         self.passes()
-        self.write(f"{self.home}/broken-mac", "")
+        self.write(f"{self.home}/broken-mac", "check: BROKEN: a made-up field\nglobal-inbox: check found 1 problem(s).\n")
         self.live("--close", "w1")
         said = self.said()
-        self.assertIn("STOPPED at install mac. Done: main merged, Hermes installed. Not done: the Mac installed, pushed, w1 closed.", said)
+        self.assertIn("STOPPED at install mac. Done: main merged, Hermes installed, the Mac installed but not all right. Not done: pushed, w1 closed.", said)
         self.assertIn("check: BROKEN: a made-up field", said)
         self.assertEqual(self.read("did"), "install hermes\ninstall mac\n")  # nothing undone, pushed or closed
         self.assertEqual((self.git("rev-parse", "main"), self.public()), (self.head, self.first))
         self.assertTrue(os.path.exists(self.join))
+
+    def test_a_check_that_isnt_ok_stops_it_also_when_the_exit_code_is_0(self):
+        self.passes()
+        self.write(f"{self.home}/code", "0")
+        self.write(f"{self.home}/broken-hermes", "check: couldn't look at Hermes (made up).\n")
+        self.live()
+        said = self.said()
+        self.assertIn("STOPPED at install hermes. Done: main merged, Hermes installed but not all right. Not done: the Mac installed, pushed.", said)
+        self.assertIn("couldn't look at Hermes", said)
+        self.assertEqual(self.read("did"), "install hermes\n")
+
+    def test_a_broken_check_with_exit_code_0_stops_it(self):
+        self.passes()
+        self.write(f"{self.home}/code", "0")
+        self.write(f"{self.home}/broken-mac", "check: BROKEN: a made-up field\ncheck: ok.\n")
+        self.live()
+        self.assertIn("STOPPED at install mac.", self.said())
+        self.assertEqual(self.public(), self.first)
+
+    def test_an_install_that_hangs_is_told_and_not_killed(self):
+        self.changed_tool("STEP_LIMIT = 45 * 60", "STEP_LIMIT = 2")
+        self.passes()
+        self.write(f"{self.home}/then-mac", 'sleep 8\necho on > "$HOME/went-on"\n')
+        self.live()
+        said = self.said()
+        self.assertIn("STOPPED at install mac. Done: main merged, Hermes installed. Not done: the Mac installed, pushed.", said)
+        self.assertIn("still runs", said)
+        self.assertEqual(self.public(), self.first)
+        end = time.monotonic() + 30
+        while not self.read("went-on"):
+            self.assertLess(time.monotonic(), end, "the install was cut off")
+            time.sleep(0.2)
+
+    def test_a_wait_between_two_steps_ends(self):
+        self.changed_tool("WAIT_LIMIT = 45 * 60", "WAIT_LIMIT = 2")
+        self.passes()
+        folder = f"{self.home}/.local/state/global-inbox"
+        self.write(f"{self.home}/hold.py", "import fcntl, sys, time\nf = open(sys.argv[1], 'a')\nfcntl.flock(f, fcntl.LOCK_EX)\nprint('held', flush=True)\ntime.sleep(15)\n")
+        self.write(f"{self.home}/then-hermes", f'{sys.executable} "$HOME/hold.py" {folder}/test-turn > "$HOME/held" 2>&1 &\nwhile [ ! -s "$HOME/held" ]; do sleep 0.1; done\n')
+        self.live()
+        said = self.said()
+        self.assertIn("STOPPED at the wait before install mac. Done: main merged, Hermes installed. Not done: the Mac installed, pushed.", said)
+
+    def test_it_takes_no_step_once_it_is_night(self):
+        self.changed_tool("    return time.localtime().tm_hour\n", "    return 23 if os.path.exists(HOME + '/night') else 12\n")
+        self.passes()
+        self.write(f"{self.home}/then-hermes", 'touch "$HOME/night"\n')
+        self.live()
+        self.assertIn("STOPPED at the look before install mac. Done: main merged, Hermes installed. Not done: the Mac installed, pushed. it is night", self.said())
+
+    def test_a_commit_that_comes_in_on_main_meanwhile_is_neither_installed_nor_pushed(self):
+        self.passes()
+        self.write(f"{self.home}/then-hermes", f'git -C {self.repo} commit -q --allow-empty -m "a loose one"\n')
+        self.live()
+        self.assertIn("STOPPED at the look before install mac.", self.said())
+        self.assertEqual((self.read("did"), self.public()), ("install hermes\n", self.first))
+
+    def test_a_restart_part_way_leaves_a_line_that_is_true(self):
+        self.passes()
+        self.write(f"{self.home}/then-mac", 'kill -9 $PPID\nsleep 1\n')
+        self.live()
+        end = time.monotonic() + 60
+        while "install mac" not in self.read("did"):
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.2)
+        folder = f"{self.home}/.local/state/task-session/test-waits"
+        note = json.loads(self.read(os.path.relpath(f"{folder}/{next(n for n in os.listdir(folder) if n.endswith('.json'))}", self.home)))
+        self.assertIn("broke off at install mac (the Mac restarted?), which may be half done. Done before it: main merged, Hermes installed.", note["say"])
+
+    def test_it_closes_only_a_named_worker_that_is_still_there_and_idle(self):
+        self.passes()
+        for name, words in (("desk", "is the front desk"), ("t2", "the owner started it"), ("w9", "0 open terminals")):
+            self.assertIn(words, self.live("--close", name, code=1))
+        self.write(f"{self.home}/then-mac", 'sed -i "" "s/w1\\(.*\\)done/w1\\1working/" "$HOME/terminals"\n')
+        self.live("--close", "w1")
+        self.assertIn("pushed, w1 left open, as it is at work", self.said())
+        self.assertNotIn("hc kill", self.read("did"))
+
+    def test_only_the_desks_own_session_can_type_it(self):
+        self.passes()
+        self.write(f"{self.home}/desk", "the front desk is t1")
+        self.assertIn("only the front desk", self.live(code=1))
+        self.assertEqual(self.read("did"), "")
+
+    def test_a_pass_that_is_old_or_of_another_runner_doesnt_count(self):
+        folder = f"{self.home}/.local/state/global-inbox/passed"
+        for change in ("record['at'] -= 25 * 3600", "record['runner'] = 'another'"):
+            self.passes()
+            path = f"{folder}/{os.listdir(folder)[0]}"
+            code = ("import json, runpy, sys\ng = runpy.run_path(sys.argv[1] + '/tools/one_run.py')\nrecord = json.load(open(sys.argv[2]))\nrecord.pop('seal')\n"
+                    f"{change}\njson.dump({{**record, 'seal': g['_seal'](record)}}, open(sys.argv[2], 'w'))\n")
+            subprocess.run([sys.executable, "-c", code, self.repo, path], env={**self.env, "PYTHONPATH": f"{self.repo}/tools"}, check=True)
+            self.assertIn("no whole run", self.live(code=1))
 
     def test_a_push_the_guard_refuses_stops_it_before_anything_is_closed(self):
         self.passes()
@@ -171,7 +285,12 @@ class Live(unittest.TestCase):
         self.git("config", "--unset", "core.hookspath")
         refused("private check at push is off")
         self.git("config", "core.hookspath", f"{self.home}/hooks")
-        self.head = self.add_to_join("two\n\nBy-hand: paste a line on the server", "b")
+        self.add_to_join("two\n\n- **By hand:** paste a line on the server", "b")
+        self.git("checkout", "-q", "-b", "another", self.first, at=self.join)
+        self.add_to_join("three", "c")
+        self.git("checkout", "-q", "join-made-up", at=self.join)
+        self.git("merge", "-q", "--no-edit", "another", at=self.join)
+        self.head = self.add_to_join("four", "d")  # the line is in an older commit, before a join
         self.passes()
         refused("needs a step by hand, so it is never put live by itself (paste a line on the server)")
         self.head = self.git("rev-parse", "join-made-up")
