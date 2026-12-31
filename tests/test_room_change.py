@@ -203,6 +203,12 @@ class NotSmall(Change):
         self.refused("its tests still fail after 2 tries", {"does": 'open("broken", "w").write("x")'})
         self.assertEqual(len(self.changes()), 3)
 
+    def test_tests_that_run_over_are_not_called_tries_that_failed(self):
+        self.set(test="sleep 30")
+        with mock.patch.object(ts.room_change.test, "__defaults__", ((), 0.02)):
+            self.refused("its tests didn't finish in time", {"does": 'open("new", "w").write("x\\n")'})
+        self.assertNotIn("tries", self.reports()[-1]["result"])
+
     def test_a_link_and_a_file_that_is_no_text(self):
         self.refused("isn't text (out)", {"does": 'os.symlink("/etc", "out")'})
 

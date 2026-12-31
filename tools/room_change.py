@@ -14,7 +14,7 @@ from core import copies, settings
 from core.record import clean
 from core.topics import one_line
 from core.unsaved import cut
-from core.worker import FIXES, TEST_MINUTES, TESTS, kill
+from core.worker import FIXES, TEST_MINUTES, TESTS, Over, kill
 try:
     import at_home
 except ImportError:  # the copy others get
@@ -183,7 +183,7 @@ def test(repo, commit, command, fence, reads=(), minutes=TEST_MINUTES):
             out.seek(max(0, out.seek(0, os.SEEK_END) - TESTS))
             said = clean(cut(out.read(TESTS).decode("utf-8", "replace"))[-4000:])
     if over:
-        return f"Its tests didn't finish in {minutes} minutes.\n{said}"
+        return Over(f"Its tests didn't finish in {minutes} minutes.\n{said}")
     return (said or f"exit code {code}, nothing printed") if code else None
 
 

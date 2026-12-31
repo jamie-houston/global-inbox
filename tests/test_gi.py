@@ -356,6 +356,15 @@ job("end", "done", "ok")""")
         self.assertNotIn("tries", out)
         self.assertNotIn("handed back", out)
 
+    def test_the_tests_time_is_not_taken_from_the_jobs_own(self):
+        """A whole run may take longer than a job may: its failure is still handed back."""
+        self.set(test="sleep 7; test ! -e broken")
+        self.agent('os.remove("broken") if "tests failed" in task else open("broken", "w").close(); job("end", "done", "Sure.")')
+        self.add()
+        out = self.patched("MINUTES", 0.1)
+        self.assertIn("handed back (1 of 2)", out)
+        self.assertIn("Tests passed", out)
+
     def patched(self, name, value):
         """`gi run` with one of the worker's limits made short."""
         code = (f"import sys; sys.path.insert(0, {HERE!r}); sys.argv = ['gi', 'run']; import core.worker as w; w.{name} = {value}; "

@@ -329,10 +329,12 @@ class Worker:
                 unfinished = "" if how == "done" else "unfinished"
                 failure = None
                 if how == "done":
+                    began = time.monotonic()
                     try:
                         failure, tested = self.test(run, task)
                     except Refused as e:  # no fence for them, so they weren't started
                         how, text = "later", str(e)
+                    deadline += time.monotonic() - began  # the tests have a limit of their own, so their time isn't the job's
                     unfinished = "tests didn't finish" if isinstance(failure, Over) else "tests fail" if failure else "" if how == "done" else "unfinished"
             except (Stopped, KeyboardInterrupt):
                 if self.child:
