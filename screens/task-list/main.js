@@ -24,7 +24,7 @@ const BOARD = "needs-me.board"; // shared: the last task list read, so a tab ope
 /** The live copies by their mod: Overview, and Details beside it (view-details). Herdr runs all panels in one place, so each sees what the other has read
  *  and is sending; it ends with the window. What is typed and marked is kept apart, under `lib.TYPED`. */
 const copies = () => (globalThis.overviewCopies ??= new Map());
-const BESIDE = { send: "answer", change: "change", feedback: "discuss", "not-right": "not-right" }; // what the button beside a card's box does
+const BESIDE = { send: "answer", feedback: "discuss", "not-right": "not-right" }; // what the button beside a card's box does
 const DOT = { green: "ansi2", red: "ansi1", yellow: "ansi3", grey: "dim" };
 
 export default class NeedsMe extends View {
@@ -1237,7 +1237,7 @@ export default class NeedsMe extends View {
     });
     };
     // an answer is held back, as Done is; one that already waited (`given`) isn't held twice
-    if (!waited && ["answer", "approve", "change"].includes(action)) return this.hold(key, cx, send);
+    if (!waited && ["answer", "approve"].includes(action)) return this.hold(key, cx, send);
     send(cx);
   }
 
@@ -1812,7 +1812,7 @@ export default class NeedsMe extends View {
   unfoldedCard(id, buttons) {
     const more = buttons.find((b) => b.id === "more");
     if (!more || !this.rowMore.has(id)) return buttons;
-    return [...buttons.filter((b) => b !== more), ...more.under, { ...more, label: "Less" }];
+    return [...buttons.filter((b) => b !== more), { ...more, label: "Less" }, ...more.under]; // Less stands where More stood: a second press there runs nothing
   }
 
   foldCard(id, cx) {

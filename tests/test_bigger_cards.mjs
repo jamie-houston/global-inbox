@@ -362,6 +362,7 @@ test("More on a card shows more there, and each of those runs what it runs on th
   await p.settle();
   assert.notEqual(p.view.pick, pick, "More doesn't open the card");
   const under = onCard(p, pick).filter((x) => !shut.includes(x));
+  assert.deepEqual(onCard(p, pick).slice(0, shut.length), shut, "what stood there still does, so a second press at the same spot runs nothing");
   assert.ok(under.length, onCard(p, pick).join(" "));
   press(p, `${pick} more`);
   assert.deepEqual(onCard(p, pick), shut);
@@ -388,4 +389,11 @@ test("Put off under a topic card's More opens the topic with its times in sight"
   press(p, `topic:${found.name} ${found.buttons.more.find((b) => b.ask).id}`);
   await p.settle();
   assert.ok(p.ids().some((x) => x.startsWith("topic-off-")), p.ids().join(" "));
+});
+
+test("each button of a task's card in the list runs its own, and Not on it never opens Put off", () => {
+  for (const i of answers.cards.items.filter((i) => ["task", "step"].includes(i.kind) && i.buttons && !i.request)) {
+    const card = lib.card({ cards: answers.cards, board: answers.board, questions: [] }, `c:${i.id}`, null);
+    for (const b of [...i.buttons.show, ...i.buttons.more]) assert.equal(lib.onOpened(card, b)?.id, b.id === "doing" ? "alone" : b.id, `${i.id} ${b.id}`);
+  }
 });
