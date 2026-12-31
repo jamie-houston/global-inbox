@@ -275,7 +275,7 @@ class Answers(Change):
         new = self.question()
         self.assertEqual((new["card"]["change"]["commit"], new["choices"]), (moved, ["Approve", "No"]))
         self.assertIn(moved[:10], new["text"])
-        with self.assertRaisesRegex(ts.Gone, "already replaced"):  # A screen that still shows the old one
+        with self.assertRaisesRegex(ts.Gone, "the card changed since it was shown"):  # A screen that still shows the old one
             ts.answer(old["key"], "Approve")
         self.assertEqual(self.at("desk")["steps"], [])
         self.says_yes()

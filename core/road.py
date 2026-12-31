@@ -29,7 +29,7 @@ WEEK = 7 * 86400  # finished work this old at the switch still goes along
 
 # kind of line: (the id it carries, which fields go, which go of a private one or None if none of it does). `at` always goes. A field that isn't here never does
 LIST = {
-    "card": ("id", ("ask", "text", "choices", "recommended", "summary", "plan", "project", "until", "title", "heard", "quiet", "looked", "first", "typed"), ("until",)),  # `looked`: what who asks looked at first. `typed`: words typed on it are an answer, as Hermes asked. `heard`: the hub's own name for a visit (`core/guest.py`). `quiet`: no push for it. `first`: of a plan's card that was made again as its note changed, the id of the one it began as. And `called`, for its link
+    "card": ("id", ("ask", "text", "choices", "recommended", "summary", "plan", "project", "until", "title", "heard", "quiet", "looked", "first", "typed"), ("until",)),  # `looked`: what who asks looked at first. `typed`: words typed on it are its answer. `heard`: the hub's own name for a visit (`core/guest.py`). `quiet`: no push for it. `first`: of a plan's card that was made again as its note changed, the id of the one it began as. And `called`, for its link
     "card_end": ("card", ("how",), ("how",)),
     "snooze": ("card", ("until",), ("until",)),  # of a private card too, so the phone shows it put off
     "said": ("id", ("kind", "text", "result", "left", "project"), ("kind",)),  # and `card`, the id of the card it was said on; of Not right `on_report`, the result's, and `look`, the bare words; of what was said on a task `key`, which is the list's own id for it

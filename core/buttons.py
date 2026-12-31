@@ -43,7 +43,7 @@ TABLE = {
     ("card", "question"): "choices [Or an answer of your own, or a question back] feedback off go |",
     ("card", "words"): "[Your answer, or a question back] *feedback off go |",
     ("card", "small change"): "choices [Or your own words, or a question] feedback off see |",
-    ("card", "hermes"): "choices [Or type an answer] send off |",  # Hermes hears an answer only: no session is behind it to send feedback to
+    ("card", "typed"): "choices [Or type an answer] send off |",  # who asked hears an answer only: no session is behind it to send feedback to
     ("card", "try"): "choices [What did you see? Leave it empty if all is well.] feedback off go |",
     ("card", "outside"): "choices [What should be different?] feedback off pics |",  # to and from the person outside (core/guest.py)
     ("card", "queue"): "choices [Or type an answer] send |",  # `gi` can do neither Discuss nor Put off
@@ -169,13 +169,8 @@ def topic(t, alone):
     return state, lambda word: bool(door(t, word)) if word in ("go", "reopen-session") else can.get(word, True)
 
 
-def typed_to_hermes(c):
-    """Do words typed on this card of the record go to Hermes, as an answer? On a task's card or a mail rule's they don't: somebody has to read those."""
-    return bool(c.get("typed") or c.get("hermes") and not (c.get("todo") or c.get("only_buttons")))
-
-
 def card(c, alone):
-    """`c`: a card of `task-session cards`, or with `queue` a question of `gi`'s. `off`: it was put off. `typed`: `typed_to_hermes`."""
+    """`c`: a card of `task-session cards`, or with `queue` a question of `gi`'s. `off`: it was put off. `typed`: words typed on it are its answer."""
     ask, given = c.get("ask"), c.get("choices")
     if c.get("queue"):
         return ("queue, ended" if c["kind"] != "question" else "queue" if given else "queue, words"), lambda word: True
@@ -190,7 +185,7 @@ def card(c, alone):
     elif ask in ("send", "heard"):
         state = "outside"
     elif c.get("typed"):
-        state = "hermes"
+        state = "typed"
     elif given == room.APPROVE:
         state = "small change"
     else:

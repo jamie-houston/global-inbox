@@ -54,7 +54,7 @@ for (const plan of PLANS) {
     p.click("plan-feedback");
     await p.settle();
     if (plan.feedback) {
-      assert.deepEqual(p.sent(), [["talk", "paint:plan-7", plan.feedback]]);
+      assert.deepEqual(p.sent(), [["talk", "r1", plan.feedback]]);
       return;
     }
     assert.deepEqual(p.sent(), [], "nothing typed: no feedback");
@@ -114,8 +114,8 @@ test("a part opens in its place, a note opens at it, and the choices show which 
 });
 
 test("the box for the plan as a whole goes with either button, and Enter in it is feedback, never a yes", async () => {
-  for (const [press, sends] of [[(p) => p.click("plan-feedback"), ["talk", "paint:plan-7", "part 1: why?; all of it"]],
-    [(p) => p.view.inputs.get(ID).fire("submit", p.cx), ["talk", "paint:plan-7", "part 1: why?; all of it"]],
+  for (const [press, sends] of [[(p) => p.click("plan-feedback"), ["talk", "r1", "part 1: why?; all of it"]],
+    [(p) => p.view.inputs.get(ID).fire("submit", p.cx), ["talk", "r1", "part 1: why?; all of it"]],
     [(p) => p.click("plan-approve"), ["answer", "r1", `Approved. ${PLANS[1].choices[0][0]} red. Changes: part 1: why?; all of it`]]]) {
     const p = await tab({ text: PLANS[1].text });
     p.click("note-0");
