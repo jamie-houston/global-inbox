@@ -36,7 +36,7 @@ test("the queue: by where it stands, planned by place over all projects", () => 
 });
 
 test("the Mac and the phone say the same words for the same topic, and fold what a queue folds", async () => {
-  const soon = Math.floor(Date.now() / 1000) + 26 * 3600, at = "2026-03-09T09:00:00Z";
+  const soon = new Date().setHours(36, 0, 0, 0) / 1000, at = "2026-03-09T09:00:00Z"; // tomorrow at noon, at whatever hour this runs
   const time = (more) => ({ left: "1 build left · about 1½ hours of work", counted: "A build is 40 min: a guess, not a promise.", ...more });
   const steps = [{ n: 1, name: "Plan", done: true }, { n: 2, name: "Hang it", done: false, work: "about 1 hour" }];
   const topic = (id, title, state, place, more) => ({ ...LIST.projects[0].topics[0], id, name: title, title, state, place, steps, tasks: [], page: { next: "", waits: "", answers: [], came: [], talk: [], since: at, new: 0, new_at: null }, ...more });
