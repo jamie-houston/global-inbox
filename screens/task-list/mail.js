@@ -66,8 +66,8 @@ export class Mail {
 
   makeBoxes() {
     if (this.box) return;
-    this.box = InputState.new({ placeholder: "Ask about this email" });
-    this.box.on("submit", (_e, cx) => this.sendWords(true, cx));
+    this.box = InputState.new({ placeholder: "A question, or what to do instead" });
+    this.box.on("submit", (_e, cx) => this.sendWords(cx));
     this.subject = InputState.new({ placeholder: "Subject contains" });
     this.subject.on("change", (_e, cx) => cx.notify());
   }
@@ -313,12 +313,12 @@ export class Mail {
 
   // --- words, snooze, labels ---------------------------------------------------------------------------------------------
 
-  /** Enter (words needed) and Ask (words or none): `task-session` takes the email to the main session. The card stays. */
-  sendWords(needed, cx) {
+  /** Send feedback, and Enter: `task-session` takes the email and the words to the main session. Never a yes; the card stays. */
+  sendWords(cx) {
     const card = this.picked();
     if (!card || this.talking) return;
     const text = this.box.value().trim(), pick = this.pick;
-    if (!this.fresh || (needed && !text)) {
+    if (!this.fresh || !text) {
       this.tell(this.fresh ? "Type something first." : AWAY);
       return cx.notify();
     }
@@ -328,7 +328,7 @@ export class Mail {
     cx.spawn(async (cx) => {
       try {
         await this.run(["discuss", ...ids, `--comment=${text}`], 240000); // one argument: words can't become an option
-        const said = { who: "you", text: text || "(Ask, no words yet)", at: Date.now() / 1000 };
+        const said = { who: "you", text, at: Date.now() / 1000 };
         for (const id of ids) { this.talked.add(id); this.talks[bare(id)] = [...(this.talks[bare(id)] ?? []), said]; if (this.words.get(id)?.trim() === text) this.words.delete(id); }
         if (this.pick === pick && this.box.value().trim() === text) this.box.set_value("");
       } catch (e) {
@@ -356,7 +356,7 @@ export class Mail {
         this.takeAside((await Promise.allSettled([this.aside()]))[0]);
         if (!this.sending) this.refresh(cx);
       } catch (e) {
-        this.tell(`${when ? "Not snoozed" : "Still hidden"}: ${say(e).slice(0, 300)}`);
+        this.tell(`${when ? "Not put off" : "Still put off"}: ${say(e).slice(0, 300)}`);
       }
       this.hiding = false;
       cx.notify();
@@ -487,7 +487,7 @@ export class Mail {
       .child(this.link("rules", "Rules ↗", this.base && `${this.base}/review.html?kind=email`).text_size(12).text_color(t.accent)));
     const warn = (id, text) => root.child(div().id(id).px(10).py(4).text_size(12).text_color(t.blocked).child(text));
     if (this.error) warn("offline", `Can't reach Hermes. This list is ${lib.age(Date.now() - this.at)} old, and nothing can be decided until it answers. (${this.error.slice(0, 200)})`);
-    if (this.hiddenError) warn("hidden-error", `Can't read what you snoozed, so this may be out of date. (${this.hiddenError.slice(0, 200)})`);
+    if (this.hiddenError) warn("hidden-error", `Can't read what you put off, so this may be out of date. (${this.hiddenError.slice(0, 200)})`);
     if (!this.view.narrow) return root.child(h_flex().flex_1().min_h(0).child(this.table()).child(this.card()));
     if (!this.picked()) return root.child(h_flex().flex_1().min_h(0).child(this.table()));
     root.child(this.view.backBar("‹ Back", (cx) => { this.show(null); cx.notify(); }))
@@ -523,8 +523,8 @@ export class Mail {
     if (below > 0) list.child(div().px(10).py(8).text_size(12).text_color(t.dim).child(`And ${below} more, shown as you deal with these.`));
     const hidden = this.hidden();
     if (hidden.length) {
-      list.child(h_flex().gap(8).items_center().px(10).py(8).child(div().text_size(12).text_color(t.dim).child(`${hidden.length} hidden by you.`))
-        .child(this.button("show-hidden", "Show", !this.hiding, (cx) => this.snooze(hidden.flatMap((c) => c.items), null, cx))));
+      list.child(h_flex().gap(8).items_center().px(10).py(8).child(div().text_size(12).text_color(t.dim).child(`${hidden.length} put off.`))
+        .child(this.button("show-hidden", "Bring it back", !this.hiding, (cx) => this.snooze(hidden.flatMap((c) => c.items), null, cx))));
     }
     const n = this.archivedToday;
     if (n) list.child(div().px(10).py(8).text_size(12).text_color(t.dim).child(`Hermes archived ${n} ${n === 1 ? "email" : "emails"} today by itself.`));
@@ -577,7 +577,7 @@ export class Mail {
     else side.w(400).flex_none().border_l(1);
     if (!this.pick) return side.child(this.small("Pick a line to see it here.", t.dim));
     const card = this.picked();
-    if (!card) return side.child(this.small("That one is gone: it was dealt with or snoozed.", t.dim));
+    if (!card) return side.child(this.small("That one is gone: it was dealt with or put off.", t.dim));
     const on = this.fresh, [top] = card.items, ids = card.items.map((i) => i.id);
     const dated = top.group === "dated", many = card.items.length > 1 && !dated;
     side.child(h_flex().gap(8).items_center().child(div().w(9).h(9).flex_none().rounded(2).bg(t.muted))
@@ -607,16 +607,11 @@ export class Mail {
     if (hint) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(hint));
     side.child(h_flex().gap(6).items_center().w_full()
       .child(div().flex_1().min_w(0).border(1).border_color(t.accent).rounded(6).px(8).py(2).child(Input.new(this.box)))
-      .child(this.button("discuss", this.talking ? "Asking…" : "Ask", on && !this.talking, (cx) => this.sendWords(false, cx), true)));
+      .child(this.button("discuss", this.talking ? "Sending…" : "Send feedback", on && !this.talking, (cx) => this.sendWords(cx))));
+    side.child(this.small("Not a yes. Your words go to the main session with the email; the email stays here.", t.dim));
     const said = this.talkOn(ids);
     if (said.length) this.view.cardEnd(side, { pick: `e:${top.id}`, standard: [], ...saidOn(said, Date.now()) });
-    const row = [this.button("snooze", this.hiding ? "Snoozing…" : "Snooze", !this.hiding, (cx) => { this.snoozing = !this.snoozing; cx.notify(); }),
-      this.button("later", "Later", true, (cx) => {
-        const next = this.after(card.items);
-        this.later = [...this.later.filter((id) => id !== top.id), top.id];
-        this.show(next);
-        cx.notify();
-      })];
+    const row = [this.button("snooze", this.hiding ? "Putting off…" : "Put off", !this.hiding, (cx) => { this.snoozing = !this.snoozing; cx.notify(); })];
     const u = lib.unsub(card);
     if (u?.done) row.push(div().text_size(12).text_color(t.muted).child("Unsubscribed"));
     else if (u?.id) {
@@ -626,8 +621,15 @@ export class Mail {
     row.push(this.button("label", "Label ▾", on, (cx) => this.pickLabel(ids, cx)));
     side.child(h_flex().flex_wrap().gap(6).items_center().children(row));
     if (this.snoozing) {
-      side.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(11.5).text_color(t.dim).child("Hide for"))
-        .children(SNOOZES.map(([label, when]) => this.button(`z-${when}`, label, !this.hiding, (cx) => { this.snoozing = false; this.snooze(card.items, when, cx); }))));
+      side.child(h_flex().flex_wrap().gap(6).items_center().child(div().text_size(11.5).text_color(t.dim).child("Put off for"))
+        .children(SNOOZES.map(([label, when]) => this.button(`z-${when}`, label, !this.hiding, (cx) => { this.snoozing = false; this.snooze(card.items, when, cx); })))
+        .child(this.button("later", "Only to the end of the list", true, (cx) => {
+          const next = this.after(card.items);
+          this.snoozing = false;
+          this.later = [...this.later.filter((id) => id !== top.id), top.id];
+          this.show(next);
+          cx.notify();
+        })));
     }
     return this.picker ? side.child(this.labelList(card)) : side;
   }

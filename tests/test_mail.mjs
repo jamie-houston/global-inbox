@@ -245,7 +245,7 @@ test("an email's card shows its talk: a reply stands open, and what is asked sta
   pickCard(p, "school");
   assert.match(p.text(), /Yes, on Friday/);
   p.click("card-talk");
-  assert.equal(p.find("card-talk") && p.ids().filter((i) => i === "discuss").length, 1); // one box, one Ask
+  assert.equal(p.find("card-talk") && p.ids().filter((i) => i === "discuss").length, 1); // one box, one Send feedback
   assert.ok(!p.find("send"));
   p.type("By whom?");
   p.enter();
@@ -256,22 +256,26 @@ test("an email's card shows its talk: a reply stands open, and what is asked sta
   assert.ok(!p.find("card-talk"));
 });
 
-test("Enter needs words, Ask doesn't; the words are one argument, and the card stays, marked", async () => {
+test("Send feedback and Enter need words; they are one argument, and the card stays, marked", async () => {
   const p = await tab();
   pickCard(p, "school");
-  p.enter();
-  assert.match(p.text(), /Type something first/);
+  assert.match(p.text(), /Send feedback/);
+  assert.match(p.text(), /Not a yes\. Your words go to the main session/);
+  assert.doesNotMatch(p.text(), /\bAsk\b|Snooze|\bLater\b/);
+  for (const press of [() => p.enter(), () => p.click("discuss")]) {
+    press();
+    await p.settle();
+    assert.match(p.text(), /Type something first/);
+    assert.ok(!p.ran().some((a) => a[0] === "discuss"));
+  }
   p.type("-- didn't I cancel $(this)?");
-  p.enter();
+  p.click("discuss");
   await p.settle();
   assert.deepEqual(p.ran().at(-1), ["discuss", "school", "--comment=-- didn't I cancel $(this)?"]);
   assert.equal(p.mail.box.value(), "");
   assert.match(p.text(), /In the main session/);
   assert.ok(p.find("mail-school"));
-  pickCard(p, "bank"); p.click("discuss");
-  await p.settle();
-  assert.deepEqual(p.ran().at(-1), ["discuss", "bank", "--comment="]);
-  assert.equal(p.server.posts.length, 0);
+  assert.equal(p.server.posts.length, 0); // never a yes
 });
 
 test("half-typed words stay with their own email, and stay when sending fails", async () => {
@@ -303,7 +307,7 @@ test("words typed for the next email while one is being sent are not wiped", asy
   assert.equal(p.mail.box.value(), "");
 });
 
-test("snooze hides every email of the card in the one store, four lengths; Show brings all back", async () => {
+test("snooze hides every email of the card in the one store, four lengths; Bring it back brings all back", async () => {
   for (const when of ["hour", "day", "week", "month"]) {
     const p = await tab();
     const n = p.mail.cards().length;
@@ -311,13 +315,13 @@ test("snooze hides every email of the card in the one store, four lengths; Show 
     await p.settle();
     assert.deepEqual(p.ran().find((a) => a[0] === "snooze"), ["snooze", "e:dated:form,form", when]);
     assert.equal(p.find("mail-dated:form"), undefined);
-    assert.match(p.text(), /1 hidden by you\./);
+    assert.match(p.text(), /1 put off\./);
     assert.match(p.text(), new RegExp(`^Mail ${n - 1}$`, "m"));
     assert.equal(p.server.posts.length, 0); // nothing on Hermes or in Gmail
     p.click("show-hidden");
     await p.settle();
     assert.ok(p.find("mail-dated:form"));
-    assert.doesNotMatch(p.text(), /hidden by you/);
+    assert.doesNotMatch(p.text(), /\d put off\./);
   }
 });
 
@@ -328,7 +332,7 @@ test("a snooze that fails says so and hides nothing; one that ended shows again;
   p.server.fail.snooze = "disk full";
   pickCard(p, "bank"); p.click("snooze"); p.click("z-day");
   await p.settle();
-  assert.match(p.text(), /Not snoozed: disk full/);
+  assert.match(p.text(), /Not put off: disk full/);
   assert.ok(p.find("mail-bank"));
 });
 
@@ -355,9 +359,9 @@ test("snoozing works while decisions wait to go, and a list read before it can't
   assert.equal(p.find("mail-bank"), undefined);
 });
 
-test("Later moves the card to the end of its level", async () => {
+test("Put off can also move the card to the end of its level only", async () => {
   const p = await tab();
-  pickCard(p, "school"); p.click("later");
+  pickCard(p, "school"); p.click("snooze"); p.click("later");
   const know = p.mail.sections().find((s) => s.level === "know").cards.map((c) => c.items[0].id);
   assert.equal(know.at(-1), "school");
   assert.notEqual(p.mail.pick, "school");
