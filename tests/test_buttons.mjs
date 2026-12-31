@@ -16,7 +16,7 @@ const tab = async (herdr = {}) => {
 const DAY = new Date(Date.now() + 864e5).toLocaleDateString("en-CA");
 const words = (n) => (typeof n === "string" ? n : (n?.kids ?? []).map(words).join(" ")).trim();
 // what is on a card or page and isn't one of its buttons: the lines of other things, a plan's parts and folds, the way back
-const NOT = /^(row-|at-|before$|topics-back$|part-|mark-|pick-|rest-|session-|live-|file-|earlier-|topic-t|card-q|project-|new-here|news|back-|plan-fold|w-|m-|card-topic$|copy-link$|card-link$|card-of-)/; // "Copy link" and a card's "More", which has only that, are no buttons of the table (test_address.mjs)
+const NOT = /^(row-|at-|before$|topics-back$|part-|mark-|pick-|rest-|session-|live-|file-|earlier-|topic-t|card-q|project-|new-here|news|back-|plan-fold|fold-|w-|m-|card-topic$|copy-link$|card-link$|card-of-)/; // "Copy link" and a card's "More", which has only that, are no buttons of the table (test_address.mjs)
 const walk = (n, out = []) => {
   if (n?.click && n.id_ && !NOT.test(n.id_)) out.push((n.border === "accent" ? "*" : "") + words(n));
   if (n?.value && !n.kids) out.push("[]");

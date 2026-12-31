@@ -368,6 +368,7 @@ test("a talk opened from a topic in Details has Back, to that topic", async () =
   paint.page.read = 1234.5;
   d.view.topics.data = data;
   const went = [], list = d.view.topics.scroll, real = list.scroll_to_item;
+  d.click("fold-talks"); // its line is in there
   d.text();
   list.scroll_to_item = (n) => went.push(n);
   d.view.topics.showTalk("s1", "bandroom", d.cx);

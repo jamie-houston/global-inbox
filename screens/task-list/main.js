@@ -13,6 +13,7 @@ import * as ask from "./ask-box.js";
 import * as pick from "./pick.js";
 import * as rail from "./rail.js";
 import * as settingsPage from "./settings.js";
+import { detailsPage, fold } from "./page.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
@@ -70,7 +71,6 @@ export default class NeedsMe extends View {
     this.reads = 0; // reads of the lists started, and the newest one shown: a slow older one never replaces a newer
     this.shown = 0;
     this.snoozing = false; // the picked card's snooze choices are showing
-    this.past = false; // "What came before" is unfolded
     this.talk = lib.TALK; // Messages: with people or between agents, from or to whom, which page
     this.heard = null; // the last messages read: {mine, agents, failed}
     this.changing = null; // the picked task's attribute whose choices are showing
@@ -362,7 +362,6 @@ export default class NeedsMe extends View {
     this.pick = s.pick ?? null;
     this.snoozing = s.snoozing ?? false;
     this.changing = s.changing ?? null;
-    this.past = s.past ?? false;
     this.talk = { ...lib.TALK, ...s.talk };
     if (this.data) this.data.status = this.status;
     this.previewWhose = s.whose ?? null;
@@ -429,7 +428,7 @@ export default class NeedsMe extends View {
   sayBox(name) {
     const id = `say:${name}`;
     if (name.startsWith(lib.DEC)) return this.findBox(name);
-    if (name.startsWith("card:") || this.inputs.has(id)) return;
+    if (name.startsWith("card:") || name.startsWith(lib.SESSIONPAGE) || this.inputs.has(id)) return;
     const input = InputState.new({ placeholder: "Ask, then Enter. The reply comes here." });
     if (this.savedWords[id]) input.set_value(this.savedWords[id]);
     input.on("submit", (_e, cx) => this.topics.say(name, cx));
@@ -1161,7 +1160,6 @@ export default class NeedsMe extends View {
     this.thread = null;
     this.threadTask = null;
     this.snoozing = false;
-    this.past = false;
     this.waitBox?.set_value("");
     this.dueBox?.set_value("");
     this.changing = null;
@@ -1617,10 +1615,10 @@ export default class NeedsMe extends View {
     if (!this.pick || hidden) return side.child(div().text_size(12.5).text_color(t.dim).child("Pick a line to see it here."));
     if (!c) return this.goneCard(side);
     const bar = this.planBar(c);
-    if (!bar) return this.fillCard(side, c);
+    if (!bar) return this.fillCard(side, c, side, true);
     // a plan's button stays in sight under its text
     const body = v_flex().id("card").flex_1().min_h(0).overflow_y_scrollbar().gap(8).p(12);
-    return framed(v_flex().h_full().min_h(0)).child(this.fillCard(body, c)).child(bar);
+    return framed(v_flex().h_full().min_h(0)).child(this.fillCard(body, c, body, true)).child(bar);
   }
 
   /** The picked card is gone: what was typed on it stays in sight until it is forgotten. */
@@ -1673,8 +1671,8 @@ export default class NeedsMe extends View {
   big(px) { return px; }
 
   /** One card's words and buttons, put into `side`: the column beside a list, or its box in one. A plan's button is not among them.
-   *  `foot`: where the buttons go, if not under the words. */
-  fillCard(side, c, foot = side) {
+   *  `foot`: where the buttons go, if not under the words. `page`: it is a page of its own, which opens with the strip. */
+  fillCard(side, c, foot = side, page = false) {
     const t = theme();
     const head = h_flex().gap(8).items_center()
       .child(div().w(9).h(9).flex_none().rounded(c.sender.round ? 5 : 2).bg(t.muted))
@@ -1686,6 +1684,13 @@ export default class NeedsMe extends View {
     const open = new Set(lib.addresses(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report));
     open.message = c.pick.startsWith("m:"); // its words name topics and plans
     side.child(this.words("w-title", c.title, open).text_size(this.big(15)).font_semibold());
+    detailsPage(this, side, { top: page ? lib.cardTop(this.data, c) : null, needs: () => this.cardBody(side, c, foot, open, theirs) });
+    return side;
+  }
+
+  /** What is on a card under its title: its words, its buttons and what was said. */
+  cardBody(side, c, foot, open, theirs) {
+    const t = theme();
     if (c.chat) side.child(bubble(this, { ...c.chat, key: `${c.pick}-own` }));
     else if (c.text) side.child(this.words("w-text", c.text, open).text_size(this.big(13)));
     if (c.has) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).text_color(t.muted).child(c.has));
@@ -1917,13 +1922,14 @@ export default class NeedsMe extends View {
     const by = c.again && !this.sends(c) && [c.words, ...c.standard].map((b) => b && (BESIDE[b.id] ?? b.action)).find((a) => a === "discuss" || a === "not-right");
     if (by) side.child(h_flex().child(this.button("say-again", "Send again", (cx) => this.press(by, cx, c.again))));
     if (c.before.length && (!talk || open)) {
-      side.child(h_flex().pt(6).child(this.button("before", `${this.past ? "Hide what" : "What"} came before (${c.before.length})`, (cx) => { this.past = !this.past; cx.notify(); }, this.past)));
-      const shown = this.past ? c.before.slice(-lib.SAID_SHOWN) : [];
-      if (this.past && shown.length < c.before.length) side.child(div().text_size(11.5).text_color(t.dim).child(`The last ${shown.length} of them:`));
-      for (const m of shown) {
-        const mine = m.who === "you" || m.who === "You";
-        side.child(bubble(this, { key: m.id, mine, who: [mine ? "You" : m.who, m.kind].filter(Boolean).join(" · "), when: m.when, text: m.text ?? "" }));
-      }
+      fold(this, side, `${c.pick}/before`, "before", (shut) => `${shut ? "Hide what" : "What"} came before (${c.before.length})`, () => {
+        const shown = c.before.slice(-lib.SAID_SHOWN);
+        if (shown.length < c.before.length) side.child(div().text_size(11.5).text_color(t.dim).child(`The last ${shown.length} of them:`));
+        for (const m of shown) {
+          const mine = m.who === "you" || m.who === "You";
+          side.child(bubble(this, { key: m.id, mine, who: [mine ? "You" : m.who, m.kind].filter(Boolean).join(" · "), when: m.when, text: m.text ?? "" }));
+        }
+      });
     }
     if (c.looked) side.child(div().w_full().min_w(0).text_size(this.big(13)).text_color(t.foreground).child(c.looked));
     return side;

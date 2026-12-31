@@ -642,6 +642,20 @@ def _stands(t, now, today_met):
             "waits", None if (left or {}).get("left") else "nothing yet: no next step is written down", (left or {}).get("at") or t["made"], None)
 
 
+# whose turn an open session is, by why it is still there (`kept_for`); "desk" is the user's where no front desk can do it
+KEPT_TURN = {"It asked something and waits for the answer": "you", "Stopped at a question in its own window": "you", "At work": "runs", "Reopened to look": "waits",
+             "Reported with something left": "desk", "Finished, kept until it is live": "waits", "Finished, the desk closes it": "desk", "Finished, close it when you like": "done",
+             "Kept while the topic waits": "waits", "No reason found": "waits", "Ended its turn without a report": "desk", "Idle, no report yet": "waits", "Yours, on no topic": "waits"}
+
+
+def why_kept(t, e, now, desk=True):
+    """What a page says of an open session: {kept, turn, said}. `said`: the id of its last report."""
+    why = kept_for(t, e, now, desk)
+    turn = KEPT_TURN[why]
+    said_ = next((m["id"] for m in reversed(t["reports"]) if m["by"] == e["sid"]), None)
+    return {"kept": why, "turn": "you" if turn == "desk" and (not desk or t["private"]) else turn, **({"said": said_} if said_ else {})}
+
+
 def kept_for(t, e, now, desk=True):
     """Why an open session on a topic is still there, from what the record has. `t`: from `work`, with its open cards."""
     if any(c.get("by") == e["sid"] for c in t["cards"]):
@@ -925,7 +939,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             "cards": [{"id": c["id"], "private": bool(c.get("private") or cover(c, "x") != "x"), **({"waits_for_reply": True} if c.get("owed") else {})} for c in t["cards"]],
             "sessions": [{"id": e["sid"], "name": seen(t, called(e), "a private session"), "role": e.get("role"), "state": e["state"],
                           "step": next((s["n"] for s in t["steps"] if s["id"] == e.get("step")), None),
-                          **({"kept": kept_for(t, e, now, desk)} if e["state"] in ALIVE else {})} for e in reversed(t["sessions"])]})
+                          **(why_kept(t, e, now, desk) if e["state"] in ALIVE else {})} for e in reversed(t["sessions"])]})
         shown = [{k: v for k, v in i.items() if v and k != "by"} for i in t["items"] if cover({"private": t["private"] or i["private"], "by": i["by"]}, "x") == "x"]
         if shown:  # their ids: whoever draws them asks for the rest on the person's own machine
             project(label)["topics"][-1]["items"] = shown
@@ -983,7 +997,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         found = [e for e in found if e.get("role") != "desk"]
         if label in out or any(e["state"] in ALIVE for e in found):
             project(label)["sessions"] = [{"id": e["sid"], "name": called(e), "role": e.get("role"), "state": e["state"], "step": None,
-                                          **({"kept": "Yours, on no topic"} if e["state"] in ALIVE else {})} for e in found]
+                                          **({"kept": "Yours, on no topic", "turn": KEPT_TURN["Yours, on no topic"]} if e["state"] in ALIVE else {})} for e in found]
     also = {} if running is None else {"running": [running_one(e, called) for sid, e in sessions(session_lines).items() if sid in running]}
     return {"projects": arrange(out.values()), "open": list(OPEN), **also}
 

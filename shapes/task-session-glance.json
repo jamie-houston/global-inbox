@@ -71,7 +71,9 @@
        "state": "works",
        "step": null,
        "note": "no longer saved",
-       "kept": "At work"
+       "kept": "At work",
+       "turn": "runs",
+       "said": "s1"
       }
      ],
      "asks": "question",

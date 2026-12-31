@@ -1211,7 +1211,7 @@ export function boardCard(data, pick, today = localToday(), now = Date.now()) {
   const answers = tick && open && tick !== "waiting" ? [{ id: "done", label: "Done", action: "done" }] : []; // its words say when to press it
   const until = (data.cards?.snoozed ?? []).find((x) => x.id === `t:${t.id}`)?.until, end = until && new Date(until);
   return {
-    pick, tool: "task-session", board: true, number: null, task: t.id, closes: t.id, tick: TICK_WORDS[tick] ?? "", key: null, item: null, sender: { name: LIST, round: false },
+    pick, tool: "task-session", board: true, done: !open, number: null, task: t.id, closes: t.id, tick: TICK_WORDS[tick] ?? "", key: null, item: null, sender: { name: LIST, round: false },
     title: t.title, text: clip(text, 600), kind: stateName(t.state), project: attributes(data.board).find((a) => a.key === "project")?.values.find((o) => o.value === t.project)?.label ?? t.project ?? "",
     when: [t.due && `due ${t.due}`, t.deadline && `deadline ${t.deadline}`, end && `put off until ${localToday(end)} ${end.toTimeString().slice(0, 5)}`].filter(Boolean).join(" · "), report: "", proof: null, bullets: [], due: "", plan: "", answers,
     words: null, standard: [], rows: taskOf(open && !tick ? t.buttons : null), stop: false, closeTask: false, ...saidOnTask(data, t.id, now), attrs, taskCard: open && !tick,
@@ -1555,6 +1555,41 @@ export function sessionList(glance, live) {
     waits: rows.filter((x) => x.state === "waits").length };
 }
 
+export const SESSIONPAGE = "session:"; // a session where a topic's name stands (`Topics.open`): then its id
+
+/** A session's page: who has to act by why it is still there (`why_kept` in core/topics.py), its buttons as its line has them, its topic, what is
+ *  open there and what it last reported. null: it is on no page any more. */
+export function sessionView(glance, id, now = Date.now()) {
+  let found = null;
+  for (const p of glance?.projects ?? []) {
+    for (const t of p.topics) { const e = t.sessions.find((x) => x.id === id); if (e) found ??= { e, p, t }; }
+  }
+  for (const p of glance?.projects ?? []) { const e = p.sessions?.find((x) => x.id === id); if (e) found ??= { e, p, t: null }; }
+  if (!found) return null;
+  const { e, p, t } = found, rules = globalThis.viewRules;
+  const row = sessionRows([e], t?.steps ?? []), line = row.live[0] ?? row.earlier[0];
+  const step = t?.steps.find((s) => s.n === e.step)?.name;
+  const at = glance.running?.find((r) => r.id === id)?.since;
+  const since = !at ? "" : e.turn === "runs" ? ago(new Date(at * 1000).toISOString(), now).replace(/ ago$/, "") : stampOf(new Date(at * 1000).toISOString());
+  const why = e.turn === "runs" && step ? step : e.kept && e.kept[0].toLowerCase() + e.kept.slice(1);
+  const said = t?.page?.came.find((x) => x.id === e.said);
+  return { ...line, key: keyOf(p), project: p.project ?? NONE, top: rules.strip({ turn: e.turn, act: "", line: why }, since),
+    topic: t && { name: t.name, title: t.title, turn: rules.strip({ turn: t.turn, act: t.act, line: t.line })?.head ?? "" },
+    next: (t?.steps ?? []).filter((s) => !s.done).map((s) => s.name),
+    report: said ? { text: said.text, when: stampOf(said.at) } : null };
+}
+
+/** What the record says of whose turn a card is, or null: one that stands under Needs you is the user's; a message that needs work nobody has
+ *  begun is the desk's; a task that is done, and a report that leaves nothing, is done. */
+export function cardTop(data, c) {
+  const rules = globalThis.viewRules, top = (turn, line = "") => rules.strip({ turn, act: "", line }, c.stamp || "");
+  if (needs(data).some((l) => l.id === c.pick)) return top("you");
+  const m = c.pick.startsWith("m:") && (everySaid(data).find((x) => x.id === c.pick) ?? finished(data).find((x) => x.id === c.pick));
+  if (m?.needs && !m.did) return top("desk", m.needs);
+  if (c.done || m?.kind === "report" && !m.left) return top("done");
+  return null;
+}
+
 export const PAGE_SHOWN = 10; // answers, or things that came out: the newest, and "N more"
 
 /** Topics with something new since the user looked, and projects where a quick question got its reply (`name` null), the newest first, less what is open. */
@@ -1727,7 +1762,8 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const runs = (list) => (list ?? []).map((b) => ({ ...b, ...(b.ask ? { ask: b.ask.map(([label, days]) => ({ id: `off-${days}`, label, args: topicCommand(t, b, now, Number(days)) })) } : { args: topicCommand(t, b, now) }) }));
   const news = [...answers, ...came, ...came.flatMap((x) => x.thread ?? []), ...talk].filter((x) => x.fresh).length + asks.filter(Boolean).length;
   const rules = globalThis.viewRules;
-  const top = rules.strip({ turn: t.turn, act: t.act, line: t.line, out: over.out }, t.since ? (t.turn === "runs" ? ago(new Date(t.since * 1000).toISOString(), now).replace(/ ago$/, "") : stampOf(new Date(t.since * 1000).toISOString())) : "");
+  const asked = t.turn === "you" && t.state === "needs" && t.cards.some((x) => !x.waits_for_reply); // its card says the question, right below
+  const top = rules.strip({ turn: t.turn, act: t.act, line: asked ? "" : t.line, out: over.out }, t.since ? (t.turn === "runs" ? ago(new Date(t.since * 1000).toISOString(), now).replace(/ ago$/, "") : stampOf(new Date(t.since * 1000).toISOString())) : "");
   // what waits for this one: the same wait, read from the other side
   const holds = (data.projects ?? []).flatMap((p) => p.topics).filter((o) => o.name !== t.name && (o.waiting?.on === t.title || o.waiting?.on?.startsWith(`${t.title}, `))).map((o) => ({ name: o.name, title: o.title }));
   const waits = page.waits && !top?.head.includes(page.waits) && { mark: "", name: `Waits for: ${page.waits}`, side: "" };
@@ -1738,7 +1774,7 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const finished = came.filter((x) => x.kind === "step" || x.kind === "report").slice(-rules.DONE_SHOWN).reverse();
   // an answer nobody has taken: it was given at or after the time the thing has stood with the desk (or the user) since, and stays in sight
   const held = ["desk", "you"].includes(t.turn) && t.since ? answers.filter((a) => Date.parse(a.at) / 1000 >= Math.floor(t.since)) : [];
-  return { held, top, holds, ahead, finished, time: t.time?.counted ? `${t.time.left}. ${t.time.counted}` : "",
+  return { held, top, holds, ahead, finished, reported: page.came.filter((x) => x.kind === "step").map((x) => x.text), time: t.time?.counted ? `${t.time.left}. ${t.time.counted}` : "",
     name: t.name, title: t.title, project: t.project ?? NONE, key: t.project ?? "", about: t.about, description: t.description ?? "", talk, state: over.status === "signed" ? `${data.stands[t.state]}, signed off ${dayWords(t.signed * 1000)}` : data.stands[t.state], dot: STAND_DOT[t.state], line: over.out ?? t.line, see: over.see ? `See it: ${over.see}` : "", over: !!over.out,
     strip, news, asked: asks.indexOf(true), looked: since ? when(since) : "", count: stepsOf(t), cards: t.cards, steps, tasks: (t.tasks ?? []).filter(Boolean), decided: globalThis.viewRules.decidedOf(t).map((x) => ({ ...x, when: when(x.at) })), answers: cut("answers", answers), came: cut("came", came),
     sessions: sessionRows(t.sessions, t.steps), close: t.close ?? null, show: runs(t.buttons?.show), more: runs(t.buttons?.more), say: t.buttons?.say ?? "" };

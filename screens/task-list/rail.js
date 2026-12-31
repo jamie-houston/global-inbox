@@ -62,7 +62,7 @@ function opens(view, { pick: id, topic }) {
     const c = lib.card(data, id, null);
     return !!c && !c.item?.private && !marked;
   }
-  if (topic === lib.JOBS || topic?.startsWith(lib.TALKPAGE) || topic?.startsWith(lib.DEC)) return true;
+  if (topic === lib.JOBS || topic?.startsWith(lib.TALKPAGE) || topic?.startsWith(lib.DEC) || topic?.startsWith(lib.SESSIONPAGE)) return true;
   const t = glance && lib.topicOf(glance, topic);
   return glance ? !!t && !t.private : null;
 }
