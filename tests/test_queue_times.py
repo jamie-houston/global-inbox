@@ -188,7 +188,9 @@ class Glance(unittest.TestCase):
 
     def test_a_topic_that_is_private_sends_no_word_number_or_moment(self):
         self.assertIn("at", self.sent()["time"])
-        self.assertEqual(set(self.sent(private=True, live=[("a", "impl", 25, {})])), {"kind", "private", "state", "place"})
+        got = self.sent(private=True, live=[("a", "impl", 25, {})])
+        self.assertEqual(set(got), {"kind", "private", "state", "list", "place"})
+        self.assertIn(got["list"], topics.LISTED.values())  # the group it stands in, as `state` one of a few fixed words
 
 
 class Phone(unittest.TestCase):
