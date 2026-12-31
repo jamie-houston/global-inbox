@@ -227,7 +227,9 @@ test("the tab is called Overview, and one already open as “Needs me” is rena
   const spaces = [{ tabs: [{ id: "t1", name: "Needs me" }, { id: "t2", name: "my own" }, { id: "t3", name: "Needs me" }] }];
   const p = await tab("needs", {}, { panes, spaces });
   // the pane's own header says Overview too, not the folder's name; a name someone gave it stays
-  assert.deepEqual(globalThis.fake.commands, [["pane.rename", { pane: "p1", name: "Overview" }], ["tab.rename", { id: "t1", name: "Overview" }]]);
+  const { commands } = globalThis.fake, numbers = commands.splice(2);
+  assert.deepEqual(commands, [["pane.rename", { pane: "p1", name: "Overview" }], ["tab.rename", { id: "t1", name: "Overview" }]]);
+  assert.ok(numbers.every(([c, a]) => c === "tab.rename" && /^(Overview|my own) \(\d+\)$/.test(a.name) && a.id !== "t3"), "and how much waits, in its name");
   p.cx.minute();
   await p.settle();
   assert.equal(p.ran().filter(([n]) => n === "presses").length, 1);

@@ -165,7 +165,7 @@ function needLines(data, now) {
 const terminalName = (t) => clip(String(t.name || t.title || t.labels?.role || "without a name").replace(/^[^\p{L}\p{N}]+/u, ""), 60);
 /** Of `terminals()`, the live ones that are blocked, a worker's too. */
 export const stoppedSessions = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && t.status === "blocked").map((t) => ({
-  address: t.address, name: terminalName(t),
+  address: t.address, name: terminalName(t), turn: t.turn ?? null, msg: t.report?.msg ?? "",
   label: t.labels?.project && t.labels.project !== "none" ? t.labels.project : "" }));
 
 const LIVE_STATE = { working: "works", blocked: "waits", error: "waits" }; // Herdr's status, read as `task-session` reads it; else idle
@@ -176,15 +176,22 @@ export const liveAgents = (terminals) => (terminals ?? []).filter((t) => t.state
 /** The tasks a live session is labelled with. */
 export const labelledTasks = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && t.labels?.todoist).map((t) => t.labels.todoist);
 
-const stoppedTitle = (s) => `Session “${s.name}” waits for you`;
-const stoppedLine = (data, s) => ({ id: `w:${s.address}`, dot: "red", mark: "agent", who: "session", title: stoppedTitle(s), ...place(data, s.label), on: s.label,
+// `s.prompt`: what \`task-session prompt\` read off its window (core/prompts.py), in memory only
+const stoppedTitle = (s) => s.prompt?.title || `Session “${s.name}” waits for you`;
+/** May it be opened by itself? A permission, or one not read yet, never: the owner opens it. */
+export const opensItself = (data, id) => !id.startsWith("w:") || (data.stopped ?? []).find((s) => s.address === id.slice(2))?.prompt?.kind === "choice";
+const stoppedLine = (data, s) => ({ id: `w:${s.address}`, dot: s.prompt?.kind === "permission" ? "orange" : "red", mark: "agent", who: "session", title: stoppedTitle(s), ...place(data, s.label), on: s.label,
   what: "session", when: "", needs: true, kind: "stopped", at: "" });
 
 function stoppedCard(data, pick) {
   const s = (data.stopped ?? []).find((x) => x.address === pick.slice(2));
   if (!s) return null;
-  return { pick, tool: "window", number: null, task: null, key: null, address: s.address, sender: { name: "session", round: false }, kind: "stopped", project: place(data, s.label).project,
-    when: "", title: stoppedTitle(s), text: "It stopped at a question in its own window. Answer it there.", answers: [], words: null, report: "", proof: null, bullets: [], due: "",
+  const p = s.prompt, asks = p && p.kind !== "unread", permission = asks && p.kind === "permission";
+  const own = asks ? rowsOf(p.buttons) : { answers: [], words: null };
+  return { pick, tool: "window", number: null, task: null, key: null, address: s.address, is: asks ? p.is : null, permission, sender: { name: asks ? s.name : "session", round: false },
+    kind: permission ? "" : asks ? "A choice" : "stopped", project: place(data, s.label).project,
+    when: "", title: stoppedTitle(s), text: permission ? "" : p?.text || (asks ? "" : "It stopped at a question in its own window. Answer it there."),
+    code: permission ? p.text : "", hint: permission ? "“Yes, and don’t ask again” is only in its own window." : "", answers: own.answers, words: own.words, report: "", proof: null, bullets: [], due: "",
     standard: [{ id: "go", label: "Go to session", action: "window" }], stop: false, closeTask: false, before: [] };
 }
 
@@ -768,6 +775,10 @@ export function command(action, c, words) {
       case "stop": return ["stop"];
       default: return null;
     }
+  }
+  if (c.tool === "window") { // `is`: the very prompt on the screen. The words in one piece with their name, as they may begin with a dash
+    if (!c.is || !w) return null;
+    return action === "answer" ? ["prompt", c.address, "--is", c.is, "--pick", w] : action === "discuss" ? ["prompt", c.address, "--is", c.is, `--text=${w}`] : null;
   }
   const key = c.key, task = c.task, id = c.item?.id ?? `t:${task}`;
   const shown = key && (c.item?.version ?? c.record ?? key); // the very card on the screen: a yes, a Send or feedback never goes to a newer one under the same key

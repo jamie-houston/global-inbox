@@ -82,6 +82,18 @@ def send(address, text):
     turn(terminal(address)["sid"], "person", text)
 
 
+def screen(address):
+    return ""  # nothing to read: no dialog
+
+
+def press(address, key):
+    raise Stop("the deck has no keys")
+
+
+def send_to_dialog(address, text):
+    raise Stop("the deck has no dialogs")
+
+
 def send_and_wait(address, text):
     send(address, text)
 

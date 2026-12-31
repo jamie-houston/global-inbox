@@ -54,6 +54,10 @@ TABLE = {
     ("card", "you"): "*unblock |",
     ("card", "untold"): "*took |",
     ("card", "put off"): "*back |",
+    # what a session asks in its own window (core/prompts.py): only this Mac may press there
+    ("prompt", "choice"): "choices [Or type an answer] feedback go |",
+    ("prompt", "permission"): "choices [No, and say what to do instead] feedback go |",
+    ("prompt", "unread"): "go |",
     ("message", "sent"): "go reopen-session |",
     ("message", "unread"): "*again enough go reopen-session |",
     ("message", "result"): "[What isn't right? Or a question] not-right go reopen-session |",
@@ -83,6 +87,8 @@ def of(kind, thing, alone=False):
     `alone`: is it Overview by itself, with no task list and no worker that starts things?"""
     state, has = STATES[kind](thing, alone)
     show, more = ([b for word in words(half) if has(word.lstrip("*")) for b in made(kind, state, word, thing)] for half in TABLE[kind, state].split("|"))
+    if kind == "prompt":
+        show = [{**b, "mac": True} if "id" in b else b for b in show]
     return {"show": show, "more": more, "say": SAY.get(state, "") if kind == "topic" else ""}
 
 
@@ -201,6 +207,10 @@ def message(m, alone):
     return state, lambda word: bool(s) and s["alive"] == (word == "go") if word in ("go", "reopen-session") else True
 
 
+def prompt(p, alone):
+    return p["kind"], lambda word: True
+
+
 def session(e, alone):
     return "open" if e["state"] in topics.ALIVE else "ended", lambda word: True
 
@@ -228,7 +238,7 @@ def task(t, alone):
     return state, lambda word: can.get(word, True)
 
 
-STATES = {"topic": topic, "card": card, "message": message, "session": session, "project": project, "task": task}
+STATES = {"topic": topic, "card": card, "message": message, "prompt": prompt, "session": session, "project": project, "task": task}
 
 
 def for_phone(got, less=()):

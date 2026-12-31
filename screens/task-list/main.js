@@ -28,6 +28,7 @@ const BOARD = "needs-me.board"; // shared: the last task list read, so a tab ope
  *  and is sending; it ends with the window. What is typed and marked is kept apart, under `lib.TYPED`. */
 const copies = () => (globalThis.overviewCopies ??= new Map());
 const BESIDE = { send: "answer", feedback: "discuss", "not-right": "not-right" }; // what the button beside a card's box does
+const ORANGE = "#e8833a"; // a session asks leave for something
 const DOT = { green: "ansi2", red: "ansi1", yellow: "ansi3", grey: "dim" };
 
 export default class NeedsMe extends View {
@@ -62,6 +63,8 @@ export default class NeedsMe extends View {
     this.reveal = null; // the card just opened, until the list has been scrolled to it
     this.plans = new Plans(this); // a plan's card, part by part
     this.sessions = null; // Herdr's live list: {stopped, labelled}
+    this.prompts = new Map(); // what each stopped session asks, by its address: {turn, msg, got}. Only here: never in the view, the kept words or a log
+    this.asked = null; // the prompt the owner opened: {pick, is}. A permission shows its buttons for that very one only
     this.keptOpen = {}; // with buttons at the left: button -> what was open under it, {pick} or {topic, key}
     this.moreCard = null; // the task card whose "More" is open
     this.rowMore = new Set(); // the cards in the list whose "More" is unfolded
@@ -292,7 +295,49 @@ export default class NeedsMe extends View {
   /** Which sessions are stopped at a question, and which tasks have a live one. */
   liveSessions() {
     const list = checking() ? this.herdrView?.terminals ?? [] : terminals();
-    return { stopped: lib.stoppedSessions(list), labelled: lib.labelledTasks(list), ...(this.readsLive && { live: lib.liveAgents(list) }) };
+    return { stopped: lib.stoppedSessions(list).map((s) => { const p = this.promptOf(s); return p ? { ...s, prompt: p } : s; }), labelled: lib.labelledTasks(list), ...(this.readsLive && { live: lib.liveAgents(list) }) };
+  }
+
+  /** What was read off its window, as long as Herdr says the same of it. */
+  promptOf(s) { const p = this.prompts.get(s.address); return p && p.turn === s.turn && p.msg === s.msg ? p.got : null; }
+
+  /** Read the windows of stopped sessions: one that is new or changed, and the open one each time, as the same words may be a new prompt. */
+  readPrompts(cx) {
+    const stopped = this.data?.stopped ?? [];
+    for (const address of this.prompts.keys()) if (!stopped.some((s) => s.address === address)) this.prompts.delete(address);
+    for (const s of stopped) {
+      const id = `w:${s.address}`, was = this.prompts.get(s.address), same = was && was.turn === s.turn && was.msg === s.msg;
+      if (was?.reads || (same && was.got && this.pick !== id) || this.holds.has(id) || this.busy.has(id)) continue;
+      const now = { turn: s.turn, msg: s.msg, got: same ? was.got : null, reads: true };
+      this.prompts.set(s.address, now);
+      cx.spawn(async (cx) => {
+        let got = null;
+        try {
+          const r = await this.session(["prompt", s.address]);
+          if (r.code === 0) got = JSON.parse(r.stdout);
+        } catch (e) { /* stays the line with Go to session */ }
+        now.reads = false;
+        if (this.prompts.get(s.address) !== now || this.holds.has(id) || this.busy.has(id)) return; // what was pressed is still the one that was seen
+        const old = now.got?.is;
+        now.got = got ?? { kind: "unread" };
+        if (now.got.is === old && old) return;
+        if (this.pick === id) this.movedAt = Date.now(); // other buttons under the pointer: the second half of a click presses none
+        if (this.asked?.pick === id && !this.asked.is && !old) this.asked.is = now.got.is; // opened before it was read
+        this.inputs.delete(id); // words for another prompt don't go to this one
+        this.watchSessions(cx);
+      });
+    }
+  }
+
+  /** Overview as a tab has the number in its name. A name given by hand stays, with the number after it. */
+  numberTab() {
+    if (this.column || this.main || !this.data) return;
+    const n = lib.counts(this.data, this.whose).needs, mine = new Set(panes().filter((p) => p.mod === this.mod).map((p) => p.tab));
+    for (const s of spaces()) for (const t of s.tabs) {
+      if (!mine.has(t.id)) continue;
+      const bare = String(t.name ?? "").replace(/ \(\d+\)$/, "").replace(/^Needs me$/, "") || this.title, name = n ? `${bare} (${n})` : bare;
+      if (name !== t.name && (n || t.name)) run("tab.rename", { id: t.id, name });
+    }
   }
 
   /** Is Herdr's live list of agents read: for the list of all sessions, or a view of topics and sessions that is shown. */
@@ -328,6 +373,7 @@ export default class NeedsMe extends View {
 
   watchSessions(cx) {
     if (!window()?.visible || !this.data) return;
+    this.readPrompts(cx);
     const now = this.liveSessions();
     const { stopped, labelled, live } = this.data;
     if (JSON.stringify(now) === JSON.stringify({ stopped, labelled, ...(this.readsLive && { live }) })) return;
@@ -363,6 +409,8 @@ export default class NeedsMe extends View {
     this.data = s.data ?? null;
     this.moreCard = s.moreCard ?? null;
     this.herdrView = s.herdr ?? null;
+    for (const [address, got] of Object.entries(s.prompts ?? {})) this.prompts.set(address, got); // made up, for a check
+    this.asked = s.asked ?? null;
     if (this.data && this.herdrView?.terminals) this.data = { ...this.data, ...this.liveSessions() };
     this.status = s.status ?? null;
     this.error = s.error ?? null;
@@ -783,7 +831,10 @@ export default class NeedsMe extends View {
   /** Only what changed here is put into the kept words and marks: the rest may have been changed by the other copy since. */
   saveTyped() {
     const words = { ...this.savedWords }; // a card whose list isn't read yet has no box, and keeps its words
-    for (const [id, input] of this.inputs) { const v = input.value(); if (v) words[id] = v; else delete words[id]; }
+    for (const [id, input] of this.inputs) {
+      if (id.startsWith("w:")) continue; // to a prompt: only as long as it stands there
+      const v = input.value(); if (v) words[id] = v; else delete words[id];
+    }
     const marks = Object.fromEntries(Object.entries(this.plans.kept()).map(([line, m]) => [line, JSON.stringify(m)]));
     const changed = (was, now) => [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => was[k] !== now[k]);
     const mine = changed(this.savedWords, words), marked = changed(this.savedMarks, marks);
@@ -1111,6 +1162,7 @@ export default class NeedsMe extends View {
   settle(cx) {
     pick.check(this);
     this.views.countReds();
+    this.numberTab();
     rail.forget(this);
     const led = this.cardRow.settle(cx);
     if (this.data && this.handsOver(this.pick)) { // it is read in Details: only one whose answer is on its way stays, with its Undo
@@ -1126,11 +1178,11 @@ export default class NeedsMe extends View {
       if (this.pick && lib.wasRead(this.data, this.pick) && !this.cardOpen()) this.pick = null;
       return;
     }
-    const ids = this.topics.ids();
+    const all = this.topics.ids(), ids = all.filter((i) => i === this.pick || lib.opensItself(this.data, i));
     if (this.pick) {
       if (!lib.wasRead(this.data, this.pick)) return;
       const c = lib.card(this.data, this.pick, null);
-      if (c && this.shows(c.project)) { if (ids.includes(this.pick)) this.order = ids; return; }
+      if (c && this.shows(c.project)) { if (all.includes(this.pick)) this.order = all; return; }
       if (!c && (this.inputs.get(this.pick)?.value() || this.plans.typed(this.pick))) return;
     }
     const at = this.order.indexOf(this.pick), asks = ids.filter((i) => !/^[ma]:/.test(i)); // what came out or was said comes only where nothing asks
@@ -1140,7 +1192,7 @@ export default class NeedsMe extends View {
     if (next !== this.pick) this.show(next, cx);
     this.notice = notice;
     if (moved) { this.movedAt = Date.now(); this.reveal = next; } // after an answer the next one may be out of sight
-    this.order = ids;
+    this.order = all;
   }
 
   /** `flat`: as under a view. */
@@ -1161,7 +1213,9 @@ export default class NeedsMe extends View {
       if (!id.startsWith("p:")) return this.toDetails({ pick: id, order: this.sought || this.word !== "topics" ? [] : this.topics.ids(), ...(row && { row }) });
       return this.toDetails({ topic: id.slice(2), key: lib.topicOf(this.topics.data, id.slice(2))?.project ?? "" });
     }
-    this.movedAt = 0;
+    const prompt = id?.startsWith("w:");
+    this.movedAt = prompt ? Date.now() : 0; // the second half of a double-click never lands on a Yes
+    this.asked = prompt ? { pick: id, is: (this.data && lib.card(this.data, id, null)?.is) ?? null } : null;
     this.linked = this.wanted = null;
     // a topic the search found, or one an answer of it is in, is looked at as one opened from the list
     const found = id?.startsWith("p:") ? id.slice(2) : id?.startsWith("a:") ? this.topics.data?.answers?.find((a) => a.id === id.slice(2))?.topic : null;
@@ -1261,6 +1315,7 @@ export default class NeedsMe extends View {
         this.closed.delete(ref);
       }
       this.busy.delete(key);
+      if (c.tool === "window") this.readPrompts(cx);
       this.refresh(cx, !!c.board || !!c.taskCard || ["start", "alone", "pause", "desk", "unattended", "request", "wait"].includes(action)); // a started task shows so under All tasks too
     });
     };
@@ -1282,6 +1337,7 @@ export default class NeedsMe extends View {
   }
 
   dot(name) {
+    if (name === "orange") return div().w(9).h(9).rounded(5).flex_none().bg(ORANGE);
     if (name === "ring") return div().w(9).h(9).rounded(5).flex_none().border(1).border_color(theme().dim); // asks for nothing
     return div().w(9).h(9).rounded(5).flex_none().bg(theme()[DOT[name]] ?? theme().dim);
   }
@@ -1717,6 +1773,7 @@ export default class NeedsMe extends View {
     const t = theme();
     const head = h_flex().gap(8).items_center()
       .child(div().w(9).h(9).flex_none().rounded(c.sender.round ? 5 : 2).bg(t.muted))
+      .children(c.permission ? [div().flex_none().text_size(this.big(12)).font_semibold().text_color(ORANGE).child("Permission")] : [])
       .child(div().flex_1().min_w(0).text_size(this.big(12)).text_color(t.muted).child([c.sender.name, c.kind, c.project, c.stamp && !c.due ? "" : c.when, c.stamp].filter(Boolean).join(" · ")));
     side.child(head);
     const topic = lib.topicWith(this.topics.data, c.item, { task: c.task, message: c.pick.startsWith("m:s:") && c.pick.slice(4) });
@@ -1734,6 +1791,11 @@ export default class NeedsMe extends View {
     const t = theme();
     if (c.chat) side.child(bubble(this, { ...c.chat, key: `${c.pick}-own` }));
     else if (c.text) side.child(this.words("w-text", c.text, open).text_size(this.big(13)));
+    if (c.code) { // all of it, as it stands: no mark-up is read in it, and nothing is folded away
+      const box = v_flex().w_full().min_w(0).border(1).border_color(ORANGE).rounded(6).px(8).py(6).text_size(this.big(12.5));
+      for (const l of c.code.split("\n")) box.child(div().w_full().min_w(0).child(l || " "));
+      side.child(box);
+    }
     if (c.has) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).text_color(t.muted).child(c.has));
     if (c.left) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).child(`Where you left off: ${c.left}`));
     c.bullets.forEach((b, i) => side.child(this.words(`w-b${i}`, `• ${b}`, theirs ? null : open).text_size(this.big(13))));
@@ -1768,6 +1830,11 @@ export default class NeedsMe extends View {
     if (this.busy.has(this.keyOf(c))) return foot.child(div().text_size(12).text_color(t.working).child("Working…"));
     if (this.holds.has(this.keyOf(c))) return foot.child(h_flex().child(this.button("undo-answer", "Undo (sending in a moment)", (cx) => this.unhold(this.keyOf(c), cx), true)));
     if (this.sentThere(c)) return foot.child(div().text_size(12).text_color(t.working).child("Being sent…"));
+    if (c.permission && !(this.asked?.pick === c.pick && this.asked.is === c.is)) { // not the one the owner opened
+      foot.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child("It asks this now, and you haven’t opened it yet."));
+      return foot.child(h_flex().gap(6).child(this.button("show-prompt", "Show the answers", (cx) => { if (Date.now() - this.movedAt >= 500) this.open(c.pick, cx, true); cx.notify(); }))
+        .child(this.standardButton(c, c.standard[0])));
+    }
     if (c.taskCard) {
       this.taskButtons(foot, c);
       const asks = lib.asksHere(c) && this.inputs.get(lib.askBox(c.pick)), send = asks && [...c.rows.show, ...c.rows.more].find((s) => s.action === "discuss");
@@ -1805,6 +1872,7 @@ export default class NeedsMe extends View {
         else row.child(this.button(`a-${a.id}`, a.label, (cx) => this.press(a.action, cx, a.value), a.strong));
       }
       side.child(row);
+      if (c.hint) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(c.hint));
     }
     const input = c.words ? this.inputs.get(c.pick) : null;
     const two = input && c.record && this.planBar(c, "-end"); // a plan's two buttons stand together under its box

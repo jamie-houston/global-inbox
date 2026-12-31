@@ -171,6 +171,7 @@ from core import feed as record_feed
 from core import guest, hub, on_topics, one_view, road
 from core import local_page as local
 from core import looks as record_looks
+from core import prompts
 from core import computer
 from core import personality as tones
 from core import record as record_file
@@ -580,6 +581,61 @@ def type_into(terminal, words):
             with unlocked():
                 app.send(terminal, text)
     return text
+
+
+# --- what a session asks in its own window ---
+# Its words are printed for the screen that asked and kept nowhere. Only the owner answers it: a wrong key here allows something for real.
+
+def prompt_at(address):
+    """What stands there, and its moment. The window is read last: it is what the key meets."""
+    term = app.terminal(address, 20)
+    return prompts.read(term, app.screen(address)), prompts.moment(term)
+
+
+def prompt_moved(address, was, seconds):
+    """Has this dialog gone, or another come, within so many seconds? None: its terminal is gone."""
+    until = time.monotonic() + seconds
+    while True:
+        term = app.terminal(address, 20)
+        if term.get("state") != "live":
+            return None
+        if prompts.moment(term) != was or time.monotonic() > until:
+            return prompts.moment(term) != was
+        time.sleep(0.3)
+
+
+def answer_prompt(address, known, pick, words):
+    words = (words or "").strip()
+    if pick is None and not words:
+        raise Stop("type something first")
+    with lock_file("sending") as turn:  # the lock of `type_into`: one at a time types into a window. A second press doesn't wait, it is dropped
+        try:
+            fcntl.lockf(turn, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, byte_of(address))
+        except (BlockingIOError, PermissionError):
+            raise Stop("nothing was pressed: something else is being typed in that window now") from None
+        try:
+            now, was = prompt_at(address)
+        except app.Stop:
+            raise Stop("nothing was pressed: its window is gone") from None
+        if not now or now["is"] != known:
+            raise Stop("nothing was pressed: it was answered in its own window, or it asks something else now")
+        if now["kind"] == "unread" or pick is not None and pick not in [c["n"] for c in now["choices"]]:
+            raise Stop("nothing was pressed: that one is answered in its own window")
+        if now["typing"]:
+            raise Stop("nothing was pressed: somebody is typing an answer in its own window")
+        refused = pick is None and now["kind"] == "permission"
+        if pick is None and not refused:
+            app.send_to_dialog(address, words)
+        else:
+            app.press(address, str(now["no"] if refused else pick))  # the number alone picks it. Never Enter: it would take what the cursor is on
+        moved = prompt_moved(address, was, 8)
+        if moved is False:
+            raise Stop("not delivered: its window did not react. Answer it there")
+        if refused:
+            if moved is None or (app.terminal(address, 20).get("status") or {}).get("state") == "blocked":
+                raise Stop("No was pressed, but your words were not sent: it asks something else now, or it is closed")
+            app.send(address, words)  # hc refuses it, should a dialog have come up since
+    return "answered"
 
 
 # --- who has a task --------------------------------------
@@ -8896,6 +8952,11 @@ def main(argv):
     lk.add_argument("--for", dest="for_session")
     sub.add_parser("answer-run").add_argument("topic")
     sub.add_parser("room")
+    pr = sub.add_parser("prompt")
+    pr.add_argument("address")
+    pr.add_argument("--is", dest="known")
+    pr.add_argument("--pick", type=int)
+    pr.add_argument("--text")
     rr = sub.add_parser("room-run")
     rr.add_argument("topic")
     rr.add_argument("held", nargs="*", type=int)
@@ -9200,6 +9261,14 @@ def main(argv):
             return 0
         if a.cmd == "answer-run":  # started by `topic say`, apart from it
             answer_run(a.topic)
+            return 0
+        if a.cmd == "prompt":  # what it says of itself holds no word of the prompt, but for the reading the screen asked for
+            if hand_pressed():
+                raise Stop(f"only {OWNER} reads and answers what a session asks in its window, from Overview")
+            if a.known is None:
+                print(json.dumps(prompt_at(a.address)[0]))
+            else:
+                print(answer_prompt(a.address, a.known, a.pick, a.text))
             return 0
         if a.cmd == "room":  # its own lock, around choosing and starting
             print(room())

@@ -69,6 +69,11 @@ const mine = [agents, task("Bandroom", { project: "bandroom" }), fifteen];
 const many = [...mine, { ...plain, name: "Asks", what: "asks" }, task(long), ...Array.from({ length: 25 }, (_, n) => task(`Saved ${n}`, { minutes: n + 1 }))];
 const idle = { ...status, queue: null, task: null };
 const mixed = (more = {}, on = agents.name, list = mine) => ({ word: "topics", inside: true, data: withBoard, status: idle, views: { list, on }, ...more });
+const reading = (kind, title, text, labels, box, more = []) => ({ turn: null, msg: "", got: { kind, is: "f1", title, text, buttons: { more: [], show: [
+  ...labels.map((label, n) => ({ id: "answer", label, value: `${n + 1}`, ...(kind === "choice" && !n && { main: true }) })), ...(box ? [{ box }, { id: "feedback", label: "Send feedback" }] : []), { id: "go", label: "Go to session" }] } } });
+const asksLeave = { a1: reading("permission", "Do you want to proceed?", `Bash command\n\n${"cd garden && make beds --all --with 'peas and beans' \\\n  | tee beds.txt\n".repeat(6)}\nPlants all the beds`, ["Yes, this once", "No"], "No, and say what to do instead") };
+const asksWhich = { a1: reading("choice", "Which photo goes on top of the page about the garden?", "The table: with the lamp on\nThe hands: close by", ["The table (recommended)", "The hands", "No photo"], "Or type an answer") };
+const asksMany = { a1: reading("unread", "3 questions in one window", "Beds · Dates · Seeds. Answer these in its own window: from here a press could land on the wrong one.", []) };
 const last = (more) => ({ ...idle, last: [{ mix: "Agent queue", at: new Date(now - 9e6).toISOString(), ends: { done: 1, asked: 1, cant: 1 }, stopped: false, ...more }] });
 const lines = ["15:02  t1 started: Fix it", "15:10  t1 done"];
 const mixStates = {
@@ -196,6 +201,12 @@ const scenarios = {
   "card-request": { word: "needs", data: family, status, pick: "c:t:t9101" },
   "board-request": { word: "tasks", data: familyBoard, status, pick: "b:t1002" },
   "card-stopped": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped },
+  "prompt-permission": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped, prompts: asksLeave, asked: { pick: "w:a1", is: "f1" } },
+  "prompt-permission-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: stopped, prompts: asksLeave, asked: { pick: "w:a1", is: "f1" } },
+  "prompt-permission-new": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: stopped, prompts: asksLeave },
+  "prompt-choice": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped, prompts: asksWhich },
+  "prompt-choice-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: stopped, prompts: asksWhich },
+  "prompt-many": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped, prompts: asksMany },
   "stopped-column": { word: "needs", column: true, narrow: true, data: real, status, herdr: stopped },
   "card-gone": { word: "needs", data: real, status, pick: "c:t:nope" },
   "card-notice": { word: "needs", data: real, status, pick: "c:t:t9101", notice: "task-session: nothing to hide: that card is gone" },

@@ -88,6 +88,21 @@ def send(address, text):
     run(["hc", "send", address, text], timeout=200)
 
 
+def screen(address):
+    """What its window shows now, nothing of what scrolled away."""
+    return run(["hc", "read", address], timeout=20)
+
+
+def press(address, key):
+    """One key, into whatever stands there."""
+    run(["hc", "keys", address, key], timeout=20)
+
+
+def send_to_dialog(address, text):
+    """As `send`, but into the dialog it is at."""
+    run(["hc", "send", "--force", address, text], timeout=60)
+
+
 def send_and_wait(address, text):
     """As `send`, and come back once the session is done with it."""
     run(["hc", "send", address, text, "--wait", "--timeout", "180"], timeout=300)
