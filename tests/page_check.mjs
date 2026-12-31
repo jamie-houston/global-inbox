@@ -1,7 +1,7 @@
 // The phone's page in a real headless Chrome, at the Fold's two widths: the page's own three files,
 // A small server with made-up cards in place of `gi page`, and Chrome driven over its debugging port. Nothing opens on a screen.
 // Not a test_ file: the locked practice starts no browser, and an install runs every test_ file there. Run it by hand after a change to the page:
-// node --test tests/page_check.mjs
+// node --test tests/page_check.mjs (outside the locked practice: there the browser's page process can't start)
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 
 import { counts } from "../screens/task-list/lib.js";
-import { browser, goesWithMe, myTurn } from "./browser.mjs";
+import { answered, browser, goesWithMe, myTurn } from "./browser.mjs";
 import { heard, sendOne, sendTwo } from "./guest_fixture.mjs";
 import { PLANS } from "./plans_fixture.mjs";
 import { AGENT, CARDS, OFF, P, SAID, TASKS, TOPICS, WANTED, phone } from "./buttons_world.mjs";
@@ -138,10 +138,10 @@ let chrome, profile, socket, ids = 0, width = 374;
 const waiting = new Map(), errors = [];
 
 function call(method, params = {}) {
-  return new Promise((resolve, reject) => {
+  return answered(new Promise((resolve, reject) => {
     waiting.set(++ids, { resolve, reject });
     socket.send(JSON.stringify({ id: ids, method, params }));
-  });
+  }), method);
 }
 
 async function js(code) {
@@ -241,7 +241,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
 
   after(async () => {
     socket?.close();
-    if (chrome) {
+    if (chrome && chrome.exitCode === null && chrome.signalCode === null) { // one that died by itself sends no second "exit"
       const gone = new Promise((r) => chrome.once("exit", r));
       chrome.kill();
       await gone;
