@@ -33,11 +33,13 @@ test("two cards at once: each runs its own command, the other keeps its buttons,
   p.click("row-c:q:bandroom:quote");
   p.view.inputs.get("c:q:bandroom:quote").set_value("half");
   p.click("row-c:q:bandroom:colour");
+  p.view.cardRow.kept = null; // a card by itself: a row is tests/test_one_by_one.mjs's
   p.click("a-c-grey");
   assert.match(p.text(), /Working…/);
   assert.equal(p.find("a-c-grey"), undefined);
   p.view.press("answer", p.cx, "grey"); // A second press that got through all the same
   p.click("row-c:q:bandroom:quote"); // the same Todoist task, but another question
+  p.view.cardRow.kept = null;
   assert.doesNotMatch(p.text(), /Working…/);
   p.click("s-snooze");
   assert.ok(p.find("z-day"));
@@ -64,6 +66,7 @@ test("a card's delayed close waits only for its own command", async () => {
   p.cx.timer.after = (ms, f) => { if (ms > 50) later.push([ms, f]); return { cancel() {} }; }; // not a draw's own step, to scroll
   const answered = p.hold("answer"), snoozed = p.hold("snooze");
   p.click("row-c:q:bandroom:colour");
+  p.view.cardRow.kept = null; // a card by itself: a row is tests/test_one_by_one.mjs's
   p.click("a-c-grey");
   later.shift()[1](p.cx); // the answer's own 4 s
   const card = { board: true, task: "t1002", closes: "t1002", pick: "b:t1002", title: "x", tool: "task-session", item: { id: "t1002" } };

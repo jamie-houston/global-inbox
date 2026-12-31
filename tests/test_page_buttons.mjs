@@ -170,7 +170,7 @@ test("feedback on a topic's plan stays on the plan", async () => {
   const item = { id: "q:bandroom:plan-7", kind: "plan", project: "project:bandroom", needs: true, title: "Sand it", text: "Plan 7 is ready", key: "bandroom:plan-7", ask: "plan", choices: [],
     summary: ["One"], file: "07-x", actions: ["approve", "change", "discuss"], thread: [], at, topic: "next-one", asked_by: "s" };
   const p = await tab(glance({}, { cards: { ...cards, items: [item] } }), { cards: { ...cards, items: [item] } });
-  p.view.open("c:q:bandroom:plan-7", p.cx);
+  p.view.open("c:q:bandroom:plan-7", p.cx, true); // by itself: in a row the next card opens
   await p.settle();
   p.view.inputs.get("c:q:bandroom:plan-7").set_value("why?");
   p.click(p.find("plan-feedback") ? "plan-feedback" : "feedback");

@@ -69,7 +69,7 @@ test("every button of a plan, a question, a thing to try, a message and a result
   const LINES = [...CARDS.map(([kind, state, c]) => ["card", `${kind}: ${state}`, `c:${c.id}`, c]), ["card", "of the queue", `q:${AGENT.id}`, AGENT], ...SAID.map(([kind, , m]) => ["message", kind, `m:s:${m.id}`, m])];
   for (const [kind, state, pick, c] of LINES) for (const b of buttons(c.buttons)) {
     const p = await tab(), goes = note(kind, b.id), what = `${state}: ${b.label}`;
-    p.view.open(pick, p.cx);
+    p.view.open(pick, p.cx, true); // by itself: in a row the next card opens
     await p.settle();
     if (b.id !== "answer" && b.id !== "approve") p.view.inputs.get(pick)?.set_value(YOU);
     await press(p, b.label, ...(b.id === "approve" ? ["plan-approve-end"] : b.id === "feedback" && c.ask === "plan" ? ["plan-feedback-end"] : []));

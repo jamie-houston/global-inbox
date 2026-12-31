@@ -233,7 +233,7 @@ function markdown(text) {
 
 // --- one card after another: the row, and the wait an answer has for Undo ------------------------------------
 
-const hold = { ms: 10000, deaf: 700 }; // how long an answer can be taken back; and how long a card that came by itself takes no tap
+const hold = { ms: viewRules.row.MS, deaf: 700 }; // how long an answer can be taken back; and how long a card that came by itself takes no tap
 const held = []; // what was pressed on a card and hasn't had the server's yes or no, in the order pressed
 let queue = Promise.resolve(), deaf = 0, deafAll = false, presses_ = 0; // deafAll: the list too, and not only a card
 let lostPress = null; // the last one that wasn't saved: {id, name, why}
@@ -363,15 +363,15 @@ function takeBack(h) {
 
 /** A card that turned private since isn't named any more. */
 const nameNow = (id, name) => (data.cards.find((c) => c.id === id)?.private ? "A private card" : name);
-const SAID_DID = { answer: (w) => `You answered “${w}”`, discuss: (w) => `You wrote “${w}”`, snooze: (w) => `You put it off: ${SNOOZES.find(([v]) => v === w)?.[1]}` };
+const untilWord = (w) => SNOOZES.find(([v]) => v === w)?.[1];
 /** What can still be taken back, else what wasn't saved. */
 function strip() {
   const out = el("div", undefined, "held"), h = held.findLast((x) => !x.sent && x.what !== "back");
-  if (h) return put(out, el("span", `${SAID_DID[h.what](headline(h.words))} · ${nameNow(h.card.id, h.name)}`), button("Undo", () => takeBack(h)));
+  if (h) return put(out, el("span", `${viewRules.row.said(h.what, h.what === "snooze" ? untilWord(h.words) : headline(h.words))} · ${nameNow(h.card.id, h.name)}`), button("Undo", () => takeBack(h)));
   if (!lostPress) return out;
   const { id, name, why } = lostPress, there = data.cards.some((c) => c.id === id);
   out.className = "held bad";
-  return put(out, el("span", `Not saved: ${nameNow(id, name)}. ${why}`), there ? button("Open", () => openAgain(id)) : null);
+  return put(out, el("span", viewRules.row.lost(nameNow(id, name), why)), there ? button("Open", () => openAgain(id)) : null);
 }
 const stripSig = () => [held.findLast((x) => !x.sent && x.what !== "back")?.n, lostPress, ...held.map((h) => nameNow(h.card.id, h.n)), lostPress && data.cards.some((c) => c.id === lostPress.id), lostPress && nameNow(lostPress.id, "")];
 
@@ -381,7 +381,7 @@ function openAgain(id) {
   level(ALL, null, { id, type: "card" });
 }
 
-// The row: {from: the list it was started in, ids: its cards in that order, done: id -> what was done, skipped: ids}. It is part of the
+// The row: `row` in core/view.js, which the Mac draws from too. It is part of the
 // card's level in the page's history, so Back is one step to the list, and a reload or a topic's link comes back to the same card.
 
 /** A project's own cards, as its page shows them. */
@@ -410,28 +410,19 @@ function openCard(key, on, id) {
   level(key, on, { id, type: "card", ...rowFrom(from, id) });
 }
 function rowFrom(from, id) {
-  const ids = scopeOf(from), i = ids.indexOf(id);
-  return i < 0 || ids.length < 2 ? {} : { row: { from, ids: [...ids.slice(i), ...ids.slice(0, i)], done: {}, skipped: [] } };
+  const row = viewRules.row.of(from, scopeOf(from), id);
+  return row ? { row } : {};
 }
 
 const rowNow = () => (leaf ? (leaf.row ? { row: leaf.row, cur: leaf.id } : null) : auto && self ? { row: self, cur: first } : null);
 const keepRow = () => { if (leaf?.row && history.state?.card) history.replaceState({ ...history.state, card: leaf }, ""); };
 
-/** "done", "open", "skipped", or "gone": answered or changed elsewhere. Worked out from the list, so a press that failed is open again. */
-function standing(row, id) {
-  if (isHeld(id)) return "done";
-  const c = data.cards.find((x) => x.id === id), did = row.done[id];
-  if (did && !notSaved.has(id) && !(did === "answered" && c) && !(did === "put off" && c && !later(c))) return "done";
-  if (!c || !rowable(c)) return "gone";
-  return row.skipped.includes(id) ? "skipped" : "open";
-}
+const knows = { held: isHeld, card: (id) => data.cards.find((c) => c.id === id), open: rowable, off: (c) => later(c), lost: (id) => notSaved.has(id) };
+const standing = (row, id) => viewRules.row.standing(row, id, knows);
 
-/** A new list: what was answered elsewhere leaves the row, what is new joins at the end. The open one stays, to say what became of it. */
+/** A new list: the open one stays, to say what became of it. */
 function catchUp(row, cur) {
-  const before = row.ids.join();
-  row.ids = row.ids.filter((id) => id === cur || standing(row, id) !== "gone");
-  for (const id of scopeOf(row.from)) if (!row.ids.includes(id) && standing(row, id) === "open") row.ids.push(id);
-  if (row.ids.join() !== before) keepRow();
+  if (viewRules.row.catchUp(row, cur, scopeOf(row.from), knows)) keepRow();
 }
 
 function goTo(id) {
@@ -442,17 +433,12 @@ function goTo(id) {
   at("side").scrollTop = 0;
 }
 
-/** The next one nobody has dealt with, from here on and then from the top; "end" when there is none. */
-function goOn(row, cur) {
-  const i = row.ids.indexOf(cur), order = [...row.ids.slice(i + 1), ...row.ids.slice(0, Math.max(i, 0))];
-  goTo(order.find((id) => standing(row, id) === "open") ?? "end");
-}
+const goOn = (row, cur) => goTo(viewRules.row.next(row, cur, knows));
 
 function onwards(card, what) {
   const r = rowNow();
   if (r?.cur === card.id) {
-    r.row.done[card.id] = { snooze: "put off", discuss: "asked about" }[what] ?? "answered";
-    r.row.skipped = r.row.skipped.filter((id) => id !== card.id);
+    viewRules.row.did(r.row, card.id, what);
     goOn(r.row, card.id);
   } else if (leaf?.id === card.id && what !== "discuss") { // alone: back to where it was opened from
     [deaf, deafAll] = [Date.now() + hold.deaf, true];
@@ -462,34 +448,32 @@ function onwards(card, what) {
 
 function skip() {
   const { row, cur } = rowNow();
-  row.skipped = [...row.skipped.filter((id) => id !== cur), cur];
+  viewRules.row.skip(row, cur);
   goOn(row, cur);
 }
 
 function rowBar({ row, cur }, leave, words) {
-  const back = row.skipped.filter((id) => id !== cur && standing(row, id) === "skipped").at(-1), n = row.ids.indexOf(cur) + 1;
+  const rules = viewRules.row, back = rules.previous(row, cur, knows), n = row.ids.indexOf(cur) + 1;
   return fixed("rowbar", [cur, n, row.ids.length, back, stripSig()], () => {
-    const previous = link("Previous", () => { row.skipped = row.skipped.filter((id) => id !== back); goTo(back); }, "turn");
+    const previous = link(rules.PREVIOUS, () => { row.skipped = row.skipped.filter((id) => id !== back); goTo(back); }, "turn");
     previous.disabled = !back;
-    return put(el("div", undefined, "rowbar"), put(el("div", undefined, "line"), link(`‹ ${words}`, leave), el("span", n ? `${n} of ${row.ids.length}` : "The end", "st nth"),
-      previous, cur === "end" ? null : link("Skip", skip, "turn")), strip());
+    return put(el("div", undefined, "rowbar"), put(el("div", undefined, "line"), link(`‹ ${words}`, leave), el("span", rules.place(row, cur), "st nth"),
+      previous, cur === "end" ? null : link(rules.SKIP, skip, "turn")), strip());
   });
 }
 
 const s_ = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 function rowEnd(row, leave) {
-  const left = row.ids.filter((id) => ["open", "skipped"].includes(standing(row, id))), failed = left.filter((id) => notSaved.has(id)), fresh = left.filter((id) => !failed.includes(id) && !row.skipped.includes(id));
-  const did = (what) => row.ids.filter((id) => row.done[id] === what && standing(row, id) === "done").length;
-  const counts = [[did("answered"), "answered"], [did("put off"), "put off"], [did("asked about"), "asked about"], [left.length - failed.length - fresh.length, "skipped"], [fresh.length, "new"], [failed.length, "not saved"]];
+  const { left, counts, head, again } = viewRules.row.ended(row, knows);
   const names = left.map((id) => cardName(data.cards.find((c) => c.id === id)));
   const hidden = data.cards.filter((c) => c.private && !later(c)).length, due = forMe().filter((t) => !t.step && !t.request).length;
   const notes = [hidden && `${s_(hidden, "private card")}: answer on the Mac.`, due && `${s_(due, "task")} due, on the list.`,
     data.machines.some(away) && "The Mac is asleep: your answers wait for it."].filter(Boolean);
-  return fixed("end", [counts, names, notes], () => put(el("div", undefined, "card"), el("h3", counts.filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ") || "Nothing left here"),
+  return fixed("end", [counts, names, notes], () => put(el("div", undefined, "card"), el("h3", head),
     names.length ? put(el("ul"), ...names.map((name) => el("li", name))) : null, ...notes.map((words) => el("p", words, "st")),
-    put(el("div", undefined, "btns"), left.length ? button(`Go through the ${left.length} ${fresh.length === left.length ? "new" : failed.length || fresh.length ? "left" : "skipped"}`, () => { row.skipped = []; goTo(left[0]); }, "main") : null,
-      button("Back to the list", leave))));
+    put(el("div", undefined, "btns"), left.length ? button(again, () => { row.skipped = []; goTo(left[0]); }, "main") : null,
+      button(viewRules.row.LEAVE, leave))));
 }
 
 /** The card of a row, or its end, under the row's bar. */
@@ -503,8 +487,8 @@ function rowNodes(r, leave, words = "List") {
     shown = cur;
     return [rowBar(r, leave, words), node(x, "card")];
   }
-  return [rowBar(r, leave, words), empty(x ? "That one is on its way." : "That one is gone from the list."),
-    fixed(`next:${cur}`, "", () => put(el("div", undefined, "btns"), button("Next", () => goOn(row, cur), "main")))];
+  return [rowBar(r, leave, words), empty(x ? viewRules.row.HELD : viewRules.row.GONE),
+    fixed(`next:${cur}`, "", () => put(el("div", undefined, "btns"), button(viewRules.row.NEXT, () => goOn(row, cur), "main")))];
 }
 
 /** A button that sends something else than what is in these boxes waits while there are words there: they would go with the card. */

@@ -108,6 +108,7 @@ export class Views extends Saved {
     view.pick = null;
     view.topics.scroll.scroll_to_item(0);
     this.prepare();
+    if (this.there) view.cardRow.start(cx);
     cx.notify();
   }
 
@@ -148,6 +149,7 @@ export class Views extends Saved {
     view.topics.inside = true;
     this.prepare();
     view.save();
+    if (!off) view.cardRow.start(cx);
   }
 
   /** All of them, on as many lines as it takes, and under them what is shown and the way to change it. */
