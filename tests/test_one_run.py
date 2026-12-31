@@ -6,6 +6,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import time
 import unittest
@@ -101,6 +102,29 @@ class OneRun(Scene):
                 at = subprocess.run([sys.executable, "-c", "import json; print(json.__cached__)"], env=env, capture_output=True, text=True, check=True).stdout.strip()
                 self.assertTrue(at.startswith(given["PYTHONPYCACHEPREFIX"] + "/"), at)
                 self.assertTrue(os.path.isfile(at), at)
+
+    def test_only_pythons_own_library_is_compiled_whatever_lies_around(self):
+        self.write(f"{self.home}/here/struct.py", f"open({self.home + '/ran'!r}, 'w')\n")  # a file by a library's name where the run was started
+        self.write(f"{self.home}/theirs/kept", "")
+        code = (f"import os, sys\nsys.path.insert(0, {ROOT + '/tools'!r})\nimport one_run\nos.chdir({self.home + '/here'!r})\n"
+                "with one_run.compiled_library() as given:\n    at = given.get('PYTHONPYCACHEPREFIX', '')\n"
+                "    print(at, *sorted({f'/{os.path.relpath(d, at)}' for d, _, files in os.walk(at) if files}), sep='\\n')")
+        env = {**self.env(), "PYTHONPYCACHEPREFIX": f"{self.home}/theirs"}  # set by whoever started the run: a folder with their own code in it
+        env.pop(practice_lock.MARK)
+        at, *folders = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertNotEqual(at, f"{self.home}/theirs")
+        self.assertFalse(os.path.exists(f"{self.home}/ran"))
+        library = os.path.realpath(sysconfig.get_paths()["stdlib"])
+        self.assertTrue(folders)
+        self.assertEqual([f for f in folders if not f"{os.path.realpath(f)}/".startswith(library + "/")], [])
+        self.assertFalse(os.path.exists(at))
+
+    def test_six_side_by_side_only_where_there_are_the_cores_for_it(self):
+        for cores, github, side in ((10, "", 6), (16, "", 6), (8, "", 4), (None, "", 4), (10, "true", 4)):
+            with self.subTest(cores=cores, github=github):
+                code = f"import os, sys\nos.cpu_count = lambda: {cores}\nsys.path.insert(0, {ROOT + '/tools'!r})\nimport one_run\nprint(one_run.SIDE)"
+                r = subprocess.run([sys.executable, "-c", code], env={**self.env(), "GITHUB_ACTIONS": github}, capture_output=True, text=True, check=True)
+                self.assertEqual(r.stdout.strip(), str(side))
 
     def test_a_run_split_over_machines_runs_every_file_once_and_those_alone_stay_alone(self):
         names = [f"test_{c}.py" for c in "abcdefg"] + ["hermes/test_h.py", *one_run.ALONE]

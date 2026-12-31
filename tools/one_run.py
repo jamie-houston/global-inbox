@@ -23,7 +23,7 @@ import practice_lock
 # for tests where the owner's values (at_home.py) can't be had: a clone's, and a run behind the tests' fence
 MADE_UP = {"me": "robin", "desk": "deskbot", "work_label": "made-up-label", "vault": "Documents/ownnotes", "older": "old-private",
            "code_folder": "areas/work/code", "inbox": "areas/work/work inbox.md", "folders": ["areas/work/code", "areas/work"]}
-SIDE = 4 if os.environ.get("GITHUB_ACTIONS") else 6  # files at a time: six on the owner's ten cores, four on GitHub's smaller Macs
+SIDE = 6 if (os.cpu_count() or 1) >= 10 and not os.environ.get("GITHUB_ACTIONS") else 4  # files at a time: six was tried on ten cores
 ALONE_SIDE = 1  # how many of `ALONE` at a time. Two were tried: on a busy Mac two files then failed on their time limits alone
 # after the others, with none of those beside them: they start many programs of their own, or their limits are in seconds
 ALONE = ("test_gi.py", "test_gi_hub.py", "test_gi_page.py", "test_private_guard.py", "test_road.py", "test_said.py")
@@ -264,14 +264,14 @@ def compiled_library():
     under HOME, so in every test's new home each program it started compiled the library again, three times as long. The tests' lock
     lets them read this folder, not write into it, so no test leaves anything there for another. A Python that keeps it beside its
     library instead (`pycache_prefix` unset) needs none."""
-    there = os.environ.get("PYTHONPYCACHEPREFIX")  # a run that a test of a run started: the outer run's
+    there = practice_lock.locked() and os.environ.get("PYTHONPYCACHEPREFIX")  # a run that a test of a run started: the outer run's
     if there or not sys.pycache_prefix:
         yield {"PYTHONPYCACHEPREFIX": there} if there else {}
         return
     with tempfile.TemporaryDirectory() as folder:
         folder = os.path.realpath(folder)
-        subprocess.run([sys.executable, "-m", "compileall", "-q", "-x", r"/(test|tests|idlelib|lib2to3|site-packages)/", sysconfig.get_paths()["stdlib"]],
-                       env={**os.environ, "PYTHONPYCACHEPREFIX": folder}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # what isn't there is compiled as before
+        subprocess.run([sys.executable, "-I", "-X", f"pycache_prefix={folder}", "-m", "compileall", "-q", "-x", r"/(test|tests|idlelib|lib2to3|site-packages)/", sysconfig.get_paths()["stdlib"]],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # -I: nothing from the folder it was started in, or of the owner's. What isn't there is compiled as before
         yield {"PYTHONPYCACHEPREFIX": folder}
 
 
