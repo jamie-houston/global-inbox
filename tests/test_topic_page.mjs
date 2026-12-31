@@ -76,7 +76,9 @@ test("opening a topic says once that it was looked at, and \"Next new\" opens th
   p.click("news-next");
   await p.settle();
   assert.equal(p.view.topics.open, "paint");
-  assert.match(p.text(), /new since you looked/);
+  assert.match(p.text(), /new since you looked[\s\S]*▸ Your answers · 1 · 1 new/); // folded, with its number
+  assert.doesNotMatch(p.text(), /Answer 1/);
+  p.click("new-here");
   assert.match(p.text(), /Answer 1/);
 });
 
@@ -109,7 +111,7 @@ test("Search finds an answer of any age, which opens in its topic or by itself w
   assert.match(p.text(), /Your answer, on no topic[\s\S]*Keep the latch\?[\s\S]*Put it in a topic[\s\S]*Open on bandroom/);
   p.view.open("a:x2", p.cx);
   assert.match(p.text(), /Grey slate/);
-  assert.match(p.text(), /Next: Paint it\./);
+  assert.match(p.text(), /Next\n[\s\S]*Paint it\n/);
 });
 
 test("what Jordy wrote themselves in a card's thread is never new", () => {
@@ -127,6 +129,8 @@ test("\"N new\" goes to the first new thing, an answer above a new report too, a
   await p.settle();
   assert.deepEqual(p.ran().filter((a) => a.includes("seen")), [["topic", "--until", "1234.5", "--", "seen", "paint"]]);
   p.view.render(p.cx);
+  p.click("new-here"); // opens the folds that hold something new
+  p.view.render(p.cx);
   globalThis.fake.scrolled = [];
   const words = (n) => (typeof n === "string" ? n : (n?.kids ?? []).map(words).join(" "));
   const find = (n) => (n?.id_ === "rows" ? n : (n?.kids ?? []).map(find).find(Boolean));
@@ -134,7 +138,7 @@ test("\"N new\" goes to the first new thing, an answer above a new report too, a
   p.cx.timer.after = (_ms, f) => { f(p.cx); return { cancel() {} }; }; // it goes there in two steps
   p.click("new-here");
   const to = globalThis.fake.scrolled.at(-1);
-  assert.match(words(rows[to]), /^Your answers, new since you looked$/);
+  assert.match(words(rows[to]), /Your answers · 1/);
   assert.match(words(rows[to + 1]), /Answer 1/);
 });
 
@@ -143,7 +147,8 @@ test("an answer just given stands under the columns, can be changed there, and i
   const p = await tab(given({ new: 1, new_at: at(11) }));
   p.view.topics.open = "paint";
   p.view.topics.was = { name: "paint", since: at(10) };
-  assert.match(p.text(), /Your answers\n[\s\S]*Answer 1[\s\S]*Your answers, new since you looked[\s\S]*Answer 2/);
+  p.click("fold-answers");
+  assert.match(p.text(), /Your answers · 2 · 1 new[\s\S]*Answer 1[\s\S]*Answer 2/);
   assert.match(p.text(), /Change my answer/);
   p.click("change-a2");
   p.view.inputs.get("change:a2").set_value("The other one");
@@ -153,7 +158,7 @@ test("an answer just given stands under the columns, can be changed there, and i
   p.view.topics.was = null;
   p.view.topics.data = given({ since: at(12) }); // looked at since
   assert.doesNotMatch(p.text(), /new since you looked/);
-  assert.match(p.text(), /Your answers\n[\s\S]*Answer 1[\s\S]*Answer 2/);
+  assert.match(p.text(), /Your answers · 2\n[\s\S]*Answer 1[\s\S]*Answer 2/);
 });
 
 test("with nothing new on the other topics, the line on top says that it means those", async () => {

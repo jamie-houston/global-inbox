@@ -142,6 +142,7 @@ test("Go to session and Reopen run what the list says, once; a session without t
   const p = await tab("topics");
   p.click("project-bandroom");
   p.click("topic-worker-repairs");
+  p.click("fold-sessions");
   assert.match(p.text(), /open in the Claude app/);
   p.click("session-s-work");
   p.view.topics.run(["resume", "s-work"], p.cx); // A second press that got through all the same
@@ -183,6 +184,7 @@ test("Search finds a topic by its name and its words, and opens it beside the re
   p.view.look(p.cx);
   assert.deepEqual(p.view.hits.chips.find(([n]) => n === "Topics"), ["Topics", 2]);
   p.view.open("p:next-one", p.cx);
+  p.click("fold-about");
   assert.match(p.text(), /What next-one is/);
   assert.equal(p.find("topics-back"), undefined);
 });
@@ -332,6 +334,7 @@ test("narrow: a session's name keeps some width, and long words give way", async
   const p = await tab("topics");
   p.click("project-bandroom");
   p.click("topic-worker-repairs");
+  p.click("fold-sessions");
   const [, name, words] = p.find("session-s-work") ? rowOf(p, "session-s-work") : [];
   assert.ok(name.min_w_ >= 80, "the name has a least width");
   assert.ok(!("flex_none_" in words));
@@ -362,5 +365,6 @@ test("the project's page lists each topic's open sessions under it, with a way t
   assert.deepEqual(p.asked("continue"), [["continue", "t9"]]);
   assert.equal(p.view.topics.open, null);
   p.click("topic-worker-repairs"); // and the topic itself is as it was
+  p.click("fold-sessions");
   assert.ok(p.find("session-s-work"));
 });

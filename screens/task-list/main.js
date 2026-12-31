@@ -122,6 +122,7 @@ export default class NeedsMe extends View {
       this.word = lib.wordOf(was.word, this.listSessions);
       this.pick = was.pick ?? null;
       if (was.talk) this.talk = { ...lib.TALK, ...was.talk };
+      if (was.kept) this.topics.kept = new Set(was.kept);
       if (!["needs", "questions", "tasks"].includes(was.word)) { // a view kept on Needs you or Tasks opens All projects, whatever was picked before
         this.topics.open = was.topic ?? null;
         this.topics.proj = was.proj ?? null;
@@ -764,7 +765,7 @@ export default class NeedsMe extends View {
   save() {
     this.saveTyped();
     const added = this.added.filter((a) => !this.own || a.bad || !a.done); // on its own list by now: no second copy of the words, as `forget` doesn't reach it
-    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.rail && { rail: true }), ...(this.rail && Object.keys(this.keptOpen).length && { under: this.keptOpen }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.rail && { rail: true }), ...(this.rail && Object.keys(this.keptOpen).length && { under: this.keptOpen }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(this.topics.kept.size && { kept: [...this.topics.kept] }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
     if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
   }
 
@@ -1147,6 +1148,7 @@ export default class NeedsMe extends View {
     // a topic the search found, or one an answer of it is in, is looked at as one opened from the list
     const found = id?.startsWith("p:") ? id.slice(2) : id?.startsWith("a:") ? this.topics.data?.answers?.find((a) => a.id === id.slice(2))?.topic : null;
     if (found) this.topics.look(found, cx);
+    if (found && id.startsWith("a:")) this.topics.kept.add(`${found}/answers`); // the found answer is not left folded away
     this.show(id, cx);
     this.reveal = this.narrow ? null : id; // a long card above it closes, which can leave it out of sight
     if (this.word === "topics" && !this.sought) this.order = this.topics.ids();

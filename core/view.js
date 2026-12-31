@@ -19,6 +19,19 @@
   const workGroup = (t) => { if (t.what === "session") return t.status === "needs" ? 0 : LOOSE; const n = WORK.findIndex(([, has]) => has.includes(t.status)); return n < 0 ? 1 : n; };
   // in the order the left side of Projects has them (`core/one_view.py`)
   const STATUS = { needs: "Needs me", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", tasks: "Only tasks", nothing: "Nothing open", done: "Done", signed: "Signed off" };
+  // whose turn a thing is (`turn` in core/topics.py), in the words of every page and list, and in the lists' order
+  const TURNS = { you: "Needs you", desk: "With the desk", runs: "Working now", planned: "Planned", waits: "Waiting", done: "Done" };
+  const PAGE_ORDER = ["strip", "needs", "next", "done", "folded"]; // every page in Details
+  const DONE_SHOWN = 3; // of what is done, the newest; the rest is folded
+  /** The strip on top of a page, from what `stands` said of the thing ({turn, act, line, since}); null where that wasn't said. Nothing is worked out
+   *  here: {turn, head, sub}. `since`: how long, in words. */
+  function strip({ turn, act, line, out }, since = "") {
+    if (!TURNS[turn]) return null;
+    const words = turn === "done" ? out || line : turn === "runs" || turn === "waits" ? line || act : act || line;
+    const also = turn === "you" || turn === "desk" ? (line && line !== words ? line : "") : turn === "waits" && act && act !== words ? `for ${act}` : "";
+    const sub = [turn === "desk" && "You: nothing.", also, since && (turn === "runs" ? `for ${since}` : `since ${since}`)].filter(Boolean).join(" · ");
+    return { turn, head: words ? `${TURNS[turn]}: ${words}` : TURNS[turn], sub };
+  }
   const HAS = { plan: ["needs"], question: ["needs"], try: ["needs"], task: ["needs", "works", "blocked", "planned", "idea", "done"],
     topic: ["needs", "stopped", "works", "blocked", "planned", "idea", "done", "signed"], project: Object.keys(STATUS).filter((s) => s !== "signed") };
   const STEPS = { plan: "Plan", build: "Build", review: "Review", release: "Release", check: "Check" };
@@ -600,5 +613,5 @@
     return out;
   }
 
-  globalThis.viewRules = { linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { TURNS, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

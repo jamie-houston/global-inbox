@@ -38,6 +38,7 @@ export class Topics {
     this.asking = null; // the topic whose "Put off" asks for how long
     this.news = false; // the list of topics with news is unfolded
     this.folds = new Set(); // what is unfolded: done topics, earlier sessions
+    this.kept = new Set(); // the folds of pages that were left open, "name/fold": kept with the view
     this.busy = null; // the command that runs now
     this.signs = new Map(); // what was signed here, until the list is read again: its key and the reading it was in
     this.wrong = null; // the done topic whose "What isn't right?" is open
@@ -126,7 +127,7 @@ export class Topics {
   }
 
   /** A made-up state for `herdr-app check`. */
-  apply(s) { Object.assign(this, s, s.folds && { folds: new Set(s.folds) }, s.decided && { decided: new Map(Object.entries(s.decided)) },
+  apply(s) { Object.assign(this, s, s.folds && { folds: new Set(s.folds) }, s.kept && { kept: new Set(s.kept) }, s.decided && { decided: new Map(Object.entries(s.decided)) },
     s.items && { items: new Map(Object.entries(s.items)) }, s.pressed && { pressed: new Map(Object.entries(s.pressed)) }); }
 
   /** The left side, as `lib.leftSide` lays it out. */
@@ -1311,14 +1312,21 @@ export class Topics {
     if (back) box.child(this.upBar(`‹ ${c.project}`, (cx) => this.show(null, cx, c.key, true)));
     const text = (x, color = t.foreground, size = 13) => div().px(10).w_full().min_w(0).text_size(this.view.big(size)).text_color(color).child(x);
     box.child(h_flex().gap(8).items_center().px(10).pt(back ? 4 : 10).child(div().flex_1().min_w(0).text_size(this.view.big(16)).font_semibold().child(c.title)).child(div().flex_none().text_size(12).text_color(t.muted).child(c.count)));
-    box.child(h_flex().gap(8).items_center().px(10).child(this.view.dot(c.dot)).child(div().flex_1().min_w(0).text_size(this.view.big(13)).child([c.state, c.line].filter(Boolean).join(". "))));
+    const fresh = {}; // by fold: how much of it is new since the user looked
+    if (c.top) this.stripOn(box, c.top);
+    else box.child(h_flex().gap(8).items_center().px(10).child(this.view.dot(c.dot)).child(div().flex_1().min_w(0).text_size(this.view.big(13)).child([c.state, c.line].filter(Boolean).join(". "))));
     if (c.see) box.child(text(this.seeWords(c.see), t.muted));
     if (this.told) box.child(text(this.told, t.working, 12));
-    if (c.description) box.child(text(c.description));
-    for (const x of c.strip) box.child(text(x));
+    const count = (list) => list.filter((x) => !c.held.some((h) => h.id === x.id)).filter((x) => x.fresh || x.thread?.some((m) => m.fresh)).length;
+    Object.assign(fresh, { answers: count(c.answers.list), came: count(c.came.list), talks: count(c.talk) });
     let first = null; // the first new thing, once it is drawn
-    if (c.news) box.child(h_flex().px(10).pt(2).child(this.view.button("new-here", `${c.news} new since you looked, ${c.looked} ↓`, (cx) => this.toNew(c.name, first, box.kids, scroll, cx))));
-    if (c.about && !c.description) box.child(text(c.about, t.muted));
+    if (c.news) box.child(h_flex().px(10).pt(2).child(this.view.button("new-here", `${c.news} new since you looked, ${c.looked} ↓`, (cx) => {
+      const shut = Object.keys(fresh).filter((k) => fresh[k] && !this.kept.has(`${c.name}/${k}`));
+      if (!shut.length) return this.toNew(c.name, this.drawn.first, this.drawn.kids, scroll, cx);
+      for (const k of shut) this.kept.add(`${c.name}/${k}`);
+      cx.notify();
+      cx.timer.after(50, (cx) => this.toNew(c.name, this.drawn.first, this.drawn.kids, scroll, cx));
+    })));
     this.headAt = undefined;
     const mark = (key) => { const at = box.kids?.length; first ??= { key, at: this.headAt === at - 1 ? at - 1 : at }; }; // with its heading, if that is right above
     c.cards.forEach((x, i) => {
@@ -1331,21 +1339,24 @@ export class Topics {
       box.child(h_flex().flex_wrap().gap(8).items_center().px(10).py(3).child(div().flex_1().min_w(160).text_size(this.view.big(13)).child(c.close.words))
         .child(this.view.button(`close-task-${c.name}`, c.close.button, (cx) => this.run(c.close.args, cx))));
     }
-    this.itemLines(box, c.name);
-    const column = () => v_flex().flex_1().min_w(260);
-    const facts = h_flex().flex_wrap().items_start().w_full();
-    const steps = column(), answers = column();
-    if (c.steps.length || c.tasks.length) {
-      this.head(steps, "Steps and tasks");
-      for (const s of c.steps) {
-        steps.child(h_flex().gap(8).px(10).py(1).child(div().w(lib.COLS.mark).flex_none().text_size(12).text_color(t.muted).child(s.mark))
+
+    if (c.ahead.length || c.tasks.length || c.holds.length || c.time) {
+      this.head(box, "Next");
+      for (const s of c.ahead) {
+        box.child(h_flex().gap(8).px(10).py(1).child(div().w(lib.COLS.mark).flex_none().text_size(12).text_color(t.muted).child(s.mark))
           .child(div().flex_1().min_w(0).text_size(this.view.big(13)).child(s.name)).child(div().flex_none().text_size(12).text_color(t.dim).child(s.side)));
       }
-      if (c.tasks.length) {
-        this.head(steps, "For you to do");
-        for (const x of c.tasks) steps.child(text(x));
+      for (const x of c.tasks) box.child(text(`For you to do: ${x}`));
+      for (const h of c.holds) box.child(div().px(10).w_full().min_w(0).text_size(12).text_color(t.muted).id(`holds-${h.name}`).cursor_pointer().hover((s) => s.text_color(t.accent))
+        .child(`Holds up: ${h.title}`).on_click((_e, cx) => this.show(h.name, cx, c.key)));
+      if (c.time) box.child(text(c.time, t.muted, 12));
+    }
+    if (c.finished.length) {
+      this.head(box, c.count ? `Done · ${c.count}` : "Done");
+      for (const x of c.finished) {
+        box.child(h_flex().gap(10).px(10).py(1).w_full().child(div().flex_1().min_w(0).text_size(this.view.big(13)).child(x.text.replace(/^✓ Step done: /, "")))
+          .child(div().flex_none().text_size(12).text_color(x.fresh ? t.accent : t.dim).child(x.fresh ? `new · ${x.when}` : x.when)));
       }
-      facts.child(steps);
     }
     const answered = (answers, list) => {
       for (const a of list) {
@@ -1363,24 +1374,25 @@ export class Topics {
             : this.view.button("change-send", "Send", (cx) => this.change(a.id, cx), true)));
       }
     };
-    const known = c.answers.list.filter((a) => !a.fresh), fresh = c.answers.list.filter((a) => a.fresh);
-    if (known.length || c.answers.more) {
-      this.head(answers, "Your answers");
-      this.earlier(answers, "answers", name, c.answers.more);
-      answered(answers, known);
-      facts.child(answers);
+    if (c.held.length) {
+      this.head(box, "What you wrote");
+      answered(box, c.held);
     }
-    if (known.length || c.answers.more || c.steps.length || c.tasks.length) box.child(facts);
-    if (fresh.length) { // on the page itself: Herdr scrolls to no single line of the columns
-      this.head(box, "Your answers, new since you looked");
-      answered(box, fresh);
-    }
-    if (c.decided.length) {
-      this.head(box, "What you decided on");
-      for (const x of c.decided) this.decision(box, name, x);
-    }
-    if (c.came.list.length) {
-      this.head(box, "What came out");
+    const older = c.answers.list.filter((a) => !c.held.some((h) => h.id === a.id));
+    const fold = (key, title, n, draw) => {
+      const at = `${c.name}/${key}`, open = this.kept.has(at), news = fresh[key];
+      if (news && !open) first ??= { key: `fold:${key}`, at: box.kids?.length }; // the heading, where what is new is shut away
+      this.headAt = box.kids?.length;
+      box.child(h_flex().px(10).pt(6).child(this.view.button(`fold-${key}`, [`${open ? "▾" : "▸"} ${title}`, n, news && `${news} new`].filter(Boolean).join(" · "),
+        (cx) => { this.kept.has(at) ? this.kept.delete(at) : this.kept.add(at); this.view.save(); cx.notify(); }, open)));
+      if (open) draw();
+    };
+    if (c.decided.length) fold("decided", "What you decided on", c.decided.length, () => { for (const x of c.decided) this.decision(box, name, x); });
+    if (older.length || c.answers.more) fold("answers", "Your answers", older.length + c.answers.more, () => {
+      this.earlier(box, "answers", name, c.answers.more);
+      answered(box, older);
+    });
+    if (c.came.list.length) fold("came", "What came out, in full", c.came.list.length + c.came.more, () => {
       this.earlier(box, "came", name, c.came.more);
       let divided = false;
       for (const x of c.came.list) {
@@ -1398,12 +1410,18 @@ export class Topics {
         if (x.note && this.reading?.key === `${name}/${x.note}`) this.noteText(row, this.reading.text);
         box.child(row);
       }
-    }
-    this.talk(box, c, mark);
+    });
+    fold("about", "What it is, notes and issues", null, () => {
+      if (c.description || c.about) box.child(text(c.description || c.about, t.muted));
+      this.itemLines(box, c.name);
+      for (const s of c.steps.filter((s) => s.mark === "✓")) box.child(text(`✓ ${s.name}`, t.muted, 12));
+    });
     if (c.sessions.live.length || c.sessions.earlier.length) {
-      this.head(box, "Who worked on it");
-      this.sessions(box, `topic:${c.name}`, c.sessions);
+      fold("sessions", "Who worked on it", c.sessions.live.length + c.sessions.earlier.length, () => this.sessions(box, `topic:${c.name}`, c.sessions));
     }
+    fold("talks", "Talks", c.talk.length, () => this.talkLines(box, c.key, c.name, mark));
+    this.writeBox(box, c.name, "Ask");
+    this.drawn = { first, kids: box.kids };
     if (this.busy) return box.child(text("Working…", t.working, 12));
     if (c.say) box.child(text(c.say, t.muted, 12).id("says"));
     const row = () => h_flex().flex_wrap().gap(8).px(10), press = (b) => this.view.button(`topic-${b.id}`, b.label, (cx) => {
@@ -1462,11 +1480,13 @@ export class Topics {
     box.child(all);
   }
 
-  /** The foot of a topic: its talks and the box to ask. */
-  talk(box, c, mark) {
-    this.head(box, "Talks");
-    this.talkLines(box, c.key, c.name, mark);
-    this.writeBox(box, c.name, "Ask");
+  /** The strip on top of a page: who has to act, and the one next thing. Red only for the user, green only for what runs. */
+  stripOn(box, top) {
+    const t = theme(), color = { you: t.blocked, desk: t.working, runs: t.ansi2, done: t.accent }[top.turn] ?? t.muted;
+    const out = v_flex().id("strip").mx(10).my(4).px(10).py(6).border_l(4).border_color(color).bg(t.raised).rounded(6)
+      .child(div().w_full().min_w(0).text_size(this.view.big(14)).font_semibold().text_color(color).child(top.head));
+    if (top.sub) out.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(top.sub));
+    box.child(out);
   }
 
   /** "N more", over a list that shows its newest ten. */
