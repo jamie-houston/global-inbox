@@ -1,7 +1,11 @@
-# The tests, for a pull request. It runs a stranger's code, so: `pull_request` only (never `pull_request_target`),
-# read-only rights, no secrets, actions pinned to a full commit, and a machine that is thrown away.
+# The tests, for a pull request, and for a `check/…` branch of the owner's own (tools/github_run.py). A pull request runs a
+# stranger's code, so: never `pull_request_target`, read-only rights, no secrets, actions pinned to a full commit, and a
+# machine that is thrown away.
 name: check
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: ['check/**']
 permissions:
   contents: read
 jobs:
@@ -23,9 +27,24 @@ jobs:
             echo "::error::The tests only run locked, and macOS's sandbox-exec doesn't work on this machine, so none ran."
             exit 1
           fi
+      # `git` and `python3` in /usr/bin look the real program up and keep the answer in a file, which a locked test can't write.
+      # So the answer is looked up first, with the Command Line Tools: with Xcode's, every locked call looked again,
+      # said so in its output and took so long that whole files ran over their time.
+      - name: Apple's git and python3 work under a lock
+        run: |
+          sudo xcode-select -s /Library/Developer/CommandLineTools
+          box='(version 1)(allow default)(deny file-write*)(allow file-write* (literal "/dev/null"))'
+          for tool in git python3; do
+            env -i HOME="$HOME" PATH=/usr/bin:/bin /usr/bin/$tool --version
+            said=$(/usr/bin/sandbox-exec -p "$box" /usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin /usr/bin/$tool --version 2>&1)
+            echo "$said"
+            case "$said" in *"cache file"*) echo "::error::/usr/bin/$tool still can't keep what it looked up, under a lock."; exit 1 ;; esac
+          done
       - name: Made-up values, in place of what only the owner's Mac has
         run: |
           mkdir -p ~/.local/share/global-inbox
-          echo '{"me": "robin", "desk": "deskbot", "work_label": "work-laptop", "vault": "Documents/ownnotes", "older": "old-private", "code_folder": "areas/work/code", "inbox": "areas/work/work inbox.md", "folders": ["areas/work"]}' > ~/.local/share/global-inbox/at-home.json
+          (cd && mkdir -p Documents/ownnotes/_hermes/logs)  # the made-up notes of the values below
+          printf '# words\nnobodyatall\n# people\nSomebodyelse\n' > ~/.local/share/global-inbox/private-words.txt
+          /usr/bin/python3 -c 'import json, sys; sys.path.insert(0, "tools"); from one_run import MADE_UP; print(json.dumps(MADE_UP))' > ~/.local/share/global-inbox/at-home.json
       - name: The tests, each locked
         run: /usr/bin/python3 bin/global-inbox test --part ${{ matrix.part }}/5

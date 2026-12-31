@@ -71,6 +71,8 @@ class Hooks(unittest.TestCase):
         for name in ("tools/check-private.py", "tools/at_home.py", ".githooks/pre-commit", ".githooks/commit-msg", ".githooks/pre-push"):
             os.makedirs(os.path.dirname(f"{self.repo}/{name}"), exist_ok=True)
             shutil.copy(f"{ROOT}/{name}", f"{self.repo}/{name}")
+        if os.path.exists(f"{ROOT}/tools/at_home.json"):  # a clone's made-up values: the made repo's check goes by the same ones
+            shutil.copy(f"{ROOT}/tools/at_home.json", f"{self.repo}/tools/at_home.json")
         self.write("share/fine.txt", "# none\n")
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "t")
@@ -151,24 +153,25 @@ class Hooks(unittest.TestCase):
         self.commit("merged")
         self.push()
 
-    def test_public_takes_one_branch_beside_main_and_reads_every_commit_of_it(self):
+    def test_public_takes_check_branches_beside_main_and_reads_every_commit_of_them(self):
         self.push()  # what is out before the switch isn't read again
         self.git("config", "user.email", "1+o@users.noreply.github.com")
         self.git("config", "globalinbox.public", "true")
-        for name in ("side", "try-github-macs2", "try-github-mac", "x/try-github-macs", "check/try-github-macs"):
-            self.assertIn("only main", self.push(code=1, what=f"main:{name}"))
-        self.git("tag", "try-github-macs")
-        self.assertIn("only main", self.push(code=1, what="refs/tags/try-github-macs"))
-        self.git("tag", "-d", "try-github-macs")
+        good = "check/0123456789ab-1700000000"  # the shape tools/github_run.py gives them: nobody reads a branch's name for private words
+        for name in ("side", "check", "checks/a", f"x/{good}", "try-github-macs", "check/a", f"{good}/a", f"check/{WORD}-1700000000"):
+            self.assertIn("only main", self.push(code=1, what=f"main:refs/heads/{name}"))
+        self.git("tag", good)
+        self.assertIn("only main", self.push(code=1, what=f"refs/tags/{good}"))
+        self.git("tag", "-d", good)
         self.write("a.txt", "one\n")
         self.commit()
-        self.push(what="main:try-github-macs")
+        self.push(what=f"main:refs/heads/{good}")
         self.write("a.txt", f"{WORD}\n")
         self.commit("adds it", 0, "--no-verify")
         self.write("a.txt", "gone\n")
         self.commit("takes it out")
-        self.assertIn(f"a.txt:1: word {WORD}", self.push(code=1, what="main:try-github-macs"))
-        self.git("push", "-q", "origin", ":try-github-macs")  # and it can be taken away
+        self.assertIn(f"a.txt:1: word {WORD}", self.push(code=1, what=f"main:refs/heads/{good}1"))
+        self.git("push", "-q", "origin", f":{good}")  # and it can be taken away
 
     def test_an_address_of_somebody_else_and_the_switch_for_public(self):
         self.write("a.txt", "one\n")
@@ -260,7 +263,7 @@ class Hooks(unittest.TestCase):
         self.assertIn("home path", self.commit(code=1))
 
     def test_the_owners_name_in_an_address_that_is_fine_passes_only_there(self):
-        name = "jam" + "ie"
+        name = at_home.ME
         address = f"https://example.org/{name}-{WORD.lower()}/x.git"
         self.write("share/fine.txt", "".join(f"{file} | {address} | where it is\n" for file in ("README.md", "share/fine.txt")))
         for file in ("README.md",):

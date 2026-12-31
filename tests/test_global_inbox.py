@@ -39,7 +39,7 @@ class Install(unittest.TestCase):
         os.makedirs(vault := f"{self.home}/{self.VAULT}")  # `check` calls a vault that isn't there broken
         self.allow = f"{vault}/{os.path.dirname(at_home.INBOX)}/hermes/skills.allow"
         os.makedirs(f"{self.repo}/tools")
-        for name in ("practice_lock.py", "shapes.py", "practice_hermes.py", "vault_labels.py", "one_run.py", "rehearse.py", "at_home.py"):
+        for name in ("practice_lock.py", "shapes.py", "practice_hermes.py", "vault_labels.py", "one_run.py", "github_run.py", "rehearse.py", "at_home.py"):
             shutil.copy(f"{ROOT}/tools/{name}", f"{self.repo}/tools/{name}")
         if os.path.exists(f"{ROOT}/tools/at_home.json"):  # a clone's made-up values, which the made repo's loader reads too
             shutil.copy(f"{ROOT}/tools/at_home.json", f"{self.repo}/tools/at_home.json")

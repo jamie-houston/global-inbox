@@ -471,6 +471,9 @@ tools/check-private.py | git@github | how GitHub's own public address begins, to
 tools/check-private.py | https://github | the same
 tests/test_private_check.py | git@github.com | GitHub's own public address, before a made-up repo
 tests/test_private_check.py | https://github.com/{account}/made-up.git | an address of a made-up repo
+tests/test_github_run.py | https://github.com/made-up/repo.git | an address of a made-up repo
+tests/test_one_run.py | https://github.com/made-up/repo.git | the same
+share/fine.txt | https://github.com/made-up/repo.git | the two lines above, in this list
 tests/test_task_session.py | e@x.co | a made-up or public address
 tests/hermes/test_reaching.py | a@b.com | a made-up or public address
 # Addresses the locks must refuse or let through
