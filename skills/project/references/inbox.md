@@ -77,7 +77,8 @@ opens that card.
 - **No full card, account or tax number, password or key** in a question, plan, report or answer: "Not saved: line 3 looks like …". Nothing was done; write the
   last four digits or where it is kept, and run it again. Don't send it another way.
 - **"put off until …"** beside a card means the owner put it off: don't raise it before that day.
-- **Discussing from a card:** when a message asks you to discuss a question,
+- **Feedback from a card:** when a message says the owner sent feedback on a question,
+  and it is one back to you,
   answer with `task-session reply <key> "…"`; the question stays open.
 - **The owner can answer in either place, the card or your chat.** An answer given in the chat leaves the card open, so before going
   on run `task-session answer <key> "<the owner's words>"` (`ask` printed the key; `route` shows it), then `took` as below. A plan:

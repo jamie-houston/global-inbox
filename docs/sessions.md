@@ -5,9 +5,9 @@ every command. The Todoist key stays on Hermes, so reads and writes go over ssh,
 With no server in the settings ([which that is](screens.md)) `hermes()` gives an empty board and calls nobody; a command about a task says "no task
 list on this Mac". A folder that isn't named (`vault`, `repos_folder`) is then the home folder.
 
-**On such a Mac there is no front desk either** unless the settings name one (below) (`ALONE` in `task-session`): an answer, a plan's too, and a Discuss go to the session
-that asked. If that one is closed, a Discuss reopens it, and an answer waits until `resume` (Reopen session) hands it over. A report is `over` at once: it stands
-on its topic's page. What is the desk's own (`review`, `main`, `handover`, `release`, `not-right`) says there is none, "When there is room" is off, and
+**On such a Mac there is no front desk either** unless the settings name one (below) (`ALONE` in `task-session`): an answer, a plan's too, and feedback go to the session
+that asked; feedback on a finished result goes to the session that made it. If that one is closed, feedback reopens it, and an answer waits until `resume` (Reopen session) hands it over. A report is `over` at once: it stands
+on its topic's page. What is the desk's own (`review`, `main`, `handover`, `release`) says there is none, "When there is room" is off, and
 `launch` leaves a session its person's own skills, memory and tools. What a session has to know there is the skill in `share/skills/overview/`, which
 isn't installed here. `tests/test_sessions_alone.mjs` runs all of it from a copy that holds only what `share/list.txt` names.
 
@@ -120,7 +120,7 @@ With them come all lines the owner wrote on a topic, a project or a plan (`kind`
 - It is written down in [`gi`'s record](agents.md#what-was-said), on this Mac only: every message, report and reply, and what became of it. A card's
   thread is worked out from that. Transcripts are deleted after a while, so what came back is kept there too. What came back is a `reply`, or the session's first finished turn after the owner's words.
 - What the owner writes on a topic's plan is a `say` line in that topic with the card's `key`: the topic's session or answering run replies once, and `turns` in `core/said.py` shows both on the card too. Such a line never leaves the Mac;
-  the phone has the talk from the topic's picture (`view`), its Messages and search too, so of a private topic it has nothing. A Not right (`on_report`) and what came of it are a thread of its result in the same way.
+  the phone has the talk from the topic's picture (`view`), its Messages and search too, so of a private topic it has nothing. Feedback on a result (`on_report`) and what came of it are a thread of its result in the same way.
   Words with no reply after a day, or that the desk dealt with without one (`over`), say that none came.
 - Ask needs no words. With none, the record and the card's thread show "(Ask, no words yet)", and the session is told to say in a
   few lines what it is about and what it would recommend, and to decide nothing. Answer and Change still need words.
@@ -393,7 +393,7 @@ The front desk's command (`bin/front-desk`, installed under the name in `tools/a
   shows a worker (one started with `--dispatched`); the `orchestrator` skill adds a worker's tab at the end. It is only the order: Herdr's tab
   bar has no headings, and no tab is closed for it. A tab opened by Herdr's own `+` goes where Herdr puts it.
 - `task-session linked NAME` says what is behind a card's link ([screens.md](screens.md)). It only reads; a session gets no word of a private card.
-- `task-session not-right REPORT "TEXT"` is the owner's "Not right?" on a finished report (the button in Overview; a session is refused it). It is
+- `task-session not-right REPORT "TEXT"` is the owner's Send feedback on a finished report (the button in Overview; a session is refused it). It is
   saved as the owner's own message, then typed into the front desk. With no desk open it waits in `task-session reports`, headed "from the owner", until
   the desk says `--taken`; the desk's Stop hook points it out. An older version keeps the message but doesn't list it there.
 - `task-session report "TEXT"` is how a worker reports. If no front desk takes it, `task-session reports` lists it until the desk says

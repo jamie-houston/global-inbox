@@ -29,7 +29,7 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
    column, what to do when it reports; also which terminals are the owner's own) and "Start again at a takeover" (waits and helpers).
    Carry on from it; don't start work it shows as running. Rewrite it in place whenever a session starts, reports or closes, and take out
    what is over, a closed session's row too: nothing is added on top or marked "done". The front desk (your system prompt calls you by the front desk's name) also runs
-   `task-session reports` (reports nobody received, and the owner's "Not right?" on a
+   `task-session reports` (reports nobody received, and the owner's feedback on a
    finished one, headed "from the owner": those are the owner's words to act on), deals with
    each, then says so with `task-session reports --taken ID…` (a talk in that list: `task-session told say:ID …` instead, step 6). The same for `task-session answers`: what the owner answered and no session has yet, plans too
    (nobody else is told of those). Deal with each, write its line, then `task-session took KEY…` (the `project` skill's "Decisions are in one place"; of several keys it takes all or none). A hook points both out when a turn ends.
@@ -202,7 +202,7 @@ When a wait settles:
 
 ## A talk about a topic gets its own session
 
-When the owner presses Discuss on a topic's plan, or wants to talk one through: open a session on that topic, `launch plan --project … --topic …`
+When the owner wants to talk a topic or its plan through: open a session on that topic, `launch plan --project … --topic …`
 without `--dispatched`, in its own tab, and say which. A quick question stays here. The session is the owner's: the owner closes it (a topic is helped by a thread just for it).
 
 ## The owner wants a view
@@ -220,7 +220,7 @@ my questions", run `task-session questions` and ask **one at a time**, without
 - Say which project, the question, why it is asked and what it holds up.
 - Number every answer so a typed digit is enough: the choices; `1 Yes, 2 No`;
   or `1 It works, 2 Something is wrong`. A written answer is typed. End each
-  list with **Discuss** and **Later** as numbers too.
+  list with **Say something else** and **Put off** as numbers too.
 - Save with `task-session answer <key> "<the words, not the number>"`, or
   `task-session later <key> tomorrow|week`. Never answer for the owner. It says who was told: "Sent to…" means don't send it on as well.
 - **Never turn a permission dialog into a numbered question.** Say which session

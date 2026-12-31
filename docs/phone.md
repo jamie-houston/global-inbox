@@ -16,8 +16,8 @@ It has two words on top, **Projects** and **Messages**.
 
 <img src="pictures/phone-question.png" width="300" alt="A question"> <img src="pictures/phone-plan.png" width="300" alt="A plan">
 
-1. Tap an answer, or type one and tap **Send**. The next card comes by itself.
-2. A plan: tap a part to read it, **Change** or **Ask** what isn't right, then **Approve all**. With a part marked **Change**: **Approve with my changes** is a yes with your notes, **Send answers** sends them and isn't a yes yet. What you type stays on the phone until you send it.
+1. Tap an answer, and the next card comes by itself. To say something else, or ask back, type it and tap **Send feedback**: it isn't a yes, and the card stays until its session has taken your words.
+2. A plan: tap a part to read it, **+ note** to say something about it, then **Approve**, which takes your notes with it. **Send feedback** isn't a yes. What you type stays on the phone until you send it.
 
 ### One card after another
 
@@ -40,11 +40,11 @@ What needs you, what stopped and what is in progress is open. Planned, Waiting, 
 
 The same pages as [on the Mac](overview.md#a-project), and the same boxes: **Ask** and **New topic**, and under **More** also **Add as a task** and **When there is room**. A topic has the buttons it has on the Mac, by where it stands.
 
-A topic that is done says what came out. Tap **OK** if it is good; **Undo** stands there for 4 seconds, and **Take the OK back** after that. Tap **Not right** to say what isn't: it goes back under Planned, and your words go to the front desk. **OK to all** signs all of a project that is on the screen at once.
+A topic that is done says what came out. Tap **OK** if it is good; **Undo** stands there for 4 seconds, and **Take the OK back** after that. Tap **Send feedback** to say what isn't right: it goes back under Planned, and your words go to the front desk. **OK to all** signs all of a project that is on the screen at once.
 
 **What you decided on**, on a topic's page, has the plan you said yes to, word for word, and the picture as it was that day. A plan from before the phone was switched on says "On the Mac".
 
-A card you put off has **Bring it back**, and under something that came out you can say what is **Not right**. What you write stands on the card with its reply under it, and its line then says **replied**. **Topic: …** on a card goes to its topic, and Back comes to the card again. Not here, only on the Mac: **Go to session**, and changing an old answer.
+A card you put off has **Bring it back**, and under something that came out **Send feedback** says what isn't right, or asks. What you write stands on the card with its reply under it, and its line then says **replied**. **Topic: …** on a card goes to its topic, and Back comes to the card again. Not here, only on the Mac: **Go to session**, and changing an old answer.
 
 ## Your tasks
 

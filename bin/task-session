@@ -2152,7 +2152,7 @@ def still_open(key):
 
 
 def ask_plan(project, text, summary, file, slug=None, topic=None, mac_only=False):
-    """A plan waiting for the user's review: Approve / Change / Discuss / Later."""
+    """A plan waiting for the user's review: Approve / Send feedback / Put off."""
     summary = [" ".join(x.split()) for x in summary if x.strip()]
     file = (file or "").strip().removeprefix("[[").removesuffix("]]")
     if not text.strip() or not file or not 1 <= len(summary) <= 3:

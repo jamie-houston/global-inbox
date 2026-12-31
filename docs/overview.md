@@ -83,12 +83,13 @@ If something waits for you and your pick hides it, one line on top says so. Noth
 
 It is the open card in the picture above. A session that can't go on without you asks one.
 
-1. Press an answer, or type your own and press **Send**.
+1. Press an answer. Or type your own, or a question back, and press **Send feedback**.
 2. Pressed the wrong one? **Undo** stands there for 4 seconds.
 
-Something to try, and not a question? Press **It works**, or type what is wrong and press **Not right**.
+Something to try, and not a question? Press **It works**, or type what you saw and press **Send feedback**.
 
-- **Ask:** ask something back first. The question stays open, and the reply comes under your words. Its line in the list then says **replied**.
+- **Send feedback** is never a yes. An answer in your own words, and the session goes on; a question, and the reply comes under your words. Its line in the list then says **replied**.
+- A card from another agent's queue (`gi`) keeps **Send**: `gi` can't take feedback.
 - **Topic: …** on top goes to its topic. **‹** there brings you back to the card.
 - **Put off:** not now. It asks for how long, and comes back by itself.
 
@@ -99,16 +100,11 @@ Something to try, and not a question? Press **It works**, or type what is wrong 
 Before a session builds something bigger, it shows you its plan.
 
 1. Press a part to read it.
-2. Something wrong in it? Press **Change** or **Ask** on that part, and say what.
+2. Something to say about a part? Press **+ note** there.
 3. Pick under **Choices for you**. The recommended one is picked already.
-4. Press **Approve all**.
+4. Press **Approve**. It is a yes, and your notes go with it: they are built in.
 
-If you marked a part **Change**, there are two buttons:
-
-- **Approve with my changes** is a yes. What you typed goes with it, and is built in.
-- **Send answers** sends your marks and notes. It isn't a yes yet: you get a new version to approve.
-
-Write something at each part marked **Change**, or neither button goes: it says which part is empty. What you type is kept until you send it.
+Not a yes yet? Press **Send feedback**: its session changes the plan or answers you, on the same card. What you type is kept until you send it.
 
 Nothing is built before you approve.
 
@@ -154,7 +150,7 @@ If a line was changed or taken away while you typed, nothing is written and your
 Press a topic. From the top:
 
 1. **Where it stands,** what is next, and what it waits for. Something came since you last looked? It says how much is **new since you looked**: press it to go there.
-2. **Steps and tasks,** beside **Your answers**. Changed your mind? Press **Change**. Tasks that are yours to do stand under **For you to do**, and answers you haven't seen under **Your answers, new since you looked**.
+2. **Steps and tasks,** beside **Your answers**. Changed your mind? Press **Change my answer**. Tasks that are yours to do stand under **For you to do**, and answers you haven't seen under **Your answers, new since you looked**.
 3. **What you decided on:** the plan you approved, word for word as it was then. Press it to read it.
 4. **What came out:** what the sessions reported. New things are marked.
 5. **Talks:** what was asked about it. Type in the box under them to ask something; the reply comes there.

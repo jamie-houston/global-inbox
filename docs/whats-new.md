@@ -2,6 +2,11 @@
 
 Newest first.
 
+## A card has its yes and Send feedback
+
+Send feedback is never a yes: your words, or a question, go to the session, and the card stays until it has taken them. Put off takes the place of Later and Snooze.
+More on a bigger card unfolds there, and an opened card says when it was asked.
+
 ## Start begins at once, on a Mac without a server
 
 Press Start and Claude begins, without a tab and without waiting for `go`. So a press now uses your plan with nothing on screen. It asks on cards, and Go to session shows it.

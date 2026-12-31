@@ -50,7 +50,7 @@ You need a Mac with an Apple chip, and a Claude account that includes Claude Cod
   `~/.claude/projects`), also of those you started elsewhere. That is how it knows how a session is doing.
 - **Sends:** Overview itself sends nothing. Claude sends what it reads to Anthropic, under your account.
 - **Costs:** what your sessions use of your Claude plan. No session starts by itself: you press a button, and it waits for your `go`. An answer you press makes
-  the session that asked go on. **Ask** and **Write here** each start a short run that can only read, stopped after two minutes or $0.25 at list price, which
+  the session that asked go on. **Ask**, on a topic or a project, starts a short run that can only read, stopped after two minutes or $0.25 at list price, which
   your plan covers. Which model each kind of session gets: `~/global-inbox/skills/project/bin/launch --list`.
 - **Changes in Claude's settings:** one line in `~/.claude/settings.json`, under `hooks`, `SessionStart`. It runs whenever a Claude session starts on this Mac,
   yours too, and writes down which session it is, when it began and for which project, in `~/.local/state/task-session`. It gives Claude no permission. Every
@@ -232,7 +232,7 @@ this folder. Delete those yourself if you want.
 - Other computers than a Mac with an Apple chip.
 - A task list, mail, a page on your phone, a session that watches the others, or **Jobs** (what runs by itself): their code is here, for a server of your own, but `install.sh` sets up
   none of it ([docs/code.md](docs/code.md)). Some help texts still name them.
-- With an API key and no plan login: the quick replies to **Ask** and **Write here**. They say so and stop. Sessions do work.
+- With an API key and no plan login: the quick replies to **Ask**. It says so and stops. Sessions do work.
 - A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on.
 - Help: nobody promises to answer.
 
