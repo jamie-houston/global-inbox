@@ -898,7 +898,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             "id": t["id"], "name": seen(t, t["name"], f"private-{t['id'][:6]}"), "title": seen(t, t["title"], "A private topic"), "about": seen({**t, "said_by": t["by"]}, t["about"], ""),
             "description": seen({**t, "private": t["private"] or t.get("hush"), "said_by": t.get("described")}, t["description"], ""),
             "state": state, **({"quiet": True} if quiet else {}), **({"taking": True} if taking else {}), "line": one_line(why), "since": None if turn == "runs" and hushed_work else began_,
-            "turn": turn, "act": act or one_line(why), **({"tell": quiet_sid} if quiet_sid and cover(by_sid[quiet_sid], "x") == "x" and not by_sid[quiet_sid].get("private") else {}), "private": bool(t["private"]), "for": t["for"], "made": [x for x in t["tasks"] if x != t["for"]],
+            "turn": turn, "act": act or one_line(why), **({"tell": quiet_sid} if quiet_sid else {}), "private": bool(t["private"]), "for": t["for"], "made": [x for x in t["tasks"] if x != t["for"]],
             "steps": [{"id": s["id"], "n": s["n"], "name": step_name(s, cover, numbers), "done": bool(s["done"])} for s in t["steps"]],
             "place": (t["order"] if t["order"] is not None else t["made"]),
             "cards": [{"id": c["id"], "private": bool(c.get("private") or cover(c, "x") != "x"), **({"waits_for_reply": True} if c.get("owed") else {})} for c in t["cards"]],

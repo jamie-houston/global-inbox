@@ -1,4 +1,5 @@
 """Topics: whose turn it is, worked out from what happens anyway, on a made-up vault and clock."""
+import ast
 import importlib.machinery
 import json
 import os
@@ -284,6 +285,106 @@ class Turns(Base):
         self.record(B, self.saved()[A])
         self.speaks(B, "user", "2+2", entry="sdk-cli")
         self.assertEqual(self.state(), "planned")
+
+
+class Desk(Base):
+    """Plan 102, chunk 1: the front desk is told once of what nobody has, and after a day it is the user's turn."""
+
+    def setUp(self):
+        super().setUp()
+        self.typed = []
+        for name, stand_in in (("to_front_desk", lambda mid, text, own=None, unsure=None: self.typed.append(text) or "a-desk"),):
+            self.addCleanup(setattr, ts, name, getattr(ts, name))
+            setattr(ts, name, stand_in)
+        self.addCleanup(setattr, ts.awake_mac, "fully", ts.awake_mac.fully)
+        ts.awake_mac.fully = lambda: True
+        self.addCleanup(setattr, ts, "HAS_DESK", ts.HAS_DESK)
+        ts.HAS_DESK = True
+        self.addCleanup(setattr, ts, "why_private", ts.why_private)
+        ts.why_private = lambda sid, at: None  # ordinary sessions, so what they ask is no private card
+
+    def told(self):
+        self.typed.clear()
+        ts.tell_desk_waiting()
+        return " ".join(self.typed)
+
+    def answered(self, private=False):
+        ts.topic_join("phone-page", "x")
+        ts.ask("proj", "Red or blue?", slug="colour", topic="phone-page")
+        ts.answer("proj:colour", "private, red" if private else "Red")
+        if private:
+            for c in ts.book().log():
+                if c["kind"] == "answer":
+                    ts.book().append("said", {"ev": "said", **c, "private": True})
+
+    def test_an_untaken_answer_is_told_once_after_ten_minutes_and_is_jordys_after_a_day(self):
+        self.answered()
+        self.assertEqual(self.told(), "")
+        self.later(11 * MIN)
+        self.assertIn("proj:colour", self.told())
+        self.assertNotIn("Red", self.typed[0])  # which one, never the words
+        self.assertEqual(ts.answers(ids=True), "")  # the desk's hook doesn't say it a second time
+        self.later(MIN)
+        self.assertEqual(self.told(), "")  # once, also after a restart: what was told is on disk
+        self.assertEqual(self.topic()["turn"], "desk")
+        self.later(DAY)
+        self.assertEqual(self.topic()["turn"], "you")
+
+    def test_an_answer_older_than_a_day_is_never_sent(self):
+        self.answered()
+        self.later(3 * DAY)
+        self.assertEqual(self.told(), "")
+
+    def test_a_session_that_stops_without_a_report_is_told_once(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page", "idle")
+        self.later(20 * MIN)
+        self.assertEqual(self.told(), "")
+        self.later(11 * MIN)
+        self.assertIn("sat idle", self.told())
+        self.assertEqual(self.told(), "")
+
+    def test_a_private_topic_sends_nothing_and_is_jordys_turn(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page")
+        self.ends()
+        ts.topic_log("hidden", "phone-page", hidden=True)
+        self.later(31 * MIN)
+        self.assertEqual(self.told(), "")
+
+    def test_every_branch_says_whose_turn_it_is(self):
+        """A new branch of `stands` can't be added without a turn, a next thing and a since."""
+        with open(ts.record_topics.__file__) as f:
+            branches = next(n for n in ast.parse(f.read()).body if getattr(n, "name", "") == "_stands")
+        returns = []
+
+        def walk(node):
+            if isinstance(node, ast.Return):
+                returns.append(node.value)
+            elif not isinstance(node, (ast.Lambda, ast.FunctionDef)) or node is branches:
+                for child in ast.iter_child_nodes(node):
+                    walk(child)
+
+        walk(branches)
+        self.assertGreater(len(returns), 15)
+        for value in returns:
+            self.assertEqual(len(getattr(value, "elts", ())), 7, ast.dump(value)[:200])
+            turns = [value.elts[3].body, value.elts[3].orelse] if isinstance(value.elts[3], ast.IfExp) else [value.elts[3]]
+            self.assertLessEqual({getattr(t, "value", None) for t in turns}, set(ts.record_topics.TURN), ast.unparse(value))
+
+    def test_a_shut_desk_gets_it_when_it_opens_and_a_session_at_rest_is_not_working_now(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page", "idle")
+        row = lambda: next(t for p in ts.glance()["projects"] for t in p["topics"])
+        self.assertEqual(row()["turn"], "waits")  # "done…" and at rest: not "Working now"
+        self.later(31 * MIN)
+        self.assertEqual((row()["turn"], row()["act"]), ("desk", "see why its session sits idle, when the front desk opens"))
+
+    def test_with_no_front_desk_nothing_is_with_it(self):
+        ts.HAS_DESK = False
+        self.answered()
+        self.later(11 * MIN)
+        self.assertEqual((self.told(), self.topic()["turn"]), ("", "you"))
 
 
 class Leaving(Base):

@@ -2439,8 +2439,9 @@ def answers(where=None, ids=False):
     """What `route` prints of a project: its open cards, and the user's answers that nobody took. Without one: the answers that wait for the front desk."""
     if not where:
         found = for_the_desk()
-        if ids:
-            return "\n".join(q["card"]["id"] for q in found)
+        if ids:  # for the desk's hook: not what was typed to it already
+            told = desk_told()
+            return "\n".join(q["card"]["id"] for q in found if f"answer:{q['card']['id']}" not in told)
         return TAKE + "\n".join(answer_rows(found)) if found else "No answer is waiting."
     found = asking_project(where) or next((p for p in project_notes() if where in (p["label"], p["name"], os.path.basename(p["folder"]))), None)
     if not found:
@@ -7130,6 +7131,68 @@ def tell_looks():
             os.remove(path)
 
 
+ANSWER_WAITS = 10 * 60  # an answer nobody took for this long: the front desk is told
+
+
+def desk_told():
+    """{what the front desk was told of: when}, so nothing is told twice."""
+    try:
+        return json.loads(read(f"{STATE}/desk-told.json"))
+    except (OSError, ValueError):
+        return {}
+
+
+def hook_told(sid):
+    """The answers' card ids the desk's own hook has told this desk session of."""
+    folder = os.environ.get("FRONT_DESK_STATE") or os.path.expanduser("~/.local/state/front-desk")
+    try:
+        return set(json.loads(read(f"{folder}/{sid}.json")).get("answers") or [])
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
+def waiting_for_desk(now):
+    """{key: a line} of what the front desk is to look at and wasn't told: an answer nobody has taken, a session that stopped without a report.
+    Nothing private, and nothing a day old: that is the user's turn by then, and the screens say so."""
+    told, desk, out = desk_told(), state()["main"], {}
+    heard = hook_told(desk) if desk else set()
+    kept, log = topics_kept()[0], {m["id"]: m for m in said_log()}
+    for q in for_the_desk():
+        card, m = q["card"], log[q["card"]["said"]]
+        private = shut(card) or m.get("private") and not m.get("moved") and not m.get("mac") or (kept.get(m.get("topic")) or {}).get("private")
+        if not private and ANSWER_WAITS <= now - m["at"] < record_topics.DESK_DAY and card["id"] not in heard and f"answer:{card['id']}" not in told:
+            out[f"answer:{card['id']}"] = f"An answer has waited 10 minutes and no session has it: {q['key']}. `task-session answers` shows it."
+    for p in glance()["projects"]:
+        for t in p["topics"]:
+            sid = t.get("tell")
+            if sid and record_topics.IDLE <= now - t["since"] and f"session:{sid}" not in told and not is_desk(sid) \
+                    and not (labelled().get(sid) or {}).get("private"):  # the line has no word of the session's
+                out[f"session:{sid}"] = f"“{t['title']}”: {t['line']}. `task-session topic {t['name']}` shows it."
+    return out
+
+
+def tell_desk_waiting():
+    """The minute's timer: `waiting_for_desk`, typed into the front desk in one message. What may have been typed counts as told."""
+    if not HAS_DESK:
+        return
+    now = time.time()
+    with lock_file("desk-told.lock") as held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        found = waiting_for_desk(now)
+        if not found or not awake_mac.fully():
+            return
+        h = state().get("handover") or {}
+        if h.get("to") and not h.get("took") and app.runs_claude(app.live_terminal(h["to"])):
+            return  # the new desk is told once it has taken over
+        told, unsure, path = desk_told(), [], f"{STATE}/desk-told.json"
+        write(path, json.dumps(told))  # where this can't be written, nothing is typed
+        if to_front_desk(None, " ".join(found.values()), unsure=unsure) or unsure:
+            write(path, json.dumps({**told, **dict.fromkeys(found, now)}))
+
+
 def looks_for_desk(sid):
     """What a new front desk reads as it takes over: what is due, which it is then not told again, and how many are ahead."""
     now = time.time()
@@ -9041,6 +9104,10 @@ def main(argv):
                     tell_looks()
                 except Exception as e:  # the next minute's look says them
                     print(f"task-session: the looks that are due couldn't be said: {e if isinstance(e, Stop) else type(e).__name__}", file=sys.stderr)
+                try:
+                    tell_desk_waiting()
+                except Exception as e:  # its words may be private: only what kind of error
+                    print(f"task-session: what waits for the front desk couldn't be said: {e if isinstance(e, Stop) else type(e).__name__}", file=sys.stderr)
             if not a.quick and keep_pictures():  # last: it may wait for the server
                 phone_views()
             return 0
