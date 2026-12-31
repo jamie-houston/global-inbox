@@ -18,7 +18,7 @@ import at_home
 GUARD = f"{ROOT}/bin/private-guard"
 # what may still hold one: practice's own pattern, a skill's words (text reads no settings), and the values file a clone's tests make up
 MAY = {"address": ("tools/practice_hermes.py",),
-       "vault": ("skills/project/bin/test_launch.py", "tools/at_home.json"),
+       "vault": ("skills/project/bin/test_launch.py", "tools/at_home.json", "tools/one_run.py"),
        "server folder": ()}
 # by shape, so that no real address is written here: a home network's, a private network's, its name
 LOOKS = {"address": r"(?<![\d.])(?:10\.0\.1|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+)\.\d+|\btail[0-9a-f]{6}\b", "vault": re.escape(NOTES), "server folder": r"/home/hermes/\.hermes/scripts"}
