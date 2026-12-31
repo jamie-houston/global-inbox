@@ -188,6 +188,19 @@ test("Skip, Previous, the end, and through the skipped again", async () => {
   assert.equal(p.view.pick, id(1));
 });
 
+test("wide, the end opens no other card, also after the list is read again", async () => {
+  const p = await screen({ way: "wide", items: [ask(1), ask(2)] });
+  await openView(p);
+  press(p, "row-skip");
+  yes(p);
+  await fire(p);
+  p.drop(2);
+  await p.read();
+  assert.equal(p.view.pick, null);
+  assert.match(p.text(), /1 answered, 1 skipped/);
+  assert.ok(p.ids().includes("rows"), "the list is still there");
+});
+
 test("no private card is brought up by a row, and one that turns private isn't named", async () => {
   const p = await screen({ items: [ask(1, { private: true }), ask(2), ask(3)] });
   await openView(p);
