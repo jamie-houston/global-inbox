@@ -171,7 +171,7 @@ from core import feed as record_feed
 from core import guest, hub, on_topics, one_view, road
 from core import local_page as local
 from core import looks as record_looks
-from core import prompts
+from core import chats, prompts
 from core import computer
 from core import personality as tones
 from core import record as record_file
@@ -660,6 +660,47 @@ def answer_prompt(address, known, pick, words):
         if refused and (moved is None or not send_after_no(address, words)):
             raise Stop("No was pressed, but your words were not sent: it works on, asks something else, or is closed")
     return "answered"
+
+
+def chat_at(address):
+    """What the session there only wrote in its chat, or the error it stopped on (core/chats.py), and its state."""
+    term = app.terminal(address, 20)
+    labels, state = term.get("labels") or {}, (term.get("status") or {}).get("state")
+    if term.get("state") != "live" or not app.runs_claude(term) or not chats.wanted(term, labels.get(ROLE)):
+        return None, state
+    found = app.ending(term)
+    now = chats.read(term, found, time.time())
+    if now and any(found and q["card"].get("by") == found[0] or q["task"] and q["task"] == labels.get("todoist") for q in open_questions()):
+        return None, state  # it has a card that waits
+    return now, state
+
+
+def answer_chat(address, known, pick, words):
+    words = "continue" if pick == 1 else (words or "").strip()
+    if not words:
+        raise Stop("type something first")
+    gone = "nothing was sent: it works on, was answered in its own window, or asks something else now"
+    with lock_file("sending") as turn:
+        try:
+            fcntl.lockf(turn, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, byte_of(address))
+        except (BlockingIOError, PermissionError):
+            raise Stop("nothing was sent: something else is being typed in that window now") from None
+        try:
+            app.quiet(address)
+            now, state = chat_at(address)
+        except subprocess.TimeoutExpired:
+            raise Stop("nothing was sent: somebody is typing in its own window") from None
+        except app.Stop:
+            raise Stop("nothing was sent: its window is gone") from None
+        if not now or now.get("is") != known or pick is not None and now["kind"] != "error":
+            raise Stop(gone)
+        try:
+            app.send_if(state, address, words)
+        except subprocess.TimeoutExpired:
+            raise Stop("it may not have arrived: look in its own window") from None
+        except app.Stop:  # what hc says may hold the words
+            raise Stop(gone) from None
+    return "sent"
 
 
 # --- who has a task --------------------------------------
@@ -9290,7 +9331,10 @@ def main(argv):
             if hand_pressed() or not typist.panel():  # a terminal that a session opens for it (`hc run`) has none of a session's marks
                 raise Stop(f"only {OWNER} reads and answers what a session asks in its window, from Overview")
             if a.known is None:
-                print(json.dumps(prompt_at(a.address)[0]))
+                now, was = prompt_at(a.address)
+                print(json.dumps(now or chat_at(a.address)[0]))
+            elif a.known.startswith("chat-"):
+                print(answer_chat(a.address, a.known, a.pick, a.text))
             else:
                 print(answer_prompt(a.address, a.known, a.pick, a.text))
             return 0

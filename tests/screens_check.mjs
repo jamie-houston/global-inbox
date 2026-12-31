@@ -73,6 +73,11 @@ const reading = (kind, title, text, labels, box, more = []) => ({ turn: null, ms
   ...labels.map((label, n) => ({ id: "answer", label, value: `${n + 1}`, ...(kind === "choice" && !n && { main: true }) })), ...(box ? [{ box }, { id: "feedback", label: "Send feedback" }] : []), { id: "go", label: "Go to session" }] } } });
 const asksLeave = { a1: reading("permission", "Do you want to proceed?", `Bash command\n\n${"cd garden && make beds --all --with 'peas and beans' \\\n  | tee beds.txt\n".repeat(6)}\nPlants all the beds`, ["Yes, this once", "No"], "No, and say what to do instead") };
 const asksWhich = { a1: reading("choice", "Which photo goes on top of the page about the garden?", "The table: with the lamp on\nThe hands: close by", ["The table (recommended)", "The hands", "No photo"], "Or type an answer") };
+const rests = (status) => ({ ...there, terminals: [{ address: "a1", state: "live", status, turn: 4, name: long, labels: { project: "garden" } }] });
+const inChat = (kind, title, text, first = []) => ({ a1: { turn: 4, msg: kind === "error" ? "error" : "rests", got: { kind, is: "chat-1", asked: ["chat-1"], title, text, buttons: { more: [], show: [...first,
+  { box: "Type an answer" }, { id: "feedback", label: "Send feedback" }, { id: "enough", label: "No answer needed" }, { id: "go", label: "Go to session" }] } } } });
+const asksChat = inChat("chat", "Shall I plant the beans along the fence as well, or leave that bed empty until the spring?", `The peas are in. ${"The bed along the fence is still free. ".repeat(12)}`);
+const asksOn = inChat("error", "It stopped on an error", "API Error: Connection dropped", [{ id: "answer", label: "Continue", value: "1" }]);
 const asksMany = { a1: reading("unread", "3 questions in one window", "Beds · Dates · Seeds. Answer these in its own window: from here a press could land on the wrong one.", []) };
 const last = (more) => ({ ...idle, last: [{ mix: "Agent queue", at: new Date(now - 9e6).toISOString(), ends: { done: 1, asked: 1, cant: 1 }, stopped: false, ...more }] });
 const lines = ["15:02  t1 started: Fix it", "15:10  t1 done"];
@@ -206,6 +211,9 @@ const scenarios = {
   "prompt-permission-new": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: stopped, prompts: asksLeave },
   "prompt-choice": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped, prompts: asksWhich },
   "prompt-choice-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: stopped, prompts: asksWhich },
+  "prompt-chat": { word: "needs", data: real, status, pick: "w:a1", herdr: rests("done"), prompts: asksChat },
+  "prompt-chat-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: rests("done"), prompts: asksChat },
+  "prompt-error-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: rests("error"), prompts: asksOn },
   "prompt-many": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped, prompts: asksMany },
   "stopped-column": { word: "needs", column: true, narrow: true, data: real, status, herdr: stopped },
   "card-gone": { word: "needs", data: real, status, pick: "c:t:nope" },

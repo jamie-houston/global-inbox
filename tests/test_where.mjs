@@ -137,7 +137,7 @@ test("a project's buttons: the question and its reply stay, a new topic and a ta
 });
 
 test("no kind of button was left out, but for those no made-up card has", () => {
-  const without = { topic: ["reopen"], card: ["pics", "took", "unblock", "show-plan"], message: [], session: [], task: [], project: [], prompt: ["answer", "feedback", "go"] }; // a prompt's: test_prompt_card.mjs
+  const without = { topic: ["reopen"], card: ["pics", "took", "unblock", "show-plan"], message: [], session: [], task: [], project: [], prompt: ["answer", "enough", "feedback", "go"] }; // a prompt's: test_prompt_card.mjs, test_chat_card.mjs
   for (const [kind, rows] of Object.entries(PLACES)) assert.deepEqual(Object.keys(rows).filter((id) => !pressed[kind]?.has(id)).sort(), without[kind].sort(), kind);
 });
 

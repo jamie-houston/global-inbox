@@ -73,6 +73,12 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   orange, and shows its answers only after a press on "Show the answers" if it wasn't opened by hand. "Don't ask again", several questions in one dialog, a cut-off command,
   more than nine answers and agents other than Claude Code have only Go to session. The words stay in memory: not in the record, a log or anything sent; the phone doesn't have them.
   Overview's tab has the number of what needs you in its name.
+- A question a session only wrote in its chat is a card too (`core/chats.py`, the same command). Two minutes after a turn ended, the last message is read from
+  Claude's own transcript, once a turn, and only its last 256 KB; no hook. By rule: a "?" in its last two lines, without the "Session: done" line under them. An error
+  (`status: error`) is a card at once, with "Continue". None for a worker, for a session with an open card, or while its window is in the tab in front; a new turn takes it
+  away. A session that repeats the question with no word of yours in between makes no second card. "No answer needed" keeps only a mark of the message, a hash (`needs-me.chats`).
+  Words go only if it is still that session, turn and message. hc's own check (`--if`) knows only `idle` and `working`: for one that is `done`, a turn that begins in the instant
+  between the last look and the sending can't be ruled out.
 - "Projects" (`topics.js`) has at the left (a third, 280 to 480 px) "All projects", then every project by where it stands, then what has
   no project, by area (`leftSide` in `lib.js`, from the `lines` of [the one reading](sessions.md#steps-and-where-a-topic-stands)). More than six in a
   state shows five and "N more". One whose topics all wait has at its right the day the first is back, or "no date". A project with nothing has a line under "Nothing open", and its page says so. At the right is what is picked: All projects, a project, or a topic. The column's width is on a box
@@ -225,7 +231,8 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - In `task-list`, a new attribute of a task shows by itself; making it changeable takes a line in the panel and in `task-session set`.
   `preview.js` there is empty when live; `tests/screens_check.mjs` writes made-up states into a throwaway copy.
 - `questions` and `task-asks` are adapted from [herdr-agent-ask](https://github.com/sachin-philip/herdr-agent-ask) 0.3.5
-  (MIT; the notice is in each folder's `LICENSE`). Its updates are not followed.
+  (MIT; the notice is in each folder's `LICENSE`). How a dialog is read in `core/prompts.py` was
+  taken from it too, with the notice on top of that file. Its updates are not followed.
 
 ## The page in this Mac's own browsers
 

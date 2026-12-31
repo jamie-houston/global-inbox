@@ -27,6 +27,7 @@ const BOARD = "needs-me.board"; // shared: the last task list read, so a tab ope
 /** The live copies by their mod: Overview, and Details beside it (view-details). Herdr runs all panels in one place, so each sees what the other has read
  *  and is sending; it ends with the window. What is typed and marked is kept apart, under `lib.TYPED`. */
 const copies = () => (globalThis.overviewCopies ??= new Map());
+const AWAY = "needs-me.chats"; // shared: marks of the chat questions that were put away or replied to. No word of them is in a mark
 const BESIDE = { send: "answer", feedback: "discuss", "not-right": "not-right" }; // what the button beside a card's box does
 const ORANGE = "#e8833a"; // a session asks leave for something
 const DOT = { green: "ansi2", red: "ansi1", yellow: "ansi3", grey: "dim" };
@@ -295,7 +296,20 @@ export default class NeedsMe extends View {
   /** Which sessions are stopped at a question, and which tasks have a live one. */
   liveSessions() {
     const list = checking() ? this.herdrView?.terminals ?? [] : terminals();
-    return { stopped: lib.stoppedSessions(list).map((s) => { const p = this.promptOf(s); return p ? { ...s, prompt: p } : s; }), labelled: lib.labelledTasks(list), ...(this.readsLive && { live: lib.liveAgents(list) }) };
+    const read = (s) => { const p = this.promptOf(s); return p ? { ...s, prompt: p } : s; }, resting = lib.restingSessions(list).map(read);
+    const front = resting.some((s) => s.prompt) ? this.inSight() : [], away = shared(AWAY) ?? [];
+    return { stopped: [...lib.stoppedSessions(list).map(read), ...resting.filter((s) => lib.showsChat(s, away, front))], labelled: lib.labelledTasks(list), ...(this.readsLive && { live: lib.liveAgents(list) }) };
+  }
+
+  /** The terminals in the tab that is in front. */
+  inSight() {
+    const tab = spaces().find((s) => s.active)?.tabs.find((t) => t.active)?.id;
+    return panes().filter((p) => tab && p.tab === tab && p.terminal).map((p) => p.terminal);
+  }
+
+  /** This question isn't shown again, in this copy or the other. */
+  putAway(c) {
+    if (c.marks?.length) setShared(AWAY, [...new Set([...(shared(AWAY) ?? []), c.marks[c.marks.length - 1]])].slice(-300));
   }
 
   /** What was read off its window, here or by the other copy, as long as Herdr says the same of it. */
@@ -304,24 +318,30 @@ export default class NeedsMe extends View {
     return read(this) ?? read(this.other);
   }
 
-  /** Read the windows of stopped sessions: one that is new or changed, and the open one each time, as the same words may be a new prompt. */
+  /** Read the windows of stopped sessions: one that is new or changed, and the open one each time, as the same words may be a new prompt. The chat of one that
+   *  rests is read once a turn: again only when it hasn't rested long enough, or couldn't be read. */
   readPrompts(cx) {
-    const stopped = this.data?.stopped ?? [];
+    const stopped = [...(this.data?.stopped ?? []).filter((s) => !s.rests), ...lib.restingSessions(checking() ? [] : terminals())];
     for (const address of this.prompts.keys()) if (!stopped.some((s) => s.address === address)) this.prompts.delete(address);
     for (const s of stopped) {
       const id = `w:${s.address}`, was = this.prompts.get(s.address), same = was && was.turn === s.turn && was.msg === s.msg;
-      if (was?.reads || (same && was.got && this.pick !== id) || this.holds.has(id) || this.busy.has(id)) continue;
+      if (was?.reads || (same && was.got && (s.rests || this.pick !== id)) || (same && was.until > Date.now()) || (s.rests && this.promptOf(s)) || this.holds.has(id) || this.busy.has(id)) continue;
+      if (s.rests && [...this.prompts.values()].filter((p) => p.reads).length > 2) continue; // many sessions at the start: a few at a time
       const now = { turn: s.turn, msg: s.msg, got: same ? was.got : null, reads: true };
       this.prompts.set(s.address, now);
       cx.spawn(async (cx) => {
-        let got = null;
+        let got = null, read = false;
         try {
           const r = await this.session(["prompt", s.address]);
-          if (r.code === 0) got = JSON.parse(r.stdout);
+          if (r.code === 0) { got = JSON.parse(r.stdout); read = true; }
         } catch (e) { /* stays the line with Go to session */ }
         now.reads = false;
         if (this.prompts.get(s.address) !== now || this.holds.has(id) || this.busy.has(id)) return; // what was pressed is still the one that was seen
         const old = now.got?.is;
+        if (s.rests) {
+          if (got?.kind === "later" || !read) { now.until = Date.now() + (got?.in ?? 60) * 1000; return; }
+          got ??= { kind: "none" };
+        }
         now.got = got ?? { kind: "unread" };
         if (now.got.is === old && old) return;
         if (this.pick === id) this.movedAt = Date.now(); // other buttons under the pointer: the second half of a click presses none
@@ -1283,6 +1303,7 @@ export default class NeedsMe extends View {
     const key = this.keyOf(c), here = () => this.pick === c.pick; // the user may be on another card when this one's command ends
     if (this.busy.has(key) || this.holds.has(key) || this.sentThere(c)) return;
     this.looked(cx); // Enter in a box too
+    if (c.tool === "window" && action === "enough") { this.putAway(c); this.inputs.delete(c.pick); return this.watchSessions(cx); }
     if (c.board && action !== "done" && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
     const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(action === "discuss" && c.taskCard ? lib.askBox(c.pick) : c.pick);
     const words = value ?? (action === "discuss" && !c.taskCard ? this.plans.feedback(c) : undefined) ?? input?.value(); // a plan's notes go with its box
@@ -1311,6 +1332,7 @@ export default class NeedsMe extends View {
         const r = await (c.tool === "gi" ? this.gi(args, 60000) : this.session(args, ["pause", "desk", "unattended"].includes(action) ? 300000 : action === "not-right" || action === "discuss" ? 220000 : 90000));
         const why = r.code !== 0 ? (r.stderr || r.stdout).trim() || `${c.tool} ${args[0]} exited ${r.code}` : undefined;
         const named = this.cardRow.ended(c.pick, why && lib.plain(why)); // the row's strip says it
+        if (r.code === 0 && c.tool === "window") this.putAway(c);
         if (r.code !== 0) named || bad(why);
         // tasks share the boxes for a date. A button that sends no words leaves what was typed for Discuss
         else if (input && input.value() === typed && (here() || input !== this.waitBox && input !== this.dueBox) && !["pause", "desk", "unattended"].includes(action)) input.set_value("");

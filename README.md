@@ -263,5 +263,5 @@ installer puts in `~/.local/bin`, not npm's, or `gi` starts nothing. All command
 ## Licence
 
 [MIT](LICENSE). All code here was written for it, except two screens of the full setup, `screens/questions` and `screens/task-asks`: they are adapted from
-herdr-agent-ask, also MIT, with its notice in each folder's `LICENSE`. Herdr and Claude Code are other people's, with terms of their own, and aren't
+herdr-agent-ask, also MIT, with its notice in each folder's `LICENSE`, and how a dialog is read in `core/prompts.py`, with the notice on top. Herdr and Claude Code are other people's, with terms of their own, and aren't
 included.

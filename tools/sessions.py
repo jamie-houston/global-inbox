@@ -89,8 +89,9 @@ def send(address, text):
 
 
 def send_if(state, address, text):
-    """As `send`, but only while it is in this state."""
-    run(["hc", "send", "--if", state, address, text], timeout=20)
+    """As `send`, but only while it is in this state, as far as hc can tell: it knows `--if` for idle and working only. For another state the caller
+    has just looked; hc itself still refuses a terminal that is at a dialog."""
+    run(["hc", "send", *(["--if", state] if state in ("idle", "working") else []), address, text], timeout=20)
 
 
 def screen(address):
@@ -588,6 +589,44 @@ def heard(path, start, mark):
                         return True, text, datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
                     return True, text, None
     return arrived, None, None
+
+
+def ending(t):
+    """(the session in this terminal, what was said at the end of it), or None. Each: who (ai, own, hc, or tool for a turn that isn't over), id, text,
+    ends (its turn is over with this), error. Only the last part of the file is read, however long it is. Claude's only."""
+    try:
+        sid = json.loads(_read(f"{SESSIONS}/{pid_of(t)}.json"))["sessionId"]
+        path = history(sid)
+        with open(path, "rb") as f:
+            f.seek(max(0, os.path.getsize(path) - TAIL))
+            data = f.read(TAIL)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    out = []
+    for d in records(data):
+        message, queued = (d.get(k) if isinstance(d.get(k), dict) else {} for k in ("message", "attachment"))
+        if d.get("isSidechain") or d.get("isMeta"):
+            continue
+        content = message.get("content") if isinstance(message.get("content"), (str, list)) else ""
+        parts = [x for x in content if isinstance(x, dict)] if isinstance(content, list) else [{"type": "text", "text": content}]
+        text = "\n".join(str(x.get("text") or "") for x in parts if x.get("type") == "text").strip()
+        if d.get("type") == "assistant":
+            one = {"who": "ai", "id": d.get("uuid"), "text": text, "ends": message.get("stop_reason") in ("end_turn", "stop_sequence"), "error": bool(d.get("isApiErrorMessage"))}
+            before = out[-1] if out else {}
+            if before.get("who") == "ai" and message.get("id") and before.get("of") == message["id"]:  # each part of a message is a line of its own
+                one["text"] = "\n".join(x for x in (before["text"], text) if x)
+                out.pop()
+            out.append({**one, "of": message.get("id")})
+        elif d.get("type") == "user" and any(x.get("type") == "tool_result" for x in parts):
+            out.append({"who": "tool", "id": d.get("uuid"), "text": ""})
+        elif d.get("type") == "user" or queued.get("type") == "queued_command":  # the second: typed while it worked
+            words = queued.get("prompt") if queued else said({**d, "message": {"content": text}})
+            if isinstance(words, list):
+                words = " ".join(str(x.get("text") or "") for x in words if isinstance(x, dict))
+            if words:
+                told = d.get("isCompactSummary") or (d.get("origin") or {}).get("kind") == "task-notification" or str(words).startswith("<task-notification")
+                out.append({"who": "hc" if told else sender(str(words)), "id": d.get("uuid"), "text": ""})
+    return sid, out
 
 
 def edits(path, words):

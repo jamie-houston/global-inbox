@@ -58,6 +58,9 @@ TABLE = {
     ("prompt", "choice"): "choices [Or type an answer] feedback go |",
     ("prompt", "permission"): "choices [No, and say what to do instead] feedback go |",
     ("prompt", "unread"): "go |",
+    # what it only wrote in its chat, and a turn that stopped on an error (core/chats.py)
+    ("prompt", "chat"): "[Type an answer] *feedback enough go |",
+    ("prompt", "error"): "choices [Or say what to do] feedback enough go |",
     ("message", "sent"): "go reopen-session |",
     ("message", "unread"): "*again enough go reopen-session |",
     ("message", "result"): "[What isn't right? Or a question] not-right go reopen-session |",

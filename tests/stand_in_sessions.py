@@ -279,5 +279,10 @@ def heard(path, start, mark):
     return at is not None, said and said["words"], said and said["at"]
 
 
+def ending(t):
+    turns = _turns(history(t["sid"]), 0) if history(t["sid"]) else []
+    return t["sid"], [{"who": {"agent": "ai", "person": "own"}.get(x["who"], "hc"), "id": str(n), "text": x["words"], "ends": True, "error": False} for n, x in enumerate(turns)]
+
+
 def edits(path, words):
     return iter(())

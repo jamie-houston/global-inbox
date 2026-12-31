@@ -35,6 +35,7 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 **Red** needs you, or stopped. **Green** is being worked on, or came out. **Yellow** waits for something else.
 
 - **With the desk:** below what needs you stand the topics the front desk has to do something for: a session ended without a report or sits idle with nothing asked, or nobody took your answer. You have to do nothing. With no front desk, or after a day, such a topic stands under **Needs you**. **Reopen session**, where it stands, goes back into that session.
+- **A session that asks in its own window** or at the end of its message, or that stopped on an error, is a card here too. Type your answer on it, or press **No answer needed**. A question in a message comes after two minutes, and not while you have that window in front.
 - **Answers nobody took,** on top: what you answered and no session has read. Press one to see its card.
 - **N with news** and **Next new**, on top at the right: the topics with something you haven't seen.
 - **Put off**, folded further down: what you put off. **Bring it back** takes it up again.

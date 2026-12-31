@@ -168,6 +168,13 @@ export const stoppedSessions = (terminals) => (terminals ?? []).filter((t) => t.
   address: t.address, name: terminalName(t), turn: t.turn ?? null, msg: t.report?.msg ?? "",
   label: t.labels?.project && t.labels.project !== "none" ? t.labels.project : "" }));
 
+/** Of `terminals()`, the AI's sessions that sit idle or stopped on an error: each is asked once a turn whether its chat holds a question. */
+export const restingSessions = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && ["idle", "done", "error"].includes(t.status) && t.turn).map((t) => ({
+  address: t.address, name: terminalName(t), turn: t.turn, msg: t.status === "error" ? "error" : "rests", rests: true,
+  label: t.labels?.project && t.labels.project !== "none" ? t.labels.project : "" }));
+/** Is there a card for it now? `away`: the marks of questions that were put away or replied to. `front`: the terminals in sight. */
+export const showsChat = (s, away, front) => ["chat", "error"].includes(s.prompt?.kind) && !front.includes(s.address) && !(s.prompt.asked ?? []).some((m) => away.includes(m));
+
 const LIVE_STATE = { working: "works", blocked: "waits", error: "waits" }; // Herdr's status, read as `task-session` reads it; else idle
 /** Of `terminals()`, the live ones with an agent in them, for the list of all sessions. */
 export const liveAgents = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && (t.agent || t.status)).map((t) => ({ address: t.address,
@@ -179,7 +186,7 @@ export const labelledTasks = (terminals) => (terminals ?? []).filter((t) => t.st
 // `s.prompt`: what \`task-session prompt\` read off its window (core/prompts.py), in memory only
 const stoppedTitle = (s) => s.prompt?.title || `Session “${s.name}” waits for you`;
 /** May it be opened by itself? A permission, or one not read yet, never: the owner opens it. */
-export const opensItself = (data, id) => !id.startsWith("w:") || (data.stopped ?? []).find((s) => s.address === id.slice(2))?.prompt?.kind === "choice";
+export const opensItself = (data, id) => !id.startsWith("w:") || ["choice", "chat", "error"].includes((data.stopped ?? []).find((s) => s.address === id.slice(2))?.prompt?.kind);
 const stoppedLine = (data, s) => ({ id: `w:${s.address}`, dot: s.prompt?.kind === "permission" ? "orange" : "red", mark: "agent", who: "session", title: s.prompt?.kind === "permission" ? `${s.name}: ${stoppedTitle(s)}` : stoppedTitle(s), ...place(data, s.label), on: s.label,
   what: "session", when: "", needs: true, kind: "stopped", at: "" });
 
@@ -189,10 +196,11 @@ function stoppedCard(data, pick) {
   const p = s.prompt, asks = p && p.kind !== "unread", permission = asks && p.kind === "permission";
   const own = asks ? rowsOf(p.buttons) : { answers: [], words: null };
   return { pick, tool: "window", number: null, task: null, key: null, address: s.address, is: asks ? p.is : null, permission, sender: { name: asks ? s.name : "session", round: false },
-    kind: permission ? "" : asks ? "A choice" : "stopped", project: place(data, s.label).project,
+    kind: permission ? "" : p?.kind === "chat" ? "In its chat" : p?.kind === "error" ? "An error" : asks ? "A choice" : "stopped", project: place(data, s.label).project,
     when: "", title: stoppedTitle(s), text: permission ? "" : p?.text || (asks ? "" : "It stopped at a question in its own window. Answer it there."),
     code: permission ? p.text : "", hint: permission ? "“Yes, and don’t ask again” is only in its own window." : "", answers: own.answers, words: own.words, report: "", proof: null, bullets: [], due: "",
-    standard: [{ id: "go", label: "Go to session", action: "window" }], stop: false, closeTask: false, before: [] };
+    standard: [...(p?.buttons?.show ?? []).filter((b) => b.id === "enough").map((b) => ({ id: b.id, label: b.label, action: b.id })), { id: "go", label: "Go to session", action: "window" }],
+    stop: false, closeTask: false, before: [], marks: p?.asked ?? [] };
 }
 
 /** The numbers: one on Needs you (both lists), the others only counted; snoozed cards apart; `failed` names the lists that didn't load. */
