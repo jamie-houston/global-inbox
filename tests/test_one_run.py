@@ -543,8 +543,13 @@ class NobodyWaits(Scene):
         head = subprocess.run(["git", "-C", self.repo, "status", "--porcelain", "--branch"], capture_output=True, text=True).stdout
         return [line for line in r.stdout.splitlines() if "/join-" not in line], head
 
+    def head(self, branch):
+        return subprocess.run(["git", "-C", self.repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}"], capture_output=True, text=True).stdout.strip()
+
     def join(self, *branches):
-        return subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell", "--join", *branches], cwd=self.repo,
+        """Each with the commit it is on, unless the test names one."""
+        names = [b if "=" in b else f"{b}={self.head(b)[:7] or '0000000'}" for b in branches]
+        return subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell", "--join", *names], cwd=self.repo,
                               env=self.env(), capture_output=True, text=True, timeout=30)
 
     def joined(self):
@@ -586,6 +591,42 @@ class NobodyWaits(Scene):
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
             self.assertIn(name, r.stderr)
         self.assertEqual((self.joined(), self.waits()), ([], []))
+
+    def test_only_the_commit_a_review_ended_with_is_joined(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        reviewed = self.head("two")[:7]
+        self.git("switch", "-q", "two")
+        self.write(f"{self.repo}/late.txt", "after the review\n")
+        self.commit("late")
+        self.git("switch", "-q", "main")
+        for name in (f"two={reviewed}", "two=", "two=two", "two=HEAD"):
+            r = self.join("one", name)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn(f"two is on {self.head('two')[:7]}", r.stderr)
+        self.assertEqual((self.joined(), self.waits(), self.told()), ([], [], []))
+
+    def test_what_goes_in_is_said_before_the_run_starts(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        out = self.join("one", "two").stdout
+        self.until(lambda: self.told() and not self.waits())
+        for name in ("one", "two"):
+            self.assertIn(f"{name} ({self.head(name)[:7]}): 1 commit(s) that main hasn't", out.split("The whole run of")[0])
+
+    def test_a_join_stopped_halfway_leaves_nothing(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        self.write(f"{self.home}/hooks/commit-msg", f"#!/bin/sh\nkill -INT $(cat {self.home}/pid)\nsleep 1\n", 0o755)  # Ctrl-C during the second merge
+        self.git("config", "core.hookspath", f"{self.home}/hooks")
+        before = self.state()
+        def ready():  # a run in the background has Ctrl-C ignored in every child
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
+            self.write(f"{self.home}/pid", str(os.getpid()))
+        p = subprocess.Popen([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell", "--join", f"one={self.head('one')}", f"two={self.head('two')}"],
+                             cwd=self.repo, env=self.env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, preexec_fn=ready)
+        out = p.communicate(timeout=30)[0]
+        self.assertNotEqual(p.returncode, 0, out)
+        branches = subprocess.run(["git", "-C", self.repo, "branch"], capture_output=True, text=True).stdout
+        self.assertNotIn("join-", branches)
+        self.assertEqual((self.state(), self.joined(), self.waits()), (before, [], []))
 
     def on_github(self, say, command="repo"):
         """The made-up repo as the public clone: GitHub is a repo in a folder, `gh` a stand-in that answers `say`."""

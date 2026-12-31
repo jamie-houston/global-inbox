@@ -18,9 +18,10 @@ What runs on the Mac is a numbered copy of a commit, so saving a file here chang
   test --tell      the same run by itself, for a review that ends its turn: the front desk hears how it ended, and only a failure
                    is typed into the session that started it. In the public clone it runs on GitHub's Macs, on a branch `check/…`
                    that is deleted again, and here if that doesn't pass (off: git config globalinbox.githubchecks false)
-  test --tell --join BRANCH…
+  test --tell --join BRANCH=COMMIT…
                    one such run for reviewed branches that wait together: merged on top of `main` in a new branch `join-…` and a worktree
-                   of its own (a conflict is named and nothing is kept). `main` and the branches joined don't change
+                   of its own (a conflict is named and nothing is kept). COMMIT: the one its review ended with; a branch that is past it is refused.
+                   `main` and the branches joined don't change
                 Both forms of `check` also compare the Mac with Hermes and the phone's page: differences are notes, never broken
   check --report   the same, and leaves the result on Hermes for its nightly `system-check` alert
   timer on|off     the Mac's nightly `check --report` at 03:00, Sunday 17:00's `cost-facts` and each minute's `task-session look` and `gi sync --only` (launchd; a missed one runs on waking); off removes all three
@@ -435,25 +436,35 @@ def join_and_tell(branches):
     repo = worktree()
     base = git("rev-parse", "refs/heads/main", repo=repo)
     heads = {}
-    for branch in branches:
+    for said in branches:
+        branch, _, commit = said.partition("=")
         r = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}"], capture_output=True, text=True)
         if r.returncode:
             raise Stop(f"there is no branch {branch}. Nothing was made or run.")
         heads[branch] = r.stdout.strip()
+        if not re.fullmatch("[0-9a-f]{7,40}", commit) or not heads[branch].startswith(commit):  # the run can publish it
+            raise Stop(f"{branch} is on {heads[branch][:7]}, and what was typed is {said}. Type {branch}= and the commit its review ended with; "
+                       "a later one isn't reviewed. Nothing was made or run.")
         if not subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", heads[branch], base]).returncode:
             raise Stop(f"{branch} holds nothing that main hasn't. Nothing was made or run.")
     name = time.strftime("join-%m%d-%H%M%S")
     at = f"{os.path.dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir', repo=repo))}-wt/{name}"
     git("worktree", "add", "-q", "-b", name, at, base, repo=repo)
-    for branch, head in heads.items():
-        r = subprocess.run(["git", "-C", at, "merge", "-q", "--no-edit", "-m", f"Join {branch} for one whole run", head], capture_output=True, text=True)
-        if r.returncode:
+    try:
+        for branch, head in heads.items():
+            r = subprocess.run(["git", "-C", at, "merge", "-q", "--no-edit", "-m", f"Join {branch} for one whole run", head], capture_output=True, text=True)
+            if not r.returncode:
+                continue
             clash = git("diff", "--name-only", "--diff-filter=U", repo=at).split()
             why = f"in {', '.join(clash)}" if clash else (r.stdout + r.stderr).strip()
-            git("worktree", "remove", "--force", at, repo=repo)  # both made just now, by this command
-            git("branch", "-q", "-D", name, repo=repo)
             before = list(heads)[:list(heads).index(branch)]
             raise Stop(f"{branch} doesn't merge onto main{''.join(f' + {b}' for b in before)}, {why}. Nothing was run or kept: join without it.")
+    except BaseException:  # Ctrl-C too
+        git("worktree", "remove", "--force", at, repo=repo)  # both made just now, by this command
+        git("branch", "-q", "-D", name, repo=repo)
+        raise
+    for branch, head in heads.items():
+        print(f"{branch} ({head[:7]}): {git('rev-list', '--count', f'{base}..{head}', repo=repo)} commit(s) that main hasn't", flush=True)
     os.chdir(at)
     test_and_tell(f", holding {' and '.join(f'{b} ({h[:7]})' for b, h in heads.items())},")
 
