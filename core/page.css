@@ -73,7 +73,7 @@ button.on .rec { color:#0b3d22; }
 .bar { position:sticky; bottom:6px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:12px; padding:9px 12px; background:#20252f; border:1px solid #4a5468; border-radius:10px; }
 .bar span small { display:block; color:var(--dim); font-size:12.5px; }
 .bar span { flex:1 1 100%; color:var(--mid); font-size:14px; }
-.bar .one { flex:1 1 140px; display:flex; flex-direction:column; gap:3px; }
+.bar .one { flex:1 1 140px; align-self:flex-start; display:flex; flex-direction:column; gap:3px; }
 .bar .one small { color:var(--dim); font-size:12.5px; }
 .st { color:var(--dim); font-size:14px; }
 .st.wait { color:var(--yellow); }
