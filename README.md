@@ -7,6 +7,8 @@ your Mac and has no server. What Claude reads goes to Anthropic, as in any Claud
 This repository holds all of the code. This page sets up the part that works on any Mac: the tab, its commands and the agent. What the rest is, and
 how to change the code, is in [docs/code.md](docs/code.md).
 
+There is also [a guide with pictures](https://jamie-houston.github.io/global-inbox/).
+
 ![Overview: the projects, and what needs you in each, with one question open to answer](docs/pictures/overview-projects.png)
 
 ## What it does
