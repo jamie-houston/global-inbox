@@ -193,8 +193,8 @@ def card(c, alone):
 
 def message(m, alone):
     """`m`: of `task-session messages`. `back`: its answer was never read and can go out again. `old`: a result nothing can be said to any more."""
-    state = "result" if m["kind"] == "report" and not m.get("old") and not alone else "unread" if m.get("back") else "sent"
-    s = m.get("session")
+    s = m.get("session")  # with no front desk, feedback on a result needs the session that made it
+    state = "result" if m["kind"] == "report" and not m.get("old") and (s or not alone) else "unread" if m.get("back") else "sent"
     return state, lambda word: bool(s) and s["alive"] == (word == "go") if word in ("go", "reopen-session") else True
 
 

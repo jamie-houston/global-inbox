@@ -272,7 +272,7 @@ NEEDS_LIST = ("start", "open", "continue", "pause", "link", "leftoff", "find", "
 # of these, what the user's own list can do, and what it is to the source: a session may only do what `sessions` in the settings allows
 ON_OWN = {"doing": "change", "done": "done", "not-now": "change", "bring-back": "change", "set": "change", "waiting": "change"}
 NOT_ON_OWN = "that can't be done with your own tasks yet"
-NEEDS_DESK = ("review", "main", "handover", "release", "not-right", "told")
+NEEDS_DESK = ("review", "main", "handover", "release", "told")
 ON_ALONE_DESK = ("told",)  # of these, what works for the desk of a Mac without a server
 TOPIC_LINE = re.compile(r"(?m)^Topic:[ \t]*([a-z0-9][a-z0-9-]*)[ \t]*$")
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
@@ -891,8 +891,9 @@ def to_front_desk(mid, text, own=None, unsure=None):
 
 
 def not_right(mid, words, new_id=None, later=None):
-    """The user's "Not right?" on a finished report: the words and which report go to the front desk. They are saved first, so
-    with the desk closed, or this cut off, `reports` has them until the desk says it dealt with them. `new_id` and `later`: as `topic_say`'s."""
+    """The user's feedback on a finished report: the words and which report go to the front desk. They are saved first, so
+    with the desk closed, or this cut off, `reports` has them until the desk says it dealt with them. `new_id` and `later`: as `topic_say`'s.
+    With no front desk (ALONE) they go to the session that made the report, reopened if it is closed; if that fails they aren't saved, and stay in the box."""
     if in_session():
         raise Stop(f"that is {OWNER}'s button, in Overview")
     words = " ".join(words.split())
@@ -909,6 +910,16 @@ def not_right(mid, words, new_id=None, later=None):
     text = (f"{Owner} sent feedback on a finished result: {words}\n"
             "Not a yes. A question: answer it. Anything else isn't right: mend it.\n"
             f"The report is {mid}, from session {m['by'] or 'unknown'}{' on ' + m['project'] if m['project'] else ''}: {what}")
+    if ALONE:
+        sid = m["by"]
+        if not sid:
+            raise Stop("no session is known to have made this: write it in the topic's own box")
+        with locked():  # as `talk` is run: reopening a session changes state.json
+            to, before = hand_words(text, sid, app.running(sid)[1])
+            new = said_line("discuss", text, project=m["project"], mark=words, private=bool(m.get("private") or why_private(to, time.time())), moved=bool(m.get("private")), on_report=mid, mid=new_id)
+            book().add(new)
+            handed(new["id"], to, before)
+        return "Sent to its session."
     # a `discuss` with no card: the user's words, not held, so nothing tries to tell them again the way a Discuss is. `moved`: the desk may read them
     new = said_line("discuss", text, project=m["project"], mark=words, private=bool(m.get("private")), moved=bool(m.get("private")), on_report=mid, mid=new_id)
     book().add(new)

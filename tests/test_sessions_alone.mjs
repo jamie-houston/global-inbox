@@ -167,6 +167,23 @@ test("a closed session gets the answer when it is reopened, and Discuss reopens 
   assert.equal((await stdout(h, "answers", "gate")).trim(), "No open card.");
 });
 
+test("feedback on a finished result reopens the session that made it, and is never a yes", { timeout: 240000 }, async (t) => {
+  const h = home(t), p = await overview(h);
+  await started(h, p, true);
+  await p.again();
+  await p.press(p.ids().find((i) => i.startsWith("a-c-Blue")));
+  await h.until("the report", () => h.ran("report"));
+  await h.close("t1");
+  const sid = h.log()[0].sid;
+  const came = JSON.parse(await stdout(h, "messages")).finished[0];
+  assert.deepEqual(came.buttons.show.map((b) => b.box ?? b.label), ["What isn't right? Or a question", "Send feedback", "Reopen session"]);
+  assert.match(await stdout(h, "not-right", came.id, "The gate squeaks"), /Sent to its session/);
+  const told = await h.until("the words", () => h.log().find((l) => /squeaks/.test(l.heard ?? "")));
+  assert.match(told.heard, /sent feedback on a finished result: The gate squeaks/);
+  assert.equal(h.log().filter((l) => l.began).at(-1).sid, sid, "the same session, not another one");
+  assert.equal(h.calls(), "", "something was called outside this Mac");
+});
+
 test("a plan's yes goes to the session that filed it, and its chunks are the topic's steps", { timeout: 240000 }, async (t) => {
   const h = home(t), p = await overview(h);
   await started(h, p);
@@ -186,7 +203,7 @@ test("a project in a folder with others can be asked about, and nothing there is
   const seen = JSON.parse(await stdout(h, "projects-at-a-glance", "--json"));
   assert.deepEqual(seen.projects.map((x) => [x.project, x.cards.length]), [["shed", 1]]);
   assert.match(await stdout(h, "answers", "shed"), /Move it\?/);
-  for (const args of [["review"], ["main"], ["handover"], ["release"], ["not-right", "x", "y"]]) assert.match((await h.run("task-session", args)).stderr, /there is no front desk on this Mac/);
+  for (const args of [["review"], ["main"], ["handover"], ["release"]]) assert.match((await h.run("task-session", args)).stderr, /there is no front desk on this Mac/);
   assert.match((await h.run("task-session", ["topic", "--project", "shed", "--", "room", "Roof: a look"])).stderr, /isn't there on this Mac/);
   const p = await overview(h);
   assert.doesNotMatch(p.text(), DESK);
