@@ -380,6 +380,17 @@ class Desk(Base):
         self.later(31 * MIN)
         self.assertEqual((row()["turn"], row()["act"]), ("desk", "see why its session sits idle, when the front desk opens"))
 
+    def test_a_topic_with_only_optional_things_left_asks_whether_to_close_it(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page")
+        self.be(A)
+        ts.report("done", "The page is live.", "Optional: a second colour.", unfinished=True)
+        self.ends()
+        t = self.topic()
+        self.assertEqual((t["state"], t["turn"], t["line"]), ("needs", "you", "This looks done. Close it?"))
+        ts.topic_done("phone-page")
+        self.assertEqual(self.state(), "done")
+
     def test_with_no_front_desk_nothing_is_with_it(self):
         ts.HAS_DESK = False
         self.answered()

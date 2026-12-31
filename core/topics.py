@@ -327,6 +327,10 @@ def is_stuck(text, result, left):
     return bool(STUCK.match(text or "") or STUCK.match(result or "") or MISSING.match(left or ""))
 
 
+OPTIONAL = re.compile(r"(?i)\boptional(ly)?\b|\bnice to have\b")  # a report's "left" that asks for nothing
+DONE_ASKED = "This looks done. Close it?"
+
+
 def leaves(m):
     """Does this report say that something is left? One without `left` says nothing about it."""
     return bool(m.get("unfinished") or m["left"] and not NOTHING.fullmatch(m["left"]))
@@ -610,6 +614,8 @@ def _stands(t, now, today_met):
     if t["untaken"]:
         return ("stopped", "You answered, and no session has taken it", None,
                 "you" if t.get("untaken_private") else "desk", "read your answer", t["untaken"], None)  # a private one stays the user's
+    if left and left.get("result") and OPTIONAL.search(left.get("left") or "") and not paused and left["at"] >= t["reopened"]:
+        return "needs", DONE_ASKED, None, "you", "close it, or say what is still to do", left["at"], None
     ahead = next((s for s in t["steps"] if not s["done"]), None)
     if ahead and (any(s["n"] for s in t["steps"]) or paused):
         return "planned", ahead, None, "waits", None, max((s["done"] or 0 for s in t["steps"]), default=0), None
