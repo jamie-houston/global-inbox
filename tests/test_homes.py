@@ -121,6 +121,7 @@ FILES = {
     "history.jsonl": "not ours: Antigravity's",
     "hooks.json": "not ours: Antigravity's",
     "mcp_config.json": "not ours: Antigravity's",
+    "auth.json": "not ours: Codex's sign-in, looked for in a run's work so it isn't committed",
     "trend.jsonl": "home: cost per day",
     "rules.json": "copy: the mail rules, in a rehearsal",
     "board.json": "copy: a made-up board for a rehearsal",
