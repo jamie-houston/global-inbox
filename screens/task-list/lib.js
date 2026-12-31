@@ -180,7 +180,7 @@ export const labelledTasks = (terminals) => (terminals ?? []).filter((t) => t.st
 const stoppedTitle = (s) => s.prompt?.title || `Session “${s.name}” waits for you`;
 /** May it be opened by itself? A permission, or one not read yet, never: the owner opens it. */
 export const opensItself = (data, id) => !id.startsWith("w:") || (data.stopped ?? []).find((s) => s.address === id.slice(2))?.prompt?.kind === "choice";
-const stoppedLine = (data, s) => ({ id: `w:${s.address}`, dot: s.prompt?.kind === "permission" ? "orange" : "red", mark: "agent", who: "session", title: stoppedTitle(s), ...place(data, s.label), on: s.label,
+const stoppedLine = (data, s) => ({ id: `w:${s.address}`, dot: s.prompt?.kind === "permission" ? "orange" : "red", mark: "agent", who: "session", title: s.prompt?.kind === "permission" ? `${s.name}: ${stoppedTitle(s)}` : stoppedTitle(s), ...place(data, s.label), on: s.label,
   what: "session", when: "", needs: true, kind: "stopped", at: "" });
 
 function stoppedCard(data, pick) {

@@ -65,9 +65,13 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - A task's card has the buttons of that table too, wherever it is opened; `task-session` adds what only this Mac knows (`task_buttons`: is a session on it, can it be paused).
   "Wait until", "Date" and "Place" under "More" ask first, and so does "Put off". "Bring it back" is there on a task that waits, is in the backlog or is put off. Under "More" is also the
   task's note or folder. Where a task with a session was left stands on the card while nobody is on it.
-- A session stopped at a question in its own window, a worker's too, is a line under Needs you, "Session “NAME” waits for you", with Go to
-  session. It comes from Herdr's live list (`terminals()`, `status: blocked`), looked at every 5 s; nothing is recorded, so it is gone once
-  answered, and the phone doesn't have it.
+- A session stopped at a question in its own window, a worker's too, is a card under Needs you with its real answers. Which are stopped comes from Herdr's
+  live list (`terminals()`, `status: blocked`), looked at every 5 s; what stands in the window is read by `task-session prompt ADDRESS` (`core/prompts.py`), and
+  the same command presses: `--is FINGERPRINT` with `--pick N` or `--text WORDS`. It reads the window again right before the key and presses nothing if
+  anything changed; no session may run it. A choice has its answers and a line to type. A permission has the whole command, "Yes, this once" and "No", is
+  orange, and shows its answers only after a press on "Show the answers" if it wasn't opened by hand. "Don't ask again", several questions in one dialog, a cut-off command
+  and agents other than Claude Code have only Go to session. The words stay in memory: not in the record, a log or anything sent; the phone doesn't have them.
+  Overview's tab has the number of what needs you in its name.
 - "Projects" (`topics.js`) has at the left (a third, 280 to 480 px) "All projects", then every project by where it stands, then what has
   no project, by area (`leftSide` in `lib.js`, from the `lines` of [the one reading](sessions.md#steps-and-where-a-topic-stands)). More than six in a
   state shows five and "N more". One whose topics all wait has at its right the day the first is back, or "no date". A project with nothing has a line under "Nothing open", and its page says so. At the right is what is picked: All projects, a project, or a topic. The column's width is on a box

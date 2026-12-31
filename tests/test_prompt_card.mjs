@@ -74,6 +74,11 @@ test("a permission: the whole command as it stands, Yes this once, No, and none 
   assert.deepEqual(p.sent, [["prompt", "a1", "--is", "p1", "--pick", "1"]]);
 });
 
+test("the list says whose permission it is, as they all ask the same", async () => {
+  const p = await screen({ a1: permission() });
+  assert.match(p.text(), /\S+: Do you want to proceed\?/);
+});
+
 test("a permission never opens by itself: not at the start, not after an answer, not from the kept view", async () => {
   const p = await screen({ a1: choice(), a2: permission(), a3: unread() }, { wide: true });
   assert.notEqual(p.view.pick, "w:a2");

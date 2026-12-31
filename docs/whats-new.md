@@ -2,6 +2,10 @@
 
 Newest first.
 
+## What a session asks in its window is a card
+
+A choice or a permission has its answers as buttons under **Needs you**, and a line to type. "Don't ask again" stays in the session's own window.
+
 ## On the Mac, cards come one after another
 
 Press **Waiting on me** or **Plans to approve** and the first card opens. Answer it and the next one is there, as on the phone.
