@@ -35,6 +35,7 @@ export default class Details extends Overview {
     this.topics.proj = was.key ?? null;
     this.topics.kept = new Set(was.kept);
     cx.timer.every(2000, (cx) => { if (window()?.visible) this.tick(cx); });
+    cx.timer.every(5000, (cx) => { if (this.inFront) this.watchSessions(cx); }); // the open one's window: Overview doesn't read that again
     this.tick(cx);
     this.follows(cx);
   }
@@ -51,7 +52,7 @@ export default class Details extends Overview {
     if (from?.data && Date.now() - from.readAt < LATE) {
       if (from.began <= (this.began ?? 0) || from.data === this.taken) return; // one that began before an answer given here still has that card
       this.taken = from.data;
-      this.data = { ...from.data };
+      this.data = { ...from.data, ...this.liveSessions() };
       this.began = from.began;
       this.topics.data = from.topics.data;
       this.jobs.got = from.jobs?.got; // at an install this may be the newer of the two

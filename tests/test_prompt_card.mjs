@@ -221,6 +221,24 @@ test("no word of a prompt is kept or sent, nor what is typed to it", async () =>
   assert.ok(!JSON.stringify([shared, commands, files, ran]).includes(BIRD));
 });
 
+test("Details reads the window by itself: a new prompt with the same words is the one that is pressed", async () => {
+  const p = await screen({ a1: choice("c1") });
+  globalThis.fake.options = { details: "main" };
+  p.view.toDetails({ pick: "w:a1" });
+  const d = p.beside(Details);
+  globalThis.fake.panes = [{ mod: "view-details", pane: "p5", tab: "t5" }];
+  globalThis.fake.spaces = [{ id: "s1", name: "work", active: true, tabs: [{ id: "t5", name: "Details", active: true }] }];
+  const pass = async () => { for (let i = 0; i < 3; i++) { d.text(); for (const t of globalThis.fake.timers.filter((t) => t.ms === 1)) t.fire(); d.cx.tick(); d.cx.sessions?.(); await d.settle(); } }; // only what its own timers do
+  await pass();
+  assert.ok(d.ids().includes("a-c-The hands"));
+  p.asks.a1 = choice("c2");
+  await pass();
+  d.view.movedAt = 0;
+  d.click("a-c-The hands");
+  await p.fire(4000);
+  assert.deepEqual(p.sent, [["prompt", "a1", "--is", "c2", "--pick", "2"]]);
+});
+
 test("in Details a permission that was pressed in Overview shows its answers", async () => {
   const p = await screen({ a1: permission() });
   globalThis.fake.options = { details: "main" };

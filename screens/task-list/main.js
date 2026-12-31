@@ -298,8 +298,11 @@ export default class NeedsMe extends View {
     return { stopped: lib.stoppedSessions(list).map((s) => { const p = this.promptOf(s); return p ? { ...s, prompt: p } : s; }), labelled: lib.labelledTasks(list), ...(this.readsLive && { live: lib.liveAgents(list) }) };
   }
 
-  /** What was read off its window, as long as Herdr says the same of it. */
-  promptOf(s) { const p = this.prompts.get(s.address); return p && p.turn === s.turn && p.msg === s.msg ? p.got : null; }
+  /** What was read off its window, here or by the other copy, as long as Herdr says the same of it. */
+  promptOf(s) {
+    const read = (copy) => { const p = copy?.prompts.get(s.address); return p && p.turn === s.turn && p.msg === s.msg ? p.got : null; };
+    return read(this) ?? read(this.other);
+  }
 
   /** Read the windows of stopped sessions: one that is new or changed, and the open one each time, as the same words may be a new prompt. */
   readPrompts(cx) {
