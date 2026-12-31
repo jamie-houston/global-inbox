@@ -38,7 +38,7 @@
     if (turn === "waits") line = line?.replace(/^waits for /i, "for "); // the strip's own word says "Waiting"
     const words = turn === "done" ? out || line : ["runs", "waits", "planned"].includes(turn) ? line || act : act || line;
     const also = turn === "you" || turn === "desk" ? (line && line !== words ? line : "") : turn === "waits" && act && act !== words ? `for ${act}` : "";
-    const sub = [turn === "desk" && "You: nothing.", also, since && (turn === "runs" ? `for ${since}` : `since ${since}`)].filter(Boolean).join(" · ");
+    const sub = [turn === "desk" && "You: nothing.", also, since && since !== "now" && (turn === "runs" ? `for ${since}` : `since ${since}`)].filter(Boolean).join(" · ");
     return { turn, head: words ? `${TURNS[turn]}: ${words}` : TURNS[turn], sub };
   }
   const HAS = { plan: ["needs"], question: ["needs"], try: ["needs"], task: ["needs", "works", "blocked", "planned", "idea", "done"],

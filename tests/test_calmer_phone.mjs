@@ -208,15 +208,15 @@ test("a topic's page has its issues and pull requests as links: https ones, as t
   const long = `github:example/${"r".repeat(150)}#9`;
   t.items = [{ ref: "github:example/garden#7", url: "https://github.com/example/garden/issues/7" }, { ref: long, url: `https://github.com/example/${"r".repeat(150)}/issues/9` }, { ref: "local:12", url: "" },
     { ref: "github:example/older#1" }, { ref: "github:example/odd#1", url: "javascript:alert(1)" }];
-  const it = phone(d), nodes = flat(it.of(`draw = () => {}; topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`));
+  const it = phone(d), nodes = flat(it.of(`draw = () => {}; open.add(${JSON.stringify(`page:${t.id}:about`)}); topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`));
   const text = nodes.map((n) => n.textContent).join("\n"), links = nodes.filter((n) => n.tagName === "A");
-  assert.ok(text.includes("Issues and pull requests"));
+  assert.ok(text.includes("What it is, notes and issues"));
   assert.deepEqual(links.map((a) => a.href), ["https://github.com/example/garden/issues/7", `https://github.com/example/${"r".repeat(150)}/issues/9`]);
   assert.ok(links.every((a) => a.textContent.length <= 80), "a long address is cut");
   for (const id of ["local:12", "github:example/older#1", "github:example/odd#1"]) assert.ok(text.includes(id), "what has no address to open is named by its id");
   delete t.items;
-  const none = phone(d);
-  assert.ok(!flat(none.of(`draw = () => {}; topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`)).some((n) => n.textContent === "Issues and pull requests"));
+  const none = flat(phone(d).of(`draw = () => {}; open.add(${JSON.stringify(`page:${t.id}:about`)}); topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`));
+  assert.ok(!none.some((n) => n.tagName === "A" || n.textContent.includes("github:example")));
 });
 
 test("an opened plan says which one it is: its key, with its project, and when it was asked", () => {

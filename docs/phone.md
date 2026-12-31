@@ -36,7 +36,7 @@ Tap any card in a list: that one and the rest of the list come one at a time, wi
 
 <img src="pictures/phone-project.png" width="300" alt="A project's page"> <img src="pictures/phone-topic.png" width="300" alt="A topic's page">
 
-What needs you, what stopped and what is in progress is open. Planned, Waiting, Tasks and Done are a line each with their number: tap one to open it. It stays open until you tap it again. Under a question it says how long it takes, as a guess.
+What needs you, what is with the desk and what is worked on now is open. A topic's page begins with whose turn it is: **Needs you**, **With the desk**, **Working now**, **Waiting** or **Done**. If the Mac is shut, it says how old that is. Planned, Waiting, Tasks and Done are a line each with their number: tap one to open it. It stays open until you tap it again. Under a question it says how long it takes, as a guess.
 
 The same pages as [on the Mac](overview.md#a-project), and the same boxes: **Ask** and **New topic**, and under **More** also **Add as a task** and **When there is room**. A topic has the buttons it has on the Mac, by where it stands.
 

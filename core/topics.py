@@ -1068,7 +1068,7 @@ def views(seen, boxes=(), less=(), ask=False):
     `ask`: the hub has the box on top of Messages (road 8). It has a line of its own, with what was asked there on no project the page has a line for."""
     def session(e):
         out = {"name": e["name"], "state": e["state"], "step": e["step"]}
-        return out if e["name"] == PRIVATE_SESSION else {**out, "role": e["role"]}
+        return out if e["name"] == PRIVATE_SESSION else {**out, "role": e["role"], **{k: e[k] for k in ("kept", "turn") if k in e}}
 
     def paged(p):
         """The topic's page as `page` made it, without `read` (the time of this reading, which would change the line at every look) and without
@@ -1095,7 +1095,7 @@ def views(seen, boxes=(), less=(), ask=False):
             out[t["id"]] = {"kind": "topic", "project": p["project"], **{k: t[k] for k in ("title", "state", "since", "place")}, "line": line,
                             "steps": [{k: s[k] for k in ("n", "name", "done", "work") if k in s} for s in t["steps"]], "cards": ids(t["cards"]),
                             "do": buttons.pressable({**t, "project": p["project"]}, less) if "page" in t else [], "sessions": [session(e) for e in [*live, *[e for e in t["sessions"] if e["state"] not in ALIVE][:EARLIER]]],
-                            **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("list", "ended", "signed", "came_out", "waiting", "time", "quiet", "taking") if k in t},
+                            **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("list", "turn", "act", "ended", "signed", "came_out", "waiting", "time", "quiet", "taking") if k in t},
                             **({"items": [{"ref": i["ref"]} for i in t["items"] if not i.get("private")]} if t.get("items") else {}),
                             "decided": [{k: v for k, v in d.items() if k != "private"} for d in t.get("decided", ()) if not d["private"]],
                             **({"page": paged(t["page"]), "buttons": buttons.for_phone(buttons.of("topic", {**t, "project": p["project"]}), less)} if "page" in t else {}), **({"wait": "took" if t["wait"].get("took") else True} if t.get("wait") else {})}

@@ -111,6 +111,10 @@ button.row.fresh .t::before { content:"● "; color:var(--acc); }
 .pl.sel { background:#26324a; }
 .mark { flex:none; }
 .mark.needs { color:var(--red); } .mark.stopped { color:var(--yellow); } .mark.works, .mark.done { color:var(--green); } .mark.blocked { color:#e39a6b; } .mark.planned, .mark.idea { color:var(--dim); }
+body.old .mark.works, body.old .tick { color:var(--dim); } /* what is shown is old: nothing says it runs now */
+.turn { margin:6px 0; padding:9px 12px; background:var(--card); border-left:4px solid var(--turn, var(--dim)); border-radius:6px; }
+.turn b { display:block; color:var(--turn, var(--mid)); } .turn span { display:block; color:var(--dim); font-size:14px; }
+.turn.you { --turn:var(--red); } .turn.desk { --turn:var(--yellow); } .turn.runs { --turn:var(--green); } .turn.done { --turn:var(--acc); } .turn.runs.old { --turn:var(--dim); }
 .head { margin:4px 8px; }
 .head h3 { margin:6px 0 2px; font-size:18.5px; line-height:1.35; }
 #side h4, #left h4 { margin:16px 8px 4px; color:var(--dim); font-size:14px; }

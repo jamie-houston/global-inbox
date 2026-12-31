@@ -2,6 +2,12 @@
 
 Newest first.
 
+## Every page begins with whose turn it is
+
+A topic's page says on top whose turn it is, **Needs you**, **With the desk**, **Working now**, **Waiting** or **Done**, and the one next thing.
+Under it is what is asked of you, what is next and what came out last. The rest is folded, with its number and what is new.
+The phone has the same page. If the Mac is shut, it says how old that is.
+
 ## Settings are behind one gear
 
 **⚙** is at the foot of the buttons at the left, or beside Refresh: the buttons, the views, the look, how the front desk talks, this computer and what's new.

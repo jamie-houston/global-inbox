@@ -7,6 +7,7 @@ const phoneViews = (() => {
   const rules = globalThis.viewRules;
   const KEPT = "gi-view", MORE = "view", NOTHING = "Nothing came out yet", UNSURE = "Only the Mac can say.";
   const MARK = { plan: "≡", question: "?", try: "▷", topic: "◆", project: "▣", message: "✉", result: "✓" }, KIND = { plan: "Plan", question: "Question", try: "To try" };
+  const deskReads = (t) => t.wait === "took" && t.turn === "desk"; // a change to a plan that the front desk is to read: no more in the number, as on the Mac, until it is the person's turn
   const STATE = { doing: "works", waiting: "blocked", backlog: "idea", todo: "planned" };
   let on = "", draft = null; // the pressed view's name, and what is picked and kept by nobody: both outlast a reload
   let what = "", said = null; // what is open: "filter", "name" or "edit"; and what the last change did, with the way back
@@ -53,7 +54,7 @@ const phoneViews = (() => {
       for (const c of t.cards) lastOf.set(c, it.last);
       if (it.came && !(Date.parse(newest.get(p.project)?.came) >= Date.parse(it.came))) newest.set(p.project, it);
       // a plan, or a change to one, that waits without a card: its words are on the Mac
-      if (t.wait) waits.push(thing(`wait:${t.id}`, t.wait === "took" ? "question" : "plan", t, "topic", where, { status: "needs", step: t.wait === "took" ? "" : "plan", last: it.last, line: `Read this one ${ON_MAC}` }));
+      if (t.wait && !deskReads(t)) waits.push(thing(`wait:${t.id}`, t.wait === "took" ? "question" : "plan", t, "topic", where, { status: "needs", step: t.wait === "took" ? "" : "plan", last: it.last, line: `Read this one ${ON_MAC}` }));
     }
     const list = d.tasks?.list ?? [], byId = new Map(list.map((t) => [t.id, t])), asked = new Set();
     const cards = d.cards.filter((c) => !c.waiting && !(typeof isHeld === "function" && isHeld(c.id)) && !(c.rec && c.until * 1000 > now)).map((c) => {
@@ -411,7 +412,7 @@ const phoneViews = (() => {
   function everything() {
     const things = thingsOf(data), waits = things.filter((x) => x.id.startsWith("wait:")), row = (t) => taskItem(t, false);
     const once = new Set(things.filter((x) => x.what === "task").map((x) => x.raw.id)), rest = tasks().filter((t) => !t.needs && !putOff(t) && once.has(t.id)); // a question stands for its task
-    const stopped = projects().flatMap((p) => p.topics.filter((t) => viewRules.noCard(t) && !(t.private && t.state === "needs"))); // whether a card says a private one isn't known here
+    const stopped = projects().flatMap((p) => p.topics.filter((t) => (viewRules.noCard(t) || deskReads(t)) && !(t.private && t.state === "needs"))); // whether a card says a private one isn't known here
     const stalled = [["needs", "Needs you"], ["stopped", "With the desk"]].flatMap(([list, name]) => { const of = stopped.filter((t) => (viewRules.listed(t) === "needs") === (list === "needs")); return of.length ? [sect(list, `${name} · ${of.length}`, 0), ...of.map((t) => topicLine(t))] : []; });
     const mine = rest.filter((t) => t.state !== "backlog"), back = rest.filter((t) => t.state === "backlog"), { asks, due } = needsMe(waits.length + stopped.length > 0);
     // by where they stand, as on the Mac: fifty at first, over all of them

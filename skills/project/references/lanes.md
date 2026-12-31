@@ -25,7 +25,7 @@ client and git. Another lane that wants a check run names the command and leaves
 it to `impl`.
 
 **A stale row** from a crashed session is normal: say so and take it over. A topic
-whose session died says Stopped by itself: join its step and go on.
+whose session died says With the desk by itself: join its step and go on.
 
 **A gate on one lane is not a gate on all of them.** A promote gate blocks
 `deploy` and nothing else. Check each lane against its own steps before reporting
