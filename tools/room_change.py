@@ -35,7 +35,7 @@ GUARDS = (
     "core/page.py", "core/feed.py", "core/local_page.py", "core/page.local.js", "adapters/local_page_mac.py", "adapters/jobs_dashboard.py", "core/settings.py", "core/__init__.py", "adapters/ssh.py", "adapters/hub_ssh.py", "hermes/dashboard-server.py", "hermes/gi.sh",
     "hermes/*.service", "tools/gi-page*", "tools/gi-user*", "tools/ask-*",
     # the practice lock, the fence, the tests' runner, installing and undoing
-    "bin/global-inbox", "adapters/fence_mac.py", "adapters/fences.py", "adapters/fence_tries.py", "adapters/gatekeeper.py", "tools/practice_lock.*", "tools/practice_hermes.py", "tools/locked.py", "tools/one_run.py", "tools/rehearse.py",
+    "bin/global-inbox", "adapters/fence_mac.py", "adapters/fences.py", "adapters/fence_tries.py", "adapters/gatekeeper.py", "tools/practice_lock.*", "tools/practice_hermes.py", "tools/locked.py", "tools/one_run.py", "tools/github_run.py", "tools/rehearse.py",
     "tools/hermes-apply", "hermes/targets", "hermes/hermes-backup.sh", "tests/paths.py",
     # what an agent may do, what counts as the user's yes, and this very thing with its lock, its count and its limits
     "bin/task-session", "tools/sessions.py", "tools/sessions_devin.py", "bin/gi", "bin/job", "bin/front-desk-hook", "bin/front-desk", "core/room.py", "tools/room_change.py", "core/topics.py", "core/talks.py", "core/cards.py", "core/answers.py", "core/worker.py",
