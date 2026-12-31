@@ -6775,7 +6775,7 @@ def room_change_run(name, t, words, by, held, spent=0.0, secs=0.0, last=None):
             if unfit:
                 break
             failure = room_change.test(path, commit, repo["test"], fence_mac, repo["reads"])
-            if not failure:
+            if not failure or isinstance(failure, room_change.Over):  # none failed, so there is nothing to repair
                 break
     except (Spent, TookTooLong) as e:
         how, why = "limit", f"Stopped at ${ROOM_BUDGET}, not finished" if isinstance(e, Spent) else f"Stopped after {CHANGE_MOST // 60} minutes, not finished"

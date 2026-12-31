@@ -26,15 +26,15 @@ Plan means: a note and a mock-up, no code yet. One at a time, after the small jo
 | Notifications, "keep awake", "alert me" | You may plan it for a computer without a server. Plain switches to begin with: nothing that learns until the switches have been used a while |
 | Capture by voice from the phone | Not now. It exists here, through the server. Say first which phone and which list it is for there, and what may leave that computer |
 | Regular reviews, on a schedule or from Jobs | We build it, it is planned |
-| Written design rules | We write them. Send what you found unclear or had to guess |
+| Written design rules | Written: `docs/design-rules.md`. Send what you found unclear or had to guess |
 
 **Your gripe 5** (Edit and Edit views) is on our list, with the Settings screen.
 
-### Devin as an agent for tasks: the sign-in gap is shut
+### Devin as an agent for tasks: a plain copy of its sign-in is no longer committed
 
-Inside its fence it can read its own sign-in, and could copy that into the folder it works in. **That copy can no longer be committed:** before a run's work goes on the task's branch, `gi` looks in what is new for every agent's sign-in file, whole or by its long words. It commits nothing, names the file and never the value, and keeps the copy until you take the file out. The fence is as it was.
+Inside its fence it can read its own sign-in, and could copy that into the folder it works in. **A plain copy is no longer committed:** before a run's work goes on the task's branch, `gi` looks in what is new for every agent's sign-in file, whole or by its long words. It commits nothing, names the file and never the value, and keeps the working copy; take the file out, and the next `gi run` goes on. The fence is as it was.
 
-**What gets past:** a sign-in written in another form (encoded, or cut in pieces), and what the agent says in its ending, which stays in your own record. Its own rules are still all that keep it from reading the file. **Update before its first real job,** then run `gi try devin`.
+**What gets past:** a sign-in written in another form (encoded, or cut in pieces), one that was renewed after it was copied, and what the agent says in its ending, which goes in your own record as it is. Its own rules are still all that keep it from reading the file. **Update before its first real job,** then run `gi try devin`.
 
 ## Before that: your own buttons are on `main`, Outlook mail may start, and what changes here next
 

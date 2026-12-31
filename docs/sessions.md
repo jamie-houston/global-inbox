@@ -341,7 +341,7 @@ a day, one $5. `room_change_run` in `task-session` runs it; what is small, the g
   a copy (`room-copy/` in the state folder) on a branch `room/NAME` from `main`, and the look's one line, not its report. A tenth of the $5 is kept back, as a run can go
   over by a step. Each run has 20 minutes and stops at half the five-hour limit. It holds `room.lock` too.
 - **Code** commits (never if the run made a `.git` of its own: git would run what its settings say), measures against `main`, and runs the tests behind the fence on exactly
-  that commit. Failing tests are handed back twice at most.
+  that commit. Failing tests are handed back twice at most. Tests that didn't finish aren't handed back.
 - **Small** is at most 8 files and 200 lines, text only (no line over 1,000 characters, nothing a screen doesn't show), none of `GUARDS`, and no new file in
   `bin/`, `tools/`, `core/` or at the top (`LOADED`: Python would take `bin/json.py` for its own, in the private guard too). What isn't, or still fails, is a report and the question "Make a plan" or "Leave it".
   **A new file that guards something, or one that moves, goes on `GUARDS`**; `tests/test_room_change.py` looks for the signs of one. `bin/task-session` is on it whole.

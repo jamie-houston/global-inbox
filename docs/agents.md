@@ -239,8 +239,9 @@ open-project refusals stay. `core/mixes.py` reads the filters as the Overview ta
     starts no program but itself, and reaches only Cognition's server, through the gatekeeper.
   - **Weaker than the others:** that it doesn't search the web (that runs at Cognition) and leaves its own sign-in alone are its own rules, not macOS's. So are
     settings its account's team made. A run that tries something its own rules refuse stops there, without an ending.
-  - **Its sign-in is never committed,** nor another agent's: before a run's work goes on its branch, `gi` looks in what is new for the files of each agent's sign-in (and a keychain
-    database). If it finds one it commits nothing, says in which file, never what, and keeps the copy. A sign-in written in another form (encoded, cut in pieces) gets past.
+  - **A plain copy of its sign-in is never committed,** nor of another agent's: before a run's work goes on its branch, `gi` looks in what is new for the files of each agent's sign-in (and a keychain
+    database). If it finds one it commits nothing, says in which file, never what, and keeps the copy. A sign-in written in another form (encoded, cut in pieces) gets past, and so does
+    one that was renewed after it was copied.
   - It says no cost and no time when the plan has room again, and that the plan is out of room is guessed from its words.
 - `gi add … --agent codex` keeps a task for it. Codex is `OPEN_ONLY`: it gets a task only when a person names it and the
   repo has `"open": true`.

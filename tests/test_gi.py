@@ -138,6 +138,9 @@ class Loop(unittest.TestCase):
                                        f'open("a.txt", "a").write("key={value}\\n")',  # the value alone, in a file that was there
                                        f'os.symlink("{value}", "where")',  # as what a link leads to
                                        f'open("{value}", "w").write("x")',  # as a name
+                                       f'open("{value}", "w").write("x"); os.chmod("{value}", 0)',  # of a file that can't be opened: the error would say it
+                                       f'open(" first.txt", "w").write("{value}")',  # in a file whose name begins with a space
+                                       f'open("a\\rb.txt", "w").write("{value}")',  # or holds a return
                                        'open("keys.db", "wb").write(b"kych\\0\\1made up")'), 1):  # a keychain database
             with self.subTest(body):
                 self.agent(f'import shutil; {body}; job("end", "done", "Done.")')
@@ -147,9 +150,20 @@ class Loop(unittest.TestCase):
                 self.assertNotIn(value, out + json.dumps(self.json("queue")) + json.dumps(self.json("questions")) + self.gi("show", name))
                 self.assertEqual(self.git("log", "--all", "--oneline").count("\n"), 1)
                 self.gi("close", name)
-        self.agent('open("b.txt", "w").write("see https://example.com/api/v1/here"); job("end", "done", "Added b.")')
-        self.add()
-        self.assertIn("Tests passed. Branch gi/t6", self.gi("run"))  # an address in that file isn't a secret
+        self.write("sign-in.toml", f"api_key={value}\n")  # without quotes
+        self.agent(f'open("a.txt", "a").write("{value}"); job("end", "done", "Done.")')
+        name = self.add()
+        self.assertIn("nothing was committed", self.gi("run"))
+        self.gi("close", name)
+
+    def test_a_sign_in_file_that_says_nothing_secret_stops_no_job(self):
+        for words in ('server = "https://example.com/api/v1/here"\nuser = "made-up"', "{}", None):  # an address in it, signed out, not there
+            with self.subTest(words):
+                self.env["GI_PRETEND_SIGN_IN"] = f"{self.home}/sign-in.toml" if words else f"{self.home}/none"
+                self.write("sign-in.toml", words or "")
+                self.agent('open("b.txt", "w").write("see https://example.com/api/v1/here {}"); job("end", "done", "Added b.")')
+                name = self.add()
+                self.assertIn(f"Tests passed. Branch gi/{name}", self.gi("run"))
 
     def test_not_right_sends_a_finished_task_back_with_the_words(self):
         self.agent('done = "make it blue" in task; open("b.txt", "w").write("blue" if done else "red"); job("end", "done", "Blue." if done else "Red.")')

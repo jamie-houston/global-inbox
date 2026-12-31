@@ -208,6 +208,7 @@ class NotSmall(Change):
         with mock.patch.object(ts.room_change.test, "__defaults__", ((), 0.02)):
             self.refused("its tests didn't finish in time", {"does": 'open("new", "w").write("x\\n")'})
         self.assertNotIn("tries", self.reports()[-1]["result"])
+        self.assertEqual(len(self.changes()), 1)  # nothing failed, so there is nothing to hand back
 
     def test_a_link_and_a_file_that_is_no_text(self):
         self.refused("isn't text (out)", {"does": 'os.symlink("/etc", "out")'})

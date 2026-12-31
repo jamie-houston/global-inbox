@@ -2,6 +2,15 @@
 
 Newest first.
 
+## An agent's sign-in stays out of its work
+
+A plain copy of an agent's sign-in is never committed: if a run's work holds one, nothing is committed and it says why, without showing it.
+One in another form (encoded, or cut in pieces) gets past, and so does one renewed after it was copied.
+
+## Tests that ran over aren't failed tries
+
+A change whose tests didn't finish in time now says so, and isn't sent back for repair. The tests after a run no longer count against the agent's 20 minutes; those it asks for while it works still do.
+
 ## A card has its yes and Send feedback
 
 Send feedback is never a yes: your words, or a question, go to the session, and the card stays until it has taken them. Put off takes the place of Later and Snooze.
