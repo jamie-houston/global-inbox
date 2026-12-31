@@ -157,20 +157,21 @@ class Hooks(unittest.TestCase):
         self.push()  # what is out before the switch isn't read again
         self.git("config", "user.email", "1+o@users.noreply.github.com")
         self.git("config", "globalinbox.public", "true")
-        for name in ("side", "check", "checks/a", "x/check/a", "try-github-macs"):
+        good = "check/0123456789ab-1700000000"  # the shape tools/github_run.py gives them: nobody reads a branch's name for private words
+        for name in ("side", "check", "checks/a", f"x/{good}", "try-github-macs", "check/a", f"{good}/a", f"check/{WORD}-1700000000"):
             self.assertIn("only main", self.push(code=1, what=f"main:refs/heads/{name}"))
-        self.git("tag", "check/a")
-        self.assertIn("only main", self.push(code=1, what="refs/tags/check/a"))
-        self.git("tag", "-d", "check/a")
+        self.git("tag", good)
+        self.assertIn("only main", self.push(code=1, what=f"refs/tags/{good}"))
+        self.git("tag", "-d", good)
         self.write("a.txt", "one\n")
         self.commit()
-        self.push(what="main:check/a")
+        self.push(what=f"main:refs/heads/{good}")
         self.write("a.txt", f"{WORD}\n")
         self.commit("adds it", 0, "--no-verify")
         self.write("a.txt", "gone\n")
         self.commit("takes it out")
-        self.assertIn(f"a.txt:1: word {WORD}", self.push(code=1, what="main:check/b"))
-        self.git("push", "-q", "origin", ":check/a")  # and it can be taken away
+        self.assertIn(f"a.txt:1: word {WORD}", self.push(code=1, what=f"main:refs/heads/{good}1"))
+        self.git("push", "-q", "origin", f":{good}")  # and it can be taken away
 
     def test_an_address_of_somebody_else_and_the_switch_for_public(self):
         self.write("a.txt", "one\n")

@@ -228,7 +228,7 @@ def pushed(remote, stops, fine):
         _, local, ref, there = line.split()
         if not local.strip("0"):
             continue  # takes a branch away: nothing goes out
-        if public and ref != "refs/heads/main" and not ref.startswith("refs/heads/check/"):  # `check/…`: the whole run on GitHub's Macs (tools/github_run.py)
+        if public and ref != "refs/heads/main" and not re.fullmatch(r"refs/heads/check/[0-9a-f]{12}-\d+", ref):  # the second: the whole run on GitHub's Macs names it so (tools/github_run.py)
             said.append(f"{ref}: only main and check/… can be pushed")
         not_these = [f"^{there}"] if there.strip("0") else ["--not", f"--remotes={remote}"]
         for row in git("rev-list", "--reverse", "--timestamp", "--parents", local, *not_these).split("\n"):
