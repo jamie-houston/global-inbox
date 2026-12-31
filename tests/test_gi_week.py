@@ -102,7 +102,7 @@ job("end", "done", "Painted")''')
         self.add()
 
     def test_a_run_that_is_on_waits_for_the_reset_time_and_carries_on(self):
-        self.once_out_of_room(4)
+        self.once_out_of_room(15)  # two looks at the status fit in it, also on a busy Mac
         w = self.worker()
         self.until(self.waiting)
         status = self.json("status")
