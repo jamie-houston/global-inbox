@@ -60,7 +60,7 @@ test("the Mac and the phone say the same words for the same topic, and fold what
   const page = lib.topicView({ answers: [], off: {}, stands: { planned: "Planned" }, projects: [{ project: "paint", topics, cards: [], sessions: [] }] }, "The door");
   assert.deepEqual(page.steps.map((s) => s.side), ["", "about 1 hour"]);
   const counted = "1 build left · about 1½ hours of work. A build is 40 min: a guess, not a promise.";
-  assert.ok(page.strip.includes(counted));
+  assert.ok(page.time === counted);
   p.run(`open.add("steps:t1")`);
   const its = text("topicNodes()");
   assert.ok(its.includes("Hang itabout 1 hour") && its.includes(counted), its);
@@ -92,4 +92,11 @@ test("an opened group is 25 topics of two lines, what is done too, so a full lis
   assert.ok(done.every((r) => r.flat), "not the tall one with its buttons");
   assert.equal(2 * lines.SHOWN + lib.OPEN_STEP, lib.ROWS_MOST);
   assert.equal(draw([["queue:Done", 2 * lib.OPEN_STEP]]).find((r) => r.more).words, "10 more");
+});
+
+test("a topic listed under Planned says so on its page too, in one word", () => {
+  const top = (more) => rules.strip({ turn: "waits", act: null, line: "", ...more });
+  assert.equal(top({ list: "planned", line: "The page" }).head, "Planned: The page");
+  assert.deepEqual(top({ list: "planned", line: "No plan yet", act: "nothing yet: no next step is written down" }), { turn: "planned", head: "Planned: No plan yet", sub: "" });
+  assert.equal(top({ list: "blocked", line: "a dry week" }).head, "Waiting: a dry week");
 });

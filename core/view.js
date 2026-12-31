@@ -30,9 +30,10 @@
   const DONE_SHOWN = 3; // of what is done, the newest; the rest is folded
   /** The strip on top of a page, from what `stands` said of the thing ({turn, act, line, since}); null where that wasn't said. Nothing is worked out
    *  here: {turn, head, sub}. `since`: how long, in words. */
-  function strip({ turn, act, line, out }, since = "") {
+  function strip({ turn, list, act, line, out }, since = "") {
+    if (list === "planned") turn = list; // it waits for nothing but its turn to be built: the lists' word
     if (!TURNS[turn]) return null;
-    const words = turn === "done" ? out || line : turn === "runs" || turn === "waits" ? line || act : act || line;
+    const words = turn === "done" ? out || line : ["runs", "waits", "planned"].includes(turn) ? line || act : act || line;
     const also = turn === "you" || turn === "desk" ? (line && line !== words ? line : "") : turn === "waits" && act && act !== words ? `for ${act}` : "";
     const sub = [turn === "desk" && "You: nothing.", also, since && (turn === "runs" ? `for ${since}` : `since ${since}`)].filter(Boolean).join(" · ");
     return { turn, head: words ? `${TURNS[turn]}: ${words}` : TURNS[turn], sub };

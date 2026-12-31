@@ -26,15 +26,15 @@ async function tab(glance, answers = {}) {
   return { ...p, now, ran: () => globalThis.fake.ran.map(([, a]) => a), seen: () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "topic" && a.includes("seen")).map((a) => a.at(-1)) };
 }
 
-test("on top: what is next and what it waits for; never an empty box, and nothing of a next step once all are done", () => {
-  const view = (more, name = "paint") => lib.topicView(paged({ [name]: page(more) }), name, NOW).strip;
-  assert.deepEqual(view({ waits: "your answer" }), ["Next: Paint it.", "Waits for: your answer."]);
-  assert.deepEqual(view({ next: "No plan yet" }, "bare"), ["Next: No plan yet."]);
-  assert.deepEqual(view({ next: "Order the paint." }), ["Next: Order the paint."]);
+test("under Next: what is next and what it waits for, each once, and nothing of a next step once all are done", () => {
+  const view = (more, name = "paint") => lib.topicView(paged({ [name]: page(more) }), name, NOW).ahead.map((s) => s.name);
+  assert.deepEqual(view({ waits: "your answer" }), ["Sand it", "Paint it", "Waits for: your answer"]);
+  assert.deepEqual(view({ next: "No plan yet" }, "bare"), ["No plan yet"]);
+  assert.deepEqual(view({ next: "Order the paint." }), ["Order the paint.", "Sand it", "Paint it"]);
   assert.deepEqual(view({}, "shipped"), []); // done: the line above says so
   const all = paged({ held: page({ next: "No plan yet", waits: "a week of numbers" }) });
   all.projects[0].topics.find((t) => t.name === "held").steps = [{ n: 0, name: "Plan", done: true }, { n: 1, name: "Sand it", done: true }];
-  assert.deepEqual(lib.topicView(all, "held", NOW).strip, ["All steps done. Waits for: a week of numbers."]);
+  assert.deepEqual(lib.topicView(all, "held", NOW).ahead.map((s) => s.name), ["All steps done.", "Waits for: a week of numbers"]);
   for (const p of paged().projects) for (const t of p.topics) {
     const v = lib.topicView(paged(), t.name, NOW);
     assert.ok(v.state && !JSON.stringify(v).includes("undefined"), t.name);
