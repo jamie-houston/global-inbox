@@ -83,7 +83,8 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   no project, by area (`leftSide` in `lib.js`, from the `lines` of [the one reading](sessions.md#steps-and-where-a-topic-stands)). More than six in a
   state shows five and "N more". One whose topics all wait has at its right the day the first is back, or "no date". A project with nothing has a line under "Nothing open", and its page says so. At the right is what is picked: All projects, a project, or a topic. The column's width is on a box
   round the scrolled list, and each line takes all of it (on the list itself, the lines filled only part).
-  All projects has a button for each [view](agents.md#views) (`list-views.js`), and under them "Filter" (below). The word is `topics` in the
+  All projects has a button for each [view](agents.md#views) (`list-views.js`), and under them "Filter" (below). While a view's button at the left is pressed the row of
+  views is gone, on a project's page too (`alone`); the line with Filter and what it hides stays. The word is `topics` in the
   code; `mode` in the kept state is "need" (everything, or the pressed view, kept as `view`) or "tasks" (the table). A tab
   kept on `needs` or `tasks` opens that. A card opens in its place in the list, and
   a plan's "Approve all" or "Send answers" also stands apart, at the bottom of the right side. The number on the word counts every card that needs

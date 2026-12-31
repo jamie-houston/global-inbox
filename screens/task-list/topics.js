@@ -497,7 +497,7 @@ export class Topics {
     const list = kidsOf();
     const all = !opened && key === null, tasks = all && this.mode === "tasks";
     if (all) out.child(view.halves());
-    else if (view.views.here) out.child(view.views.pageRow());
+    else if (view.views.here && !view.views.alone) out.child(view.views.pageRow());
     if (!tasks && this.data) this.newsBar(out, opened, key);
     // every other page has its own; `open`: a topic Filter shut, and this is its page
     if (this.trail.length && !view.narrow && (!this.open || opened === lib.JOBS)) list.child(this.upBar());

@@ -47,7 +47,7 @@ export class Saved {
   buttons() {
     const t = theme(), row = h_flex().id("views").w_full().flex_wrap().gap(6).items_center().px(10).pt(6);
     (this.list ?? []).forEach((v, n) => {
-      if (!(this.view.railed && this.onStrip?.(v.name))) row.child(this.view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.press(v, cx), this.lit(v), t));
+      if (!this.alone && !(this.view.railed && this.onStrip?.(v.name))) row.child(this.view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.press(v, cx), this.lit(v), t));
     });
     if (this.error) row.child(div().min_w(0).text_size(12).text_color(t.blocked).child(`Can't read your views: ${lib.plain(this.error, false)}`));
     return row;

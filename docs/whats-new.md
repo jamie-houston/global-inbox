@@ -2,6 +2,10 @@
 
 Newest first.
 
+## A view of your own at the left stands alone
+
+While its button is pressed, the row with the other views is gone. **Filter** and the choice of project stay; the views are on **Overview**.
+
 ## What a session asks in its window is a card
 
 A choice or a permission has its answers as buttons under **Needs you**, and a line to type. "Don't ask again" stays in the session's own window.

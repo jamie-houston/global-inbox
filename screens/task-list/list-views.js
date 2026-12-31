@@ -9,6 +9,7 @@ import * as lines from "./lines.js";
 import * as shape from "./list-shape.js";
 import { Saved } from "./list-shaping.js";
 import { drawMove, starting } from "./move.js";
+import * as rail from "./rail.js";
 
 const { rules } = lines;
 const MORE = "view", SIGNED = "signed", LEFT = "outside", MISSED = "missed"; // how many lines are shown, and what isn't in the picks, among what else is unfolded
@@ -44,6 +45,8 @@ export class Views extends Saved {
   }
   /** The views that have a button. */
   stripViews() { return (this.strip?.row ?? []).map((e) => !shape.FIXED.has(e) && this.list?.find((v) => v.name === e)).filter(Boolean); }
+  /** A view's button at the left is pressed: the page has no row of the other views. */
+  get alone() { return !!this.view.railed && rail.lit(this.view).startsWith("view:"); }
   onStrip(name) { return this.stripViews().some((v) => v.name === name); }
 
   /** The red number of each view's button: what waits or is due among the things the view shows, counted as Overview's. Once for each reading. */

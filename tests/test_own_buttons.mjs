@@ -97,6 +97,32 @@ test("a view on the strip leaves the row of views, and shows what it shows there
   assert.deepEqual(lit(p), ["view:Asks"], "a second press doesn't show everything");
 });
 
+test("while a view at the left is pressed there is no row of the others; Filter and what it hides stay, and so does the project picker", async () => {
+  const h = home([["Asks", "what=asks"], ["Questions", "what=question"], ["Loud", "what=task", 'filters=[["priority", 1]]']]);
+  h.ok("buttons", "--add", "Asks"); h.ok("buttons", "--add", "Loud");
+  const p = await tab(h);
+  assert.deepEqual(names(p), ["Questions"]);
+  await press(p, "view:Asks");
+  assert.deepEqual(names(p), []);
+  assert.ok(p.find("shape-filter") && p.find("strip-edit"));
+  await click(p, "shape-filter");
+  assert.deepEqual([names(p), lit(p)], [[], ["view:Asks"]]);
+  await press(p, "view:Loud");
+  assert.ok(p.find("kept-0"), "what it hides");
+  await click(p, "kept-0");
+  assert.ok(!p.find("kept-0") && p.find("shape-filter"));
+  await press(p, "topics");
+  assert.deepEqual(names(p), ["Questions"]);
+  const picked = await tab(h, { pick: "garden" });
+  assert.deepEqual(names(picked), ["Questions"]);
+  await press(picked, "view:Asks");
+  assert.deepEqual([names(picked), lit(picked)], [[], ["view:Asks"]]);
+  assert.ok(picked.find("pick-open") && picked.find("pick-clear"));
+  const off = await tab(h, { rail: false });
+  off.view.views.press(off.view.views.list[0], off.cx);
+  assert.deepEqual(names(off), ["Asks", "Questions", "Loud"]);
+});
+
 test("the red number is what waits or is due in the view, as Overview counts it", async () => {
   const h = home([["Asks", "what=asks"], ["Questions", "what=question"], ["All", "status=needs"], ["Jobs", "what=task"], ["Old", "what=message"], ["Work", "what=work"]]);
   for (const n of ["Asks", "Questions", "All", "Jobs", "Old", "Work"]) h.ok("buttons", "--add", n);
