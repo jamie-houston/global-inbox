@@ -55,7 +55,7 @@ TABLE = {
     ("card", "put off"): "*back |",
     ("message", "sent"): "go reopen-session |",
     ("message", "unread"): "*again enough go reopen-session |",
-    ("message", "result"): "[What isn't right?] not-right go reopen-session |",
+    ("message", "result"): "[What isn't right? Or a question] not-right go reopen-session |",
     ("session", "open"): "go |",
     ("session", "ended"): "reopen-session |",
     ("task", "request"): "*do-it not-now done cant |",

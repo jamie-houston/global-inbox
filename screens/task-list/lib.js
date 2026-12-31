@@ -1304,7 +1304,6 @@ function messageCard(data, pick, now) {
   const report = m.kind === "report" && (m.result || m.left);
   const inQueue = m.tool === "gi" && (data.queue ?? []).some((t) => t.id === m.task);
   const rows = rowsOf(m.buttons), asks = m.kind === "report" && m.tool === "task-session" && m.asks;
-  if (asks && rows.words) rows.words.placeholder = globalThis.viewRules.RESULT_BOX;
   return {
     pick, tool: m.tool, number: null, task: m.task ?? null, key: m.key ?? null, ref: null, item: null, message: m.message, ...(asks && { asked: onThing("result", m.message) }), session: m.session ?? null,
     chat: m.from.kind === "person" || report || m.about || m.text !== oneLine(m.text) ? { mine: m.from.kind === "person", who: m.from.kind === "person" ? "You" : nameOf(data, m.from), text: m.text, when: ago(m.at, now) } : null,

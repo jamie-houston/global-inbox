@@ -906,7 +906,8 @@ def not_right(mid, words, new_id=None, later=None):
     what = report_words(m)
     if what != PRIVATE_REPORT:
         what = one_line(m.get("result") or what.strip().split("\n")[0], 300)
-    text = (f"{Owner} says a finished report isn't right: {words}\n"
+    text = (f"{Owner} sent feedback on a finished result: {words}\n"
+            "Not a yes. A question: answer it. Anything else isn't right: mend it.\n"
             f"The report is {mid}, from session {m['by'] or 'unknown'}{' on ' + m['project'] if m['project'] else ''}: {what}")
     # a `discuss` with no card: the user's words, not held, so nothing tries to tell them again the way a Discuss is. `moved`: the desk may read them
     new = said_line("discuss", text, project=m["project"], mark=words, private=bool(m.get("private")), moved=bool(m.get("private")), on_report=mid, mid=new_id)

@@ -536,11 +536,10 @@ function dropPlans() {
 }
 
 /** A box and its button, which waits for words. */
-function wordsRow(key, hint, label, press, main, second = null) {
-  const made = (words, go, main) => button(words, () => go((drafts[key] ?? "").trim()), main ? "main" : "");
-  const all = [made(label, press, main), ...(second ? [made(...second)] : [])];
-  const check = () => { for (const b of all) b.disabled = !(drafts[key] ?? "").trim(); };
-  const out = put(el("div", undefined, "send"), box(key, hint, check), ...all);
+function wordsRow(key, hint, label, press, main) {
+  const made = button(label, () => press((drafts[key] ?? "").trim()), main ? "main" : "");
+  const check = () => { made.disabled = !(drafts[key] ?? "").trim(); };
+  const out = put(el("div", undefined, "send"), box(key, hint, check), made);
   check();
   return out;
 }
@@ -879,7 +878,7 @@ function finNode(f) {
   const [ask, no] = !LOCAL && f.buttons?.show || [], key = `fin:${f.id}`, on = f.thread ?? [];
   for (const m of on) out.append(bubble(m.you ? "You" : "Reply", m.text));
   if (!(f.pressed ?? []).some(going_)) out.append(...awaited(on, () => act(f.id, "not-right", on.at(-1).text)));
-  if (no) out.append(wordsRow(key, f.asks ? viewRules.RESULT_BOX : ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main, f.asks && ["Ask", (words) => act(f.id, "ask", words, key)]));
+  if (no) out.append(wordsRow(key, ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main));
   if (f.asks) out.append(...inside_(thingTalks("result", f.id)));
   for (const p of f.pressed ?? []) out.append(pressEntry(p));
   return out;

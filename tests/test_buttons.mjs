@@ -108,38 +108,31 @@ test("every task is as in the table, and the same from today's cards, All tasks 
   }
 });
 
-test("a result's box asks on Enter, once, and keeps its words if they weren't taken", async () => {
+test("a result has Send feedback and no Ask beside it: Enter sends it once, and the words stay if they weren't taken", async () => {
   const p = await tab(), pick = "m:s:f1", said = () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "topic" || a[0] === "not-right");
   p.view.open(pick, p.cx);
   await p.settle();
+  assert.doesNotMatch(p.text(), /^Ask$/m);
   const input = p.view.inputs.get(pick), run = p.view.session;
   p.view.movedAt = 0;
+  globalThis.fake.ran.length = 0;
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.deepEqual(said(), [], "an empty box sends nothing");
   input.set_value("how high?");
   p.view.session = async (args) => { await run.call(p.view, args); return { code: 1, stdout: "", stderr: "not now" }; };
   input.fire("submit", p.cx);
   await p.settle();
   assert.equal(input.value(), "how high?", "not taken: the words stay");
   p.view.session = run;
-  globalThis.fake.ran.length = 0;
-  input.fire("submit", p.cx);
-  input.fire("submit", p.cx);
+  p.view.refresh(p.cx); // the failed send read the list again through the same failure
   await p.settle();
-  assert.deepEqual(said(), [["topic", "--kind=result", "--", "ask", "f1", "how high?"]], "a double press is one question, and never Not right");
-  assert.equal(input.value(), "");
   globalThis.fake.ran.length = 0;
   p.view.movedAt = 0;
-  input.set_value("the roof leaks");
-  p.view.press("not-right", p.cx);
+  input.fire("submit", p.cx);
   input.fire("submit", p.cx);
   await p.settle();
-  assert.deepEqual(said(), [["not-right", "--", "f1", "the roof leaks"]], "Enter while Not right is on its way asks nothing");
-  globalThis.fake.ran.length = 0;
-  p.view.movedAt = 0;
-  input.set_value("how wide?");
-  input.fire("submit", p.cx);
-  p.view.press("not-right", p.cx);
-  await p.settle();
-  assert.deepEqual(said().map((a) => a[0]), ["topic"], "and the other way round");
+  assert.deepEqual(said(), [["not-right", "--", "f1", "how high?"]], "a double press sends once");
 });
 
 test("a task has one box to ask in, on its card, and what is typed there goes to its session", async () => {
@@ -277,8 +270,7 @@ test("what the phone's page is sent is as in the table too, and of a private top
     if (c) assert.deepEqual(said(c.buttons), WANTED[name].phone, name);
   }
   assert.deepEqual(said(got.cards.find((x) => x.id === OFF.id).buttons), WANTED["Question: Put off"].phone);
-  const came = said(got.fin[0].buttons); // Ask stands beside them, as under a topic's box
-  assert.deepEqual({ ...came, show: [...came.show, ...(got.fin[0].asks ? ["Ask"] : [])] }, WANTED["Result: Came out"].phone);
+  assert.deepEqual(said(got.fin[0].buttons), WANTED["Result: Came out"].phone);
   for (const [state, , t] of TASKS) {
     const row = got.tasks.list.find((x) => x.id === t.id), now = got.tasks.buttons[row.buttons];
     const named = { ...now, more: now.more.map((b) => (b.id === "store" ? { ...b, label: got.board.words } : b)) }; // the page has the link's words from the adapter
