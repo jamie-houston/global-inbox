@@ -46,12 +46,14 @@ class Review(base.Buttons):
             self.assertIn(words, got)
         self.assertNotIn("plan first", got)
 
-    def test_by_itself_the_tab_opens_a_review_session(self):
+    def test_by_itself_a_review_session_begins_and_is_told_nothing_of_a_plan(self):
         self.made()
-        with mock.patch.object(ts, "ALONE", True):
+        began = []
+        with mock.patch.object(ts, "ALONE", True), mock.patch.object(ts.app, "start_hidden", lambda name, folder, argv: began.append(argv) or "t9"):
             self.press()
-        (argv,) = self.opened
-        self.assertEqual((argv[1], argv[argv.index("--step") + 1]), ("review", "review"))
+        (argv,) = began
+        self.assertEqual((argv[1], argv[argv.index("--step") + 1], self.opened), ("review", "review", []))
+        self.assertNotIn("approved plan", argv[-1])
 
     def test_a_review_session_takes_the_handover_and_the_step(self):
         self.made()

@@ -15,7 +15,7 @@ practice_lock.require()
 OPEN = """import json, runpy, sys
 sys.path.insert(0, sys.argv[1] + "/tools")
 import sessions
-sessions.new_tab = lambda name, folder, argv, focus=True: print("OPENS", folder) or "a-terminal"
+sessions.new_tab = sessions.start_hidden = lambda name, folder, argv, focus=True: print("OPENS", folder) or "a-terminal"
 sys.argv = [sys.argv[1] + "/bin/task-session", *sys.argv[2:]]
 runpy.run_path(sys.argv[0], run_name="__main__")"""
 READS = """import json, runpy, sys

@@ -292,6 +292,7 @@ function deliver(h) {
       notSaved.set(id, h);
       say(`${why} Card: ${nameNow(id, h.name)}`, true);
     } else {
+      if (h.what === "answer" && h.typed.some(Boolean)) sentOff.push(h);
       wordsUsed(h);
       if (h.what === "answer") delete marks[id], delete picks[id], (data.cards = data.cards.filter((c) => c.id !== id));
       if (h.what === "snooze" && card) card.until = Date.now() / 1000 + 3600; // under "Put off" at once; the next list has its real end
@@ -304,6 +305,7 @@ function deliver(h) {
   })());
 }
 
+const sentOff = []; // presses the server has whose typed words are gone from the page: the Mac may still not take one
 const wordsUsed = (h) => h.keys.forEach((k, i) => { if (drafts[k] === h.typed[i]) delete drafts[k]; }); // more was typed meanwhile: that stays
 /** A new list that has a press after all: only the reply to it was lost. */
 function arrived(now) {
@@ -313,6 +315,28 @@ function arrived(now) {
     if (lostPress?.id !== id) continue;
     lostPress = null;
     say(waits());
+  }
+}
+
+/** The card that a plan's card was made into when its note changed, or none. */
+const madeAgain = (cards, id, first = id) => cards.find((c) => c.first && c.id !== id && (c.first === first || c.first === id));
+/** A plan's card that was made again has another id. What was typed on the old one, or sent from here and not taken as the plan had changed, goes into the
+ *  new one's own box: its parts may be others now, so no words, marks or picks go to a part. */
+function carryTyped(now) {
+  const move = (id, first, words) => {
+    const next = words.length && madeAgain(now.cards, id, first);
+    if (next) drafts[`w:${next.id}`] = [drafts[`w:${next.id}`], ...words].filter((w) => w?.trim()).join("\n");
+    return next;
+  };
+  const there = new Set(now.cards.map((c) => c.id)), typed = {};
+  for (const [k, v] of Object.entries(drafts)) {
+    const id = /^w:/.test(k) ? k.slice(2) : /^v:/.test(k) ? k.slice(2, k.lastIndexOf(":")) : null;
+    if (id && !there.has(id) && v.trim()) (typed[id] ??= []).push(v);
+  }
+  for (const [id, words] of Object.entries(typed)) if (move(id, data?.cards.find((c) => c.id === id)?.first, words)) for (const k of Object.keys(drafts)) if (k === `w:${id}` || k.startsWith(`v:${id}:`)) delete drafts[k];
+  for (const h of [...sentOff]) {
+    if (!now.pressed.some((p) => p.card === h.card.id && p.do === h.what && p.text === h.words && p.state === "unused" && p.why === "changed")) continue;
+    if (move(h.card.id, h.card.first, h.typed.filter(Boolean))) sentOff.splice(sentOff.indexOf(h), 1);
   }
 }
 
@@ -2388,6 +2412,7 @@ async function load() {
     if (!now || sends !== before) return; // a press went out meanwhile; this list is from before it
     arrived(now);
     keepTyped(now);
+    carryTyped(now);
     const waited = data && waiting();
     data = now;
     dropPlans();

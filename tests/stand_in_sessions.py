@@ -101,6 +101,8 @@ def to_watch(names):
 # --- its window
 
 def show(address):
+    if begun(terminal(address)):
+        label(address, "tab=yes", "opened=1")
     _put(f"{DECK}/shown", address, "a")
 
 
@@ -112,6 +114,28 @@ def new_tab(name, folder, argv, focus=True):
     for w in words:
         turn(sid, "person", w, folder)
     return address
+
+
+def start_hidden(name, folder, argv):
+    address = new_tab(name, folder, argv)
+    label(address, f"begun={name}", "tab=no")
+    return address
+
+
+def begun(t):
+    return t["sid"] if "begun" in t["labels"] else None
+
+
+def opened(t):
+    return "opened" in t["labels"]
+
+
+def tab_of(address):
+    return None if terminal(address)["labels"].get("tab") == "no" else {"id": address, "active": False}
+
+
+def in_sight(address):
+    label(address, "tab=yes")
 
 
 def close_tab(address):

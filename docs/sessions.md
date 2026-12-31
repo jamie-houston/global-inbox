@@ -385,6 +385,10 @@ minutes before that is written. `sessions.json` keeps what a session may open, i
 
 The front desk's command (`bin/front-desk`, installed under the name in `tools/at_home.py`) starts the one session the owner talks to. The others report to it.
 
+- **How it talks** is the `soul.md` of its program, `~/.config/NAME/soul.md`, passed on as it is. Without one, or with one that is empty, not text or over 100,000 bytes, the desk is told
+  who it is and gets `task-session personality --print`: your `personality.md` beside the settings (Dry if there is none), then, at the first print only,
+  where to change it, then the fixed rules in `share/personalities/always.md`. It starts also if that fails. These are instructions to Claude, not a lock.
+  A front desk with a program of its own adds what `--print` prints to its system prompt.
 - Tabs stand Overview, front desk, the sessions the owner opened, then the workers. A session opened with `task-session` goes before the first tab that
   shows a worker (one started with `--dispatched`); the `orchestrator` skill adds a worker's tab at the end. It is only the order: Herdr's tab
   bar has no headings, and no tab is closed for it. A tab opened by Herdr's own `+` goes where Herdr puts it.

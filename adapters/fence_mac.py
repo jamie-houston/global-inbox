@@ -75,21 +75,28 @@ def shut(*services):
             "(deny user-preference-write)", "(deny lsopen)", "(deny appleevent-send)", "(deny job-creation)", "(deny signal)", "(allow signal (target same-sandbox))")
 
 
-def command(argv, folder, reads=()):
-    """`argv`, fenced to `folder`. `reads`: folders under home it may also read (a node or python that lives there)."""
+def by_rules(profile, argv, **given):
+    """`argv`, started under these rules. `given`: the names in them that are filled in at the start; "" for one the gatekeeper fills."""
+    return [practice_lock.SANDBOX, *(x for k, v in given.items() for x in ("-D", f"{k}={v}")), "-p", profile, *argv]
+
+
+def command(argv, folder, reads=(), own=()):
+    """`argv`, fenced to `folder`. `reads`: folders under home it may also read (a node or python that lives there). `own`: folders to read that an
+    agent can change while this runs. They are real paths already and aren't resolved again: a link put in their place then opens nothing."""
     if practice_lock.locked():  # a test of `gi` is locked already, and locks don't nest
         return argv
     home = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
     inside = lambda paths: " ".join(f"(subpath {json.dumps(os.path.realpath(os.path.expanduser(p)))})" for p in paths)
-    above, path = [], os.path.realpath(folder)
-    while path != "/":  # git looks at (not into) each folder above its own
-        path = os.path.dirname(path)
-        above.append(f"(literal {json.dumps(path)})")
+    above = []
+    for path in (os.path.realpath(folder), *own):
+        while path != "/":  # git looks at (not into) each folder above its own, and so does what resolves a path
+            path = os.path.dirname(path)
+            above.append(f"(literal {json.dumps(path)})")
     profile = "\n".join((
         practice_lock.profile([folder]),
         *others(),
         hidden(home), '(deny file-write* (regex #"^/dev/tty"))',
-        f"(allow file-read* {inside([folder, *reads])})",
+        f"(allow file-read* {' '.join([inside([folder, *reads]), *(f'(subpath {json.dumps(p)})' for p in own)])})",
         f"(allow file-read-metadata {' '.join(above)})",
         # a terminal it opened itself is its own; `/dev/tty` is that one or none, as `gi` starts the tests in a session without one
         '(allow file-read* file-write* file-ioctl (literal "/dev/tty") (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',

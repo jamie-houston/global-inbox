@@ -90,7 +90,7 @@ def card_row(c, machine, thread, now, takes=road.VERSION):
         return {"id": c["id"], "rec": True, "private": True, "machine": machine, "at": iso(c["at"]), "until": c["until"]}
     return {"id": c["id"], "rec": True, "private": False, "machine": machine, "at": iso(c["at"]), "until": c["until"],
             "kind": c.get("ask") or "write", "title": c.get("title"), "text": c.get("text", ""), "short": cards.gist(c.get("text")), "size": cards.size({**c, "kind": "plan" if c.get("ask") == "plan" else "question"}, c.get("plan")), "choices": c.get("choices") or [],
-            "recommended": c.get("recommended"), "summary": c.get("summary") or [], "project": c.get("project"), "plan": bool(c.get("plan")), **({"heard": c["heard"]} if c.get("heard") else {}), **({"quiet": True} if c.get("quiet") else {}), **({"looked": c["looked"]} if c.get("looked") else {}),
+            "recommended": c.get("recommended"), "summary": c.get("summary") or [], "project": c.get("project"), "plan": bool(c.get("plan")), **({"heard": c["heard"]} if c.get("heard") else {}), **({"quiet": True} if c.get("quiet") else {}), **({"first": c["first"]} if c.get("first") else {}), **({"looked": c["looked"]} if c.get("looked") else {}),
             "thread": topics.spoken(thread),
             # the person spoke last, within a day: a session has it, so it isn't in the number (as `task-session cards` has it)
             "waiting": said.owed(thread, now, c["at"]), "replied": said.replied(thread),
@@ -299,6 +299,12 @@ def show(own, copy, now=None):
               if p["id"] not in taken and (p["do"] == "back" or p["do"] == "snooze" and p["text"] in cards.SNOOZE)}
     for ident, found in on_plans(events).items():
         threads[ident] = sorted([*threads.get(ident, []), *found], key=lambda m: m["at"])
+    kin = {}  # a plan's card that was made again: what was said on the ones before it is said on it
+    for c in book.values():
+        kin.setdefault(c.get("first") or c["id"], []).append(c["id"])
+    for c in book.values():
+        if c.get("first") and not c["end"]:
+            threads[c["id"]] = sorted((m for i in kin[c["first"]] if i in threads for m in threads[i]), key=lambda m: m["at"])
     takes = copy.heard.get("road", 0)
     out = {"cards": [card_row({**c, "until": asleep.get(c["id"], c["until"])}, copy.machine, threads.get(c["id"], []), now, takes)
                      for c in book.values() if not c["end"] and c["id"] not in answered],

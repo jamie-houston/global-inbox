@@ -394,6 +394,69 @@ class Cards(unittest.TestCase):
         self.plan("Something else\n")
         self.assertEqual(self.said("answer", "paint:third", "Change: not this")[0], 0)  # that needs no look
 
+    def changed(self, words, ago=600):
+        self.runs.put(f"{self.runs.vault}/areas/home/paint/stories/07-x.md", words, ago)
+        self.new.look()
+        card, = self.new.open_questions()
+        return card["card"]
+
+    def test_a_plans_card_follows_its_note_once_that_is_left_alone(self):
+        self.plan("Paint the hall\n")
+        self.new.ask_plan("paint", "Plan 7", ["One"], "07-x")
+        first = self.changed("Paint the hall\n")
+        self.assertEqual(self.changed("Paint the st", ago=90)["id"], first["id"])  # somebody is typing
+        second = self.changed("Paint the stairs\n")
+        self.assertEqual((second["plan"], second["first"], second["key"]), ("Paint the stairs", first["id"], first["key"]))
+        self.assertEqual(self.changed("Paint the stairs\n")["id"], second["id"])
+        third = self.changed("Paint the roof\n")
+        self.assertEqual(third["first"], first["id"])  # so the phone isn't told of it again
+        code, said = self.said("answer", second["id"], "Approved")
+        self.assertEqual((code, "the plan changed" in said), (1, True), said)
+        self.assertEqual(self.said("answer", third["id"], "Approved")[0], 0)
+
+    def test_a_plan_whose_note_is_gone_keeps_its_card(self):
+        self.plan("Paint the hall\n")
+        self.new.ask_plan("paint", "Plan 7", ["One"], "07-x")
+        first = self.changed("Paint the hall\n")
+        os.remove(f"{self.runs.vault}/areas/home/paint/stories/07-x.md")
+        self.new.look()
+        self.assertEqual(self.new.open_questions()[0]["card"]["id"], first["id"])
+
+    def test_what_may_not_be_saved_is_cut_from_a_note_that_changed(self):
+        self.plan("## Chunk 1: Paint the hall\n")
+        self.new.ask_plan("paint", "Plan 7", ["One"], "07-x")
+        first = self.changed("## Chunk 1: Paint the hall\n")
+        value = "pass" + "word: " + "Tr0ub4dor" + "&3x"
+        self.assertTrue(self.new.unsaved.told(value))
+        second = self.changed(f"## Chunk 1: Paint the hall\n\n{value}\n")
+        self.assertEqual((second["first"], value in second["plan"], "left out" in second["plan"]), (first["id"], False, True))
+        code, said = self.said("answer", first["id"], "Approved")
+        self.assertEqual((code, "the plan changed" in said), (1, True), said)
+
+    def test_a_second_note_of_the_same_name_does_not_take_the_card_over(self):
+        self.plan("Paint the hall\n")
+        self.new.ask_plan("paint", "Plan 7", ["One"], "07-x")
+        os.makedirs(f"{self.runs.vault}/areas/other/boat/stories")
+        self.runs.put(f"{self.runs.vault}/areas/other/boat/stories/07-x.md", "Sell the boat\n", 600)
+        self.assertEqual(self.changed("Paint the hall\n")["plan"], "Paint the hall")
+
+    def test_a_plan_put_off_stays_put_off_when_its_note_changes(self):
+        self.plan("Paint the hall\n")
+        self.new.ask_plan("paint", "Plan 7", ["One"], "07-x")
+        until = time.time() + 86400
+        self.new.put_off("paint:plan-07-x", until)
+        self.plan("Paint the stairs\n")
+        self.new.look()
+        self.assertEqual((self.card("paint:plan-07-x")["plan"], self.card("paint:plan-07-x")["until"]), ("Paint the stairs", until))
+
+    def test_a_yes_given_just_before_the_note_changed_stays(self):
+        self.plan("Paint the hall\n")
+        self.new.ask_plan("paint", "Plan 7", ["One"], "07-x")
+        self.assertEqual(self.said("answer", "paint:plan-07-x", "Approved")[0], 0)
+        self.plan("Paint the stairs\n")
+        self.new.look()
+        self.assertEqual((self.new.open_questions(), len(self.new.answered_questions())), ([], 1))
+
     def test_a_long_answer_on_a_plan_is_saved_and_printed_whole(self):
         self.plan("Paint the hall\n")
         self.new.ask_plan("paint", "Plan 7", ["One"], "07-x", "first")

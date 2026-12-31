@@ -116,6 +116,9 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
 - `front_desk`: what your front desk is called, a session that you talk to about what to work on. Only for a Mac without a server, where nothing starts one for you. With it, what
   takes work is typed to the Claude session whose terminal has the label `role=boss` (`hc label ADDRESS role=boss`), and "Send to the front desk" works
   ([how](sessions.md)). Way back: take the line out.
+- **How your front desk talks** is no setting but one file beside this one, `personality.md`; with none it is Dry. `task-session personality` shows the
+  four ready ones (Plain, Warm, Dry, Short), `task-session personality plain` picks one, and you can put your own words in the file. Picking keeps a
+  text of yours beside it. It counts from the desk's next start. Way back: remove the file.
 - `unusual_weeks`, for `cost-facts`: `"FROM..TO"` (two days, YYYY-MM-DD) for weeks that are never a yardstick, or `"none"`.
 - `page_title`, on the server only: what the browser calls the phone's page.
 - `ask`: the one person outside who may be asked, `{"name", "from", "note", "page"}` ([what it does](ask.md#asking-and-answers)). Without it, or without `hub`, nobody can be.

@@ -7,17 +7,21 @@ your Mac and has no server. What Claude reads goes to Anthropic, as in any Claud
 This repository holds all of the code. This page sets up the part that works on any Mac: the tab, its commands and the agent. What the rest is, and
 how to change the code, is in [docs/code.md](docs/code.md).
 
+There is also [a guide with pictures](https://jamie-houston.github.io/global-inbox/).
+
 ![Overview: the projects, and what needs you in each, with one question open to answer](docs/pictures/overview-projects.png)
 
 ## What it does
 
-- **Projects and topics:** one page says where each stands and which needs you.
-- **Questions on a card:** a session asks, you press an answer or type your own, and it goes on.
+- **Projects and topics:** one page says where each stands and which needs you, what stopped, and what is new since you looked.
+- **Questions on a card:** a session asks, you press an answer or type your own, and it goes on. Or put it off, and it comes back by itself.
 - **Plans:** read the plan, or part by part, change or ask about it, and approve before anything bigger is built.
 - **Sessions:** start Claude on a topic's next step, go to its tab, and read what came out.
 - **Messages:** what you said, what came back, and what is still unanswered.
 - **Decisions:** what is decided on a project, in one file, by subject.
+- **A queue:** the planned topics of all projects in one order, and about which day each is done once there is enough to count from. Move one and see what changes.
 - **Search and saved views:** find a word, or keep a filter as a button.
+- **Your own buttons:** put the views you use most in a strip at the left.
 - **Quick questions:** ask about a project or a topic without opening a session.
 - **An agent that works alone:** give it a task, and it works on a branch of its own or looks something up.
 
@@ -150,17 +154,18 @@ You should see: a tab named Overview, with **first-project** on the left. Keep t
    Cat poem: four lines about a cat, in poem.txt. Plan it as one chunk, and ask me on a card if the cat is black or orange
    ```
 
-2. Press **Your new topic: Cat poem**, under the box, then **Make a plan**. A new tab opens with Claude in it.
-3. "Trust this folder?" Press the down arrow, then Enter (Yes). It is the folder of this one project, and Yes lets Claude work in it. Claude asks this once
+2. Press **Your new topic: Cat poem**, under the box, then **Make a plan**. That is the go: Claude begins at once, and no tab opens. **Go to session** shows it.
+3. "Trust this folder?" Within a minute Claude gets a tab, as it waits for that. Click the tab, press the down arrow, then Enter (Yes). It is the folder of this one project, and Yes lets Claude work in it. Claude asks this once
    for each project.
-4. Claude says what it will do and waits. Type `go`, press Enter, and go back to the Overview tab. Claude may ask before it runs a command or writes a
-   file, and no card comes while it waits, so look at its tab. For `task-session`, choose the answer that says not to ask again.
+   Go back to the Overview tab.
+4. Claude may ask before it runs a command or writes a file. It gets a tab for that too, within a minute. For `task-session`, choose the answer that says
+   not to ask again. Everything else it asks on a card.
 5. Within a minute you see **Needs you. Is the cat black or orange?** Press one. (In a hurry? Press **Refresh**.)
 6. Next comes the plan. Read it to the end and press **Approve**.
 7. Under **What came out** it says that the poem is there. It is in `~/overview-notes/areas/work/first-project/poem.txt`.
-8. Close Claude's tab: click it, then press Cmd-W. Within two minutes the topic is **Done**. Good? Press **OK**. Not good? Press **Put it back on the list**.
+8. Within five minutes Claude's session is closed and the topic is **Done**. Did you open it with **Go to session**? Then close it: click its tab, press Cmd-W. Good? Press **OK**. Not good? Press **Put it back on the list**.
 
-A plan with more parts stops after step 6. Close its tab, and the topic's page has a button that starts the next part.
+A plan with more parts stops after step 6. The topic's page then has a button that starts the next part.
 
 ## Your own work
 
@@ -193,7 +198,7 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 | Claude's tab says `command not found: claude` | As the first line here. Then press the button again |
 | A session runs, but its topic doesn't show it | Claude's hooks are off. At work they can be switched off for everybody: ask whoever manages Claude |
 | Claude stops to ask before each `task-session` command | Choose the answer that says not to ask again |
-| A finished session's step isn't ticked | Close its tab, and leave Overview open for two minutes |
+| A finished session's step isn't ticked | Leave Overview open for five minutes. A session you opened yourself you also close yourself |
 | A topic is done and says "Not said yet whether it is live" | Nothing is wrong: its session left out one sentence. What it reported is on the topic's page |
 
 ## The line for Claude's settings
@@ -225,7 +230,7 @@ this folder. Delete those yourself if you want.
 ## What isn't here
 
 - Other computers than a Mac with an Apple chip.
-- A task list, mail, a page on your phone, or a session that watches the others: their code is here, for a server of your own, but `install.sh` sets up
+- A task list, mail, a page on your phone, a session that watches the others, or **Jobs** (what runs by itself): their code is here, for a server of your own, but `install.sh` sets up
   none of it ([docs/code.md](docs/code.md)). Some help texts still name them.
 - With an API key and no plan login: the quick replies to **Ask** and **Write here**. They say so and stop. Sessions do work.
 - A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on.

@@ -11,6 +11,8 @@ HOME = os.path.expanduser("~")
 MADE = f"{HOME}/.local/share/overview"
 RECORD, BEFORE = f"{MADE}/made.json", f"{MADE}/claude-settings.before.json"
 PANEL = f"{HOME}/.config/herdr-app/mods/task-list"
+DETAILS = f"{HOME}/.config/herdr-app/mods/view-details"  # the tab where a card opens large
+PANELS = {PANEL: "task-list", DETAILS: "view-details"}
 HERDRS = ("gpui-kit.d.ts", "herdr.d.ts", "jsconfig.json")  # Herdr writes these into every panel's folder
 CLAUDE = f"{HOME}/.claude/settings.json"
 SETTINGS = f"{HOME}/.config/gi/settings.json"
@@ -118,17 +120,26 @@ def ours(path):
     return not os.path.islink(path) and os.path.isfile(path) and digest(read(path)) in made["files"].get(path, [])
 
 
+def through(path):
+    """A panel's file, read through its link, as Herdr follows none out of a panel's folder. Never one that isn't in this folder."""
+    if not os.path.realpath(path).startswith(os.path.realpath(HERE) + "/"):
+        stop([f"{os.path.relpath(path, HERE)} leads out of this folder"])
+    return read(path)
+
+
 def install():
-    panel = {f"{PANEL}/{n}": read(f"{HERE}/screens/task-list/{n}") for n in sorted(os.listdir(f"{HERE}/screens/task-list"))  # read through links:
-             if n not in HERDRS and not n.startswith(".")}  # Herdr follows none out of a panel's folder
+    panel = {f"{at}/{n}": through(f"{HERE}/screens/{name}/{n}") for at, name in PANELS.items() for n in sorted(os.listdir(f"{HERE}/screens/{name}"))
+             if n not in HERDRS and not n.startswith(".")}
     settings, wrong = claude_settings()
     if wrong:
         stop([wrong])
     if not has_hook(settings) and not os.access(os.path.realpath(CLAUDE) if os.path.lexists(CLAUDE) else HOME, os.W_OK):
         stop([f"{short(CLAUDE)} can't be written. Something else manages it: see 'If something goes wrong' in README.md"])
     in_the_way = []
-    if os.path.islink(PANEL) or not made["files"] and os.path.isdir(PANEL) and set(os.listdir(PANEL)) - set(HERDRS):
-        in_the_way.append(f"{short(PANEL)} is there and isn't ours")
+    for at in PANELS:
+        ran = any(os.path.dirname(p) == at for p in made["files"])
+        if os.path.islink(at) or not ran and os.path.isdir(at) and set(os.listdir(at)) - set(HERDRS):
+            in_the_way.append(f"{short(at)} is there and isn't ours")
     for path, to in LINKS.items():
         if os.path.lexists(path) and not ours(path) and not (os.path.islink(path) and os.readlink(path) == to):
             in_the_way.append(f"{short(path)} is there and isn't ours")
@@ -178,6 +189,7 @@ def install():
     if f"{HOME}/.local/bin" not in os.environ.get("OVERVIEW_PATH", "").split(":"):
         print("Your terminal doesn't look in ~/.local/bin yet. Paste this line, then open a new terminal:\n"
               "  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zprofile")
+    print("A front desk, if you have one, talks Dry unless you picked another. To see all four, or to change it: task-session personality")
     print("Next: in Herdr press Cmd-Shift-P, type Overview, pick Overview: projects and tasks.")
 
 
@@ -199,8 +211,9 @@ def remove():
             os.remove(path)
         elif os.path.lexists(path):
             left.append(path)
-    if os.path.isdir(PANEL) and not set(os.listdir(PANEL)) - set(HERDRS):
-        shutil.rmtree(PANEL)
+    for at in PANELS:
+        if os.path.isdir(at) and not set(os.listdir(at)) - set(HERDRS):
+            shutil.rmtree(at)
     if made["hook"] and has_hook(settings):
         groups = settings["hooks"]["SessionStart"]
         for g in [g for g in groups if any(h.get("command") == HOOK for h in g.get("hooks", []))]:

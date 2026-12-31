@@ -1,5 +1,5 @@
 """Start on a topic goes to the front desk, by the road of Not right: saved first, typed into the desk if one is open. A tab is a button
-of its own, and by itself there is no desk, so Start opens the tab as before. On a made-up vault and clock."""
+of its own, and by itself there is no desk, so there Start begins the session at once. On a made-up vault and clock."""
 import os
 import unittest
 from unittest import mock
@@ -163,12 +163,11 @@ class HandOver(base.Buttons):
             ts.topic_start("hush")
         self.assertEqual(self.desk, [])
 
-    def test_by_itself_start_opens_a_tab_as_before(self):
+    def test_by_itself_there_is_no_desk_to_hand_it_to(self):
         self.planned()
-        with mock.patch.object(ts, "ALONE", True):
-            self.assertEqual(ts.topic_start("search"), "started a session on search (t9)")
-        self.assertIn("wait for", self.opened[0][-1])
-        self.assertEqual(self.desk, [])
+        with mock.patch.object(ts, "ALONE", True), mock.patch.object(ts.app, "start_hidden", lambda *a: "t9"):
+            self.assertIn("started a session on search (t9)", ts.topic_start("search"))
+        self.assertEqual((self.desk, self.opened), ([], []))  # test_start_at_once has the rest
         self.assertNotIn("start-here", [b["id"] for b in buttons.of("topic", {**self.row(), "project": "proj"}, True)["more"]])
 
 

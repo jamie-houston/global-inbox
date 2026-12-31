@@ -174,7 +174,7 @@ What is written or pressed on a topic's page or in a project's box can start a r
 ## Settings
 
 `~/.config/gi/settings.json`: `me`, `machine`, `agent` (the default), `routes`, `hub`, `store`, `may_go` ([views](#views)), `repos`, `cleared`, below. Per repo: `path`;
-`test`, a shell command run on the agent's changes; `reads`, extra folders those tests may read; `open`, below. `GI_STATE` and
+`test`, a shell command run on the agent's changes (30 minutes at most); `test_some`, the command that `job test` gives the named files to (none: an agent is told so); `reads`, extra folders those tests may read; `open`, below. `GI_STATE` and
 `GI_CONFIG` name other folders.
 
 A repo's tests run behind a fence (`adapters/fence_mac.py`): no network, keys or view of the home and temp folders, nothing of other programs or
@@ -231,15 +231,41 @@ open-project refusals stay. `core/mixes.py` reads the filters as the Overview ta
   task until its name is in `cleared` in the settings: `"cleared": ["antigravity"]`. Add it only once the owner has turned off
   Enable Telemetry (`agy`, then `/config`), which lets Google use what it sees to improve its products. `gi` can't read
   that switch. Its runs stay in `agy`'s own list of conversations.
+- `devin` is Devin's own `devin -p`, on the sign-in it keeps itself, for a computer that has it; where it isn't installed, a task named for it says so and stays queued. It is
+  `OPEN_ONLY`, has no shell, and `gi` runs the tests after it. What it reads goes to Cognition and to whoever runs the model. So it gets no real task until
+  its name is in `cleared` in the settings: the owner says first that it may. Then run `gi try devin` before its first task. The sessions a person opens are another setting,
+  `session_agent`.
+  - **Its fence** is macOS's: it writes only in its run's `work`, `job` and `tmp` and can't move them, of the home and temp folders reads only the run and its sign-in,
+    starts no program but itself, and reaches only Cognition's server, through the gatekeeper.
+  - **Weaker than the others:** that it doesn't search the web (that runs at Cognition) and leaves its own sign-in alone are its own rules, not macOS's. So are
+    settings its account's team made. A run that tries something its own rules refuse stops there, without an ending.
+  - It says no cost and no time when the plan has room again, and that the plan is out of room is guessed from its words.
 - `gi add … --agent codex` keeps a task for it. Codex is `OPEN_ONLY`: it gets a task only when a person names it and the
   repo has `"open": true`.
+- **Codex can have tests run while it works:** `job test tests/NAME …`. `gi` copies the folder, behind the tests' fence, runs the repo's `test_some` command on those
+  files there, and leaves what they printed in the run's `told/`, which Codex reads and can't write. Plain names of files in `tests/` only (no folder, no link), ten
+  times a run at most, 3 minutes each, inside the run's 20. Its own fence isn't wider for it; `/var/tmp` is hidden from it too. It names files, never a command. What the tests print is read from the file `gi` opened, never by its name, which a test can turn into a link. One thing a test sees that Codex itself doesn't: Homebrew's settings folders (`/opt/homebrew/etc`, `/usr/local/etc` and their `var`), as the tests after a run always did.
+  Antigravity has no shell to wait with. What a test needs a browser for is skipped there.
 - An agent that is out of room is skipped for that run. Its tasks wait for it and never move to another agent. If its program said when the plan has room again,
   `gi status` and the tab show it, the `ended` line keeps it as `until`, and a `gi run` that is on waits for it (`gi stop` or Ctrl-C ends the wait) and carries on.
   Only Claude gives a time `gi` goes by: `resetsAt`, seconds since 1970, in a `rate_limit_event` whose `status` is `rejected`, which is why its runs ask for
   `stream-json`. `gi` waits a minute longer than that, and reads the task list again before it starts anything. So a run's log (`runs/TASK-N/log` beside the record,
   on this machine only) holds each step, what it read included; nothing clears those away. Codex says it only in words (`try again at 3:05 PM`, or with a date, this Mac's time), and
   Antigravity only in words too (`Resets in 2h42m39s`, from reports by its users): neither is read.
-- `gi try AGENT` is the test each agent must pass, two short runs in a made-up repo. Run it after its program is updated.
+- `gi try AGENT` is the test each agent must pass, two short runs in a made-up repo. Run it after its program is updated. Codex also has to have one test run.
+
+### Who gets which job
+
+A guide for whoever adds the task. `gi` enforces only what is above: open projects, a named agent, and never a task from mail, family or the calendar.
+
+| Job | Who | Why |
+|---|---|---|
+| A small fix in this repo, with a test | Codex | it has a shell, and can test |
+| Reading: one named file, one clear question | Antigravity; at work Devin | no shell needed |
+| Removing files | Codex or Claude | Antigravity can't delete |
+| Pages somebody looks at | Claude | needs a browser |
+| Notes, mail, family, money, alerts, the hub, the fences | Claude | private, or it guards what is private |
+| Plans, reviews, looking things up on the web | Claude | the others have no web here, and Claude checks their work |
 
 ### The fence round Claude
 
@@ -295,6 +321,8 @@ A lookup is a task without code. A web page is written by a stranger, so it is s
 `gi fences` starts a plain program (`adapters/fence_tries.py`) behind each fence, Claude's, a lookup's, Antigravity's and the tests', and it tries to get at things planted for it: files in the home and temp folders in several ways,
 the names in the vault, the internet, the house network, this Mac's servers, other programs, an open terminal, macOS's own programs. No model, no cost, some three seconds. It names the fence and what got through.
 
+- It also makes [the copy for tests](#agents) of a folder where a file, or the whole folder, is a link to something planted, following the link: nothing of it may come along.
+
 - The same program runs behind no fence too. A try that fails there as well says nothing, so it counts as failed. So does one that something else than the fence stopped.
 - `install mac` runs it on the new copy, outside the tests' lock, and stops if one fails. The tests themselves are in a lock, and locks don't nest: they read the rules as text.
 - What a fence leaves open on purpose is `MAY` in `adapters/fences.py`. A new agent with a `fence` is tried by itself, with nothing left open; one without fails, unless `OWN_FENCE` names it.
@@ -327,6 +355,7 @@ the names in the vault, the internet, the house network, this Mac's servers, oth
 | **Antigravity** can read its own state (earlier conversations, its sign-in) and the keychain's files; that it leaves them alone is its own rule. It writes in the rest of that state, which later runs and your own `agy` read | not tested |
 | It can call a server on this Mac that starts after it did | by hand |
 | **Antigravity and a repo's tests** can open a server that the house network can call, if somebody there knows to: macOS takes "every address" for this Mac, and no rule was found that doesn't | by hand, from this Mac's own house address |
+| **Codex** can have code it just wrote run behind the tests' fence while it is still working (`job test`), so what is said of that fence holds during a run too | the copy: `gi fences`. Codex's side: `gi try codex`, and by hand with `codex sandbox` |
 | **A repo's tests** can start any program, which has the same fence, and call a server on this Mac that starts after they did | that they can start one: tested. The server: by hand |
 | They may read the folders in the repo's `reads` | not tested |
 | A program they leave running outlives them, behind the fence | by hand, before this |

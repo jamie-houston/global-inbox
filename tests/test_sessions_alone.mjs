@@ -54,7 +54,8 @@ function home(t, settings = {}) {
     const p = execFile(cmd === "/bin/sh" ? cmd : `${bin}/${cmd.split("/").pop()}`, args, { env, cwd: dir }, (e, stdout, stderr) => done({ code: e ? e.code || 1 : 0, stdout, stderr }));
     p.stdin.end(input ?? "");
   });
-  const log = () => (existsSync(`${dir}/${settings.session_agent || "claude"}.log`) ? readFileSync(`${dir}/${settings.session_agent || "claude"}.log`, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+  const lines = () => (existsSync(`${dir}/${settings.session_agent || "claude"}.log`) ? readFileSync(`${dir}/${settings.session_agent || "claude"}.log`, "utf8").split("\n") : [""]);
+  const log = () => lines().slice(0, -1).map((l) => JSON.parse(l));  // what stands after the last line's end is still being written
   const until = async (what, find, seconds = 60) => {
     for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(100)) { const got = find(); if (got) return got; }
     const out = existsSync(`${dir}/herdr/t1.out`) ? readFileSync(`${dir}/herdr/t1.out`, "utf8") : "";
@@ -63,7 +64,9 @@ function home(t, settings = {}) {
   const close = async (terminal) => { await run("hc", ["send", terminal, "/exit"]); await until(`${terminal} closed`, () => existsSync(`${dir}/herdr/${terminal}.over`)); };
   t.after(async () => {
     for (const n of [1, 2, 3, 4]) if (existsSync(`${dir}/herdr/t${n}.json`) && !existsSync(`${dir}/herdr/t${n}.over`)) await close(`t${n}`);
+    const half = lines().at(-1);
     rmSync(dir, { recursive: true, force: true });
+    assert.equal(half, "", "a line of the log was never finished");
   });
   return { dir, put, run, log, until, close, calls: () => (existsSync(`${dir}/calls`) ? readFileSync(`${dir}/calls`, "utf8") : ""), ran: (word) => log().find((l) => l.ran?.[1] === word) };
 }

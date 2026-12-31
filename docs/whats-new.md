@@ -2,6 +2,31 @@
 
 Newest first.
 
+## Start begins at once, on a Mac without a server
+
+Press Start and Claude begins, without a tab and without waiting for `go`. So a press now uses your plan with nothing on screen. It asks on cards, and Go to session shows it.
+If Claude stops at a question of its own, such as "Trust this folder?", it gets a tab within a minute. When it has reported that its step is finished, it is closed for you, unless you opened it.
+With a front desk on a server nothing changes. A Devin session still opens in a tab, and also begins at once.
+
+## A plan's card follows its note
+
+Change a plan's note and leave it alone for two minutes: its card then shows the new text. One you put off stays put off. A yes counts only for the plan you saw; if it changed, nothing is saved and it says so.
+What you had typed on the old card on the phone is in the box of the new one.
+
+## Details comes with `install.sh`
+
+The tab where a card opens large is now installed too. On a card, what was looked at and the plan's points are in larger, darker letters.
+
+## Other agents do more
+
+Codex can have tests run while it works. Devin's command line can now be an agent for your tasks: it waits until your settings say
+`"cleared": ["devin"]`, as what it reads goes to Cognition. Then type `gi try devin` once first.
+
+## Pick how your front desk talks
+
+Four ready ways: Plain, Warm, Dry and Short. Dry is on until you pick another. Tell the desk "talk like Plain", or type `task-session personality`
+to see all four. You can also write your own in `~/.config/gi/personality.md`. It counts from the desk's next start.
+
 ## Move a topic in the queue
 
 Press Move above the queue list, on the Mac or the phone, then Top, ▲ or ▼. It says which days change and what waits for a topic you moved down. Nothing changes until Save this order.

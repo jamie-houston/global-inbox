@@ -28,6 +28,11 @@ def sites(text):
 
 def check(d):
     """One thing an agent said, checked. Raises ValueError with what is wrong."""
+    if isinstance(d, dict) and d.get("do") == "test":
+        files = d.get("files")
+        if not isinstance(files, list) or not files or not all(isinstance(f, str) for f in files):
+            raise ValueError('"test" needs "files": the names of files in tests/')
+        return d
     if not isinstance(d, dict) or d.get("do") not in ("report", "ask", "end"):
         raise ValueError('each line needs "do": "report", "ask" or "end"')
     if not isinstance(d.get("text"), str) or not d["text"].strip():
@@ -45,8 +50,9 @@ def check(d):
     return d
 
 
-def read(path):
-    """(reports, the ending or None, what couldn't be read or None). Several lines per object are fine."""
+def read(path, tests=None):
+    """(reports, the ending or None, what couldn't be read or None). Several lines per object are fine. `tests`: a list that gets the files of each
+    `test` asked for, which is no ending."""
     try:  # the agent can put anything there: a link isn't followed, and a pipe isn't waited for
         with open(path, "rb", opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
             if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
@@ -65,7 +71,10 @@ def read(path):
             check(said)
         except (ValueError, RecursionError) as e:
             return reports, None, long or str(e)
-        if said["do"] == "report":
+        if said["do"] == "test":
+            if tests is not None:
+                tests.append(said["files"])
+        elif said["do"] == "report":
             reports.append(said["text"])
         else:
             return reports, said, None

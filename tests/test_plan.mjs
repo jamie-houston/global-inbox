@@ -62,7 +62,7 @@ for (const plan of PLANS) {
     p.click("plan-approve");
     for (const t of p.view.holds.values()) t.fire();
     await p.settle();
-    assert.deepEqual(p.sent(), [["answer", "paint:plan-7", plan.approve]]);
+    assert.deepEqual(p.sent(), [["answer", "r1", plan.approve]]);
   });
   test(`Approve takes the notes with it: ${plan.name}`, async () => {
     const p = await tab({ text: plan.text });
@@ -76,7 +76,7 @@ for (const plan of PLANS) {
     p.click("plan-approve");
     for (const t of p.view.holds.values()) t.fire();
     await p.settle();
-    assert.deepEqual(p.sent(), [["answer", "paint:plan-7", plan.approve]]);
+    assert.deepEqual(p.sent(), [["answer", "r1", plan.approve]]);
   });
 }
 
@@ -116,7 +116,7 @@ test("a part opens in its place, a note opens at it, and the choices show which 
 test("the box for the plan as a whole goes with either button, and Enter in it is feedback, never a yes", async () => {
   for (const [press, sends] of [[(p) => p.click("plan-feedback"), ["talk", "paint:plan-7", "part 1: why?; all of it"]],
     [(p) => p.view.inputs.get(ID).fire("submit", p.cx), ["talk", "paint:plan-7", "part 1: why?; all of it"]],
-    [(p) => p.click("plan-approve"), ["answer", "paint:plan-7", `Approved. ${PLANS[1].choices[0][0]} red. Changes: part 1: why?; all of it`]]]) {
+    [(p) => p.click("plan-approve"), ["answer", "r1", `Approved. ${PLANS[1].choices[0][0]} red. Changes: part 1: why?; all of it`]]]) {
     const p = await tab({ text: PLANS[1].text });
     p.click("note-0");
     p.type(0, "why?");
@@ -283,7 +283,7 @@ for (const [place, go] of Object.entries(places)) {
     p.click("plan-approve-end");
     for (const t of p.view.holds.values()) t.fire();
     await p.settle();
-    assert.deepEqual(p.sent(), [["answer", "paint:plan-7", `Approved. ${PLANS[1].choices[0][0]} red`]]);
+    assert.deepEqual(p.sent(), [["answer", "r1", `Approved. ${PLANS[1].choices[0][0]} red`]]);
   });
 }
 

@@ -189,6 +189,7 @@ When a wait settles:
    `hc kill <name>`; if it had a tab, then `hc kill <viewer terminal>` (the one `tab.new` returned),
    which closes that. The `hc attach` viewer needs its own kill. Leave a worker open if it isn't done, is blocked, or is
    waiting on the owner. Close only what this session started.
+   A session whose next work is more than a day off, or that is past 150K, is closed too once its notes hold everything: a fresh one costs less than waking it.
    **The owner's own sessions, front desk only:** once one has been quiet for a day, read its end (`hc read`), see that what is left in it is in a task or
    a note, then ask the owner, naming it and what is left; close it only on a yes (so none stays open for nothing).
 5. When a worker finishes, route again (step 1.3) and start the next viable lane,

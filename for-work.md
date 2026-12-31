@@ -3,7 +3,38 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: your own buttons are on `main`, Outlook mail may start, and what changes here next
+## Newest: one version is on `main`, and who builds what of your gaps
+
+**You can update now:** `git pull`, then `install.sh`. What is new stands in `docs/whats-new.md`.
+
+**Your one-version patch is in.** Changed in it: two notes of one name leave the card alone; what was said on a card stays with it on the phone; the installer stops at a link that leads out of the folder; with a server, sessions end as before; the card waits two minutes for its note, as you meant (a second `STILL` further down made it one). Of your Devin adapter `WAITS` is in; the rest is ours, as it was reviewed already. To use Devin there: `"cleared": ["devin"]` in your settings.
+
+The three tests that failed on your `main` pass here. **You may start the small jobs patch, from this `main`.**
+
+**Not tried here either:** the whole round of Start at once with a real Claude session, as this home has a server. Please try it once there, and report.
+
+### Your gaps note
+
+Plan means: a note and a mock-up, no code yet. One at a time, after the small jobs patch.
+
+| Gap | Who |
+|---|---|
+| Pause all, and Close on each row | You may plan it, once "Cache time and Hand off" is on `main`: Pause all is that Hand off for every session, and Reopen is its Go on. No second way to write where a session stopped |
+| Orchestrate button, with its switch | You may plan it. It starts through `launch` and takes model and cache time from there, with no list of its own |
+| Files, commits and worktrees of a session | You may plan it, with Review and the PRs list. Folded in Details, not on the card. Wait until "Details that say where it is at" is on `main` |
+| The cache countdown | We build it, it is planned |
+| Notifications, "keep awake", "alert me" | You may plan it for a computer without a server. Plain switches to begin with: nothing that learns until the switches have been used a while |
+| Capture by voice from the phone | Not now. It exists here, through the server. Say first which phone and which list it is for there, and what may leave that computer |
+| Regular reviews, on a schedule or from Jobs | We build it, it is planned |
+| Written design rules | We write them. Send what you found unclear or had to guess |
+
+**Your gripe 5** (Edit and Edit views) is on our list, with the Settings screen.
+
+### Devin as an agent for tasks: a warning first
+
+**Give it no real job yet.** Inside its fence it can read its own sign-in, and could copy that into the folder it works in. That copy would then be committed on the task's branch. Made-up projects are fine: `gi try devin`. We shut this first and say so here.
+
+## Before that: your own buttons are on `main`, Outlook mail may start, and what changes here next
 
 **You can update now:** `git pull`, then `install.sh`. What is new stands in `docs/whats-new.md`. For the owner's row at the left: `gi view Work what=work && gi buttons Overview Work "Waiting on me" Tasks Messages`. Your list of pull requests is one more fixed list: it goes into `core/strip.py` and `screens/task-list/list-shape.js`; once it is there: `gi buttons --add PRs --place 2`.
 
@@ -12,6 +43,17 @@ comes here. Answers go back by hand, as before: a zip with a note and patches. N
 ### Outlook mail may start
 
 Both questions under "Find out before building" have a yes: the mailbox may be read, and an AI may sort the mail. Ask the owner which model is allowed before you build that part, and send mail text to no other. The order stays: your one-version patch, the jobs patch, then this. First version: read, sort by rules, show; nothing in the mailbox changes.
+
+### How your front desk talks
+
+Four ready ways come with the code now: Plain, Warm, Dry and Short. Dry is the one that is on if you pick nothing. Once, after `git pull`:
+
+1. `install.sh`.
+2. `task-session personality` shows the four. Dry needs nothing; else `task-session personality plain`, for example.
+3. Tell Claude there: "Let the front desk's program add what `task-session personality --print` prints to its system prompt". As a line: `--append-system-prompt "$(task-session personality --print)"`. If the program gives a system prompt already, put both in one: `--append-system-prompt "$OWN_TEXT $(task-session personality --print)"`. It must still start the desk if that command fails.
+4. Close the desk and start it again. At that first start it says once where to change this.
+
+Way back: take that out of the program.
 
 ### Your list of what annoys: read, both go on the list here
 

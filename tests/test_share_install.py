@@ -88,6 +88,9 @@ class Install(unittest.TestCase):
         for name in ("task-session", "gi", "job", "session-start-hook", "private-guard"):
             self.assertTrue(os.access(f"{self.home}/.local/bin/{name}", os.X_OK), name)
         self.assertFalse(os.path.islink(f"{self.home}/{self.panel}/lib-plan.js"))  # Herdr follows no link out of the folder
+        details = f"{self.home}/.config/herdr-app/mods/view-details"
+        self.assertEqual([n for n in os.listdir(details) if os.path.islink(f"{details}/{n}")], [])
+        self.assertIn("main.js", os.listdir(details))
         self.assertIn("name: overview", self.read(".claude/skills/overview/SKILL.md"))
         self.run_it()
         self.assertEqual(self.tree(), first)
@@ -101,6 +104,12 @@ class Install(unittest.TestCase):
         self.assertIn("overview-notes/areas/work/first-project/first-project.md", left)
         self.assertEqual([k for k in before if k not in self.tree()], [])
         self.assertIn("Nothing to remove", self.run_it("--remove"))
+
+    def test_a_link_that_leads_out_of_the_folder_brings_nothing_in(self):
+        self.put("secret.txt", "not for a panel")
+        os.symlink(f"{self.home}/secret.txt", f"{self.home}/overview/screens/view-details/more.js")
+        self.assertIn("more.js leads out of this folder", self.run_it(code=1))
+        self.assertFalse(os.path.lexists(f"{self.home}/.config/herdr-app/mods/view-details/more.js"))
 
     def test_the_installed_commands_know_the_first_project(self):
         self.run_it()

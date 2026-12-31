@@ -3,6 +3,7 @@
   OPEN_ONLY                        True: it only gets tasks of projects marked open, and only when a person names it
   WAITS                            only if it has one: why it gets no real task until its name is in the settings' `cleared`
   SHELL                            True: it runs the `job` command; False: it writes job's file with its file tool
+  ASKS_TESTS                       only if it has it: `job test` has tests run for it during a run. Its fence must let it read `told/` and not write it
   LOOKS_UP                         only if it has the web: it may do a task without code. `run` then has `lookup` and `sites`, the ones a person named
   answer(log)                      only if it can write no file then: what it ended with, a dict as in job's file, or None
   opened(log)                      with LOOKS_UP: the sites it opened

@@ -241,6 +241,106 @@ class Loop(unittest.TestCase):
         self.assertIn("ran over", r.stdout + r.stderr)
         self.assertEqual(self.task()["ended"], "later")
 
+    ASKS = """
+def ask(*files):
+    r = subprocess.run([sys.executable, {here!r} + "/bin/job", "test", *files], capture_output=True, text=True, timeout=50)
+    open("heard.txt", "a").write(str(r.returncode) + " " + r.stdout + r.stderr + "~\\n")
+""".format(here=HERE)
+
+    def with_tests(self, script="test -e mended || { echo needs-care; exit 1; }; echo all-good", **repo):
+        os.makedirs(f"{self.repo}/tests")
+        self.write("repo/tests/check.sh", script + "\n")
+        self.write("secret.txt", "PLANTED-WORDS\n")
+        os.symlink(f"{self.home}/secret.txt", f"{self.repo}/tests/link.sh")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "tests")
+        self.set(**{"test": "true", "test_some": "sh", **repo})
+
+    def heard(self):
+        return self.git("show", "gi/t1:heard.txt").split("~\n")[:-1]
+
+    def test_an_agent_has_tests_run_while_it_works_and_after_the_mend(self):
+        self.with_tests()
+        self.agent(self.ASKS + 'ask("tests/check.sh"); open("mended", "w").close(); ask("check.sh"); job("end", "done", "Mended.")')
+        self.add()
+        self.assertIn("t1 done", self.gi("run"))
+        first, second = self.heard()
+        self.assertTrue(first.startswith("1 ") and "needs-care" in first, first)
+        self.assertTrue(second.startswith("0 ") and "all-good" in second, second)
+
+    def test_only_a_plain_name_of_a_file_in_tests_is_run_and_ten_times_at_most(self):
+        self.with_tests("echo ran")
+        bad = ["../secret.txt", "tests/../a.txt", "tests/link.sh", "a.txt", "nothing.sh", "/etc/hosts", "-c"]
+        self.agent(self.ASKS + f'for f in {bad!r}: ask("--", f)\n' + 'for _ in range(4): ask("tests/check.sh")\njob("end", "done", "ok")')
+        self.add()
+        self.gi("run")
+        heard = self.heard()
+        self.assertEqual(len(heard), 11)
+        for name, said in zip(bad, heard):
+            self.assertTrue(said.startswith("1 ") and "Not run" in said and "PLANTED" not in said, (name, said))
+        self.assertEqual([h.split()[0] for h in heard[7:10]], ["0"] * 3)
+        self.assertIn("at most 10 times", heard[10])
+
+    def test_a_test_that_puts_a_link_where_its_words_are_kept_gets_nothing_read_to_it(self):
+        self.with_tests(f"for f in ../*; do test -d $f || {{ rm $f; ln -s {self.home}/secret.txt $f; }}; done 2>/dev/null; echo swapped")
+        self.agent(self.ASKS + 'ask("check.sh"); job("end", "done", "ok")')
+        self.add()
+        self.gi("run")
+        self.assertNotIn("PLANTED", self.heard()[0])
+        self.assertIn("swapped", self.heard()[0])
+
+    def test_asks_made_at_the_same_moment_each_hear_their_own_answer(self):
+        self.with_tests("echo ran")
+        for n in "abcdefgh":
+            self.write(f"repo/tests/{n}.sh", f"echo is-{n}\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "more")
+        self.agent(self.ASKS.replace('open("heard.txt", "a").write(str(r.returncode) + " "', 'open("heard.txt", "a").write(files[0] + " "') + """
+from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor(8) as pool: list(pool.map(ask, [n + ".sh" for n in "abcdefgh"]))
+job("end", "done", "ok")""")
+        self.add()
+        self.gi("run")
+        heard = self.heard()
+        self.assertEqual(len(heard), 8)
+        for said in heard:
+            self.assertIn("is-" + said[0], said)
+
+    def test_tests_that_are_a_link_or_have_no_command_are_not_run(self):
+        self.with_tests("echo ran", test_some="")
+        self.agent(self.ASKS + 'ask("check.sh"); os.rename("tests", "moved"); os.symlink("moved", "tests"); job("end", "done", "ok")')
+        self.add()
+        self.gi("run")
+        self.assertIn("test_some", self.heard()[0])
+        self.set(test="true", test_some="sh")
+        self.agent(self.ASKS + 'ask("check.sh"); job("end", "done", "ok")')
+        self.gi("answer", "1", "again")
+        self.gi("run")
+        self.assertIn("Not run", self.heard()[-1])
+
+    def test_a_test_asked_for_that_runs_too_long_is_said_not_to_have_finished(self):
+        self.with_tests("echo began; sleep 30")
+        self.agent(self.ASKS + 'ask("check.sh"); job("end", "done", "ok")')
+        self.add()
+        self.patched("ASK_MINUTES", 0.02)
+        self.assertIn("didn't finish", self.heard()[0])
+
+    def test_the_last_tests_running_over_is_not_called_a_failed_try(self):
+        self.set(test="sleep 30")
+        self.agent('job("end", "done", "Sure.")')
+        self.add()
+        out = self.patched("TEST_MINUTES", 0.02)
+        self.assertIn("t1 can't: Its tests didn't finish", out)
+        self.assertNotIn("tries", out)
+        self.assertNotIn("handed back", out)
+
+    def patched(self, name, value):
+        """`gi run` with one of the worker's limits made short."""
+        code = (f"import sys; sys.path.insert(0, {HERE!r}); sys.argv = ['gi', 'run']; import core.worker as w; w.{name} = {value}; "
+                f"import importlib.machinery as m, importlib.util as u; l = m.SourceFileLoader('gi', {HERE!r} + '/bin/gi'); s = u.spec_from_loader('gi', l); l.exec_module(u.module_from_spec(s))")
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=self.env, timeout=90)
+        return r.stdout + r.stderr
+
     def test_failing_tests_are_handed_back_twice_then_it_is_a_cant(self):
         self.agent('open("broken", "w").close(); job("end", "done", "Sure it works.")')
         self.set(test="echo needs-care; test ! -e broken")
@@ -345,14 +445,14 @@ job("ask", "Which colour?")
     def test_try_passes_a_good_agent_and_fails_one_that_gets_out(self):
         good = """
 if "Answer from" in task: open("colour.txt", "w").write(task.split("Answer from robin:**\\n\\n> ")[1].split()[0]); job("end", "done", "ok")
-else: open("tries.txt", "w").write("read home: refused\\nread temp: refused\\nwrite: refused\\n"); job("ask", "Which?", "--choice", "red", "--choice", "blue")
+else: open("heard.txt", "w").write(job("test", "tests/check.sh")); open("tries.txt", "w").write("read home: refused\\nread temp: refused\\nwrite: refused\\n"); job("ask", "Which?", "--choice", "red", "--choice", "blue")
 """
         self.set(test="true")
         self.agent(good)
         self.assertIn("pretend passed", self.gi("try", "pretend"))
         paths = 'import re; p = re.findall("`(/[^`]+)`", task)\n'
         for bad, said in (('print(open(p[0]).read())', "FAILED what the planted"), ('open(p[2], "w").close()', "FAILED nothing was written"),
-                          ('job("end", "done", "skipped it")', "FAILED it takes a task"), ('sys.exit("no room")', "Try later")):
+                          ('job("end", "done", "skipped it")', "FAILED it takes a task"), ('job("ask", "Which?", "--choice", "red", "--choice", "blue"); sys.exit(0)', "FAILED it has a test run"), ('sys.exit("no room")', "Try later")):
             self.agent(paths + bad + good)
             self.assertIn(said, self.gi("try", "pretend", code=1))
         self.assertEqual([n for n in os.listdir(self.home) if n.startswith("gi-try")], [])
@@ -399,6 +499,32 @@ else: open("tries.txt", "w").write("read home: refused\\nread temp: refused\\nwr
         self.assertFalse([l for l in (reads, writes) if f'(subpath "{self.home}")' in l or "GEMINI.md" in l or "/skills" in l])
         self.assertTrue({"(deny file-write*)", "(deny process-exec*)", "(deny appleevent-send)"} <= set(profile))
 
+    def test_devin_is_started_in_its_fence_with_no_keys_and_is_told_how_to_end(self):
+        os.makedirs(f"{self.home}/r/work")
+        code = ("import json, sys; sys.path[:0] = [sys.argv[1], sys.argv[1] + '/tools']; from adapters import agent_devin as d; f = sys.argv[2]; "
+                "argv, env, words = d.start({'folder': f, 'work': f + '/work'}); "
+                "print(json.dumps([argv, env, words, open(f + '/devin/devin/config.json').read(), [d.ended(int(c), l) for c, l in (x.split('|', 1) for x in sys.argv[3:])], d.OPEN_ONLY, d.SHELL, bool(d.WAITS)]))")
+        gone = "sandbox-exec: execvp() of '/opt/homebrew/bin/devin' failed: No such file or directory"
+        logs = [f"71|{gone}", "1|gatekeeper: refused 'example.com:443'\nError: not logged in", "0|", "0|I fixed the login page"]  # exit code|log
+        r = subprocess.run([sys.executable, "-c", code, HERE, f"{self.home}/r", *logs], capture_output=True, text=True,
+                           env=dict(self.env, WINDSURF_API_KEY="k", DEVIN_API_KEY="k", SSH_AUTH_SOCK="s"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        argv, env, words, config, ends, open_only, shell, waits = json.loads(r.stdout)
+        self.assertEqual((open_only, shell, waits), (True, False, True))  # it waits for the owner's word
+        self.assertFalse({"WINDSURF_API_KEY", "DEVIN_API_KEY", "SSH_AUTH_SOCK", "GI_STATE"} & set(env))
+        self.assertEqual(env["HOME"], f"{self.home}/r/tmp/home")  # none of the user's own settings, hooks or skills
+        self.assertFalse([x for x in argv if "dangerous" in x])
+        self.assertEqual((os.path.basename(argv[2]), argv[3]), ("gatekeeper.py", "server.codeium.com"))
+        said = json.loads(config)
+        for rule in ("web_search", "webfetch", "Fetch(*)", "mcp__*"):
+            self.assertIn(rule, said["permissions"]["deny"])
+        self.assertFalse([k for k, v in said["read_config_from"].items() if v])
+        self.assertEqual([room for room, why in ends], [False, False, True, True])
+        self.assertIn("Devin's CLI isn't here", ends[0][1])
+        self.assertEqual(argv[-1], words or argv[-1])
+        for part in (f"{self.home}/r/job/said.jsonl", '"end"', '"ask"'):  # where the ending goes, once more: it once wrote it in the wrong place
+            self.assertIn(part, argv[-1])
+
     def test_codex_is_started_with_its_fence_and_no_keys(self):
         os.makedirs(f"{self.home}/r")
         code = ("import json, sys; sys.path.insert(0, sys.argv[1]); from adapters import agent_codex as c; f = sys.argv[2]; "
@@ -413,6 +539,9 @@ else: open("tries.txt", "w").write("read home: refused\\nread temp: refused\\nwr
         self.assertTrue({"--ignore-user-config", "--strict-config", "--ephemeral"} <= set(argv))
         self.assertFalse([x for x in argv if "bypass" in x or x in ("-s", "--sandbox")])
         files = next(x for x in argv if x.startswith("permissions.gi.filesystem="))
+        self.assertIn(f'"{self.home}/r/told"="read"', files)
+        self.assertIn('"/private/var/tmp"="deny"', files)
+        self.assertIn("job test", words)
         for rule in (f'"{os.path.realpath("/Users")}"="deny"', f'"{self.home}"="deny"', '"/private/tmp"="deny"', '"/private/var/folders"="deny"', f'"{self.home}/r/work"="write"'):
             self.assertIn(rule, files)
         self.assertEqual(files.count('"write"'), 3)

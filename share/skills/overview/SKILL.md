@@ -9,6 +9,9 @@ The person sees every session, question and result in one tab, Overview. `task-s
 name, it means the person you work for. The "front desk" is a session of theirs, if `~/.config/gi/settings.json` has `front_desk`; without that it is the person
 too. Either way you ask on cards and report as below: nothing goes to the desk by hand.
 
+Asked to talk another way ("talk like Plain")? `task-session personality NAME` (Plain, Warm, Dry, Short; no name shows them). Say that it counts from the
+front desk's next start.
+
 Does `~/.config/gi/settings.json` have `project_folders`? Then projects and plans go under the folders it lists, wherever this says `areas/` or `resources/`.
 
 ## Begin
@@ -18,7 +21,12 @@ Does `~/.config/gi/settings.json` have `project_folders`? Then projects and plan
 
 ## Ask
 
-When only the person can decide, ask on a card, one thing per card, then end your turn:
+**Started by a button in Overview? That press is the go.** Begin at once. Never end a turn in the chat with "shall I go ahead?": they aren't reading it.
+Finish what was asked (a plan is finished when its card is filed), and stop earlier only for a card.
+
+When only the person can decide, ask on a card, one thing per card, then end your turn. This also goes for what another skill or rule tells you to ask or
+confirm: before a push, a PR or a message, a `--yesno` card that holds the exact text or list. Its yes covers that and no more.
+Go on without asking where a sensible default will do, and say in the plan or report what you chose.
 
 - `task-session ask PROJECT "Which colour?" --choice "Blue (recommended)" --choice "Green" --looked "what you looked at, and what changes with the answer"`
 - `--yesno` for yes or no, `--todo` for something they must do or try, none of these for an answer in words.

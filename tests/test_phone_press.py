@@ -19,9 +19,10 @@ class Base(test_phone_topic.Base, test_say.Talk):
         for name in ("CLAUDECODE", "GI_PRIVATE", "HC_TERMINAL_ID"):
             os.environ.pop(name, None)
         self.opened, self.n = [], 0
-        tabs = mock.patch.object(ts.app, "new_tab", lambda name, folder, argv, focus=True: self.opened.append(argv) or "t9")
-        tabs.start()
-        self.addCleanup(tabs.stop)
+        for name in ("new_tab", "start_hidden"):
+            begins = mock.patch.object(ts.app, name, lambda name, folder, argv, focus=True: self.opened.append(argv) or "t9")
+            begins.start()
+            self.addCleanup(begins.stop)
         self.carry()
 
     def on_there(self):
@@ -162,18 +163,22 @@ class Presses(Base):
                 self.assertTrue(was(ts.topics_work()["shed"]))
                 self.carry()
 
-    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start opens no tab (test_start_to_desk)
+    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start begins no session (test_start_to_desk)
     def test_start_opens_one_session_and_only_one(self):
         self.assertIn("start", self.the_topic("Shed")["do"])
         self.assertIsNone(self.does_press("start"))
         self.assertEqual((self.minute(), len(self.opened)), (1, 1))
-        self.assertIsNone(self.does_press("start"))  # its session isn't in the record yet
-        self.minute()
-        self.assertEqual((len(self.opened), self.became()[-1]), (1, ("unused", "moved")))
-        self.begins(A, topic="shed")
-        self.carry()
-        self.assertNotIn("start", self.the_topic("Shed")["do"])
+        self.assertNotIn("start", self.the_topic("Shed")["do"])  # its line is in the record before it runs
         self.assertIsNotNone(self.does_press("start"))
+        self.minute()
+        self.assertEqual(len(self.opened), 1)
+
+    @mock.patch.object(ts, "ALONE", True)
+    def test_two_presses_that_were_on_their_way_at_once_open_one(self):
+        self.assertIsNone(self.does_press("start"))
+        self.assertIsNone(self.does_press("start"))
+        self.minute(), self.minute()
+        self.assertEqual((len(self.opened), self.became()), (1, [("taken", None)]))
 
     def test_with_a_front_desk_start_hands_the_topic_to_it_once(self):
         desk = []
@@ -369,7 +374,7 @@ class Refused(Base):
         self.minute()
         self.assertEqual((self.became(), ts.topics_work()["shed"]["blocked"]), ([("unused", "late")], None))
 
-    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start opens no tab (test_start_to_desk)
+    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start begins no session (test_start_to_desk)
     def test_only_overviews_minute_takes_one_in_never_a_session(self):
         self.assertIsNone(self.does_press("start"))
         for name in ("CLAUDECODE", "GI_PRIVATE", "CLAUDE_CODE_SESSION_ID"):
@@ -418,12 +423,12 @@ class Claims(Base):
 
 class Reviewed(Base):
     """What the review tried."""
-    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start opens no tab (test_start_to_desk)
+    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start begins no session (test_start_to_desk)
     def test_a_start_that_gave_no_answer_is_not_said_to_be_moved_and_opens_no_second(self):
         def slow(*_, **__):
             self.opened.append("slow")
             raise subprocess.TimeoutExpired(["herdr-app"], 60)
-        with mock.patch.object(ts.app, "new_tab", slow):
+        with mock.patch.object(ts.app, "start_hidden", slow):
             self.assertIsNone(self.does_press("start"))
             self.minute()
             self.assertEqual(self.became(), [("unused", "broke")])
@@ -432,11 +437,11 @@ class Reviewed(Base):
             self.minute()
         self.assertEqual(len(self.opened), 1)
 
-    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start opens no tab (test_start_to_desk)
+    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start begins no session (test_start_to_desk)
     def test_a_start_while_the_screen_is_away_says_it_went_wrong(self):
         def away(*_, **__):
             raise ts.Stop("herdr-app failed: not running")
-        with mock.patch.object(ts.app, "new_tab", away):
+        with mock.patch.object(ts.app, "start_hidden", away):
             self.assertIsNone(self.does_press("start"))
             self.minute()
         self.assertEqual(self.became(), [("unused", "failed")])

@@ -1695,7 +1695,7 @@ export default class NeedsMe extends View {
     else if (c.text) side.child(this.words("w-text", c.text, open).text_size(this.big(13)));
     if (c.has) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).text_color(t.muted).child(c.has));
     if (c.left) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).child(`Where you left off: ${c.left}`));
-    c.bullets.forEach((b, i) => side.child(this.words(`w-b${i}`, `• ${b}`, theirs ? null : open).text_size(this.big(12)).text_color(t.muted)));
+    c.bullets.forEach((b, i) => side.child(this.words(`w-b${i}`, `• ${b}`, theirs ? null : open).text_size(this.big(13))));
     if (c.plan) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.dim).child(`Plan: ${c.plan}`));
     if (c.record) side.child(this.plans.block(c));
     if (c.came) side.child(bubble(this, { key: `${c.pick}-came`, who: "Reply", when: c.came.when, text: c.came.text }));
@@ -1911,7 +1911,7 @@ export default class NeedsMe extends View {
         side.child(bubble(this, { key: m.id, mine, who: [mine ? "You" : m.who, m.kind].filter(Boolean).join(" · "), when: m.when, text: m.text ?? "" }));
       }
     }
-    if (c.looked) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(c.looked));
+    if (c.looked) side.child(div().w_full().min_w(0).text_size(this.big(13)).text_color(t.foreground).child(c.looked));
     return side;
   }
 

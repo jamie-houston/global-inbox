@@ -11,20 +11,21 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 MODEL = "gpt-5.6-luna"  # named, as the default in ~/.codex is refused on the free plan
 OPEN_ONLY = True
 SHELL = True
+ASKS_TESTS = True  # `job test`: `gi` runs them, its own fence stays as it is
 CANT_ENFORCE = "its helper agents can't be switched off; they have the same fence"
 KEEP = ("HOME", "USER", "LOGNAME", "LANG", "TERM", "SHELL", "CODEX_HOME")  # no keys
 OFF = ("plugins", "remote_plugin", "apps", "hooks", "memories", "goals", "shell_snapshot", "multi_agent", "browser_use", "browser_use_external",
        "computer_use", "in_app_browser", "image_generation", "skill_search", "skill_mcp_dependency_install", "tool_suggest")
-HIDDEN = ("/Users", "/tmp", "/var/folders", "/Volumes", "/opt/homebrew/etc", "/opt/homebrew/var", "/usr/local/etc", "/usr/local/var")
+HIDDEN = ("/Users", "/tmp", "/var/tmp", "/var/folders", "/Volumes", "/opt/homebrew/etc", "/opt/homebrew/var", "/usr/local/etc", "/usr/local/var")
 
 
 def start(run):
     folder = run["folder"]
-    for name in ("bin/core", "tmp", "codex"):
+    for name in ("bin/core", "tmp", "codex", "told"):
         os.makedirs(f"{folder}/{name}", exist_ok=True)
     for name in ("bin/job", "core/__init__.py", "core/job.py"):  # its own copy: the installed one is under the hidden home folder
         shutil.copy(f"{HERE}/../{name}", f"{folder}/bin/{name.removeprefix('bin/')}")
-    files = {":root": "read", **{os.path.realpath(p): "deny" for p in (*HIDDEN, os.path.expanduser("~"))}, f"{folder}/bin": "read",
+    files = {":root": "read", **{os.path.realpath(p): "deny" for p in (*HIDDEN, os.path.expanduser("~"))}, f"{folder}/bin": "read", f"{folder}/told": "read",
              **{f"{folder}/{n}": "write" for n in ("work", "job", "tmp")}}
     program = shutil.which("codex")
     if program:
@@ -43,7 +44,9 @@ def start(run):
     env = {k: os.environ[k] for k in KEEP if k in os.environ}
     env.update(PATH=f"{folder}/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin", TMPDIR=f"{folder}/tmp", PYTHONDONTWRITEBYTECODE="1")
     return argv, env, ("Run `job task` and do what it says. If this folder has an AGENTS.md or CLAUDE.md, read that first. "
-                       "git doesn't work here and isn't needed. Work alone: don't start other agents.")
+                       "git doesn't work here and isn't needed. Work alone: don't start other agents. "
+                       "Tests that need a server or a browser may not run in your folder: `job test tests/NAME` has files of tests/ run for you and prints what they "
+                       "said. Up to 10 times, 3 minutes each, so wait for it to end.")
 
 
 def ended(code, log):
