@@ -57,7 +57,6 @@ test("every open topic and every open session is there exactly once, and nothing
   const p = await tab();
   p.view.unfolded.set("queue:Planned", 100);
   p.view.unfolded.set("queue:Waiting", 100);
-  p.view.unfolded.set("queue:No plan yet", 100);
   p.view.views.prepare();
   const text = p.text();
   for (const title of OPEN) assert.equal(count(text, title) >= 1, true, title);
@@ -70,27 +69,27 @@ test("every open topic and every open session is there exactly once, and nothing
 
 test("the groups stand in their order, and the last three are folded to their number", async () => {
   const p = await tab(), text = p.text();
-  const order = ["Needs you", "Mend the gate", "In progress", "Paint the shed", "painter", "Sessions on no topic", "Planned", "Waiting", "No plan yet"].map((w) => at(text, w));
+  const order = ["Needs you", "Mend the gate", "With the desk", "Working now", "Paint the shed", "painter", "Sessions on no topic", "Planned", "Waiting"].map((w) => at(text, w));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  assert.ok(at(text, "Dig the pond") < at(text, "In progress"), "stopped is in Needs you");
+  assert.ok(at(text, "Dig the pond") < at(text, "Working now"), "stopped is with the desk, above what runs");
   for (const hidden of ["Cut the hedge", "Tile the roof", "Some bench"]) assert.ok(!text.includes(hidden), hidden);
   assert.ok(!sessionIds(p).includes("s-hedge"), "folded with its topic");
 });
 
 test("a session that starts to ask brings its topic under Needs you with the 5 s look", async () => {
   const p = await tab();
-  assert.ok(at(p.text(), "Paint the shed") > at(p.text(), "In progress"));
+  assert.ok(at(p.text(), "Paint the shed") > at(p.text(), "Working now"));
   globalThis.fake.terminals = LIVE.map((t) => (t.address === "a1" ? { ...t, status: "blocked" } : t.address === "a2" ? { ...t, status: "blocked" } : t));
   p.cx.sessions();
   await p.settle();
   const text = p.text();
-  assert.ok(at(text, "Paint the shed") < at(text, "In progress"));
-  assert.ok(at(text, "Cut the hedge") < at(text, "In progress"), "a folded one comes out of its fold");
+  assert.ok(at(text, "Paint the shed") < at(text, "Working now"));
+  assert.ok(at(text, "Cut the hedge") < at(text, "Working now"), "a folded one comes out of its fold");
   assert.ok(sessionIds(p).includes("s-hedge"));
   globalThis.fake.terminals = LIVE.map((t) => (t.address === "a5" ? { ...t, status: "blocked" } : t));
   p.cx.sessions();
   await p.settle();
-  assert.ok(at(p.text(), "wanderer") < at(p.text(), "In progress"), "one on no topic that waits too");
+  assert.ok(at(p.text(), "wanderer") < at(p.text(), "Working now"), "one on no topic that waits too");
 });
 
 test("live sessions are read for it also with the list of all sessions off, and not without it", async () => {
@@ -180,7 +179,7 @@ test("with 115 topics and 20 sessions the draw stays within what Herdr takes", a
   p.ids();
   assert.ok(performance.now() - started < 1000);
   assert.ok(p.view.placed.length < 250, `${p.view.placed.length}`);
-  assert.ok(p.text().includes("Planned · 23"));
+  assert.ok(p.text().includes("Planned · 46"), "with what has no plan yet");
 });
 
 test("the other views hold what they held: no session, and done topics as before", () => {

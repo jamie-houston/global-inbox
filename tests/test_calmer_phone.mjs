@@ -63,7 +63,7 @@ async function mac() {
   p.view.pick = null;
   return p;
 }
-const GROUP = /^([▸▾] .+ · \d+|(Needs you|Stopped|In progress|Planned|Waiting|No plan yet|Done|Doing|To do|Backlog|Due|Back on a date|After another topic|Without a date) · \d+$)/;
+const GROUP = /^([▸▾] .+ · \d+|(Needs you|With the desk|Working now|Planned|Waiting|No plan yet|Done|Doing|To do|Backlog|Due|Back on a date|After another topic|Without a date) · \d+$)/;
 const grouped = (text) => text.split("\n").filter((l) => GROUP.test(l));
 const sizes = (text) => text.split("\n").flatMap((l, i, all) => (/^(yes or no|pick one|in your words|to try|plan)\b.*\b(sec|min)( ·|$)/.test(l) ? [[all[i - 1], l.split(" · ")[0]]] : [])).sort();
 const KEYS = ["state:planned:proj", "state:blocked:proj", "state:idea:proj", "state:done:proj", "tasks:proj", "due:proj"];
@@ -132,7 +132,7 @@ test("with many tasks due on a project, a step and a family request stay in sigh
 
 test("from an older Mac, which says nothing of what is open or waited for, every state is open with its lines as they were", () => {
   const old = copy(made.phone);
-  for (const p of old.projects) { delete p.open; for (const t of p.topics) delete t.waiting; }
+  for (const p of old.projects) { delete p.open; for (const t of p.topics) { delete t.waiting; delete t.list; } }
   const nodes = phone(old).page("proj"), text = nodes.map((n) => n.textContent).join("\n");
   const mine = heads(nodes);
   for (const h of ["Planned · ", "Waiting · 5", "No plan yet · ", "Done · "]) assert.ok(mine.some((x) => x.startsWith(h)), h);
@@ -233,10 +233,10 @@ test("All projects: only a stopped topic is there, so it doesn't say that nothin
   const stopped = list.projects.flatMap((p) => p.topics).filter((t) => t.state === "stopped");
   assert.ok(stopped.length);
   const nothing = /Nothing (needs|waits)/i;
-  assert.match(page(list), /Stopped · /);
+  assert.match(page(list), /With the desk · /);
   assert.doesNotMatch(page(list), nothing);
   stopped.forEach((t) => { t.taking = true; });
-  assert.doesNotMatch(page(list), /Stopped · /);
+  assert.doesNotMatch(page(list), /With the desk · /);
   assert.match(page(list), nothing);
 });
 

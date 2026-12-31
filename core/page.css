@@ -110,7 +110,7 @@ button.row.fresh .t::before { content:"● "; color:var(--acc); }
 .pl .sub { display:block; margin-top:2px; color:var(--mid); }
 .pl.sel { background:#26324a; }
 .mark { flex:none; }
-.mark.needs { color:var(--yellow); } .mark.stopped { color:var(--red); } .mark.works, .mark.done { color:var(--green); } .mark.blocked { color:#e39a6b; } .mark.planned, .mark.idea { color:var(--dim); }
+.mark.needs { color:var(--red); } .mark.stopped { color:var(--yellow); } .mark.works, .mark.done { color:var(--green); } .mark.blocked { color:#e39a6b; } .mark.planned, .mark.idea { color:var(--dim); }
 .head { margin:4px 8px; }
 .head h3 { margin:6px 0 2px; font-size:18.5px; line-height:1.35; }
 #side h4, #left h4 { margin:16px 8px 4px; color:var(--dim); font-size:14px; }

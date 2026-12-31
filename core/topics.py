@@ -29,8 +29,11 @@ TAKES = 10 * 60  # seconds the front desk may need to take an answer: until then
 IDLE = 30 * 60  # seconds a session may sit with nothing asked before its topic counts as stopped
 KEPT = 7 * 86400  # a result nobody touches for this long is done
 ALIVE = ("works", "waits", "idle")  # a session's states that have a process; the others are ended and paused
-STANDS = {"needs": "Needs you", "stopped": "Stopped", "works": "In progress", "planned": "Planned", "blocked": "Waiting", "idea": "No plan yet",
-          "done": "Done"}  # where a topic stands, the most pressing first
+# a list's groups, the most pressing first, by the key a row has as `list`: the words of `GROUPS`. ("stopped" is the key saved views have for what is
+# with the desk.) "idea" is only a line's words
+STANDS = {"needs": "Needs you", "stopped": "With the desk", "works": "Working now", "planned": "Planned", "blocked": "Waiting", "idea": "No plan yet",
+          "done": "Done"}
+LISTED = {"you": "needs", "desk": "stopped", "runs": "works", "planned": "planned", "waits": "blocked", "done": "done"}  # `group` of a row -> its `list`
 OPEN = ("needs", "stopped", "works")  # what a page shows open; of every other state one line with its number, until it is pressed
 BUILDERS = ("impl", "task", "unattended", "hand", "deploy", "publish")  # whose "nothing is left" finishes a topic: who builds it or puts it live
 LOOKERS = ("review", "docs")  # beginning on a topic, they open nothing that was finished
@@ -643,7 +646,7 @@ def _stands(t, now, today_met):
 
 
 # whose turn an open session is, by why it is still there (`kept_for`); "desk" is the user's where no front desk can do it
-KEPT_TURN = {"It asked something and waits for the answer": "you", "Stopped at a question in its own window": "you", "At work": "runs", "Reopened to look": "waits",
+KEPT_TURN = {"It asked something and waits for the answer": "you", "Waits at a question in its own window": "you", "At work": "runs", "Reopened to look": "waits",
              "Reported with something left": "desk", "Finished, kept until it is live": "waits", "Finished, the desk closes it": "desk", "Finished, close it when you like": "done",
              "Kept while the topic waits": "waits", "No reason found": "waits", "Ended its turn without a report": "desk", "Idle, no report yet": "waits", "Yours, on no topic": "waits"}
 
@@ -661,7 +664,7 @@ def kept_for(t, e, now, desk=True):
     if any(c.get("by") == e["sid"] for c in t["cards"]):
         return "It asked something and waits for the answer"
     if e["state"] == "waits":
-        return "Stopped at a question in its own window"
+        return "Waits at a question in its own window"
     if e["state"] == "works":
         return "At work"
     if e["reopened"]:
@@ -932,7 +935,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         project(label)["topics"].append({
             "id": t["id"], "name": seen(t, t["name"], f"private-{t['id'][:6]}"), "title": seen(t, t["title"], "A private topic"), "about": seen({**t, "said_by": t["by"]}, t["about"], ""),
             "description": seen({**t, "private": t["private"] or t.get("hush"), "said_by": t.get("described")}, t["description"], ""),
-            "state": state, **({"quiet": True} if quiet else {}), **({"taking": True} if taking else {}), "line": one_line(why), "since": None if turn == "runs" and hushed_work else began_,
+            "state": state, "list": LISTED[group({"turn": turn, "state": state})], **({"quiet": True} if quiet else {}), **({"taking": True} if taking else {}), "line": one_line(why), "since": None if turn == "runs" and hushed_work else began_,
             "turn": turn, "act": act or one_line(why), **({"tell": quiet_sid} if quiet_sid else {}), "private": bool(t["private"]), "for": t["for"], "made": [x for x in t["tasks"] if x != t["for"]],
             "steps": [{"id": s["id"], "n": s["n"], "name": step_name(s, cover, numbers), "done": bool(s["done"])} for s in t["steps"]],
             "place": (t["order"] if t["order"] is not None else t["made"]),
@@ -1039,10 +1042,10 @@ def arrange(projects):
     gets its order from here, the phone's page too."""
     order = list(STANDS)
     for p in projects:
-        p["topics"].sort(key=lambda t: (order.index(t["state"]), t["place"]))
+        p["topics"].sort(key=lambda t: (order.index(t.get("list", t["state"])), t["place"]))
         first = p["topics"][0] if p["topics"] else None
         p["done"] = sum(t["state"] == "done" for t in p["topics"])
-        p["state"], p["first"] = ("needs", p["cards"][0]["text"]) if p["cards"] else (first["state"], first["title"]) if first else (None, "")
+        p["state"], p["first"] = ("needs", p["cards"][0]["text"]) if p["cards"] else (first.get("list", first["state"]), first["title"]) if first else (None, "")
     rank = lambda p: (p["project"] is None, order.index(p["state"]) if p["state"] else len(order), p["topics"][0]["place"] if p["topics"] and not p["cards"] else 0)
     return sorted((p for p in projects if p["topics"] or p["cards"] or p["sessions"] or p.get("quick")), key=rank)
 
@@ -1081,7 +1084,7 @@ def views(seen, boxes=(), less=(), ask=False):
         told = False
         for t in p["topics"]:
             if t["private"]:
-                out[t["id"]] = {"kind": "topic", "private": True, "state": t["state"], "place": t["place"]}
+                out[t["id"]] = {"kind": "topic", "private": True, "state": t["state"], **({"list": t["list"]} if "list" in t else {}), "place": t["place"]}
                 continue
             told = True
             live = [e for e in t["sessions"] if e["state"] in ALIVE]
@@ -1089,7 +1092,7 @@ def views(seen, boxes=(), less=(), ask=False):
             out[t["id"]] = {"kind": "topic", "project": p["project"], **{k: t[k] for k in ("title", "state", "since", "place")}, "line": line,
                             "steps": [{k: s[k] for k in ("n", "name", "done", "work") if k in s} for s in t["steps"]], "cards": ids(t["cards"]),
                             "do": buttons.pressable({**t, "project": p["project"]}, less) if "page" in t else [], "sessions": [session(e) for e in [*live, *[e for e in t["sessions"] if e["state"] not in ALIVE][:EARLIER]]],
-                            **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("ended", "signed", "came_out", "waiting", "time", "quiet", "taking") if k in t},
+                            **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("list", "ended", "signed", "came_out", "waiting", "time", "quiet", "taking") if k in t},
                             **({"items": [{"ref": i["ref"]} for i in t["items"] if not i.get("private")]} if t.get("items") else {}),
                             "decided": [{k: v for k, v in d.items() if k != "private"} for d in t.get("decided", ()) if not d["private"]],
                             **({"page": paged(t["page"]), "buttons": buttons.for_phone(buttons.of("topic", {**t, "project": p["project"]}), less)} if "page" in t else {}), **({"wait": "took" if t["wait"].get("took") else True} if t.get("wait") else {})}

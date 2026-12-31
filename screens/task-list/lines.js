@@ -125,8 +125,8 @@ const dayWords = (date, today) => { const n = Math.round((Date.parse(date) - Dat
 export function lineOf(t, view, now, today) {
   const dates = [t.due && dayWords(t.due, today), t.deadline && `deadline ${dayWords(t.deadline, today)}`], ago = t.at ? lib.ago(t.at, now) : "";
   const time = t.time && view.group === "queue" ? rules.timeWords(t.time, t.status, now) : null, grouped = ["status", "queue", "work"].includes(view.group);
-  const side = time?.side ? [!grouped && rules.STATUS[t.status], time.side] : t.what === "task" ? [...dates, t.place && placeWords(t.place), t.minutes && `${t.minutes} min`, t.asleep && "put off"]
-    : t.what === "topic" || t.what === "project" ? [!grouped && rules.STATUS[t.status], ago] : t.what === "message" || t.what === "result" ? [ago] : [t.size || KIND[t.what], ago];
+  const side = time?.side ? [!grouped && rules.statusWord(t.what, t.status), time.side] : t.what === "task" ? [...dates, t.place && placeWords(t.place), t.minutes && `${t.minutes} min`, t.asleep && "put off"]
+    : t.what === "topic" || t.what === "project" ? [!grouped && rules.statusWord(t.what, t.status), ago] : t.what === "message" || t.what === "result" ? [ago] : [t.size || KIND[t.what], ago];
   if (t.out) side.splice(1, 1, t.status === "signed" ? `OK ${lib.dayWords(Date.parse(t.at))}` : lib.dayWords(Date.parse(t.at)));
   return { id: t.id, mark: MARK[t.what], title: one(t.title), sub: t.out ? one(t.out, 300) : one(view.show === "last" ? t.last || NOTHING : time?.sub || t.line()), ...(time?.long && view.show !== "last" && { long: true }), ...(t.out && view.group === "queue" && { flat: true }), on: view.group === "project" || t.what === "project" ? "" : t.projectName || lib.areaLabel(t.area),
     ...(t.see && { see: `See it: ${one(t.see)}` }), ...(t.kept && { kept: t.kept }), side: rules.lineWords(side.filter(Boolean).join(" · "), t), late: [t.due, t.deadline].some((d) => d && d < today) && t.status !== "done" };
@@ -181,5 +181,5 @@ export function instead(view, data, { now = Date.now(), today = lib.localToday(n
 }
 
 /** An opened line's words above its text. */
-export const about = (t, now, today) => [KIND[t.what], t.projectName || lib.areaLabel(t.area), t.what === "task" || t.what === "topic" || t.what === "project" ? rules.STATUS[t.status] : "",
+export const about = (t, now, today) => [KIND[t.what], t.projectName || lib.areaLabel(t.area), t.what === "task" || t.what === "topic" || t.what === "project" ? rules.statusWord(t.what, t.status) : "",
   t.due && `due ${dayWords(t.due, today)}`, t.deadline && `deadline ${dayWords(t.deadline, today)}`, t.at && lib.ago(t.at, now)].filter(Boolean).join(" · ");

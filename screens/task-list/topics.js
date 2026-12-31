@@ -420,7 +420,7 @@ export class Topics {
     const column = () => (view.narrow ? v_flex().id("left").flex_1().min_w(0) : v_flex().id("left").w("33%").min_w(280).max_w(480).flex_none()).h_full().min_h(0).child(list);
     const jobs = this.opened === lib.JOBS, picked = jobs || this.opened?.startsWith("card:") ? undefined : this.key(side);
     const n = lib.counts(view.data, view.whose).needs;
-    list.child(this.row("project-all", picked === null, "", "All projects", n ? "What needs you" : "Nothing needs you", "", (cx) => this.show(null, cx, null, true), 0, n));
+    list.child(this.row("project-all", picked === null, "", "All projects", n || lib.stalled(view.data.glance, (p) => view.shows(p)).some((x) => x.list === "needs") ? "What needs you" : "Nothing needs you", "", (cx) => this.show(null, cx, null, true), 0, n));
     if (!this.data) {
       list.child(div().px(10).py(4).text_size(12).text_color(this.error ? t.blocked : t.dim).child(this.error ? `Can't read the projects: ${lib.plain(this.error, false)}` : "Loading…"));
       return column();
@@ -602,15 +602,15 @@ export class Topics {
     for (const x of view.views.outside()) box.child(view.entry(x)); // what needs the user while a view is being shaped
   }
 
-  /** The topics that stopped, of every project, each with the way to open its session again. */
-  stoppedTopics(box, stopped) {
-    if (!stopped.length) return;
-    this.head(box, `Stopped · ${stopped.length}`);
-    for (const x of stopped) {
+  /** Topics of every project that no card here says, under `name`, each with the way to open its session again. */
+  stalledTopics(box, name, dot, stalled) {
+    if (!stalled.length) return;
+    this.head(box, `${name} · ${stalled.length}`);
+    for (const x of stalled) {
       const on = this.view.there?.topic === x.name, key = x.project ?? "", title = x.title || x.name;
       // a bigger card has the server's buttons on it, that one among them
-      const big = this.view.asCards && this.topicCard(x.name, key, { dot: "red", title, line: x.line, side: x.project ?? "", on });
-      box.child(big || this.row(`topic-${x.name}`, on, "red", title, x.line, x.project ?? "", (cx) => this.show(x.name, cx, key)));
+      const big = this.view.asCards && this.topicCard(x.name, key, { dot, title, line: x.line, side: x.project ?? "", on });
+      box.child(big || this.row(`topic-${x.name}`, on, dot, title, x.line, x.project ?? "", (cx) => this.show(x.name, cx, key)));
       const back = !big && x.sessions.find((e) => e.button === "Reopen session" && e.args);
       if (back) this.openSessions(box, { live: [{ id: back.id, name: back.name, on: false, state: "ended", button: back.button, args: back.args }] });
     }
@@ -624,10 +624,12 @@ export class Topics {
     this.unlisted(box, [...ids.filter((i) => i !== lead), ...idsOf(tasks)]);
     const rest = (list) => list.filter((x) => !lead || x.row?.id !== lead);
     this.nobody(box);
-    const stopped = lib.projectsShown(this.data, (p) => view.shows(p)).flatMap((p) => p.topics.filter((x) => x.state === "stopped" && !x.taking).map((x) => ({ ...x, project: p.project })));
+    const stopped = lib.stalled(this.data, (p) => view.shows(p));
+    const mine = stopped.filter((x) => x.list === "needs"), desk = stopped.filter((x) => x.list !== "needs"); // whose turn it is, as `stands` said
     if (!groups.length && !stopped.length) box.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("needs", view.whoseWords)));
     for (const x of rest(groups)) box.child(view.entry(x));
-    this.stoppedTopics(box, stopped);
+    this.stalledTopics(box, "Needs you", "red", mine);
+    this.stalledTopics(box, "With the desk", "yellow", desk);
     for (const x of rest(tasks)) box.child(view.entry(x));
     const inMail = view.mail.needsLine();
     if (inMail) box.child(inMail);

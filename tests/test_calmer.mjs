@@ -37,7 +37,7 @@ test("a project's page: open what needs you, stopped and in progress; the rest o
   const every = topics.projects[0].topics.filter((t) => t.name !== "held").concat(WAITING).map((t) => t.name);
   assert.deepEqual(p.names(), ["broken-one", "worker-repairs"], "folded, only these are drawn as topics");
   const text = p.text(), at = (w) => { const n = text.search(w); assert.ok(n >= 0, String(w)); return n; };
-  const order = [/^Needs you · 3$/m, /^Stopped · 1$/m, /^In progress · 1$/m, /^▸ Planned · 2, next: next one$/m, /^▸ Waiting · 5, first back Dec 28 · 1 without a date$/m, /^▸ No plan yet · 1$/m, /^▸ Tasks · \d+, \d+ to do · \d+ in the backlog$/m, /^▸ Done · 1$/m].map(at);
+  const order = [/^Needs you · 3$/m, /^With the desk · 1$/m, /^Working now · 1$/m, /^▸ Planned · 2, next: next one$/m, /^▸ Waiting · 5, first back Dec 28 · 1 without a date$/m, /^▸ No plan yet · 1$/m, /^▸ Tasks · \d+, \d+ to do · \d+ in the backlog$/m, /^▸ Done · 1$/m].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   openAll(p);
   assert.deepEqual(p.names().sort(), every.filter((n) => n !== "paint").sort());
@@ -182,8 +182,8 @@ test("All projects: a stopped topic stands under what needs the user, with Reope
   const p = await tab(world({ items: [ask(1)] }));
   p.view.sized(400, p.cx); p.view.pick = null; p.click("project-all"); await p.settle();
   const text = p.text();
-  assert.match(text, /^Stopped · 1$/m);
-  assert.ok(text.indexOf("Question 1?") < text.indexOf("Stopped · 1"), "after what is asked");
+  assert.match(text, /^With the desk · 1$/m);
+  assert.ok(text.indexOf("Question 1?") < text.indexOf("With the desk · 1"), "after what is asked");
   assert.deepEqual(p.names(), ["broken-one"]);
   const before = globalThis.fake.ran.length;
   p.click("live-s-broken"); await p.settle();
@@ -197,13 +197,13 @@ test("All projects: a topic whose answer the front desk is about to take isn't c
   now["projects-at-a-glance"].projects.flatMap((p) => p.topics).filter((t) => t.state === "stopped").forEach((t) => { t.taking = true; });
   const p = await tab(now);
   p.view.sized(400, p.cx); p.view.pick = null; p.click("project-all"); await p.settle();
-  assert.doesNotMatch(p.text(), /Stopped/);
+  assert.doesNotMatch(p.text(), /With the desk ·/);
 });
 
-test("a project's page: what is in progress with nothing running has a group of its own", async () => {
+test("a project's page: what is worked on with nothing running stands under whose turn it is", async () => {
   const works = (name, more) => ({ ...wait(name, null), state: "works", line: "x", ...more });
-  const p = await page({ more: [works("done-its-part", { quiet: true })] }), text = p.text();
-  assert.match(text, /^In progress · 1$/m);
-  assert.match(text, /^Open, not running · 1$/m);
-  assert.deepEqual(p.names(), ["broken-one", "worker-repairs", "done-its-part"]);
+  const p = await page({ more: [works("done-its-part", { quiet: true, list: "stopped" })] }), text = p.text();
+  assert.match(text, /^With the desk · 2$/m);
+  assert.doesNotMatch(text, /Open, not running/);
+  assert.deepEqual(p.names(), ["broken-one", "done-its-part", "worker-repairs"]);
 });

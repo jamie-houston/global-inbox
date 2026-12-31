@@ -120,7 +120,7 @@ test("newest first by time, what has none last; groups by state and date in thei
   assert.deepEqual(rules.arrange({ ...view, order: "old" }, list, TODAY)[0].things.map((x) => x.id), ["old", "new", "none"]);
   const dated = [t({ due: null }), t({ due: "2026-12-30" }), t({ due: "2026-12-19" }), t({ due: TODAY })];
   assert.deepEqual(rules.arrange(rules.tidy({ what: "task", group: "date" }), dated, TODAY).map((g) => g.name), ["Late", "Today", "Later", "No date"]);
-  assert.deepEqual(rules.arrange(rules.tidy({ what: "topic", group: "status" }), [t({ what: "topic", status: "done" }), t({ what: "topic", status: "needs" })], TODAY).map((g) => g.name), ["Needs me", "Done"]);
+  assert.deepEqual(rules.arrange(rules.tidy({ what: "topic", group: "status" }), [t({ what: "topic", status: "done" }), t({ what: "topic", status: "needs" })], TODAY).map((g) => g.name), ["Needs you", "Done"]);
 });
 
 test("fifty lines a page; the pages together are the whole list, once, and a group's name keeps its whole number", () => {

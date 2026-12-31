@@ -403,7 +403,7 @@ export function search(data, q, { plan = () => null, open = new Map(), kind = ""
     ["Your answers", [...(topics?.answers ?? [])].reverse().filter((a) => has(a, q, () => [a.text, a.about, a.title, projectName(a.project)], turn))
       .map((a) => row(`a:${a.id}`, "grey", a.about ? `${clip(oneLine(a.about), 120)} → ${a.text}` : a.text, () => [a.title || projectName(a.project), a.at && ago(a.at, now)]))],
     ["Topics", (topics?.projects ?? []).flatMap((p) => p.topics.filter((t) => has(t, q, () => [t.title, t.name, t.about, t.line, ...t.steps.map((s) => s.name), ...(t.page?.talk ?? []).flatMap((x) => [x.text, x.reply]), ...(t.came ?? []).map((m) => m.text), ...(t.said ?? []).map((m) => m.text)], turn))
-      .map((t) => row(`p:${t.name}`, STAND_DOT[t.state], t.title, () => [p.project ?? NONE, topics.stands[t.state]])))],
+      .map((t) => row(`p:${t.name}`, STAND_DOT[t.list ?? t.state], t.title, () => [p.project ?? NONE, topics.stands[t.list ?? t.state]])))],
     ["Tasks", tasks],
     ["Questions", found(false)],
     ["Plans", found(true)],
@@ -1324,17 +1324,22 @@ function messageCard(data, pick, now) {
 // --- Projects. `data` is `task-session projects-at-a-glance --json`: {projects, loose, stands, tasks_as_of}. It says where
 // every topic stands, puts them in order and says how a session can be gone to; here it is only laid out. ---
 
-const STAND_DOT = { needs: "red", stopped: "red", works: "green", blocked: "yellow", planned: "ring", idea: "ring", done: "ring", signed: "ring" };
+// by a topic's `list`: red only for the user, green only for what runs, yellow for what is with the desk
+const STAND_DOT = { needs: "red", stopped: "yellow", works: "green", blocked: "grey", planned: "ring", idea: "ring", done: "ring", signed: "ring" };
 const NONE = "No project";
-const QUIET = "Open, not running";
 const SESSION_WORDS = { works: "working", waits: "waits for you", idle: "idle", paused: "paused", ended: "ended" };
 const doneOf = (p) => `${p.done} of ${p.topics.length} done`;
 const stepsOf = (t) => (t.steps.length && t.state !== "done" ? `${t.steps.filter((s) => s.done).length} of ${t.steps.length} steps` : "");
 /** A topic's row on its project's page: under its name what it says of its time, else its own line; on the right the day, then its steps. */
 function timedRow(t, state) {
   const time = globalThis.viewRules.timeWords(t.time, state, Date.now());
-  return { line: state === "done" ? "" : time.sub || t.line, side: [time.side, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), ...(time.long && { long: true }) };
+  return { line: state === "done" ? "" : deskWords(t) || time.sub || t.line, side: [time.side, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), ...(time.long && { long: true }) };
 }
+/** Of a topic that is with the desk, what the desk is to do; "" of any other. */
+export const deskWords = (t) => (t.list === "stopped" && t.act ? cap(t.act) : "");
+/** The topics whose sessions stopped and that no session is taking, of the projects shown: each is the user's or the desk's (`list`). */
+export const stalled = (glance, shows) => projectsShown(glance, shows).flatMap((p) => p.topics.filter((x) => x.state === "stopped" && !x.taking)
+  .map((x) => ({ ...x, line: deskWords(x) || x.line, project: p.project })));
 /** A project's key, "" for the topics without one. */
 const keyOf = (p) => p.project ?? "";
 export const projectsShown = (data, shows = () => true) => (data?.projects ?? []).filter((p) => shows(p.project));
@@ -1499,14 +1504,12 @@ export function projectView(data, key, shows = () => true) {
   const p = projectsShown(data, shows).find((x) => keyOf(x) === key);
   if (!p) return null;
   const open = data.open ?? Object.keys(data.stands);
-  // in progress with nothing running is a group of its own, after what runs
-  const of = (group) => p.topics.filter((t) => (t.state === "works" && t.quiet ? "quiet" : t.state) === group);
-  const names = Object.entries(data.stands).flatMap(([state, word]) => (state === "works" ? [[state, word], ["quiet", QUIET]] : [[state, word]]));
+  const of = (group) => p.topics.filter((t) => globalThis.viewRules.listed(t) === group);
   // the rows are made when they are drawn: most groups are folded, and one can have a hundred topics
-  const groups = names.map(([state, word]) => ({
-    state, name: word, n: of(state).length, open: open.includes(state === "quiet" ? "works" : state), tail: stateTail(state, of(state)), waits: state === "blocked" ? () => waitRows(p.topics) : null,
+  const groups = Object.entries(data.stands).map(([state, word]) => ({
+    state, name: word, n: of(state).length, open: open.includes(state), tail: stateTail(state, of(state)), waits: state === "blocked" ? () => waitRows(p.topics) : null,
     made: null,
-    get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, ...timedRow(t, t.state), dot: STAND_DOT[t.state], nr: state === "planned" && p.queue ? n + 1 : 0,
+    get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, ...timedRow(t, t.state), dot: STAND_DOT[state], nr: state === "planned" && p.queue ? n + 1 : 0,
       live: sessionRows(t.sessions, []).live.map((e) => ({ ...e, state: SESSION_WORDS[t.sessions.find((x) => x.id === e.id).state] })) }))); },
   })).filter((g) => g.n);
   return { key: keyOf(p), name: p.project ?? NONE, count: p.topics.length ? doneOf(p) : "", cards: p.cards, sessions: sessionRows(p.sessions, []),
@@ -1596,7 +1599,7 @@ export const PAGE_SHOWN = 10; // answers, or things that came out: the newest, a
 export function newsList(data, shows = () => true, open = null, page = null) {
   return projectsShown(data, shows).flatMap((p) => [...(p.new && (open || keyOf(p) !== page) ? [{ name: null, title: p.project, project: "What you asked there", key: keyOf(p), n: p.new, at: p.new_at ?? "", dot: "ring" }] : []),
     ...p.topics.filter((t) => t.page?.new && t.name !== open)
-      .map((t) => ({ name: t.name, title: t.title, project: p.project ?? NONE, key: keyOf(p), n: t.page.new, at: t.page.new_at ?? "", dot: STAND_DOT[t.state] }))])
+      .map((t) => ({ name: t.name, title: t.title, project: p.project ?? NONE, key: keyOf(p), n: t.page.new, at: t.page.new_at ?? "", dot: STAND_DOT[t.list ?? t.state] }))])
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || 0);
 }
 
@@ -1734,7 +1737,7 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const onStep = new Set(t.sessions.filter((e) => e.state === "works" || e.state === "waits").map((e) => e.step));
   const steps = t.steps.map((s) => {
     const here = !s.done && (onStep.has(s.n) || (t.state === "stopped" && s === next) || (t.state === "works" && !onStep.size && s === next));
-    return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (t.state === "stopped" ? "stopped here" : "now") : s.done ? "" : s.work ?? "" };
+    return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (t.state === "stopped" ? "here" : "now") : s.done ? "" : s.work ?? "" };
   });
   const allDone = t.steps.length > 0 && !next;
   const strip = []; // never an empty box: where it stands is always the first line
@@ -1775,7 +1778,7 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   // an answer nobody has taken: it was given at or after the time the thing has stood with the desk (or the user) since, and stays in sight
   const held = ["desk", "you"].includes(t.turn) && t.since ? answers.filter((a) => Date.parse(a.at) / 1000 >= Math.floor(t.since)) : [];
   return { held, top, holds, ahead, finished, reported: page.came.filter((x) => x.kind === "step").map((x) => x.text), time: t.time?.counted ? `${t.time.left}. ${t.time.counted}` : "",
-    name: t.name, title: t.title, project: t.project ?? NONE, key: t.project ?? "", about: t.about, description: t.description ?? "", talk, state: over.status === "signed" ? `${data.stands[t.state]}, signed off ${dayWords(t.signed * 1000)}` : data.stands[t.state], dot: STAND_DOT[t.state], line: over.out ?? t.line, see: over.see ? `See it: ${over.see}` : "", over: !!over.out,
+    name: t.name, title: t.title, project: t.project ?? NONE, key: t.project ?? "", about: t.about, description: t.description ?? "", talk, state: over.status === "signed" ? `${data.stands.done}, signed off ${dayWords(t.signed * 1000)}` : data.stands[globalThis.viewRules.listed(t)], dot: STAND_DOT[globalThis.viewRules.listed(t)], line: over.out ?? t.line, see: over.see ? `See it: ${over.see}` : "", over: !!over.out,
     strip, news, asked: asks.indexOf(true), looked: since ? when(since) : "", count: stepsOf(t), cards: t.cards, steps, tasks: (t.tasks ?? []).filter(Boolean), decided: globalThis.viewRules.decidedOf(t).map((x) => ({ ...x, when: when(x.at) })), answers: cut("answers", answers), came: cut("came", came),
     sessions: sessionRows(t.sessions, t.steps), close: t.close ?? null, show: runs(t.buttons?.show), more: runs(t.buttons?.more), say: t.buttons?.say ?? "" };
 }

@@ -6275,7 +6275,7 @@ def topic_facts(t, data, repo):
     """(the paths of a topic's notes, its facts in words) for a run that only reads. `data`: a `glance` with all covered that it may not read."""
     row = next(x for p in data["projects"] for x in p["topics"] if x["id"] == t["id"])
     notes = [p for p in map(plan_path, dict.fromkeys([*t["notes"], *filter(None, t["plans"])])) if p]
-    return notes, record_topics.brief(row, record_topics.STANDS[row["state"]], notes, repo, Owner, on_topics.lines(t["items"], "session"))
+    return notes, record_topics.brief(row, record_topics.STANDS[row["list"]], notes, repo, Owner, on_topics.lines(t["items"], "session"))
 
 
 def answer_one(name, say, log):
@@ -6305,7 +6305,7 @@ def answer_one(name, say, log):
         facts = box_facts(project, own, repo, [folder, *extra])
     else:  # a quick question: the project and its open topics
         notes = []
-        open_ = [f"  - {x['title']}: {record_topics.STANDS[x['state']]}" for p in data["projects"] if p["project"] == project
+        open_ = [f"  - {x['title']}: {record_topics.STANDS[x['list']]}" for p in data["projects"] if p["project"] == project
                  for x in p["topics"] if x["state"] != "done" and not x["private"]]
         facts = "\n".join([f"A quick question on the project {project}, on no topic.", *(["Its open topics:", *open_] if open_ else []),
                             *([f"Its code: {repo}"] if repo else [])])
@@ -8480,14 +8480,15 @@ def add_waits(projects, data):
             if t.get("wait"):
                 took = t["wait"].get("took")
                 words = f"{t['title']}: your change to the plan isn't read yet" if took else t["title"]
+                yours = t["turn"] == "you"  # a change the desk is to read is listed as what waits for a reply, and isn't counted
                 waits = (t.get("page") or {}).get("waits")  # the card says what for: its title alone read as nothing at all
                 data["items"].append({"id": f"w:{t['id']}", "kind": "waits", "title": t["title"], "text": words, "short": record_cards.gist(words), "project": None, "under": p["project"],
-                                      "needs": True, "waits_for_reply": False, "topic": t["name"], "note": t["wait"]["note"], "at": t["wait"]["at"],
+                                      "needs": yours, "waits_for_reply": not yours, "topic": t["name"], "note": t["wait"]["note"], "at": t["wait"]["at"],
                                       "actions": ["took"] if took else ["plan"] if t["wait"]["note"] and p["project"] else [], **({"took": took} if took else {}),
                                       **({"summary": [f"Waits for: {waits}"]} if waits and not took else {})})
                 data["items"][-1]["buttons"] = buttons.of("card", data["items"][-1], ALONE)
                 if took:  # the others' button is the topic's own, and once is enough
-                    t["cards"] = [*t["cards"], {"id": f"w:{t['id']}", "kind": "waits", "text": words, "needs": True, "waits_for_reply": False}]
+                    t["cards"] = [*t["cards"], {"id": f"w:{t['id']}", "kind": "waits", "text": words, "needs": yours, "waits_for_reply": not yours}]
 
 
 def said_anywhere(projects):
@@ -8575,7 +8576,7 @@ def glance_text(name=None):
     out = [f"{p['project']}: {p['done']} of {len(p['topics'])} done", *([] if p["queue"] or ALONE else [INDEX_COUNTS])]
     out += [f"NEEDS YOU\n  {c['text']}  (on no topic: {c['id']})" for c in p["cards"]]
     for state, head in record_topics.STANDS.items():
-        mine = [t for t in p["topics"] if t["state"] == state]
+        mine = [t for t in p["topics"] if t["list"] == state]
         if mine and state == "done":
             out.append(f"{len(mine)} done: {', '.join(t['title'] for t in mine)}")
             continue

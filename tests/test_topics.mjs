@@ -80,7 +80,7 @@ test("the number on Projects is the cards in Needs me and the sum over the left 
 test("the picked project: by where its topics stand; none of its own, none shown", () => {
   const v = lib.projectView(topics, "bandroom");
   assert.equal(v.name, "bandroom");
-  assert.deepEqual(v.groups.map((g) => [g.name, g.rows.map((r) => r.name)]), [["Needs you", ["paint"]], ["Stopped", ["broken-one"]], ["In progress", ["worker-repairs"]],
+  assert.deepEqual(v.groups.map((g) => [g.name, g.rows.map((r) => r.name)]), [["Needs you", ["paint"]], ["With the desk", ["broken-one"]], ["Working now", ["worker-repairs"]],
     ["Planned", ["next-one", "wordy"]], ["Waiting", ["held"]], ["No plan yet", ["bare"]]]);
   assert.deepEqual(v.groups.map((g) => [g.open, g.tail]), [[true, ""], [true, ""], [true, ""], [false, "next: next one"], [false, "first back Dec 30"], [false, ""]]);
   assert.deepEqual([v.done.rows.map((r) => r.name), v.groups[3].rows.map((r) => r.nr), v.groups[3].rows[0].side], [["shipped"], [1, 2], "1 of 2 steps"]);

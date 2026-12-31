@@ -20,7 +20,7 @@ const WHY_THERE = {
 };
 const notUsed = (p) => `Not used: ${p.do === "order" && p.why === "moved" ? "the order had changed by then. Look again" : p.do === "box-on" && p.why === "moved" ? "that task isn't open any more" : (p.do in PRESSED ? WHY_THERE : WHY)[p.why] ?? p.why}.`;
 const SORTS = ["Newest first", "Oldest first", "By project"];
-const STANDS = { needs: "Needs you", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
+const STANDS = { needs: "Needs you", stopped: "With the desk", works: "Working now", planned: "Planned", blocked: "Waiting", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
 const SESSION = { works: "works", waits: "waits for you", idle: "is idle", ended: "ended", paused: "paused" };
 const wide = matchMedia("(min-width: 700px)"); // a wide screen: the lists at the left, what was picked at the right
 const open = new Set(), drafts = {}, marks = {}, picks = {}, plans = {}, sort = { fin: 0, msgs: 0 }, drawn = {}, tops = [];
@@ -1553,14 +1553,14 @@ function topicLine(t, n, wait) {
   const time = wait ? null : viewRules.timeWords(t.time, t.state, Date.now());
   const sub = wait ? [...wait.words, ...its].join(" · ") : time.sub || (t.state === "idea" ? t.line || STANDS.idea : lineOf(t));
   const side = wait ? wait.day : [time.side, ...its].filter(Boolean).join(" · ");
-  return fixed(`topic:${t.id}`, [t.title, sub, side, t.state, n, time?.long], () => {
-    const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${t.state}`);
+  return fixed(`topic:${t.id}`, [t.title, sub, side, viewRules.listed(t), n, time?.long], () => {
+    const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${viewRules.listed(t)}`);
     return put(button(undefined, () => level(proj, t.id), "row"), mark,
       put(el("span", t.title, "t"), sub ? el("span", sub, time?.long ? "sub long" : "sub") : null), el("span", side, "s"));
   });
 }
 
-/** A line's page: what needs the person and the topics that stopped or are in progress; then a line each for the other states and the tasks; then the
+/** A line's page: what needs the person and the topics that are with the desk or worked on now; then a line each for the other states and the tasks; then the
  *  sessions on no topic. Which states are open comes with the projects (`OPEN` in core/topics.py); from an older Mac it doesn't, and all are. */
 function projectView(l) {
   const key = lineKey(l), p = projects().find((x) => !l.area && (x.project ?? "") === key) ?? { topics: [], cards: [], sessions: [], queue: false, done: 0 };
@@ -1576,8 +1576,7 @@ function projectView(l) {
   else if (!l.area) out.push(...talkLines(l.project));
   else out.push(...thingFoot("area", l.area));
   const opened = projects().find((x) => x.open)?.open ?? Object.keys(STANDS);
-  // in progress with nothing running is a group of its own, after what runs
-  const of = (group) => p.topics.filter((t) => (t.state === "works" && t.quiet ? "quiet" : t.state) === group);
+  const of = (group) => p.topics.filter((t) => viewRules.listed(t) === group);
   const asks = lineCards(l), there = new Set(asks.map((c) => c.id));
   const bare = of("needs").filter((t) => !t.cards.some((id) => there.has(id))); // one whose question stands here isn't said twice: the opened question has the way to it
   const mine = tasks().filter((t) => (l.project !== null ? t.under === l.project : !t.under && t.area === l.area)), due = mine.filter((t) => t.needs);
@@ -1592,13 +1591,12 @@ function projectView(l) {
     const list = of(state), nr = (i) => (state === "planned" && p.queue ? i + 1 : 0);
     const inside = () => (state === "blocked" ? viewRules.waitGroups(list).flatMap((g) => [...(g.name ? [sect(`wait:${g.name}`, `${g.name} · ${g.rows.length}`, 0)] : []), ...g.rows.map((r) => topicLine(r.topic, 0, r.topic.waiting && r))])
       : list.map((t, i) => topicLine(t, nr(i))));
-    const name = state === "quiet" ? "Open, not running" : STANDS[state];
-    if (state !== "quiet" && !opened.includes(state)) return foldLine(`state:${state}:${key}`, name, list.length, viewRules.stateTail(state, list), inside);
+    const name = STANDS[state];
+    if (!opened.includes(state)) return foldLine(`state:${state}:${key}`, name, list.length, viewRules.stateTail(state, list), inside);
     return list.length ? [sect(state, `${name} · ${list.length}`, 0), ...inside()] : [];
   };
   const others = Object.keys(STANDS).filter((s) => s !== "needs" && s !== "done"), rest = mine.filter((t) => !t.needs);
-  others.splice(others.indexOf("works") + 1, 0, "quiet");
-  out.push(...others.filter((s) => opened.includes(s) || s === "quiet").flatMap(group), ...others.filter((s) => !opened.includes(s) && s !== "quiet").flatMap(group),
+  out.push(...others.filter((s) => opened.includes(s)).flatMap(group), ...others.filter((s) => !opened.includes(s)).flatMap(group),
     ...taskFold(`tasks:${key}`, "Tasks", rest.filter((t) => t.state !== "backlog"), rest.filter((t) => t.state === "backlog"), (t) => taskItem(t)), ...group("done"));
   if (nothing) out.push(empty("Nothing open"));
   if (p.sessions.length) out.push(sect("loose-sessions", "Sessions on no topic", 0),
@@ -2058,8 +2056,8 @@ function topicView(t) {
   const talk = (page?.talk ?? []).map((x) => ({ ...x, fresh: viewRules.unread(x, since) }));
   const count = [...answers, ...came, ...talk].filter((x) => x.fresh).length + (page?.asked ?? []).filter(fresh).length;
   const side = stepsDone(t);
-  const head = fixed(`head:${t.id}`, [t.title, t.state, lineOf(t), side, t.description, t.about, t.came_out, t.signed && when(doneOf(t).at), strip, t.wait, t.do], () => put(el("div", undefined, "head"), el("h3", t.title),
-    put(el("p"), el("b", STANDS[t.state], `mark ${t.state}`), lineOf(t) && lineOf(t) !== STANDS[t.state] ? `. ${lineOf(t)}` : ""),
+  const head = fixed(`head:${t.id}`, [t.title, t.state, t.list, lineOf(t), side, t.description, t.about, t.came_out, t.signed && when(doneOf(t).at), strip, t.wait, t.do], () => put(el("div", undefined, "head"), el("h3", t.title),
+    put(el("p"), el("b", STANDS[viewRules.listed(t)], `mark ${viewRules.listed(t)}`), lineOf(t) && lineOf(t) !== STANDS[viewRules.listed(t)] ? `. ${lineOf(t)}` : ""),
     doneOf(t).see ? linked(el("p", undefined, "fact"), `See it: ${doneOf(t).see}`) : null, doneOf(t).status === "signed" ? el("p", `Signed off ${when(doneOf(t).at)}`, "st") : null,
     t.description || t.about ? el("p", t.description || t.about, t.description ? "" : "st") : null,
     ...strip.map((x) => el("p", x, "fact")), t.wait && !t.do?.includes("show-plan") ? el("p", `Read this one ${ON_MAC}.`, "fact") : null));
@@ -2182,8 +2180,8 @@ function results(q) {
   const topicsFound = projects().flatMap((p) => p.topics.filter((t) => !t.private && hit(t.title, t.line)).map((t) => ({ p, t })));
   const groups = [
     ["Projects", lines().filter((l) => hit(l.name)), (l) => projectLine(l)],
-    ["Topics", topicsFound, ({ p, t }) => fixed(`found:${t.id}`, [t.title, named(p), t.state], () => put(button(undefined, () => level(p.project ?? "", t.id), "row"),
-      el("span", "●", `mark ${t.state}`), put(el("span", t.title, "t"), el("span", `${named(p)} · ${STANDS[t.state]}`, "sub"))))],
+    ["Topics", topicsFound, ({ p, t }) => fixed(`found:${t.id}`, [t.title, named(p), viewRules.listed(t)], () => put(button(undefined, () => level(p.project ?? "", t.id), "row"),
+      el("span", "●", `mark ${viewRules.listed(t)}`), put(el("span", t.title, "t"), el("span", `${named(p)} · ${STANDS[viewRules.listed(t)]}`, "sub"))))],
     ["Tasks", tasks().filter((t) => hit(t.title, lineName(t))), (t) => taskItem(t, false)],
     ["Questions", seen.filter((c) => c.kind !== "plan" && is(c)), (c) => item(c, "card")], ["Plans", seen.filter((c) => c.kind === "plan" && is(c)), (c) => item(c, "card")],
     ["Finished", data.fin.filter((f) => !f.private && hit(f.title, f.text, f.left, f.project)), (f) => item(f, "fin")],
