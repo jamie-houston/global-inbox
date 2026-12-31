@@ -219,11 +219,13 @@ test("a topic's page has its issues and pull requests as links: https ones, as t
   assert.ok(!flat(none.of(`draw = () => {}; topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`)).some((n) => n.textContent === "Issues and pull requests"));
 });
 
-test("an opened plan says which one it is: its key, with its project, and its date", () => {
+test("an opened plan says which one it is: its key, with its project, and when it was asked", () => {
   const plan = { id: "garden:plan-7", rec: true, kind: "plan", private: false, project: "garden", title: "Plan 7", text: "Plan 7 is ready", summary: ["A shed."], plan: null, at: "2030-03-04T12:00:00Z", thread: [] };
   const it = phone({ ...copy(made.phone), cards: [plan] });
   it.page(it.of("all")); // stubs the draw
-  assert.match(flat(it.of("opened('garden:plan-7')").all()).map((n) => n.textContent).join("\n"), /garden:plan-7 · Mar 4/);
+  const said = flat(it.of("opened('garden:plan-7')").all()).map((n) => n.textContent).join("\n");
+  assert.match(said, /garden:plan-7/);
+  assert.match(said, /Mar 4, \d{1,2}:00 [AP]M/);
 });
 
 test("All projects: only a stopped topic is there, so it doesn't say that nothing waits; one whose answer is about to be taken isn't there", () => {
