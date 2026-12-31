@@ -303,9 +303,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     onMessages.quick[0].reply = "A newer reply on the result";
     await js("load()");
     await until("document.getElementById('list').innerText.includes('A newer reply on the result')");
-    await type("fin:f1", "Which colour?");
-    await press("Ask");
-    await until("document.querySelector('[data-k=\"fin:f1\"]').value === ''");
+    assert.doesNotMatch(await js("document.getElementById('list').innerText"), /^Ask$/m); // its own box has Send feedback; what was asked there before still shows
     await js("level(null, null, { id: 'jobs', type: 'jobs' })");
     await sleep(600);
     await press("● Sort new mail");
@@ -317,7 +315,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await press("Ask");
     await until("document.querySelector('[data-k=\"on:job:Sort new mail\"]').value === ''");
     assert.match(await onPage(), /You: How often\?/);
-    assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["f1", "ask", "Which colour?"], ["box1", "box-on", "job Sort new mail | How often?"]]);
+    assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["box1", "box-on", "job Sort new mail | How often?"]]);
     const area = await js("thingFoot('area', 'home').map((x) => x.make().innerText).join(' ')");
     assert.match(area, /Asked on the area/);
     assert.doesNotMatch(area, /Asked on the job/);
