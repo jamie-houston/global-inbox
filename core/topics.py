@@ -911,6 +911,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
     for t in topics.values():
         state, why, line, turn, act, began_, quiet_sid = stands(t, now, today_met, desk, desk_up)
         card_off = state == "blocked" and why.get("card_off")
+        idle_ = state == "stopped" and isinstance(why, dict) and "since" in why  # how long it sits idle is on its line
         if state == "blocked":
             other = by_id.get(why.get("on"))
             step = next((s for s in other["steps"] if s["id"] == why.get("step")), None) if other else None
@@ -928,6 +929,8 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         by_sid = {e["sid"]: e for e in t["sessions"]}
         working = sorted((e for e in t["sessions"] if e["state"] == "works" and not e["reopened"]), key=lambda e: (e.get("step") == on, since(e)), reverse=True)
         hushed_work = bool(working) and cover(working[0], "x") != "x"
+        shut = lambda x: cover(x, "x") != "x"
+        alone = began_ and not idle_ and (any(shut(e) and began_ in (e["in_state"], e.get("last"), since(e)) for e in t["sessions"]) or any(shut(m) and began_ == m.get("at") for m in (*t["cards"], *t["reports"], *filter(None, [t["blocked"]]))))
         quiet = state == "works" and not working and why not in (ROOM_LOOKS, OWED)  # open, and nothing runs
         taking = state == "stopped" and not t["private"] and now - t["untaken"] < TAKES  # the front desk takes no private answer
         walked.append({"id": t["id"], "project": label, "state": state, "place": t["order"] if t["order"] is not None else t["made"],
@@ -938,7 +941,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         project(label)["topics"].append({
             "id": t["id"], "name": seen(t, t["name"], f"private-{t['id'][:6]}"), "title": seen(t, t["title"], "A private topic"), "about": seen({**t, "said_by": t["by"]}, t["about"], ""),
             "description": seen({**t, "private": t["private"] or t.get("hush"), "said_by": t.get("described")}, t["description"], ""),
-            "state": state, "list": LISTED[group({"turn": turn, "state": state})], **({"quiet": True} if quiet else {}), **({"taking": True} if taking else {}), "line": one_line(why), "since": None if turn == "runs" and hushed_work else began_,
+            "state": state, "list": LISTED[group({"turn": turn, "state": state})], **({"quiet": True} if quiet else {}), **({"taking": True} if taking else {}), "line": one_line(why), "since": None if turn == "runs" and hushed_work else began_, **({"since_shut": True} if alone else {}),  # a private thing's moment: the Mac's alone
             "turn": turn, "act": act or one_line(why), **({"tell": quiet_sid} if quiet_sid else {}), "private": bool(t["private"]), "for": t["for"], "made": [x for x in t["tasks"] if x != t["for"]],
             "steps": [{"id": s["id"], "n": s["n"], "name": step_name(s, cover, numbers), "done": bool(s["done"])} for s in t["steps"]],
             "place": (t["order"] if t["order"] is not None else t["made"]),
@@ -1092,7 +1095,7 @@ def views(seen, boxes=(), less=(), ask=False):
             told = True
             live = [e for e in t["sessions"] if e["state"] in ALIVE]
             line = re.sub(r" for [^,]+,", ",", t["line"], count=1) if "sat idle for " in t["line"] else t["line"]  # how long it has sat is counted where it is shown, or this changes by the minute
-            out[t["id"]] = {"kind": "topic", "project": p["project"], **{k: t[k] for k in ("title", "state", "since", "place")}, "line": line,
+            out[t["id"]] = {"kind": "topic", "project": p["project"], **{k: t[k] for k in ("title", "state", "place")}, "since": None if t.get("since_shut") else t["since"], "line": line,
                             "steps": [{k: s[k] for k in ("n", "name", "done", "work") if k in s} for s in t["steps"]], "cards": ids(t["cards"]),
                             "do": buttons.pressable({**t, "project": p["project"]}, less) if "page" in t else [], "sessions": [session(e) for e in [*live, *[e for e in t["sessions"] if e["state"] not in ALIVE][:EARLIER]]],
                             **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("list", "turn", "act", "ended", "signed", "came_out", "waiting", "time", "quiet", "taking") if k in t},

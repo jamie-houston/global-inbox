@@ -99,6 +99,44 @@ class Same(Base):
         self.carry()
         self.assertEqual(feed.plan([hub.Copy(self.there, "here")], t["notes"][0]["id"]), "# What to buy\n\nTwelve boards.")
 
+    def test_when_a_private_thing_came_stays_on_the_mac(self):
+        """An ordinary topic says on the phone whose turn it is, and not since when, if that moment is a private session's or a private question's."""
+        def private_question():
+            self.begins(A, topic="shed")
+            self.be(A)
+            real, ts.why_private = ts.why_private, lambda *a: "it read a private note"
+            ts.ask("proj", "Red or blue?", slug="colour", topic="shed")
+            ts.why_private = real
+            os.environ.pop("CLAUDE_CODE_SESSION_ID")
+
+        def private_session(state):
+            self.titled(B, "Wombat letter")
+            self.begins(B, topic="shed", pid=2, guard=False)
+            self.status[2] = state
+            self.speaks(B, "user", "go")
+
+        def reported():
+            private_session("done")
+            self.be(B)
+            ts.report("Okapi", result="Okapi result", left="Okapi left")
+            os.environ.pop("CLAUDE_CODE_SESSION_ID")
+
+        def ended():
+            private_session("working")
+            self.later(600)
+            self.closed(2)
+
+        for what, turn in ((private_question, "you"), (lambda: private_session("blocked"), "you"), (reported, "desk"), (ended, "desk")):
+            self.tearDown()
+            self.doCleanups()
+            self.setUp()
+            what()
+            self.later(60)
+            mac, there = self.mac(), self.shown()
+            with self.subTest(act=mac["act"]):
+                self.assertEqual((there["turn"], there["since"]), (turn, None))
+                self.assertTrue(mac["since"])
+
     def test_a_plan_that_waits_without_a_card_says_only_that_it_does(self):
         self.note_says("# Plan\n\nAsk Robin first.\n\n## Chunk 1: The box\n", "71-gift")
         ts.topic_blocked("shed", "Robin has to agree", needs_me="71-gift")
