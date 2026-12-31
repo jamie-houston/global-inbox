@@ -97,6 +97,7 @@ Undo changes code, never data. If the tool itself is broken, two scripts work wi
 
 ## More
 
+- [design-rules.md](design-rules.md): what a change has to keep true, and why
 - [install.md](install.md): numbers, undo, the check, the nightly timers, Hermes
 - [testing.md](testing.md): the lock, the practice server, shapes
 - [sessions.md](sessions.md): `task-session`, the front desk, the hooks
