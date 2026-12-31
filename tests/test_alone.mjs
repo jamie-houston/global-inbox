@@ -88,8 +88,9 @@ test("with a notes folder: a card is asked, seen and answered, and a topic made 
   p.click("box-new");
   await p.settle();
   assert.match((await h.run("task-session", ["topics"])).stdout, /Trim/);
-  p.click("fold-state:idea:paint");
+  p.click("fold-state:planned:paint");
   p.click("topic-trim");
+  p.click("fold-about");
   assert.match(p.text(), /the window frames/);
   assert.doesNotMatch(p.text(), ELSEWHERE);
   assert.deepEqual([p.out, h.calls().filter((c) => !/^(hc|herdr-app) /.test(c))], [[], []]);

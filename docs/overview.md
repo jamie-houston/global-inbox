@@ -34,7 +34,7 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 **Red** needs you, or stopped. **Green** is being worked on, or came out. **Yellow** waits for something else.
 
-- **Stopped:** below what needs you stand the topics where work stopped: a session ended without a report or sits idle with nothing asked, or nobody took your answer. **Reopen session**, where it stands, goes back into that session.
+- **With the desk:** below what needs you stand the topics the front desk has to do something for: a session ended without a report or sits idle with nothing asked, or nobody took your answer. You have to do nothing. With no front desk, or after a day, such a topic stands under **Needs you**. **Reopen session**, where it stands, goes back into that session.
 - **Answers nobody took,** on top: what you answered and no session has read. Press one to see its card.
 - **N with news** and **Next new**, on top at the right: the topics with something you haven't seen.
 - **Put off**, folded further down: what you put off. **Bring it back** takes it up again.
@@ -64,7 +64,7 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 ![Every open session in one list, those that wait first](pictures/overview-sessions.png)
 
-**Topics and sessions in one list?** Ask for the view **Work** (`gi view Work what=work`), then press its button. Every open topic is there once, with its sessions under it, and so is every session on no topic. **Needs you** comes first (a session that asks brings its topic there by itself), then what is **In progress**, then **Sessions on no topic**. **Planned**, **Waiting** and **No plan yet** are folded: press one to open it. Done isn't in it. Filter narrows it by project or area; a session on no project has no area, and a line says how many that leaves out. It is on the Mac only.
+**Topics and sessions in one list?** Ask for the view **Work** (`gi view Work what=work`), then press its button. Every open topic is there once, with its sessions under it, and so is every session on no topic. **Needs you** comes first (a session that asks brings its topic there by itself), then what is **With the desk**, then what is **Working now**, then **Sessions on no topic**. **Planned** and **Waiting** are folded: press one to open it. Done isn't in it. Filter narrows it by project or area; a session on no project has no area, and a line says how many that leaves out. It is on the Mac only.
 
 ![Topics and their sessions in one list, what needs you first](pictures/overview-work.png)
 
@@ -125,7 +125,7 @@ Press a project at the left.
 - **The box on top:** type a question and press **Ask**, or a name and press **New topic**. With a server, **More** there also has **Add as a task**. What you asked stands under the box as a talk, with its reply: press it to read it all. **Make it a topic** there goes on with it.
 - **The view buttons:** those of All projects that can show one project. Press one, and press it again for everything.
 - **Needs you:** only this project's questions and plans.
-- **Below that:** its topics. A topic is one thing being worked on. What stopped or is in progress is open; **Planned**, **Waiting**, **No plan yet** and **Done** are a line each: press one to open it.
+- **Below that:** its topics. A topic is one thing being worked on. What is with the desk or worked on now is open; **Planned**, **Waiting** and **Done** are a line each: press one to open it.
 - **Go to session** opens the Claude tab that works on it.
 - **Decisions,** beside the project's name: what is decided on it and still counts. See [below](#a-projects-decisions).
 
@@ -149,12 +149,18 @@ If a line was changed or taken away while you typed, nothing is written and your
 
 Press a topic. From the top:
 
-1. **Where it stands,** what is next, and what it waits for. Something came since you last looked? It says how much is **new since you looked**: press it to go there.
-2. **Steps and tasks,** beside **Your answers**. Changed your mind? Press **Change my answer**. Tasks that are yours to do stand under **For you to do**, and answers you haven't seen under **Your answers, new since you looked**.
-3. **What you decided on:** the plan you approved, word for word as it was then. Press it to read it.
-4. **What came out:** what the sessions reported. New things are marked.
-5. **Talks:** what was asked about it. Type in the box under them to ask something; the reply comes there.
-6. **Who worked on it:** the sessions.
+1. **Whose turn it is,** in one strip, and the one next thing. **Needs you** is for you; **With the desk**, **Working now** and **Waiting** ask nothing of you. The page of a task, a session, a message and a result begins with the same strip.
+2. **What is asked of you,** if anything. Something came since you last looked? It says how much is **new since you looked**: press it to go there.
+3. **Next:** the steps that are still to do. Tasks that are yours to do stand there under **For you to do**.
+4. **Done:** the newest three things that came out.
+5. **What you wrote:** your answer, as long as nobody has taken it. Changed your mind? Press **Change my answer**.
+6. The rest is folded, each with its number, and with how much of it is new. Press one to open it; it stays as you leave it:
+   - **What you decided on:** the plan you approved, word for word as it was then.
+   - **Your answers,** each with **Change my answer**.
+   - **What came out, in full:** all that the sessions reported.
+   - **What it is, notes and issues.**
+   - **Who worked on it:** the sessions.
+   - **Talks:** what was asked about it. Type in the box under it to ask something; the reply comes there.
 7. **Start,** at the bottom, hands the next step to the front desk, which runs it in the background. With no plan yet it says **Make a plan**. Without a front
    desk the press is the go: a session begins at once, without a tab, and asks on cards. **Go to session** shows it.
 

@@ -15,10 +15,32 @@
   const WHATS = [["", "everything to do"], ["project", "projects"], ["topic", "topics"], ["asks", "questions, plans, to try"], ["plan", "plans"], ["question", "questions"],
     ["try", "things to try"], ["task", "tasks"], ["message", "messages"], ["result", "results"], ["work", "topics and sessions"]];
   // the groups of "work", in order: [name, the states in it, folded]. What is on no topic and doesn't wait is a group of its own
-  const LOOSE = 2, WORK = [["Needs you", ["needs", "stopped"]], ["In progress", ["works"]], ["Sessions on no topic", []], ["Planned", ["planned"], true], ["Waiting", ["blocked"], true], ["No plan yet", ["idea"], true]];
+  // a topic's `status` is its `list` from core/topics.py: "stopped" is what is with the desk
+  const LOOSE = 3, WORK = [["Needs you", ["needs"]], ["With the desk", ["stopped"]], ["Working now", ["works"]], ["Sessions on no topic", []], ["Planned", ["planned", "idea"], true], ["Waiting", ["blocked"], true]];
   const workGroup = (t) => { if (t.what === "session") return t.status === "needs" ? 0 : LOOSE; const n = WORK.findIndex(([, has]) => has.includes(t.status)); return n < 0 ? 1 : n; };
   // in the order the left side of Projects has them (`core/one_view.py`)
-  const STATUS = { needs: "Needs me", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", tasks: "Only tasks", nothing: "Nothing open", done: "Done", signed: "Signed off" };
+  const STATUS = { needs: "Needs me", stopped: "With the desk", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", tasks: "Only tasks", nothing: "Nothing open", done: "Done", signed: "Signed off" };
+  // whose turn a thing is (`turn` in core/topics.py), in the words of every page and list, and in the lists' order
+  const TURNS = { you: "Needs you", desk: "With the desk", runs: "Working now", planned: "Planned", waits: "Waiting", done: "Done" };
+  const LISTED = { needs: TURNS.you, stopped: TURNS.desk, works: TURNS.runs, planned: TURNS.planned, blocked: TURNS.waits, done: TURNS.done };
+  /** Where a thing stands, in its kind's words: a topic and a project say whose turn it is. */
+  const statusWord = (what, status) => ((what === "topic" || what === "project") && LISTED[status]) || STATUS[status] || "";
+  const listed = (t) => t.list ?? t.state; // from an older Mac a topic has no `list`
+  /** All projects has the cards. A topic that is the user's or the desk's and that no card and no line there says stands in it by itself. */
+  const noCard = (t) => !t.taking && !t.wait && ["needs", "stopped"].includes(listed(t)) && (t.state !== "needs" || t.cards.every((c) => c.waits_for_reply));
+  const PAGE_ORDER = ["strip", "needs", "next", "done", "folded"]; // every page in Details
+  const DONE_SHOWN = 3; // of what is done, the newest; the rest is folded
+  /** The strip on top of a page, from what `stands` said of the thing ({turn, act, line, since}); null where that wasn't said. Nothing is worked out
+   *  here: {turn, head, sub}. `since`: how long, in words. */
+  function strip({ turn, list, act, line, out }, since = "") {
+    if (list === "planned") turn = list; // it waits for nothing but its turn to be built: the lists' word
+    if (!TURNS[turn]) return null;
+    if (turn === "waits") line = line?.replace(/^waits for /i, "for "); // the strip's own word says "Waiting"
+    const words = turn === "done" ? out || line : ["runs", "waits", "planned"].includes(turn) ? line || act : act || line;
+    const also = turn === "you" || turn === "desk" ? (line && line !== words ? line : "") : turn === "waits" && act && act !== words ? `for ${act}` : "";
+    const sub = [turn === "desk" && "You: nothing.", also, since && since !== "now" && (turn === "runs" ? `for ${since}` : `since ${since}`)].filter(Boolean).join(" · ");
+    return { turn, head: words ? `${TURNS[turn]}: ${words}` : TURNS[turn], sub };
+  }
   const HAS = { plan: ["needs"], question: ["needs"], try: ["needs"], task: ["needs", "works", "blocked", "planned", "idea", "done"],
     topic: ["needs", "stopped", "works", "blocked", "planned", "idea", "done", "signed"], project: Object.keys(STATUS).filter((s) => s !== "signed") };
   const STEPS = { plan: "Plan", build: "Build", review: "Review", release: "Release", check: "Check" };
@@ -29,7 +51,7 @@
   const NOT_DUE = ["done", "blocked", "idea"]; // a task that is done, waits or is in the backlog
   const GROUPS = { project: "by project", status: "by state", queue: "as a queue", date: "by due date", none: "no groups" };
   // the groups of a queue, in their order: the name, the states in it, and whether it is folded or numbered
-  const QUEUE = [["Needs you", ["needs"], "folded"], ["Stopped", ["stopped"]], ["In progress", ["works"]], ["Planned, in this order", ["planned"], "numbered"], ["Waiting", ["blocked", "idea"], "folded"], ["Done", ["done", "signed"], "folded"]];
+  const QUEUE = [["Needs you", ["needs"], "folded"], ["With the desk", ["stopped"]], ["Working now", ["works"]], ["Planned, in this order", ["planned", "idea"], "numbered"], ["Waiting", ["blocked"], "folded"], ["Done", ["done", "signed"], "folded"]];
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const ORDERS = { "": "the usual", new: "newest first", old: "oldest first", due: "by due date" };
   const DATES = ["Late", "Today", "Next 7 days", "Later", "No date"];
@@ -125,20 +147,20 @@
       const usual = t.what === "topic" || t.what === "project" ? states.indexOf(t.status) : t.what === "message" || t.what === "result" ? -time(t)
         : t.what === "task" ? (isDue(t, today) ? 3 : t.status === "idea" ? 5 : 4) : ASKS.indexOf(t.what);
       const by = view.order === "new" ? -time(t) : view.order === "old" ? time(t) || Infinity : view.order === "due" ? firstDate(t) || "9999" : 0;
-      const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(t.status)) : -1;
+      const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(t.status)) + (t.status === "idea" ? 0.5 : 0) : -1; // no plan yet: after the planned, whose numbers are Move's
       const part = view.group === "work" ? workGroup(t) : -1;
       key.set(t, part >= 0 ? [part, t.what === "session" ? states.length : usual, t.rank ?? 0] : step < 0 ? [by, usual, OVER.includes(t.status) ? -time(t) : 0] : [step, by, OVER.includes(t.status) ? -time(t) : t.rank ?? 0]);
     }
     const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // dates and numbers alike: localeCompare is slow in Herdr
     const sorted = [...things].sort((a, b) => { const x = key.get(a), y = key.get(b); return cmp(x[0], y[0]) || cmp(x[1], y[1]) || cmp(x[2], y[2]); });
-    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => STATUS[t.status] ?? "", date: (t) => dateGroup(t, today), queue: (t) => QUEUE.find(([, has]) => has.includes(t.status))?.[0] ?? "", work: (t) => WORK[workGroup(t)][0], none: () => "" }[view.group];
+    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => statusWord(t.what, t.status), date: (t) => dateGroup(t, today), queue: (t) => QUEUE.find(([, has]) => has.includes(t.status))?.[0] ?? "", work: (t) => WORK[workGroup(t)][0], none: () => "" }[view.group];
     const groups = new Map();
     for (const t of sorted) { const n = name(t); if (!groups.has(n)) groups.set(n, []); groups.get(n).push(t); }
     const out = [...groups].map(([n, list]) => {
       const how = view.group === "queue" ? QUEUE.find(([name]) => name === n)?.[2] : view.group === "work" && WORK.find(([name]) => name === n)?.[2] && "folded";
       return { name: n, things: list, ...(how && { [how]: true }) };
     });
-    const fixed = { status: Object.values(STATUS), date: DATES }[view.group];
+    const fixed = { status: Object.keys(STATUS).map((s) => statusWord(view.what, s)), date: DATES }[view.group];
     return fixed ? out.sort((a, b) => fixed.indexOf(a.name) - fixed.indexOf(b.name)) : out;
   }
 
@@ -222,14 +244,14 @@
   /** The topics that wait, in three groups: {date, after, open}. One that waits for another topic and for a date is there for the topic: it is
    *  over at the first of the two. `waiting`: as `glance` in core/topics.py gives it. */
   function waitsOf(topics) {
-    const all = topics.filter((t) => t.state === "blocked"), of = (t) => t.waiting ?? {};
+    const all = topics.filter((t) => listed(t) === "blocked"), of = (t) => t.waiting ?? {};
     return { date: all.filter((t) => !of(t).on && of(t).until).sort((a, b) => (of(a).until < of(b).until ? -1 : of(a).until > of(b).until ? 1 : 0)),
       after: all.filter((t) => of(t).on), open: all.filter((t) => !of(t).on && !of(t).until) };
   }
   const WAITS = [["date", "Back on a date"], ["after", "After another topic"], ["open", "Without a date"]];
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const dayOf = (date) => `${MONTHS[date.slice(5, 7) - 1]} ${+date.slice(8, 10)}`; // toLocaleDateString for each line is more than Herdr lets a draw take
-  const firstBack = (topics) => topics.filter((t) => t.state === "blocked").map((t) => t.waiting?.until).filter(Boolean).sort()[0];
+  const firstBack = (topics) => topics.filter((t) => listed(t) === "blocked").map((t) => t.waiting?.until).filter(Boolean).sort()[0];
   /** "first back <day> · 4 without a date", or "" if there is nothing to say. One that came without `waiting` (a private one on the phone) isn't counted as without. */
   function waitWords(topics) {
     const first = firstBack(topics), open = waitsOf(topics).open.filter((t) => t.waiting).length;
@@ -342,7 +364,7 @@
   const UNSAID = "Not said yet whether it is live"; // of one that is done, until the front desk wrote what came out
   /** A topic as a thing of its own once it is done: signed off or not, since when, and what came out. `t`: as `glance` in core/topics.py gives it. */
   function doneOf(t) {
-    if (t.state !== "done" || !("signed" in t)) return { status: t.state }; // without it: private on the phone, or from a Mac that is older than this
+    if (t.state !== "done" || !("signed" in t)) return { status: t.state === "idea" ? "idea" : listed(t) }; // "idea" stays a view's filter, listed with the planned. Without it: private on the phone, or from a Mac that is older than this
     const { text, see } = t.came_out ?? {};
     return { status: t.signed ? "signed" : "done", at: new Date((t.signed || t.ended) * 1000).toISOString(), out: text ?? UNSAID, see: see ?? "",
       raw_id: t.id, said: t.came_out ? Math.max(t.ended, t.came_out.at) : 0, hidden: !!t.private, kept: keptOf(t) };
@@ -424,7 +446,7 @@
     // a plan has one state and a question too: nothing to pick
     const alone = steps ? {} : { step: "" };
     if (statuses(view.what).length > 1) row("status", "State", [["any", { status: "", ...alone }], ...(!steps && may.step.includes("plan") ? [["Waiting for approval", { status: "needs", step: "plan" }]] : []),
-      ...statuses(view.what).map((s) => [STATUS[s], { status: s, ...alone }])]);
+      ...statuses(view.what).map((s) => [statusWord(view.what, s), { status: s, ...alone }])]);
     // of what isn't a topic only a plan has a step, and that is Plan
     if (steps && view.what !== "plan") row("step", "Step", may.step.filter((s) => !s || s === "plan" || s === view.step || kinds(view.what).includes("topic")).map((s) => [STEPS[s] ?? "any", { step: s }]));
     row("due", "Due", each("due", (v) => DUE[v] ?? "any time"));
@@ -600,5 +622,5 @@
     return out;
   }
 
-  globalThis.viewRules = { linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

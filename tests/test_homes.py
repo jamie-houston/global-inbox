@@ -32,6 +32,7 @@ FILES = {
     "at_home.json": "copy: `at-home.json` as `install mac` put it into a numbered copy",
     "commit.json": "copy: a numbered copy's own note of its commit, made from its tag (`note_commits`); what is left once the repo starts anew",
     "test_seconds.json": "copy: each test file's usual seconds, in the repo, for splitting a run over machines",
+    "desk-told.json": "home: what the front desk was told of an untaken answer or a stopped session, so none is told twice",
     # the Mac's record and what lies beside it
     "record.jsonl": "home: questions, answers, reports, messages, topics, tasks of `gi`",
     "private.jsonl": "home: the words of private cards and messages, which stay out of the record",

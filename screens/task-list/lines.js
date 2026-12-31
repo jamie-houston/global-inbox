@@ -41,7 +41,7 @@ export function thingsOf(data, now = Date.now(), kinds = Object.keys(KIND).filte
   const topics = [], topicOf = new Map();
   for (const p of data.glance?.projects ?? []) for (const t of p.topics) {
     const came = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply"), last = came[came.length - 1];
-    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }),
+    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : lib.deskWords(t) || t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }),
       text: () => [t.about, t.steps.length ? `Steps: ${t.steps.map((s) => `${s.done ? "✓" : "○"} ${s.name}`).join("  ")}` : "", rules.doneOf(t).out ?? (last ? `Last result: ${last.text}` : NOTHING), rules.doneOf(t).see && `See it: ${t.came_out.see}`].filter(Boolean).join("\n\n"), where: "its topic page in Overview", open: { name: t.name, key: p.project ?? "" } });
     topics.push(it); topicOf.set(t.name, it);
   }
@@ -125,8 +125,8 @@ const dayWords = (date, today) => { const n = Math.round((Date.parse(date) - Dat
 export function lineOf(t, view, now, today) {
   const dates = [t.due && dayWords(t.due, today), t.deadline && `deadline ${dayWords(t.deadline, today)}`], ago = t.at ? lib.ago(t.at, now) : "";
   const time = t.time && view.group === "queue" ? rules.timeWords(t.time, t.status, now) : null, grouped = ["status", "queue", "work"].includes(view.group);
-  const side = time?.side ? [!grouped && rules.STATUS[t.status], time.side] : t.what === "task" ? [...dates, t.place && placeWords(t.place), t.minutes && `${t.minutes} min`, t.asleep && "put off"]
-    : t.what === "topic" || t.what === "project" ? [!grouped && rules.STATUS[t.status], ago] : t.what === "message" || t.what === "result" ? [ago] : [t.size || KIND[t.what], ago];
+  const side = time?.side ? [!grouped && rules.statusWord(t.what, t.status), time.side] : t.what === "task" ? [...dates, t.place && placeWords(t.place), t.minutes && `${t.minutes} min`, t.asleep && "put off"]
+    : t.what === "topic" || t.what === "project" ? [!grouped && rules.statusWord(t.what, t.status), ago] : t.what === "message" || t.what === "result" ? [ago] : [t.size || KIND[t.what], ago];
   if (t.out) side.splice(1, 1, t.status === "signed" ? `OK ${lib.dayWords(Date.parse(t.at))}` : lib.dayWords(Date.parse(t.at)));
   return { id: t.id, mark: MARK[t.what], title: one(t.title), sub: t.out ? one(t.out, 300) : one(view.show === "last" ? t.last || NOTHING : time?.sub || t.line()), ...(time?.long && view.show !== "last" && { long: true }), ...(t.out && view.group === "queue" && { flat: true }), on: view.group === "project" || t.what === "project" ? "" : t.projectName || lib.areaLabel(t.area),
     ...(t.see && { see: `See it: ${one(t.see)}` }), ...(t.kept && { kept: t.kept }), side: rules.lineWords(side.filter(Boolean).join(" · "), t), late: [t.due, t.deadline].some((d) => d && d < today) && t.status !== "done" };
@@ -181,5 +181,5 @@ export function instead(view, data, { now = Date.now(), today = lib.localToday(n
 }
 
 /** An opened line's words above its text. */
-export const about = (t, now, today) => [KIND[t.what], t.projectName || lib.areaLabel(t.area), t.what === "task" || t.what === "topic" || t.what === "project" ? rules.STATUS[t.status] : "",
+export const about = (t, now, today) => [KIND[t.what], t.projectName || lib.areaLabel(t.area), t.what === "task" || t.what === "topic" || t.what === "project" ? rules.statusWord(t.what, t.status) : "",
   t.due && `due ${dayWords(t.due, today)}`, t.deadline && `deadline ${dayWords(t.deadline, today)}`, t.at && lib.ago(t.at, now)].filter(Boolean).join(" · ");

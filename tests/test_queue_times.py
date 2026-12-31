@@ -188,7 +188,9 @@ class Glance(unittest.TestCase):
 
     def test_a_topic_that_is_private_sends_no_word_number_or_moment(self):
         self.assertIn("at", self.sent()["time"])
-        self.assertEqual(set(self.sent(private=True, live=[("a", "impl", 25, {})])), {"kind", "private", "state", "place"})
+        got = self.sent(private=True, live=[("a", "impl", 25, {})])
+        self.assertEqual(set(got), {"kind", "private", "state", "list", "place"})
+        self.assertIn(got["list"], topics.LISTED.values())  # the group it stands in, as `state` one of a few fixed words
 
 
 class Phone(unittest.TestCase):
@@ -220,6 +222,11 @@ class ForTheScreen(unittest.TestCase):
         live = [row("r", state="works", live=[("impl", NOW - 10 * MIN)])]
         self.assertEqual(pace.times(live, COUNTED, NOW)["r"]["walk"], pace.times(live, COUNTED, NOW + 500)["r"]["walk"])
         self.assertEqual(pace.run(got["rows"], got["pace"], got["side"], NOW), pace.walk(rows, COUNTED, NOW))
+
+    def test_the_planned_keep_the_numbers_that_moving_gives_them(self):
+        one = lambda name, state, place: {"title": name, "state": state, "list": "planned", "place": place}
+        got = topics.arrange([{"project": "p", "cards": [], "sessions": [], "topics": [one("no plan", "idea", 1), one("b", "planned", 3), one("a", "planned", 2)]}])
+        self.assertEqual([t["title"] for t in got[0]["topics"]], ["a", "b", "no plan"])
 
     def test_no_speed_no_rows(self):
         self.assertIsNone(pace.moving([row("a")], {**COUNTED, "pace": 0}, NOW))

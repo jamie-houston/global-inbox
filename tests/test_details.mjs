@@ -2,7 +2,7 @@
 // goes out once, and a card opens where the setting says, whoever opens it.
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as lib from "../screens/task-list/lib.js";
 import { open, PAGE } from "./mail_harness.mjs";
@@ -230,6 +230,17 @@ test("a topic, and a task, are drawn there too, and Back goes to the tab it was 
   assert.ok(d.find("a-done"));
 });
 
+test("a fold in Details stays as it was left, also after a reload", async () => {
+  const p = await column(), d = await p.details();
+  d.view.topics.kept.add("paint/talks");
+  d.view.save();
+  const again = await p.details();
+  assert.ok(again.view.topics.kept.has("paint/talks"));
+  again.view.topics.kept.delete("paint/talks");
+  again.view.save();
+  assert.ok(!(await p.details()).view.topics.kept.has("paint/talks"));
+});
+
 test("a link in a chat opens in Details, and the column leaves it alone", async () => {
   const p = await column();
   globalThis.fake.files = { "/h/.config/gi/settings.json": JSON.stringify({ page: PAGE }) };
@@ -347,6 +358,11 @@ test("the panel is Overview's own files", () => {
   assert.equal(readFileSync(`${here}screens/view-details/base.js`, "utf8"), readFileSync(`${here}screens/task-list/main.js`, "utf8"));
 });
 
+test("every file the panel's files load is in the panel's own folder too: an installed copy has no other", () => {
+  const dir = new URL("../screens/view-details/", import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith(".js"));
+  for (const f of files) for (const [, name] of readFileSync(new URL(f, dir), "utf8").matchAll(/^\s*(?:import|export)\b[^"']*["']\.\/([^"']+)["']/gm)) assert.ok(existsSync(new URL(name, dir)), `${f} loads ${name}`);
+});
+
 test("Details has Overview's Refresh at the top, and it reads again", async () => {
   const p = await column();
   p.click(`row-${COLOUR}`);
@@ -368,6 +384,7 @@ test("a talk opened from a topic in Details has Back, to that topic", async () =
   paint.page.read = 1234.5;
   d.view.topics.data = data;
   const went = [], list = d.view.topics.scroll, real = list.scroll_to_item;
+  d.click("fold-talks"); // its line is in there
   d.text();
   list.scroll_to_item = (n) => went.push(n);
   d.view.topics.showTalk("s1", "bandroom", d.cx);

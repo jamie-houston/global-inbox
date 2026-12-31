@@ -791,7 +791,7 @@ class Started(test_topics.Home):
         self.assertNotIn("## Lanes in flight", shown)
         self.launched("search", "--step", "2")
         shown = self.until(lambda: run("projects-at-a-glance", "proj").stdout, lambda out: "on step 2" in out)
-        self.assertRegex(shown, r"IN PROGRESS\n  - Search +0 of 4 steps\n     Step 2: The list\n")
+        self.assertRegex(shown, r"WORKING NOW\n  - Search +0 of 4 steps\n     Step 2: The list\n")
         r = run("report", "Half of it", "--unfinished", CLAUDE_CODE_SESSION_ID=A)
         self.assertIn("Step 2 stays open", r.stdout, r.stderr)
         self.assertTrue(self.until(lambda: os.path.exists(f"{self.home}/argv"), bool))  # written once the hook is through
@@ -806,12 +806,13 @@ class Glance(Base):
         ts.topic_join("roof", "Fix it", "shed")
         self.begins(A)
         text = ts.glance_text("proj")
-        self.assertRegex(text, r"(?s)^proj: 0 of 1 done\n[^\n]*project's index[^\n]*\nIN PROGRESS\n  - Search +1 of 4 steps\n     Step 1: The box\n     .* works, on step 1 \(impl\)$")
+        self.assertRegex(text, r"(?s)^proj: 0 of 1 done\n[^\n]*project's index[^\n]*\nWORKING NOW\n  - Search +1 of 4 steps\n     Step 1: The box\n     .* works, on step 1 \(impl\)$")
         ts.ask("proj", "Red or blue?")
         self.assertRegex(ts.glance_text("proj"), r"NEEDS YOU\n  Red or blue\?  \(on no topic: ")
-        self.assertRegex(ts.glance_text(), r"^proj +0 of 1 done\n  Needs you: Red or blue\?\nshed +0 of 1 done\n  No plan yet: Roof$")
+        self.assertRegex(ts.glance_text(), r"^proj +0 of 1 done\n  Needs you: Red or blue\?\nshed +0 of 1 done\n  Planned: Roof$")  # the lists' word, also with no plan yet
+        self.assertRegex(ts.glance_text("shed"), r"PLANNED\n  - Roof\n     No plan yet$")
         self.assertRaises(ts.Stop, ts.glance_text, "nowhere")
-        self.assertRegex(ts.topic_text("search"), r"(?s)WHERE IT STANDS\n  In progress · Step 1: The box\n\nSTEPS\n  ✓ Plan\n  ○ Step 1: The box")
+        self.assertRegex(ts.topic_text("search"), r"(?s)WHERE IT STANDS\n  Working now · Step 1: The box\n\nSTEPS\n  ✓ Plan\n  ○ Step 1: The box")
 
     def test_a_project_is_found_by_its_label_note_or_folder_also_with_two_notes_in_the_folder(self):
         self.planned()

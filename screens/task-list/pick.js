@@ -47,7 +47,7 @@ export function sessions(view, groups) {
 /** How much in the open list is for the user and outside the pick. */
 function more(view, p) {
   if (view.word === "sessions") {
-    const mine = sessions(view, view.allSessions.groups).find((g) => g.rows[0].state === "waits")?.rows.length ?? 0;
+    const mine = sessions(view, view.allSessions.groups).find((g) => g.is === "you")?.rows.length ?? 0;
     return view.allSessions.waits - mine;
   }
   if (view.word === "messages") {

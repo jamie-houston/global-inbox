@@ -86,6 +86,7 @@ test("with details in the main pane a topic opens in Details and the search stay
   p.click("row-m:s:wood");
   await p.settle();
   assert.equal(globalThis.fake.shared["needs-me.open"].topic, "paint");
+  assert.equal(globalThis.fake.shared["needs-me.open"].unfold, "talks"); // so its reply is in sight there too
   assert.equal(p.view.sought, "ten boards");
   await p.search("zinc");
   p.click("row-m:s:quick");

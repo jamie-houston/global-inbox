@@ -2439,8 +2439,9 @@ def answers(where=None, ids=False):
     """What `route` prints of a project: its open cards, and the user's answers that nobody took. Without one: the answers that wait for the front desk."""
     if not where:
         found = for_the_desk()
-        if ids:
-            return "\n".join(q["card"]["id"] for q in found)
+        if ids:  # for the desk's hook: not what was typed to it already
+            told = desk_told()
+            return "\n".join(q["card"]["id"] for q in found if f"answer:{q['card']['id']}" not in told)
         return TAKE + "\n".join(answer_rows(found)) if found else "No answer is waiting."
     found = asking_project(where) or next((p for p in project_notes() if where in (p["label"], p["name"], os.path.basename(p["folder"]))), None)
     if not found:
@@ -6274,7 +6275,7 @@ def topic_facts(t, data, repo):
     """(the paths of a topic's notes, its facts in words) for a run that only reads. `data`: a `glance` with all covered that it may not read."""
     row = next(x for p in data["projects"] for x in p["topics"] if x["id"] == t["id"])
     notes = [p for p in map(plan_path, dict.fromkeys([*t["notes"], *filter(None, t["plans"])])) if p]
-    return notes, record_topics.brief(row, record_topics.STANDS[row["state"]], notes, repo, Owner, on_topics.lines(t["items"], "session"))
+    return notes, record_topics.brief(row, record_topics.STANDS[row["list"]], notes, repo, Owner, on_topics.lines(t["items"], "session"))
 
 
 def answer_one(name, say, log):
@@ -6304,7 +6305,7 @@ def answer_one(name, say, log):
         facts = box_facts(project, own, repo, [folder, *extra])
     else:  # a quick question: the project and its open topics
         notes = []
-        open_ = [f"  - {x['title']}: {record_topics.STANDS[x['state']]}" for p in data["projects"] if p["project"] == project
+        open_ = [f"  - {x['title']}: {record_topics.STANDS[x['list']]}" for p in data["projects"] if p["project"] == project
                  for x in p["topics"] if x["state"] != "done" and not x["private"]]
         facts = "\n".join([f"A quick question on the project {project}, on no topic.", *(["Its open topics:", *open_] if open_ else []),
                             *([f"Its code: {repo}"] if repo else [])])
@@ -7130,6 +7131,71 @@ def tell_looks():
             os.remove(path)
 
 
+ANSWER_WAITS = 10 * 60  # an answer nobody took for this long: the front desk is told
+
+
+def desk_told():
+    """{what the front desk was told of: when}, so nothing is told twice."""
+    try:
+        return json.loads(read(f"{STATE}/desk-told.json"))
+    except (OSError, ValueError):
+        return {}
+
+
+def hook_told():
+    """The answers' card ids a front desk's own hook has told it of. Also an older desk's: the hook of the new one says them at the end of its first turn."""
+    folder, out = os.environ.get("FRONT_DESK_STATE") or os.path.expanduser("~/.local/state/front-desk"), set()
+    for path in glob.glob(f"{folder}/*.json"):
+        try:
+            out.update(json.loads(read(path)).get("answers") or [])
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+    return out
+
+
+def waiting_for_desk(now):
+    """{key: a line} of what the front desk is to look at and wasn't told: an answer nobody has taken, a session that stopped without a report.
+    Nothing private, and nothing a day old: that is the user's turn by then, and the screens say so."""
+    told, heard, out, mine = desk_told(), hook_told(), {}, for_the_desk()
+    waits = {c.get("by") for c in all_cards().values() if not c["end"]} | {q["card"].get("by") for q in mine}  # its card says it already, on whatever topic
+    written = session_lines()
+    kept, log = topics_kept()[0], {m["id"]: m for m in said_log()}
+    for q in mine:
+        card, m = q["card"], log[q["card"]["said"]]
+        private = shut(card) or m.get("private") and not m.get("moved") and not m.get("mac") or (kept.get(m.get("topic")) or {}).get("private")
+        if not private and ANSWER_WAITS <= now - m["at"] < record_topics.DESK_DAY and card["id"] not in heard and f"answer:{card['id']}" not in told:
+            out[f"answer:{card['id']}"] = f"An answer has waited 10 minutes and no session has it: {q['key']}. `task-session answers` shows it."
+    for p in glance()["projects"]:
+        for t in p["topics"]:
+            sid = t.get("tell")
+            if sid and record_topics.IDLE <= now - t["since"] and f"session:{sid}" not in told and sid not in waits and not is_desk(sid) \
+                    and not ((labelled().get(sid) or {}).get("private") or (written.get(sid) or {}).get("private")):  # the line has no word of the session's
+                out[f"session:{sid}"] = f"“{t['title']}”: {t['line']}. `task-session topic {t['name']}` shows it."
+    return out
+
+
+def tell_desk_waiting():
+    """The minute's timer: `waiting_for_desk`, typed into the front desk in one message. What may have been typed counts as told."""
+    if not HAS_DESK:
+        return
+    now = time.time()
+    with lock_file("desk-told.lock") as held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        found = waiting_for_desk(now)
+        if not found or not awake_mac.fully():
+            return
+        h = state().get("handover") or {}
+        if h.get("to") and not h.get("took") and app.runs_claude(app.live_terminal(h["to"])):
+            return  # the new desk is told once it has taken over
+        told, unsure, path = desk_told(), [], f"{STATE}/desk-told.json"
+        write(path, json.dumps(told))  # where this can't be written, nothing is typed
+        if to_front_desk(None, " ".join(found.values()), unsure=unsure) or unsure:
+            write(path, json.dumps({**told, **dict.fromkeys(found, now)}))
+
+
 def looks_for_desk(sid):
     """What a new front desk reads as it takes over: what is due, which it is then not told again, and how many are ahead."""
     now = time.time()
@@ -7468,7 +7534,7 @@ def topic_done(words):
     waits = next((c for c in t["cards"] if c["kind"] not in ("task", "step")), None)
     if waits:
         raise Stop(f"a card of it is still open: “{waits['text'][:80]}”. Answer it first")
-    if t["word"] == "working":
+    if any(e["open"] and e["status"] == "working" for e in t["sessions"]):
         raise Stop("its session is still working, which would bring it straight back")
     topic_log("done", name)
     return f"done: {t['title']}"
@@ -7752,7 +7818,7 @@ def look_at_started():
 
 def look_at_sessions():
     """Look at the sessions running here and write a line for each that changed: one with a topic, a card or a linked task, and
-    one on a project that Herdr can show; no other helpers. Works and idle only once that has lasted, a question and an end at once."""
+    one on a project, or a front desk, that Herdr can show; no other helpers. Works and idle only once that has lasted, a question and an end at once."""
     taken, (live, unsure) = time.time(), app.running_now()
     if not live and not any(e["state"] in record_topics.ALIVE for e in session_lines().values()):
         return
@@ -7784,7 +7850,7 @@ def look_at_sessions():
                 there = pid or live[sid][0]
                 tab, status = pid is not None, (tabs or {}).get(pid)
                 state = "works" if status == "working" else "waits" if status in ("blocked", "error") else "idle"
-                if not (before or sid in asked or sid in linked or f.get("task") or tab and not f.get("printed") and mine.get("project") not in (None, "none")):
+                if not (before or sid in asked or sid in linked or f.get("task") or tab and not f.get("printed") and (mine.get("project") not in (None, "none") or mine.get("role") in record_topics.DESKS)):
                     continue
             elif unsure or not before.get("tab") and taken - before["at"] < STARTING:  # its file may be the unread one, or not there yet
                 continue
@@ -7965,6 +8031,11 @@ def topics(data=None):
                                spoken, answered, todos, links, hidden)
     hush = hushed_sessions()
     unseen = {e.get("name") for sid, e in lines.items() if (hush(sid) or hidden(e)) and e.get("name")}
+    stands = {x["name"]: x for p in glance()["projects"] for x in p["topics"]}  # where each one stands: the screens' rows
+    for t in out:
+        row = stands.get(t["name"]) or {"state": "idea", "turn": "waits", "line": "", "act": ""}
+        t.update({k: row[k] for k in ("state", "turn", "line", "act")})
+    out.sort(key=lambda t: list(record_topics.GROUPS).index(record_topics.group(t)))  # newest first within each
     for t in out:  # to a session that may not read private words, a private topic is only that there is one
         t["sessions"] = [{**e, "name": "a private session"} if hush(e["id"]) or hidden(lines.get(e["id"]) or {}) else e for e in t["sessions"]]
         t["came"] = [{**m, "by": ""} if m["by"] in unseen else m for m in t["came"]]
@@ -8001,14 +8072,14 @@ def ago(at):
 def topics_text(data):
     out = [todoist_age(data["tasks_as_of"])] if data["tasks_as_of"] else []
     out += [data["trouble"] + "\n"] if data.get("trouble") else []
-    for turn, head in record_topics.TURNS.items():
-        rows = [(t["title"], t["line"], t["word"], ago(t["at"])) for t in data["topics"] if t["state"] == turn]
-        if turn == "stopped":
-            rows += [(q["key"], LOOSE.format(one_line(q["text"], 60)), "", ago(q["at"])) for q in data["loose"]]
-        if rows and turn == "done":
+    day = lambda q: time.time() - datetime.datetime.fromisoformat(q["at"]).timestamp() >= record_topics.DESK_DAY
+    for key, head in record_topics.GROUPS.items():
+        rows = [(t["title"], t["line"] or (one_line(t["about"], 60) if key == "planned" else ""), ago(t["at"])) for t in data["topics"] if record_topics.group(t) == key]
+        rows += [(q["key"], LOOSE.format(one_line(q["text"], 60)), ago(q["at"])) for q in data["loose"] if key == ("desk" if HAS_DESK and not day(q) else "you")]
+        if rows and key == "done":
             out.append(f"{len(rows)} done: {', '.join(r[0] for r in rows)}\n")
         elif rows:
-            out.append("\n".join([head.upper(), *(f"  {name[:22]:<24}{'  '.join(filter(None, [line, word, when]))}" for name, line, word, when in rows)]) + "\n")
+            out.append("\n".join([head.upper(), *(f"  {name[:22]:<24}{'  '.join(filter(None, [line, when]))}" for name, line, when in rows)]) + "\n")
     return "\n".join(out).rstrip("\n") or "No topic yet. Make one: task-session topic new \"NAME: what it is\""
 
 
@@ -8019,20 +8090,21 @@ def topic_text(words, as_json=False):
         raise Stop(f"no topic {name!r}; see: task-session topics")
     if as_json:
         return json.dumps({**t, "tasks_as_of": data["tasks_as_of"]})
-    parts = [("YOUR TURN", [c["text"] for c in t["cards"] if c["needs"]] or ([t["line"]] if t["state"] == "yours" else [])),
-             ("STOPPED", [t["line"]] if t["state"] == "stopped" else []),
-             ("THEIR TURN", [f"{e['name']}: {t['word']}" for e in t["sessions"] if e["open"]] if t["state"] == "theirs" else []),
+    head_ = record_topics.GROUPS[record_topics.group(t)]
+    at = next((x for p in glance(numbers=True, paged=True)["projects"] for x in p["topics"] if x["name"] == name), None)
+    parts = [("NEEDS YOU", [c["text"] for c in t["cards"] if c["needs"]] or ([t["act"]] if t["turn"] == "you" else [])),
+             ("WITH THE DESK", [t["act"]] if t["turn"] == "desk" else []),
+             ("OPEN SESSIONS", [f"{e['name']}: {e['kept']}" for e in (at or {}).get("sessions", []) if "kept" in e]),
              ("LEFT AFTER THAT", t["left"]),
              ("WHAT CAME OUT", [f"{m['text']}  ({', '.join(filter(None, [ago(m['at']) + ' ago', m['by']]))})" for m in t["came"]] + [f"Note: {n}" for n in t["notes"]]),
              ("WHAT YOU SAID", [f"{m['about']} → {m['text']}" for m in t["said"]])]
-    at = next((x for p in glance(numbers=True, paged=True)["projects"] for x in p["topics"] if x["name"] == name), None)
     if at:
-        parts[:0] = [("WHERE IT STANDS", [" · ".join(filter(None, [record_topics.STANDS[at["state"]], at["line"]]))]),
+        parts[:0] = [("WHERE IT STANDS", [" · ".join(filter(None, [head_, at["line"]]))]),
                      ("ISSUES AND PULL REQUESTS", on_topics.lines(topics_kept()[0][name]["items"], typist.place(), turned=turned_private(name))),
                      ("STEPS", [f"{'✓' if s['done'] else '○'} {s['name']}" for s in at["steps"]]),
                      ("WHAT YOU DECIDED ON", [f"{d['text']} → {d['said']}  (task-session plan {d['id']})" if d["kind"] == "plan" else
                                               f"Picture: {d['text']}  ({d['file'] or 'not kept: ' + WHY_NOT.get(d['why'], '')})" for d in at["decided"]])]
-    head = f"{t['title']:<50}{' · '.join(filter(None, [record_topics.TURNS[t['state']], t['project']]))}\n{t['about']}\n{todoist_age(data['tasks_as_of']) if t['tasks'] else ''}"
+    head = f"{t['title']:<50}{' · '.join(filter(None, [head_, t['project']]))}\n{t['about']}\n{todoist_age(data['tasks_as_of']) if t['tasks'] else ''}"
     return head + "".join(f"\n{name}\n" + "\n".join(f"  {x}" for x in lines_) + "\n" for name, lines_ in parts if lines_)
 
 
@@ -8317,7 +8389,7 @@ def glance(cover=covered_words, paged=False, numbers=False, labels=None, running
     """Every project with its topics and where each one stands, from the record alone."""
     labels = labels if labels is not None else {os.path.basename(p["folder"]): p["label"] or p["name"] for p in project_notes() if p["only"]}
     seen = record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), labels, cover, paged, numbers,
-                                dead=lambda pid: not app.alive(pid), running=running)
+                                dead=lambda pid: not app.alive(pid), running=running, desk=HAS_DESK)
     with_items = [t for p in seen["projects"] for t in p["topics"] if t.get("items")]
     if with_items:  # another agent isn't kept from private words by `cover`, and a source may have become stricter since
         place = typist.place() if cover is covered_words else "away"
@@ -8408,14 +8480,15 @@ def add_waits(projects, data):
             if t.get("wait"):
                 took = t["wait"].get("took")
                 words = f"{t['title']}: your change to the plan isn't read yet" if took else t["title"]
+                yours = t["turn"] == "you"  # a change the desk is to read is listed as what waits for a reply, and isn't counted
                 waits = (t.get("page") or {}).get("waits")  # the card says what for: its title alone read as nothing at all
                 data["items"].append({"id": f"w:{t['id']}", "kind": "waits", "title": t["title"], "text": words, "short": record_cards.gist(words), "project": None, "under": p["project"],
-                                      "needs": True, "waits_for_reply": False, "topic": t["name"], "note": t["wait"]["note"], "at": t["wait"]["at"],
+                                      "needs": yours, "waits_for_reply": not yours, "topic": t["name"], "note": t["wait"]["note"], "at": t["wait"]["at"],
                                       "actions": ["took"] if took else ["plan"] if t["wait"]["note"] and p["project"] else [], **({"took": took} if took else {}),
                                       **({"summary": [f"Waits for: {waits}"]} if waits and not took else {})})
                 data["items"][-1]["buttons"] = buttons.of("card", data["items"][-1], ALONE)
                 if took:  # the others' button is the topic's own, and once is enough
-                    t["cards"] = [*t["cards"], {"id": f"w:{t['id']}", "kind": "waits", "text": words, "needs": True, "waits_for_reply": False}]
+                    t["cards"] = [*t["cards"], {"id": f"w:{t['id']}", "kind": "waits", "text": words, "needs": yours, "waits_for_reply": not yours}]
 
 
 def said_anywhere(projects):
@@ -8503,7 +8576,7 @@ def glance_text(name=None):
     out = [f"{p['project']}: {p['done']} of {len(p['topics'])} done", *([] if p["queue"] or ALONE else [INDEX_COUNTS])]
     out += [f"NEEDS YOU\n  {c['text']}  (on no topic: {c['id']})" for c in p["cards"]]
     for state, head in record_topics.STANDS.items():
-        mine = [t for t in p["topics"] if t["state"] == state]
+        mine = [t for t in p["topics"] if t["list"] == state]
         if mine and state == "done":
             out.append(f"{len(mine)} done: {', '.join(t['title'] for t in mine)}")
             continue
@@ -8515,7 +8588,7 @@ def glance_text(name=None):
             except Stop:
                 own = f"  ({t['name']})"
             rows.append(f"  {str(n) + '.' if state == 'planned' and p['queue'] else '-'} {t['title'] + own:<44}  {steps}".rstrip())
-            rows += [f"     {x}" for x in (t["line"], *(session_line(e, t["steps"]) for e in alive(t["sessions"])), *(f"For you to do: {titles[i]}" for i in t["made"] if i in titles)) if x]
+            rows += [f"     {x}" for x in (t["line"] or (record_topics.STANDS["idea"] if t["state"] == "idea" else ""), *(session_line(e, t["steps"]) for e in alive(t["sessions"])), *(f"For you to do: {titles[i]}" for i in t["made"] if i in titles)) if x]
         if rows:
             out.append("\n".join([head.upper() + (", IN THIS ORDER" if state == "planned" and p["queue"] else ""), *rows]))
     if alive(p["sessions"]):
@@ -9035,6 +9108,10 @@ def main(argv):
                     tell_looks()
                 except Exception as e:  # the next minute's look says them
                     print(f"task-session: the looks that are due couldn't be said: {e if isinstance(e, Stop) else type(e).__name__}", file=sys.stderr)
+                try:
+                    tell_desk_waiting()
+                except Exception as e:  # its words may be private: only what kind of error
+                    print(f"task-session: what waits for the front desk couldn't be said: {e if isinstance(e, Stop) else type(e).__name__}", file=sys.stderr)
             if not a.quick and keep_pictures():  # last: it may wait for the server
                 phone_views()
             return 0

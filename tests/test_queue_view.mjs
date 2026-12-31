@@ -25,12 +25,12 @@ test("what a line says under the name and on the right", () => {
 
 test("the queue: by where it stands, planned by place over all projects", () => {
   const t = (id, status, place, at = null) => ({ id, what: "topic", status, rank: place, at, project: id[0] });
-  const things = [t("a1", "planned", 3), t("b1", "planned", 1), t("a2", "planned", 2), t("b2", "idea", 4), t("a3", "blocked", 5), t("b3", "works", 6), t("a4", "needs", 7),
+  const things = [t("a1", "planned", 3), t("b1", "planned", 1), t("a2", "planned", 2), t("b2", "idea", 0), t("a3", "blocked", 5), t("b3", "works", 6), t("a4", "needs", 7),
     t("b4", "done", 8, "2026-03-08T10:00:00Z"), t("a5", "done", 9, "2026-03-09T10:00:00Z"), t("b5", "stopped", 10)];
   const got = rules.arrange({ ...rules.PLAIN, what: "topic", group: "queue" }, things, "2026-03-10");
   assert.deepEqual(got.map((g) => [g.name, g.things.map((x) => x.id), !!g.folded, !!g.numbered]), [
-    ["Needs you", ["a4"], true, false], ["Stopped", ["b5"], false, false], ["In progress", ["b3"], false, false], ["Planned, in this order", ["b1", "a2", "a1"], false, true],
-    ["Waiting", ["b2", "a3"], true, false], ["Done", ["a5", "b4"], true, false]]);
+    ["Needs you", ["a4"], true, false], ["With the desk", ["b5"], false, false], ["Working now", ["b3"], false, false], ["Planned, in this order", ["b1", "a2", "a1", "b2"], false, true],
+    ["Waiting", ["a3"], true, false], ["Done", ["a5", "b4"], true, false]]);
   assert.equal(rules.tidy({ what: "topic", group: "queue" }).group, "queue");
   assert.equal(rules.tidy({ what: "task", group: "queue" }).group, "project");
 });
@@ -60,7 +60,7 @@ test("the Mac and the phone say the same words for the same topic, and fold what
   const page = lib.topicView({ answers: [], off: {}, stands: { planned: "Planned" }, projects: [{ project: "paint", topics, cards: [], sessions: [] }] }, "The door");
   assert.deepEqual(page.steps.map((s) => s.side), ["", "about 1 hour"]);
   const counted = "1 build left · about 1½ hours of work. A build is 40 min: a guess, not a promise.";
-  assert.ok(page.strip.includes(counted));
+  assert.ok(page.time === counted);
   p.run(`open.add("steps:t1")`);
   const its = text("topicNodes()");
   assert.ok(its.includes("Hang itabout 1 hour") && its.includes(counted), its);
@@ -92,4 +92,11 @@ test("an opened group is 25 topics of two lines, what is done too, so a full lis
   assert.ok(done.every((r) => r.flat), "not the tall one with its buttons");
   assert.equal(2 * lines.SHOWN + lib.OPEN_STEP, lib.ROWS_MOST);
   assert.equal(draw([["queue:Done", 2 * lib.OPEN_STEP]]).find((r) => r.more).words, "10 more");
+});
+
+test("a topic listed under Planned says so on its page too, in one word", () => {
+  const top = (more) => rules.strip({ turn: "waits", act: null, line: "", ...more });
+  assert.equal(top({ list: "planned", line: "The page" }).head, "Planned: The page");
+  assert.deepEqual(top({ list: "planned", line: "No plan yet", act: "nothing yet: no next step is written down" }), { turn: "planned", head: "Planned: No plan yet", sub: "" });
+  assert.equal(top({ list: "blocked", line: "a dry week" }).head, "Waiting: a dry week");
 });

@@ -63,7 +63,7 @@ async function mac() {
   p.view.pick = null;
   return p;
 }
-const GROUP = /^([▸▾] .+ · \d+|(Needs you|Stopped|In progress|Planned|Waiting|No plan yet|Done|Doing|To do|Backlog|Due|Back on a date|After another topic|Without a date) · \d+$)/;
+const GROUP = /^([▸▾] .+ · \d+|(Needs you|With the desk|Working now|Planned|Waiting|No plan yet|Done|Doing|To do|Backlog|Due|Back on a date|After another topic|Without a date) · \d+$)/;
 const grouped = (text) => text.split("\n").filter((l) => GROUP.test(l));
 const sizes = (text) => text.split("\n").flatMap((l, i, all) => (/^(yes or no|pick one|in your words|to try|plan)\b.*\b(sec|min)( ·|$)/.test(l) ? [[all[i - 1], l.split(" · ")[0]]] : [])).sort();
 const KEYS = ["state:planned:proj", "state:blocked:proj", "state:idea:proj", "state:done:proj", "tasks:proj", "due:proj"];
@@ -132,7 +132,7 @@ test("with many tasks due on a project, a step and a family request stay in sigh
 
 test("from an older Mac, which says nothing of what is open or waited for, every state is open with its lines as they were", () => {
   const old = copy(made.phone);
-  for (const p of old.projects) { delete p.open; for (const t of p.topics) delete t.waiting; }
+  for (const p of old.projects) { delete p.open; for (const t of p.topics) { delete t.waiting; delete t.list; } }
   const nodes = phone(old).page("proj"), text = nodes.map((n) => n.textContent).join("\n");
   const mine = heads(nodes);
   for (const h of ["Planned · ", "Waiting · 5", "No plan yet · ", "Done · "]) assert.ok(mine.some((x) => x.startsWith(h)), h);
@@ -208,15 +208,15 @@ test("a topic's page has its issues and pull requests as links: https ones, as t
   const long = `github:example/${"r".repeat(150)}#9`;
   t.items = [{ ref: "github:example/garden#7", url: "https://github.com/example/garden/issues/7" }, { ref: long, url: `https://github.com/example/${"r".repeat(150)}/issues/9` }, { ref: "local:12", url: "" },
     { ref: "github:example/older#1" }, { ref: "github:example/odd#1", url: "javascript:alert(1)" }];
-  const it = phone(d), nodes = flat(it.of(`draw = () => {}; topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`));
+  const it = phone(d), nodes = flat(it.of(`draw = () => {}; open.add(${JSON.stringify(`page:${t.id}:about`)}); topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`));
   const text = nodes.map((n) => n.textContent).join("\n"), links = nodes.filter((n) => n.tagName === "A");
-  assert.ok(text.includes("Issues and pull requests"));
+  assert.ok(text.includes("What it is, notes and issues"));
   assert.deepEqual(links.map((a) => a.href), ["https://github.com/example/garden/issues/7", `https://github.com/example/${"r".repeat(150)}/issues/9`]);
   assert.ok(links.every((a) => a.textContent.length <= 80), "a long address is cut");
   for (const id of ["local:12", "github:example/older#1", "github:example/odd#1"]) assert.ok(text.includes(id), "what has no address to open is named by its id");
   delete t.items;
-  const none = phone(d);
-  assert.ok(!flat(none.of(`draw = () => {}; topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`)).some((n) => n.textContent === "Issues and pull requests"));
+  const none = flat(phone(d).of(`draw = () => {}; open.add(${JSON.stringify(`page:${t.id}:about`)}); topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`));
+  assert.ok(!none.some((n) => n.tagName === "A" || n.textContent.includes("github:example")));
 });
 
 test("an opened plan says which one it is: its key, with its project, and when it was asked", () => {
@@ -233,11 +233,20 @@ test("All projects: only a stopped topic is there, so it doesn't say that nothin
   const stopped = list.projects.flatMap((p) => p.topics).filter((t) => t.state === "stopped");
   assert.ok(stopped.length);
   const nothing = /Nothing (needs|waits)/i;
-  assert.match(page(list), /Stopped · /);
+  assert.match(page(list), /With the desk · /);
   assert.doesNotMatch(page(list), nothing);
   stopped.forEach((t) => { t.taking = true; });
-  assert.doesNotMatch(page(list), /Stopped · /);
+  assert.doesNotMatch(page(list), /With the desk · /);
   assert.match(page(list), nothing);
+});
+
+test("All projects: a topic that is the user's or the desk's and has no card stands there, once", () => {
+  const list = { ...copy(made.phone), cards: [], tasks: { ...copy(made.phone.tasks), list: [] } }, one = (title, state, of, more = {}) => ({ id: title, kind: "topic", title, state, list: of, line: "", place: 1, cards: [], sessions: [], steps: [], ...more });
+  list.projects = [{ ...list.projects[0], cards: [], topics: [one("Built", "works", "stopped"), one("A day old", "works", "needs"), one("At a question", "needs", "needs"), one("Has a card", "needs", "needs", { cards: ["k1"] }), one("Runs", "works", "works"),
+    { id: "p", kind: "topic", private: true, state: "needs", list: "needs", place: 2, title: "A private topic", line: "", steps: [], cards: [], sessions: [] }]}];
+  const it = phone(list), text = it.page(it.of("all")).map((n) => n.textContent).join("\n");
+  assert.match(text, /Needs you · 2\n[\s\S]*A day old[\s\S]*At a question[\s\S]*With the desk · 1\n[\s\S]*Built/);
+  assert.doesNotMatch(text, /Has a card|Runs|A private topic/);
 });
 
 test("Move in the queue: what another order changes, then one press with the whole order; a private topic is neither shown nor sent", () => {

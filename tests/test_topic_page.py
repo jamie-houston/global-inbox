@@ -242,6 +242,20 @@ class Jordy(Page):
         ts.took([line["took"]])  # from the tab: Jordy's own
         self.assertIsNone(self.card())
 
+    def test_a_change_counts_as_jordys_only_where_the_desk_may_not_read_it_or_had_a_day(self):
+        """The red number counts `needs`."""
+        counted = lambda: (self.card()["needs"], self.card()["waits_for_reply"])
+        card = self.show_me()
+        self.later(1)
+        ts.answer(card["key"], "Change: ask Sam too")
+        self.assertEqual(counted(), (False, True))
+        self.later(DAY)
+        self.assertEqual(counted(), (True, False))
+        again = self.show_me()
+        self.later(1)
+        ts.answer(again["key"], "Change: it is like private/journal says")
+        self.assertEqual(counted(), (True, False))
+
     def test_a_yes_is_not_waited_for_and_a_card_a_private_session_files_stays_private(self):
         card = self.show_me()
         self.later(1)

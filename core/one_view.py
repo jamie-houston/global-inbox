@@ -83,8 +83,8 @@ def lines(projects, tasks, needs, notes=frozenset(), live=frozenset(), off=(), a
     for it in found.values():
         all_, sessions, put_off = it.pop("topics"), it.pop("sessions"), it.pop("off")
         going = [t for t in all_ if t["state"] != "done"]
-        most = min(going, key=lambda t: ORDER.index(t["state"]), default=None)
-        it["rest"] = most["state"] if most else "tasks" if it["tasks"] else "nothing" if it["project"] in live and not all_ else "done"
+        most = min(going, key=lambda t: ORDER.index(t.get("list", t["state"])), default=None)
+        it["rest"] = most.get("list", most["state"]) if most else "tasks" if it["tasks"] else "nothing" if it["project"] in live and not all_ else "done"
         it["state"] = "needs" if it["needs"] else it["rest"]
         it["first"] = most.get("title", "") if most else ""
         it["name"] = (_name(it["project"], notes) if it["project"] else (areas or {}).get(it["area"]) or it["area"].capitalize() if it["area"] else "No project")

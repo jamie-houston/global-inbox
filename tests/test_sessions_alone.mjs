@@ -93,7 +93,7 @@ async function started(h, p, build = false) {
     await stdout(h, "topic", "step", "paint", "plan", "done");
     await p.again();
   }
-  await p.press(`fold-state:${build ? "planned" : "idea"}:gate`);
+  await p.press(`fold-state:planned:gate`);
   await p.press("topic-paint");
   await p.press("topic-more");
   assert.ok(!p.ids().includes("topic-room"), "nothing is looked at by itself on this Mac");

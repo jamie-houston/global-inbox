@@ -11,6 +11,7 @@
      "about": "What it is",
      "description": "A page for the phone. You will see your topics on it.",
      "state": "needs",
+     "list": "needs",
      "line": "Try it on the phone.",
      "since": null,
      "private": false,
@@ -69,8 +70,12 @@
        "name": "impl",
        "role": "impl",
        "state": "works",
+       "list": "works",
        "step": null,
-       "note": "no longer saved"
+       "note": "no longer saved",
+       "kept": "At work",
+       "turn": "runs",
+       "said": "s1"
       }
      ],
      "asks": "question",
@@ -164,7 +169,9 @@
       "show": [],
       "more": [],
       "say": "Its buttons are on the question"
-     }
+     },
+     "turn": "you",
+     "act": "Try it on the phone."
     },
     {
      "id": "4794f01b524d",
@@ -173,6 +180,7 @@
      "about": "What it is",
      "description": "",
      "state": "needs",
+     "list": "needs",
      "line": "Plan waits for your yes",
      "since": null,
      "private": true,
@@ -214,7 +222,9 @@
       ],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "you",
+     "act": "Plan waits for your yes"
     },
     {
      "id": "c0b7730e39da",
@@ -223,6 +233,7 @@
      "about": "What it is",
      "description": "",
      "state": "needs",
+     "list": "needs",
      "line": "Plan waits for your yes",
      "since": null,
      "private": true,
@@ -298,7 +309,9 @@
       "show": [],
       "more": [],
       "say": "Its buttons are on the plan"
-     }
+     },
+     "turn": "you",
+     "act": "Plan waits for your yes"
     },
     {
      "id": "2f50e5bce888",
@@ -307,6 +320,7 @@
      "about": "What it is",
      "description": "",
      "state": "works",
+     "list": "works",
      "line": "",
      "since": null,
      "private": false,
@@ -362,7 +376,9 @@
       ],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "runs",
+     "act": ""
     },
     {
      "id": "e459b2d03158",
@@ -371,6 +387,7 @@
      "about": "What it is",
      "description": "",
      "state": "works",
+     "list": "works",
      "line": "",
      "since": null,
      "private": false,
@@ -411,7 +428,9 @@
       "show": [],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "runs",
+     "act": ""
     },
     {
      "id": "6240a17287ac",
@@ -420,6 +439,7 @@
      "about": "What it is",
      "description": "",
      "state": "works",
+     "list": "works",
      "line": "",
      "since": null,
      "private": false,
@@ -476,7 +496,9 @@
       "show": [],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "runs",
+     "act": ""
     },
     {
      "id": "1cf30dafb9ac",
@@ -485,6 +507,7 @@
      "about": "What it is",
      "description": "",
      "state": "planned",
+     "list": "planned",
      "line": "Starts by itself when there is room · handed over today",
      "since": null,
      "private": true,
@@ -554,7 +577,9 @@
        }
       ],
       "say": ""
-     }
+     },
+     "turn": "waits",
+     "act": "Starts by itself when there is room · handed over today"
     },
     {
      "id": "c3e096be22c6",
@@ -563,6 +588,7 @@
      "about": "What it is",
      "description": "",
      "state": "blocked",
+     "list": "blocked",
      "line": "It hangs in there · waits for Shed",
      "since": null,
      "private": true,
@@ -610,7 +636,9 @@
        }
       ],
       "say": ""
-     }
+     },
+     "turn": "waits",
+     "act": "It hangs in there · waits for Shed"
     },
     {
      "id": "10188f03045a",
@@ -619,6 +647,7 @@
      "about": "What it is",
      "description": "",
      "state": "blocked",
+     "list": "blocked",
      "line": "The shop is shut · until 2999-01-02",
      "since": null,
      "private": true,
@@ -666,7 +695,9 @@
        }
       ],
       "say": ""
-     }
+     },
+     "turn": "waits",
+     "act": "The shop is shut · until 2999-01-02"
     },
     {
      "id": "4e76ac3522c2",
@@ -675,6 +706,7 @@
      "about": "What it is",
      "description": "",
      "state": "idea",
+     "list": "planned",
      "line": "",
      "since": null,
      "private": false,
@@ -744,7 +776,9 @@
        }
       ],
       "say": ""
-     }
+     },
+     "turn": "waits",
+     "act": ""
     },
     {
      "id": "13f8bb954893",
@@ -753,6 +787,7 @@
      "about": "What it is",
      "description": "",
      "state": "done",
+     "list": "done",
      "line": "",
      "since": null,
      "private": true,
@@ -811,7 +846,9 @@
       ],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "done",
+     "act": ""
     },
     {
      "id": "d8db9f861988",
@@ -820,6 +857,7 @@
      "about": "What it is",
      "description": "",
      "state": "done",
+     "list": "done",
      "line": "",
      "since": null,
      "private": true,
@@ -932,7 +970,9 @@
       ],
       "more": [],
       "say": ""
-     }
+     },
+     "turn": "done",
+     "act": ""
     }
    ],
    "cards": [
@@ -1079,8 +1119,8 @@
  ],
  "stands": {
   "needs": "Needs you",
-  "stopped": "Stopped",
-  "works": "In progress",
+  "stopped": "With the desk",
+  "works": "Working now",
   "planned": "Planned",
   "blocked": "Waiting",
   "idea": "No plan yet",

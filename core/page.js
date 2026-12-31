@@ -20,7 +20,7 @@ const WHY_THERE = {
 };
 const notUsed = (p) => `Not used: ${p.do === "order" && p.why === "moved" ? "the order had changed by then. Look again" : p.do === "box-on" && p.why === "moved" ? "that task isn't open any more" : (p.do in PRESSED ? WHY_THERE : WHY)[p.why] ?? p.why}.`;
 const SORTS = ["Newest first", "Oldest first", "By project"];
-const STANDS = { needs: "Needs you", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
+const STANDS = { needs: "Needs you", stopped: "With the desk", works: "Working now", planned: "Planned", blocked: "Waiting", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
 const SESSION = { works: "works", waits: "waits for you", idle: "is idle", ended: "ended", paused: "paused" };
 const wide = matchMedia("(min-width: 700px)"); // a wide screen: the lists at the left, what was picked at the right
 const open = new Set(), drafts = {}, marks = {}, picks = {}, plans = {}, sort = { fin: 0, msgs: 0 }, drawn = {}, tops = [];
@@ -52,7 +52,7 @@ const count = (n, soft) => (n ? el("span", n, soft ? "n soft" : "n") : null);
 const toggle = (key) => () => { if (!open.delete(key)) open.add(key); keepFolds(); draw(); };
 
 // Which groups are unfolded outlasts a reload, as the pressed view does; what is open in a card or a task doesn't
-const FOLDS = "gi-folds", IS_FOLD = /^(state|tasks|due):|^(due|rest|missed|signed|fin|pressed|off|answers)$/;
+const FOLDS = "gi-folds", IS_FOLD = /^(state|tasks|due|page):|^(due|rest|missed|signed|fin|pressed|off|answers)$/;
 try { for (const key of JSON.parse(localStorage.getItem(FOLDS)) ?? []) if (IS_FOLD.test(key)) open.add(key); } catch {} // nothing kept, or nothing that reads: all is folded
 function keepFolds() {
   try { localStorage.setItem(FOLDS, JSON.stringify([...open].filter((key) => IS_FOLD.test(key)))); } catch {} // full or forbidden: then a reload folds everything
@@ -773,10 +773,10 @@ function cardNode(c) {
 function cardShown(c) {
   const out = el("section", undefined, "card"), key = `w:${c.id}`;
   if (c.private) {
-    return put(out, byLine(c, projectOf(c)), el("h3", "A private card"),
+    return put(out, byLine(c, projectOf(c)), thingTop(c, "card"), el("h3", "A private card"),
       el("p", LOCAL ? LOCAL.hidden : c.rec ? "Its words stay on the Mac. Answer it there." : `A private task has a question. Answer it on ${the(c.machine)}.`));
   }
-  out.append(byLine(c, projectOf(c)));
+  put(out, byLine(c, projectOf(c)), thingTop(c, "card"));
   if (later(c)) {
     const back = (c.buttons?.show ?? []).some((b) => b.id === "back"); // an older Mac can't bring one back: there it keeps its answers
     out.append(el("p", `Put off until ${dayWords(c.until)}.${back || LOCAL ? "" : " Answering it brings it back."}`, "st wait"));
@@ -874,7 +874,7 @@ const approveBar = (words, label, press, other, notes = [], plan = null, next = 
 
 function finNode(f) {
   const out = el("section", undefined, "card");
-  out.append(byLine(f, projectOf(f)));
+  put(out, byLine(f, projectOf(f)), thingTop({ ...f, kind: "report" }, "fin"));
   if (f.private) return put(out, el("h3", "A private report"), el("p", LOCAL ? "Its words aren't on this page. Read it in Overview." : "Its words stay on the Mac. Read it there."));
   out.append(el("h3", f.title));
   if (f.left) out.append(linked(put(el("p"), el("b", "Left for you: ")), f.left));
@@ -893,7 +893,7 @@ function finNode(f) {
 const who = (m) => (m.kind === "answer" || m.kind === "discuss" ? "you" : "to you");
 
 function msgNode(m) {
-  const out = put(el("section", undefined, "card"), byLine(m, projectOf(m)));
+  const out = put(el("section", undefined, "card"), byLine(m, projectOf(m)), thingTop(m, "msgs"));
   if (m.private) return put(out, el("h3", "A private message"), el("p", LOCAL ? "Its words aren't on this page. Read it in Overview." : "Its words stay on the Mac. Read it there."));
   if (m.about) out.append(el("p", `About: ${m.about}`, "st"));
   const talk = data.msgs.filter((x) => m.talk && x.talk === m.talk && !x.private).reverse(), lines = talk.length > 1 ? talk : [m];
@@ -1055,6 +1055,40 @@ const cardsBy = (ids) => ids.map((id) => unheld().find((c) => c.id === id)).filt
 const stepsDone = (t) => (t.steps.length ? `${t.steps.filter((s) => s.done).length} of ${t.steps.length} step${t.steps.length > 1 ? "s" : ""}` : "");
 const howLong = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} day${s < 172800 ? "" : "s"}` : s >= 3600 ? `${Math.floor(s / 3600)} hour${s < 7200 ? "" : "s"}` : `${Math.max(1, Math.floor(s / 60))} min`);
 
+// --- the strip on top of a page in Details: whose turn it is and the one next thing, as the Mac said it (`strip` in core/view.js) ---
+let lost = false; // the last try to get the list came to nothing
+/** What is shown is old: since when, in words. "" while the Mac and the way to it are there. */
+function asOf() {
+  const shut = data.machines.find(away) ?? (lost ? data.machines[0] : null);
+  return !shut ? "" : shut.at ? `as of ${when(shut.at)}` : "not heard yet";
+}
+const TURN_OF = { needs: "you", stopped: "desk", works: "runs", planned: "planned", blocked: "waits", done: "done" }; // by a topic's `list`: of a private one that is all there is
+const short = (s) => (s >= 86400 ? `${Math.floor(s / 86400)}d` : s >= 3600 ? `${Math.floor(s / 3600)}h` : s >= 60 ? `${Math.floor(s / 60)}m` : "now"); // as the Mac says it
+
+/** null: an older Mac doesn't say whose turn it is. */
+function topOf(t) {
+  if (t.private) {
+    const top = viewRules.strip({ turn: TURN_OF[viewRules.listed(t)] });
+    return top && { ...top, sub: "" };
+  }
+  const asked = t.turn === "you" && t.state === "needs" && cardsBy(t.cards).some((c) => !c.waiting); // its card says the question, right below
+  const until = asOf() ? Date.parse(data.machines[0]?.at) || Date.now() : Date.now();
+  return viewRules.strip({ ...t, act: t.answered ? "" : t.act, line: asked ? "" : lineOf(t), out: doneOf(t).out },
+    !t.since ? "" : t.turn === "runs" ? short(until / 1000 - t.since) : stamp(new Date(t.since * 1000).toISOString()));
+}
+
+function stripNode(top) {
+  const old = asOf(), sub = [top.sub, old].filter(Boolean).join(" · ");
+  return put(el("div", undefined, `turn ${top.turn}${old ? " old" : ""}`), el("b", top.head), sub ? el("span", sub) : null);
+}
+
+/** The same on the page of a card, a result or a message: only where what is there says it. */
+function thingTop(x, type) {
+  if (type === "card") return x.waiting || later(x) ? null : stripNode(viewRules.strip({ turn: "you" }, stamp(x.at)));
+  const fin = x.kind === "report" && !x.private && data.fin.find((f) => f.id === x.id);
+  return fin && (!fin.left || NOTHING_LEFT.test(fin.left)) ? stripNode(viewRules.strip({ turn: "done" }, stamp(x.at))) : null;
+}
+
 /** Why it stands there. How long a session has sat idle is counted to when the Mac was last heard. */
 function lineOf(t) {
   if (doneOf(t).out) return doneOf(t).out;
@@ -1074,8 +1108,11 @@ function whereAsked(x) {
   const on = data.cards.some((c) => c.id === to.card);
   if (to.talk && talkAt(to.talk)) return openTalk(talkAt(to.talk).key, to.talk), true;
   if (on) level(at("search").value.trim() || place === "msgs" ? null : ALL, null, { id: to.card, type: "card" });
-  else if (topicOf(ALL, to.topic)) toTopic(to.topic, { type: "list" }, ALL);
-  else if (to.project && lineAt(to.project)) toTopic(null, { type: "list" }, to.project);
+  else if (topicOf(ALL, to.topic)) {
+    open.add(`page:${to.topic}:talks`); // it is in there
+    keepFolds();
+    toTopic(to.topic, { type: "list" }, ALL);
+  } else if (to.project && lineAt(to.project)) toTopic(null, { type: "list" }, to.project);
   else return false;
   document.querySelector(`[data-said="${CSS.escape(x.at)}"]`)?.scrollIntoView({ block: "center" });
   return true;
@@ -1121,7 +1158,7 @@ const item = (x, type, noProject) => ({ key: `row:${type}:${x.id}`, sig: JSON.st
 function node(x, type) {
   if (type === "card" && x.plan && plans[x.id] === undefined) fetchPlan(x.id);
   const mine = data.pressed.filter((p) => p.card === x.id), going = held.filter((h) => h.card.id === x.id).map((h) => h.n);
-  const sig = [x, going, !!leaf?.row, sentFrom[`fin:${x.id}`], mine, mine.length && waits(), [...open].filter((k) => k.includes(x.id)), marks[x.id], picks[x.id], plans[x.id] !== undefined && plans[x.id] !== null, plans[x.id] === null,
+  const sig = [x, asOf(), when(x.at), going, !!leaf?.row, sentFrom[`fin:${x.id}`], mine, mine.length && waits(), [...open].filter((k) => k.includes(x.id)), marks[x.id], picks[x.id], plans[x.id] !== undefined && plans[x.id] !== null, plans[x.id] === null,
     type === "msgs" && data.cards.some((c) => c.id === x.card), x.asks && thingTalks("result", x.id).map((t) => t.sig)];
   const its = x.private ? null : itsTopic((t) => t.cards.includes(type === "msgs" ? x.card : x.id) || [t.page?.came, t.page?.answers].some((l) => l?.some((y) => y.of === x.id)));
   return { key: `open:${type}:${x.id}`, sig: JSON.stringify([sig, its?.id, its?.title]), make: () => {
@@ -1535,7 +1572,7 @@ const noTasks = () => (!data.tasks || data.tasks.at ? null : data.tasks.failed ?
 
 function sessionNode(s, steps) {
   const step = s.step === null || s.step === undefined ? "" : steps.find((x) => x.n === s.step)?.name.split(":")[0].replace("Step", "step");
-  const words = [SESSION[s.state] ?? s.state, step ? `on ${step}` : ""].filter(Boolean).join(", ") + (s.role && s.role !== s.name ? ` (${s.role})` : "");
+  const words = [SESSION[s.state] ?? s.state, step ? `on ${step}` : ""].filter(Boolean).join(", ") + (s.role && s.role !== s.name ? ` (${s.role})` : "") + (s.kept && s.state !== "works" ? `. ${s.kept}` : "");
   return put(el("div", undefined, "ses"), el("span", s.state in { ended: 1, paused: 1 } ? "○" : "●", s.state === "works" ? "tick" : "st"),
     put(el("span", s.name, "t"), el("span", words, "sub")));
 }
@@ -1553,14 +1590,14 @@ function topicLine(t, n, wait) {
   const time = wait ? null : viewRules.timeWords(t.time, t.state, Date.now());
   const sub = wait ? [...wait.words, ...its].join(" · ") : time.sub || (t.state === "idea" ? t.line || STANDS.idea : lineOf(t));
   const side = wait ? wait.day : [time.side, ...its].filter(Boolean).join(" · ");
-  return fixed(`topic:${t.id}`, [t.title, sub, side, t.state, n, time?.long], () => {
-    const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${t.state}`);
+  return fixed(`topic:${t.id}`, [t.title, sub, side, viewRules.listed(t), n, time?.long], () => {
+    const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${viewRules.listed(t)}`);
     return put(button(undefined, () => level(proj, t.id), "row"), mark,
       put(el("span", t.title, "t"), sub ? el("span", sub, time?.long ? "sub long" : "sub") : null), el("span", side, "s"));
   });
 }
 
-/** A line's page: what needs the person and the topics that stopped or are in progress; then a line each for the other states and the tasks; then the
+/** A line's page: what needs the person and the topics that are with the desk or worked on now; then a line each for the other states and the tasks; then the
  *  sessions on no topic. Which states are open comes with the projects (`OPEN` in core/topics.py); from an older Mac it doesn't, and all are. */
 function projectView(l) {
   const key = lineKey(l), p = projects().find((x) => !l.area && (x.project ?? "") === key) ?? { topics: [], cards: [], sessions: [], queue: false, done: 0 };
@@ -1576,8 +1613,7 @@ function projectView(l) {
   else if (!l.area) out.push(...talkLines(l.project));
   else out.push(...thingFoot("area", l.area));
   const opened = projects().find((x) => x.open)?.open ?? Object.keys(STANDS);
-  // in progress with nothing running is a group of its own, after what runs
-  const of = (group) => p.topics.filter((t) => (t.state === "works" && t.quiet ? "quiet" : t.state) === group);
+  const of = (group) => p.topics.filter((t) => viewRules.listed(t) === group);
   const asks = lineCards(l), there = new Set(asks.map((c) => c.id));
   const bare = of("needs").filter((t) => !t.cards.some((id) => there.has(id))); // one whose question stands here isn't said twice: the opened question has the way to it
   const mine = tasks().filter((t) => (l.project !== null ? t.under === l.project : !t.under && t.area === l.area)), due = mine.filter((t) => t.needs);
@@ -1592,13 +1628,12 @@ function projectView(l) {
     const list = of(state), nr = (i) => (state === "planned" && p.queue ? i + 1 : 0);
     const inside = () => (state === "blocked" ? viewRules.waitGroups(list).flatMap((g) => [...(g.name ? [sect(`wait:${g.name}`, `${g.name} · ${g.rows.length}`, 0)] : []), ...g.rows.map((r) => topicLine(r.topic, 0, r.topic.waiting && r))])
       : list.map((t, i) => topicLine(t, nr(i))));
-    const name = state === "quiet" ? "Open, not running" : STANDS[state];
-    if (state !== "quiet" && !opened.includes(state)) return foldLine(`state:${state}:${key}`, name, list.length, viewRules.stateTail(state, list), inside);
+    const name = STANDS[state];
+    if (!opened.includes(state)) return foldLine(`state:${state}:${key}`, name, list.length, viewRules.stateTail(state, list), inside);
     return list.length ? [sect(state, `${name} · ${list.length}`, 0), ...inside()] : [];
   };
   const others = Object.keys(STANDS).filter((s) => s !== "needs" && s !== "done"), rest = mine.filter((t) => !t.needs);
-  others.splice(others.indexOf("works") + 1, 0, "quiet");
-  out.push(...others.filter((s) => opened.includes(s) || s === "quiet").flatMap(group), ...others.filter((s) => !opened.includes(s) && s !== "quiet").flatMap(group),
+  out.push(...others.filter((s) => opened.includes(s)).flatMap(group), ...others.filter((s) => !opened.includes(s)).flatMap(group),
     ...taskFold(`tasks:${key}`, "Tasks", rest.filter((t) => t.state !== "backlog"), rest.filter((t) => t.state === "backlog"), (t) => taskItem(t)), ...group("done"));
   if (nothing) out.push(empty("Nothing open"));
   if (p.sessions.length) out.push(sect("loose-sessions", "Sessions on no topic", 0),
@@ -2039,75 +2074,84 @@ function decidedNode(x) {
   });
 }
 
+/** The same order as on the Mac (`topicView` in the Overview tab's lib.js): the strip, what needs the person, Next, Done, and the rest folded, each fold with
+ *  how much is in it and what of that is new. */
 function topicView(t) {
-  const page = t.page;
-  if (was?.id !== t.id || page?.new) was = { id: t.id, since: page?.since };
+  const page = t.page, id = t.id;
+  if (was?.id !== id || page?.new) was = { id, since: page?.since };
   const since = was.since, fresh = (at) => Boolean(since && at && Date.parse(at) > Date.parse(since));
-  const now = new Set(t.sessions.filter((s) => s.state === "works").map((s) => s.step));
-  const allDone = t.steps.length > 0 && t.steps.every((s) => s.done);
-  const strip = [];
-  if (page && t.state !== "done") {
-    if (allDone) strip.push(page.waits ? `All steps done. Waits for: ${page.waits}.` : "All steps done.");
-    else {
-      if (page.next) strip.push(`Next: ${page.next}.`.replace(/\.\.$/, "."));
-      if (page.waits) strip.push(`Waits for: ${page.waits}.`.replace(/\.\.$/, "."));
-    }
-  }
   const answers = (page?.answers ?? []).map((a) => ({ ...a, fresh: fresh(a.at) }));
   const came = (page?.came ?? []).map((x) => ({ ...x, fresh: x.kind !== "you" && fresh(x.at) || (x.thread ?? []).some((m) => !m.you && fresh(m.at)) }));
   const talk = (page?.talk ?? []).map((x) => ({ ...x, fresh: viewRules.unread(x, since) }));
   const count = [...answers, ...came, ...talk].filter((x) => x.fresh).length + (page?.asked ?? []).filter(fresh).length;
-  const side = stepsDone(t);
-  const head = fixed(`head:${t.id}`, [t.title, t.state, lineOf(t), side, t.description, t.about, t.came_out, t.signed && when(doneOf(t).at), strip, t.wait, t.do], () => put(el("div", undefined, "head"), el("h3", t.title),
-    put(el("p"), el("b", STANDS[t.state], `mark ${t.state}`), lineOf(t) && lineOf(t) !== STANDS[t.state] ? `. ${lineOf(t)}` : ""),
-    doneOf(t).see ? linked(el("p", undefined, "fact"), `See it: ${doneOf(t).see}`) : null, doneOf(t).status === "signed" ? el("p", `Signed off ${when(doneOf(t).at)}`, "st") : null,
-    t.description || t.about ? el("p", t.description || t.about, t.description ? "" : "st") : null,
-    ...strip.map((x) => el("p", x, "fact")), t.wait && !t.do?.includes("show-plan") ? el("p", `Read this one ${ON_MAC}.`, "fact") : null));
-  const jump = count ? fixed(`new:${t.id}`, [count, when(since)], () => put(el("div", undefined, "more"),
-    link(`${count} new since you looked, ${when(since)} ↓`, () => at("list").querySelector("[data-fresh]")?.scrollIntoView({ block: "center" })))) : null;
+  const top = topOf(t), over = doneOf(t), side = stepsDone(t), list = viewRules.listed(t), done = t.state === "done", shut = [], parts = {};
+  const some = (list) => list.filter((x) => x.fresh).length;
+  const shutFold = (key, name, n, news, make, sig, tail = "") => {
+    if (news) shut.push(`page:${id}:${key}`);
+    return fold(`page:${id}:${key}`, [name, n, news && `${news} new`, tail].filter(Boolean).join(" · "), make, sig);
+  };
 
-  const out = [head, jump, ...cardsBy(t.cards).map((c) => item(c, "card", true))];
-  if (t.items?.length) out.push(sect(`items:${t.id}`, "Issues and pull requests", 0), fixed(`items:${t.id}`, t.items, () => put(el("div"), ...t.items.map((x) => hung(x)))));
-  const made = tasks().filter((x) => (t.made ?? []).includes(x.id));
-  if (t.steps.length || made.length) {
-    const key = `steps:${t.id}`;
-    out.push(fold(key, `Steps and tasks${side ? ` · ${side} done` : ""}`, () => [
-      ...t.steps.map((s) => {
-        const on = !s.done && now.has(s.n);
-        return put(el("div", undefined, s.done ? "step d" : "step"), el("span", s.done ? "✓" : on ? "●" : "○", s.done || on ? "tick" : "st"), el("span", s.name, "t"),
-          on ? el("span", "now", "st") : s.work ? el("span", s.work, "st") : null);
-      }),
-      t.time?.counted ? el("p", `${t.time.left}. ${t.time.counted}`, "st") : null,
-      made.length ? el("h4", "For you to do") : null, ...made.map((x) => el("p", x.title, "made")),
-    ], [t.steps, t.time, [...now], made.map((x) => x.title)]));
+  parts.strip = [fixed(`head:${id}`, [t.title, side, top, asOf(), list, lineOf(t), over.see, over.status === "signed" && when(over.at)], () => put(el("div", undefined, "head"), el("h3", t.title),
+    side ? el("p", side, "st") : null,
+    top ? stripNode(top) : put(el("p"), el("b", STANDS[list], `mark ${list}`), lineOf(t) && lineOf(t) !== STANDS[list] ? `. ${lineOf(t)}` : ""),
+    over.see ? linked(el("p", undefined, "fact"), `See it: ${over.see}`) : null, over.status === "signed" ? el("p", `Signed off ${when(over.at)}`, "st") : null))];
+
+  // what stands open or is done, as the lines of a step
+  const next = t.steps.find((s) => !s.done), on = new Set(t.sessions.filter((s) => s.state === "works" || s.state === "waits").map((s) => s.step));
+  const ahead = t.steps.filter((s) => !s.done).map((s) => {
+    const here = on.has(s.n) || (t.state === "stopped" || t.state === "works" && !on.size) && s === next;
+    return { mark: here ? "●" : "○", here, name: s.name, side: here ? (list === "works" ? "now" : "here") : s.work ?? "" };
+  });
+  if (page && !done) {
+    if (page.waits && !top?.head.includes(page.waits.replace(/^waits for /i, ""))) ahead.push({ mark: "", name: `Waits for: ${page.waits}`, side: "" });
+    // the written next line stands first, unless an open step or the strip says it already
+    const written = t.steps.length && !next ? "All steps done." : page.next;
+    if (written && !top?.head.includes(written) && !ahead.some((s) => s.name && (s.name.includes(written) || written.includes(s.name)))) ahead.unshift({ mark: "", name: written, side: "" });
   }
-  if (answers.length) {
-    const key = `answers:${t.id}`, n = answers.length + (page.older_answers ?? 0), unseen = answers.filter((a) => a.fresh).length;
-    const rows = answers.map((a) => ({ fresh: a.fresh, node: entry(a.fresh, el("b", a.text), a.at, a.about ? el("p", a.about.slice(0, 200), "st") : null) }));
-    out.push(fold(key, `Your answers (${n})${unseen ? ` · ${unseen} new` : ""}`, () => newest(`all-answers:${t.id}`, rows, page.older_answers).filter(Boolean),
-      [answers, open.has(`all-answers:${t.id}`), answers.map((a) => when(a.at))]));
-  }
-  const decided = viewRules.decidedOf(t, true);
-  if (decided.length) out.push(sect(`decided:${t.id}`, "What you decided on", 0), ...decided.map((x) => decidedNode(x)));
-  const notes = t.notes ?? [];
-  if (notes.length || came.length) out.push(sect(`came:${t.id}`, "What came out", 0), ...notes.map(noteNode));
-  if (came.length) {
-    const word = { step: "✓ Step done: ", you: "You: ", reply: "Reply: " };
-    const rows = came.map((x) => ({ fresh: x.fresh, node: toldEntry(x.fresh, linked(el("span"), `${word[x.kind] ?? ""}${x.text}`), stamp(x.at),
-      x.left && !NOTHING_LEFT.test(x.left) ? el("p", `Left: ${x.left}`, "st") : null, ...(x.thread ?? []).map((m) => bubble(m.you ? "You" : "Reply", m.text))) }));
-    out.push(fixed(`came-list:${t.id}`, [came, page.older_came, open.has(`all-came:${t.id}`), came.map((x) => when(x.at))],
-      () => put(el("div"), ...newest(`all-came:${t.id}`, rows, page.older_came))));
-  }
-  const pressedHere = t.pressed ?? [], may = new Set(t.do ?? []), started = pressedHere.some((p) => p.do === "start" && going_(p));
-  if (talk.length || pressedHere.length || may.size) out.push(sect(`talk:${t.id}`, "Talks", 0));
-  out.push(...talkLines(t.project ?? proj, null, t));
-  if (page?.older_talk) out.push(fixed(`talk-older:${t.id}`, page.older_talk, () => el("p", `${page.older_talk} older: ${ON_MAC}`, "st more")));
-  out.push(...pressedHere.map(pressRow), ...topicBox(t));
-  if (t.sessions.length) {
-    out.push(sect(`ses:${t.id}`, "Who worked on it", 0), fixed(`ses:${t.id}`, [t.sessions, t.steps, open.has(`ses:${t.id}`)], () => put(sessions(`ses:${t.id}`, t.sessions, t.steps),
-      el("p", `A session's window opens only ${ON_MAC}.`, "st note"))));
-  }
-  return out.filter(Boolean);
+  const made = tasks().filter((x) => (t.made ?? []).includes(x.id)).map((x) => x.title), time = t.time?.counted ? `${t.time.left}. ${t.time.counted}` : "";
+  const holds = t.private ? [] : projects().flatMap((p) => p.topics).filter((o) => o.id !== id && (o.waiting?.on === t.title || o.waiting?.on?.startsWith(`${t.title}, `))).map((o) => ({ id: o.id, title: o.title }));
+  const inNext = [ahead, made, holds, time];
+  parts.next = inNext.some((x) => x.length) ? [sect(`next:${id}`, "Next", 0), fixed(`next:${id}`, inNext, () => put(el("div"),
+    ...ahead.map((s) => put(el("div", undefined, "step"), el("span", s.mark, s.here ? "tick" : "st"), el("span", s.name, "t"), s.side ? el("span", s.side, "st") : null)),
+    ...made.map((x) => el("p", `For you to do: ${x}`, "made")), ...holds.map((o) => put(el("p", undefined, "made"), link(`Holds up: ${o.title}`, () => level(proj, o.id)))),
+    time ? el("p", time, "st made") : null))] : [];
+
+  const word = { step: "✓ Step done: ", you: "You: ", reply: "Reply: " };
+  const finished = came.filter((x) => x.kind === "step" || x.kind === "report").slice(-viewRules.DONE_SHOWN).reverse(), under = new Set(finished.filter((x) => x.kind === "step" && !x.thread?.length));
+  parts.done = finished.length ? [sect(`done:${id}`, side ? `Done · ${side.replace(/ steps?$/, "")}` : "Done", 0),
+    fixed(`done:${id}`, [finished], () => put(el("div"), ...finished.map((x) => toldEntry(x.fresh, linked(el("span"), x.text), stamp(x.at)))))] : [];
+
+  // an answer nobody has taken stays in sight: it was given at or after the time this has stood with the desk (or the person) since
+  const held = ["desk", "you"].includes(t.turn) && t.since ? answers.filter((a) => Date.parse(a.at) / 1000 >= Math.floor(t.since)) : [], told = answers.filter((a) => !held.includes(a));
+  const answered = (a) => entry(a.fresh, el("b", a.text), a.at, a.about ? el("p", a.about.slice(0, 200), "st") : null), n = told.length + (page?.older_answers ?? 0);
+  const full = came.filter((x) => !under.has(x)), notes = (t.notes ?? []).map(noteNode), inFull = full.length + notes.length + (page?.older_came ?? 0);
+  const decided = viewRules.decidedOf(t, true).map((x) => decidedNode(x));
+  const lines = talkLines(t.project ?? proj, null, t), older = page?.older_talk ?? 0, nTalk = new Set(talk.map((x) => x.of)).size + older, open_ = talk.filter((x) => viewRules.sayWords(x)).length;
+  const about = t.description || t.about, before = t.steps.filter((s) => s.done && !came.some((x) => x.kind === "step" && x.text.includes(s.name))).map((s) => s.name);
+  const asks = t.sessions.filter((s) => s.state === "waits").length, sigs = (list) => list.map((x) => x.sig), nodes = (list) => list.map((x) => x.make());
+  const pressedHere = t.pressed ?? [];
+  parts.folded = [
+    ...(held.length ? [sect(`wrote:${id}`, "What you wrote", 0), fixed(`wrote:${id}`, [held, held.map((a) => when(a.at))], () => put(el("div"), ...held.map(answered)))] : []),
+    decided.length ? shutFold("decided", "What you decided on", decided.length, 0, () => nodes(decided), sigs(decided)) : null,
+    n ? shutFold("answers", "Your answers", n, some(told), () => newest(`all-answers:${id}`, told.map((a) => ({ fresh: a.fresh, node: answered(a) })), page.older_answers).filter(Boolean),
+      [told, open.has(`all-answers:${id}`), told.map((a) => when(a.at))]) : null,
+    inFull ? shutFold("came", "What came out, in full", inFull, some(full), () => [...nodes(notes), ...newest(`all-came:${id}`, full.map((x) => ({ fresh: x.fresh, node: toldEntry(x.fresh, linked(el("span"), `${word[x.kind] ?? ""}${x.text}`), stamp(x.at),
+      x.left && !NOTHING_LEFT.test(x.left) ? el("p", `Left: ${x.left}`, "st") : null, ...(x.thread ?? []).map((m) => bubble(m.you ? "You" : "Reply", m.text))) })), page?.older_came).filter(Boolean)],
+      [sigs(notes), full, page?.older_came, open.has(`all-came:${id}`)]) : null,
+    about || t.items?.length || before.length ? shutFold("about", "What it is, notes and issues", 0, 0, () => [about ? el("p", about, "made") : null, ...(t.items ?? []).map((x) => hung(x)),
+      ...before.map((x) => el("p", `✓ ${x}`, "st made"))].filter(Boolean), [about, t.items, before]) : null,
+    t.sessions.length ? shutFold("sessions", "Who worked on it", t.sessions.length, 0, () => [sessions(`ses:${id}`, t.sessions, t.steps)], [t.sessions, t.steps, open.has(`ses:${id}`)], asks ? `${asks} waits for you` : "") : null,
+    nTalk ? shutFold("talks", "Talks", nTalk, some(talk), () => [...nodes(lines), older ? el("p", `${older} older: ${ON_MAC}`, "st more") : null].filter(Boolean), [sigs(lines), older], open_ ? `${open_} without a reply` : "") : null,
+    ...pressedHere.map(pressRow), ...topicBox(t)];
+
+  const jump = count ? fixed(`new:${id}`, [count, when(since), shut], () => put(el("div", undefined, "more"), link(`${count} new since you looked, ${when(since)} ↓`, () => {
+    for (const key of shut) open.add(key);
+    keepFolds();
+    draw();
+    at("list").querySelector("[data-fresh]")?.scrollIntoView({ block: "center" });
+  }))) : null;
+  parts.needs = [jump, t.wait && !t.do?.includes("show-plan") ? fixed(`read:${id}`, "", () => el("p", `Read this one ${ON_MAC}.`, "fact note")) : null, ...cardsBy(t.cards).map((c) => item(c, "card", true))];
+  return viewRules.PAGE_ORDER.flatMap((part) => parts[part]).filter(Boolean);
 }
 
 /** The list a line was pressed in. */
@@ -2182,8 +2226,8 @@ function results(q) {
   const topicsFound = projects().flatMap((p) => p.topics.filter((t) => !t.private && hit(t.title, t.line)).map((t) => ({ p, t })));
   const groups = [
     ["Projects", lines().filter((l) => hit(l.name)), (l) => projectLine(l)],
-    ["Topics", topicsFound, ({ p, t }) => fixed(`found:${t.id}`, [t.title, named(p), t.state], () => put(button(undefined, () => level(p.project ?? "", t.id), "row"),
-      el("span", "●", `mark ${t.state}`), put(el("span", t.title, "t"), el("span", `${named(p)} · ${STANDS[t.state]}`, "sub"))))],
+    ["Topics", topicsFound, ({ p, t }) => fixed(`found:${t.id}`, [t.title, named(p), viewRules.listed(t)], () => put(button(undefined, () => level(p.project ?? "", t.id), "row"),
+      el("span", "●", `mark ${viewRules.listed(t)}`), put(el("span", t.title, "t"), el("span", `${named(p)} · ${STANDS[viewRules.listed(t)]}`, "sub"))))],
     ["Tasks", tasks().filter((t) => hit(t.title, lineName(t))), (t) => taskItem(t, false)],
     ["Questions", seen.filter((c) => c.kind !== "plan" && is(c)), (c) => item(c, "card")], ["Plans", seen.filter((c) => c.kind === "plan" && is(c)), (c) => item(c, "card")],
     ["Finished", data.fin.filter((f) => !f.private && hit(f.title, f.text, f.left, f.project)), (f) => item(f, "fin")],
@@ -2302,6 +2346,7 @@ function draw() {
   }
   const split = wide.matches && place === "turn" && !q;
   document.body.classList.toggle("wide", split);
+  document.body.classList.toggle("old", Boolean(asOf()));
   shown = null;
   auto = false;
   const [items, side] = split ? sides() : [leaf || over ? inside() : q ? results(q) : place === "msgs" ? msgs() : proj !== null ? inside() : [...(news().length ? [bar("")] : []), ...firstLevel(null)], []];
@@ -2437,6 +2482,7 @@ async function load() {
     carryTyped(now);
     const waited = data && waiting();
     data = now;
+    lost = false;
     dropPlans();
     forget();
     for (const [key, p] of signs) if (p.ok && p.ok <= before) signs.delete(key);
@@ -2450,6 +2496,7 @@ async function load() {
     if (got?.reading && !again && Date.now() / 1000 - (got.at ?? 0) > 120) again = setTimeout(() => { again = null; load(); }, 2000);
   } catch {
     if (!busy) {
+      lost = true;
       draw(); // a night may have passed: what is due by now is told from the old list too
       at("age").className = "shut";
       at("age").textContent = LOCAL?.lost ?? "Can't reach it now. Is Tailscale on? What is shown may be old.";
@@ -2464,7 +2511,7 @@ wide.addEventListener("change", () => {
   if (typing) level(ALL, null, { id: shown, type: "card" }, true);
   else draw();
 });
-const refresh = () => { if (!document.hidden) { load(); loadTalk(); } };
+const refresh = () => { if (!document.hidden) { if (data?.machines.some(away)) draw(); load(); loadTalk(); } };
 at("gear").onclick = () => { if (leaf?.type !== "settings") level(ALL, null, { id: "settings", type: "settings" }); else up(); };
 at("refresh").onclick = async () => {
   const b = at("refresh");

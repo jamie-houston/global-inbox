@@ -172,6 +172,8 @@ A topic is one thing being worked on, by the name the owner calls it, however ma
   command: the session's record, its cards, its reports and the owner's answers carry the name.
 - Whose turn it is, what is left and what came out are worked out at each reading, by `core/topics.py`. [The record](agents.md#what-was-said)
   holds only what nothing else knows: a topic's title and words, its tasks and notes, Done, and which session is on it. It is on this Mac only.
+- What waits for the front desk is typed to it once: an answer no session took for 10 minutes, a session that stopped without a report. After a day
+  it is your turn. A wait set with `topic blocked` also covers a session kept open on purpose.
 - A topic is for one task or for none (`topic add NAME t123`; a second one is refused). A task it made for the owner is another link: `--made`. A private session's topic is private:
   its name and words are in `private.jsonl`, and so is every line that carries its name, a session on it included. Another session's `topics` and
   `cards` don't print the name, and it is no `topic=` label in Herdr.
@@ -190,7 +192,7 @@ A topic is one thing being worked on, by the name the owner calls it, however ma
   - The dashboard gives out a mock-up and a kept copy as a site of their own (`APART` in `dashboard-server.py`): their scripts can't read it or press anything on it.
   - Of a private topic or plan the copy is only on this Mac, and the phone gets no word of either. So also a page that names a private note, and a plan whose session
     turned private since; a copy that was on Hermes by then stays there, and nothing leads to it ([words that turned private later](agents.md#words-that-turned-private-later)).
-- **Stopped** is: a session gone without a report, one idle for 30 minutes with nothing asked, or an answer no session has taken. All
+- **With the desk** (`stopped` in the data) is: a session gone without a report, one idle for 30 minutes with nothing asked, or an answer no session has taken. All
   projects lists it too, but not in the first 10 minutes after an answer, as the front desk may be about to take it. An
   answer on no topic shows there too, on a line of its own, until a session clears it. A result is done after 7 quiet days; a stop never is.
 - `report "TEXT" --result "…" --left "…"`: the two lines are what the topic shows, in plain words. Without them it shows the first line.
@@ -222,13 +224,13 @@ housekeeping. A session that may not read private words gets no `cards` from it.
   look that missed a process for a moment (the same `pid` is back) was no end. Review is done only by a report whose `--left` says that nothing is
   left. A report that leaves something opens Review, and Check too; a Check report without `--left` still counts. Plan is done by a clear yes
   (`is_yes`: with anything behind it, only what the Approve button sends for the plan's `## Choices`) to the last plan filed, never by a report. A plan settled without an answer, or a plan session that reports and files none, leaves Plan as it was.
-- **Where it stands**, the first that fits: Done, Needs you, In progress, Waiting, Stopped, Planned, No plan yet. One that is asked something isn't Done.
+- **Where it stands**, the first that fits: Done, Needs you, Working now, Waiting, With the desk, Planned, No plan yet. One that is asked something isn't Done.
   Without steps, a report whose `--left` is "nothing" makes it Done, if it is of a session that builds or puts live (`BUILDERS`) and no other one is still at it
   or was lost since. No `--left` isn't "nothing". Such a report also ends a topic with steps that was opened again after its last one. A review that leaves
   something opens a finished topic. `topic done` and `topic reopen` hold until something newer happens.
 - **Waiting** (its key and command are still `blocked`: `topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`; what it waits for is in the glance as `waiting`: `why`, `on`, `until`; `on` names the step too) ends when that topic is done, when the step named is ticked, on that day, when a session begins on it, or with
   `topic unblock`. An end once reached holds: `look` writes it down (`is: over`), so opening that topic or step again blocks nothing. A step that a new plan of that topic dropped leaves a wait for the whole topic. Waiting for one that is done, or that
-  waits for this one, is refused. It goes before Stopped: said after the last session began, it explains why nobody is on it.
+  waits for this one, is refused. It goes before With the desk: said after the last session began, it explains why nobody is on it.
 - **Waiting for the owner** (`topic blocked NAME "why" --needs-me [NOTE]`, or `--` and the name in the settings) is Needs you instead, after the cards, a session at a dialog and one at work.
   In Overview it is one line under what needs them, with the topic's title and nothing of the plan or the why, and is counted on Projects. With a NOTE it has
   "Show me the plan", which files the plan's card (`ask --plan …`: it opens on the phone too, also a plan that names people; `--mac-only` keeps a card off
@@ -322,7 +324,7 @@ is looked at by itself. `core/room.py` decides, from the record. The state is `r
   topic's notes, at most $5 (`--max-budget-usd`) and 45 minutes. It can go over by one step ($0.035 at a limit of $0.10; at $5 some tens of cents,
   at the very worst about $2: a full 200k context written anew and the longest reply). A private topic, or one on no project, isn't taken.
 - **How it ends:** its last words are a `report` on the topic, `result` and `left` from its lines `RESULT:` and `LEFT:`. `PROPOSE:` becomes a question with "Make a plan" (the
-  front desk gets that answer) and "Leave it" (nobody does). At a limit the topic is Stopped, "Stopped at $5, not finished", and what it had said is the report. It isn't
+  front desk gets that answer) and "Leave it" (nobody does). At a limit the topic is With the desk, "Stopped at $5, not finished", and what it had said is the report. It isn't
   started again by itself, whatever happened. `gi runs` lists each look with its cost.
 - **Off:** `touch ~/.local/state/task-session/room.off`; remove the file to switch it on. A look that runs goes on to its end.
 - **Killed:** when the look's own process is killed, its `claude` reads on to its end or its $5, without the 45 minutes, and its words are lost (seen in a real run). It holds

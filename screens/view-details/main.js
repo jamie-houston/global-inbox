@@ -32,6 +32,7 @@ export default class Details extends Overview {
     this.came = was.from ?? this.came;
     this.topics.open = was.topic ?? null;
     this.topics.proj = was.key ?? null;
+    this.topics.kept = new Set(was.kept);
     cx.timer.every(2000, (cx) => { if (window()?.visible) this.tick(cx); });
     this.tick(cx);
     this.follows(cx);
@@ -85,7 +86,7 @@ export default class Details extends Overview {
 
   save() {
     this.saveTyped();
-    const now = JSON.stringify({ pick: this.pick, topic: this.topics.open, key: this.topics.proj, order: this.order, from: this.came });
+    const now = JSON.stringify({ pick: this.pick, topic: this.topics.open, key: this.topics.proj, order: this.order, from: this.came, kept: [...this.topics.kept] });
     if (now !== this.openThere) { this.openThere = now; setShared(lib.THERE, JSON.parse(now)); }
   }
 
@@ -101,8 +102,9 @@ export default class Details extends Overview {
 
   takes(link) { return lib.inMain(layoutOptions()) && !!link.name; }
 
-  take({ pick, topic, key, order, from }, cx) {
+  take({ pick, topic, key, order, from, unfold }, cx) {
     if (from) this.came = from;
+    if (unfold) this.topics.kept.add(`${topic}/${unfold}`);
     this.linked = this.notice = null;
     const show = () => {
       this.order = order ?? [];

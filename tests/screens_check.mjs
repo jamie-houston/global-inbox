@@ -494,6 +494,18 @@ const listed = (n, more = {}) => ({ word: "sessions", sessions: true, data: { ..
 Object.assign(scenarios, { sessions: listed(5), "sessions-narrow": listed(5, { narrow: true, column: true }), "sessions-many": listed(200), "sessions-cards": listed(40, { cards: true }),
   "sessions-none": listed(0, { data: real }), "sessions-loading": listed(0, { topics: {} }), "sessions-unread": listed(0, { topics: { error: away } }) });
 
+// A topic's page with 40 answers, 30 results and 30 talks, all of them new and every fold open: the longest page that must be drawn whole
+const fullPage = (n, more = {}) => { // `n`: how many of each, [answers, results, talks]
+  const at = (i) => new Date(now - i * 6e4).toISOString(), some = (k, make) => Array.from({ length: k }, (_, i) => make(i));
+  const page = { ...topics.projects[0].topics[0].page, since: at(9999), new: n[0] + n[1] + n[2], new_at: at(1), answers: some(n[0], (i) => ({ id: `an${i}`, about: `${i} ${long.slice(0, 120)}`, text: "The warm white, as on the door", at: at(i) })),
+    came: some(n[1], (i) => ({ id: `ca${i}`, kind: "report", text: `${i} ${long.slice(0, 160)}`, left: "The hinges", at: at(i), thread: i % 5 ? [] : [{ you: false, text: "A reply to it", at: at(i) }] })),
+    talk: some(n[2], (i) => ({ id: `ta${i}`, text: `${i} ${long.slice(0, 100)}`, at: at(i), reply: "The warm white.", reply_at: at(i), state: "replied" })) };
+  const all = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "paint" ? { ...t, page } : t)) })) };
+  return topicked({ data: all, open: "paint", folds: ["answers:paint", "came:paint", "talks:paint"], kept: ["decided", "answers", "came", "about", "sessions", "talks"].map((k) => `paint/${k}`) }, more);
+};
+Object.assign(scenarios, { "topic-full": fullPage([40, 30, 30]), "topic-full-narrow": fullPage([40, 30, 30], { narrow: true, column: true }), "topic-full-cards": fullPage([40, 30, 30], { cards: true }) ,
+  "view-details-topic-full": detail(null, { topics: { ...fullPage([40, 30, 30]).topics, proj: "bandroom" } }) });
+
 // The view of topics and sessions: 115 topics, each fifth with a session, and 20 sessions, half of them on no topic
 const workAll = (more = {}, extra = {}) => { // `extra`: what else the view says
   const rows = allOf(20), states = ["needs", "works", "stopped", "planned", "blocked", "idea"];
