@@ -23,6 +23,7 @@ CROSSES = {
     "adapters/fences.py": ["import practice_lock"],
     "bin/gi": ["/tools"],  # where the lock is
     "bin/items": ["/tools", "import private_rules"],  # which session counts as private is said in one place; that file is on the list as well
+    "core/computer.py": ["/docs/whats-new.md"],  # the release notes, which Settings shows: words that go to the server with `gi`; without them it shows none
 }
 
 
