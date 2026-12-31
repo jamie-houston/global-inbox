@@ -310,12 +310,12 @@ class Desk(Base):
 
     def answered(self, private=False):
         ts.topic_join("phone-page", "x")
+        if private:  # asked by a session that may show no words
+            open_, ts.why_private = ts.why_private, lambda *a: "it read a private note"
         ts.ask("proj", "Red or blue?", slug="colour", topic="phone-page")
-        ts.answer("proj:colour", "private, red" if private else "Red")
         if private:
-            for c in ts.book().log():
-                if c["kind"] == "answer":
-                    ts.book().append("said", {"ev": "said", **c, "private": True})
+            ts.why_private = open_
+        ts.answer("proj:colour", "Red")
 
     def test_an_untaken_answer_is_told_once_after_ten_minutes_and_is_jordys_after_a_day(self):
         self.answered()
@@ -351,6 +351,20 @@ class Desk(Base):
         ts.topic_log("hidden", "phone-page", hidden=True)
         self.later(31 * MIN)
         self.assertEqual(self.told(), "")
+
+    def test_a_sleeping_session_is_never_told(self):
+        ts.topic_join("phone-page", "x")
+        self.session(A, "phone-page", "idle")
+        ts.put_session(A, state="paused", status=None)
+        self.ends()
+        self.later(31 * MIN)
+        self.assertEqual(self.told(), "")
+
+    def test_a_private_answer_stays_jordys_and_sends_nothing(self):
+        self.answered(private=True)
+        self.later(11 * MIN)
+        self.assertEqual(self.told(), "")
+        self.assertEqual(self.topic()["turn"], "you")
 
     def test_every_branch_says_whose_turn_it_is(self):
         """A new branch of `stands` can't be added without a turn, a next thing and a since."""
