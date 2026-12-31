@@ -262,3 +262,14 @@ test("how a done topic can be seen: its address is pressed, and nothing else the
   await p.settle();
   assert.deepEqual(globalThis.fake.ran.filter(([cmd]) => cmd === "open").map(([, a]) => a), [["https://box.example/shed.html"]]);
 });
+
+test("the question of an open card is said once, and a finished step is listed once", async () => {
+  const glance = paged({ paint: page({ came: [{ id: "r1", kind: "step", text: "Sand the wall", at: at(10) }] }) });
+  const t = glance.projects.flatMap((p) => p.topics).find((x) => x.name === "paint");
+  Object.assign(t, { turn: "you", act: "answer it", state: "needs", line: "Which white for the wall?", steps: [{ n: 1, name: "Sand the wall", done: true }], cards: [{ id: "c1", text: "Which white for the wall?" }] });
+  const p = await tab(glance);
+  p.view.topics.open = "paint";
+  assert.equal(p.text().match(/Which white for the wall\?/g).length, 1);
+  p.click("fold-about");
+  assert.equal(p.text().match(/Sand the wall/g).length, 1);
+});

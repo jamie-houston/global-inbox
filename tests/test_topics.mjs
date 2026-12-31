@@ -155,6 +155,29 @@ test("Go to session and Reopen run what the list says, once; a session without t
   assert.deepEqual(p.asked("resume"), [["resume", "s-old"]]);
 });
 
+test("a press on a session's name opens its page, with why it is still there; its button runs once and nothing else", async () => {
+  const p = await tab("topics");
+  p.click("project-bandroom");
+  p.click("topic-worker-repairs");
+  p.click("fold-sessions");
+  const t = p.view.topics.data.projects.flatMap((x) => x.topics).find((x) => x.name === "worker-repairs");
+  Object.assign(t.sessions.find((e) => e.id === "s-work"), { kept: "Finished, the desk closes it", turn: "desk" });
+  p.text(); // drawn with the fold open
+  p.view.shiftedAt = 0; // the fold just moved the list
+  p.click("page-s-work");
+  await p.settle();
+  assert.equal(p.view.topics.open, "session:s-work");
+  assert.match(p.text(), /With the desk: finished, the desk closes it\nYou: nothing\./);
+  assert.match(p.text(), /Its topic/);
+  assert.deepEqual([p.asked("continue"), p.asked("resume")], [[], []]); // opening the page opens no session
+  p.click("session-s-work");
+  p.view.topics.run(["resume", "s-work"], p.cx);
+  await p.settle();
+  assert.deepEqual([p.asked("continue"), p.asked("resume")], [[["continue", "t9"]], []]);
+  p.click("session-topic");
+  assert.equal(p.view.topics.open, "worker-repairs");
+});
+
 test("an answer on no topic that nobody took is on top of what needs you, and opens", async () => {
   const p = await tab("topics");
   p.click("loose-demo:loose");

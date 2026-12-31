@@ -2,6 +2,8 @@
 import ast
 import importlib.machinery
 import json
+import inspect
+import re
 import os
 import signal
 import subprocess
@@ -480,6 +482,12 @@ class Desk(Base):
         self.reported()
         row = next(t for p in ts.glance()["projects"] for t in p["topics"])
         self.assertNotIn("desk", " ".join([row["act"], row["line"], *(e["kept"] for e in row["sessions"])]))
+
+    def test_every_reason_a_session_is_kept_says_whose_turn_it_is(self):
+        source = inspect.getsource(ts.record_topics.kept_for)
+        said = set(re.findall(r'(?<!")"([A-Z][^"\n]+)"(?!")', source)) | {"Yours, on no topic"}
+        self.assertEqual(said, set(ts.record_topics.KEPT_TURN))
+        self.assertLessEqual(set(ts.record_topics.KEPT_TURN.values()), set(ts.record_topics.GROUPS))
 
     def test_a_shut_desk_gets_it_when_it_opens_and_a_session_at_rest_is_not_working_now(self):
         ts.topic_join("phone-page", "x")
