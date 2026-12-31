@@ -2,6 +2,7 @@
 `--remove` leaves the person's settings, notes and record."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -91,6 +92,11 @@ class Install(unittest.TestCase):
         details = f"{self.home}/.config/herdr-app/mods/view-details"
         self.assertEqual([n for n in os.listdir(details) if os.path.islink(f"{details}/{n}")], [])
         self.assertIn("main.js", os.listdir(details))
+        for folder in (details, f"{self.home}/{self.panel}"):  # all that a panel loads came with it
+            for name in [n for n in os.listdir(folder) if n.endswith(".js")]:
+                for file in re.findall(r'from "(\.\.?/[^"]+)"', self.read(os.path.relpath(f"{folder}/{name}", self.home))):
+                    self.assertTrue(os.path.isfile(f"{folder}/{file}"), f"{folder}/{name}: {file}")
+        self.assertTrue(os.path.isfile(f"{details}/row.js"))
         self.assertIn("name: overview", self.read(".claude/skills/overview/SKILL.md"))
         self.run_it()
         self.assertEqual(self.tree(), first)

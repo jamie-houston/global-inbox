@@ -170,8 +170,11 @@ export default class NeedsMe extends View {
     cx.timer.every(60000, () => this.session(["presses"], 180000).catch(() => {}).then(() => this.session(["room"], 60000)).catch(() => {}));
   }
 
+  /** The panel was closed: what still waits for Undo goes out now. */
   async close(cx) {
-    if (cx) this.cardRow.release(cx); // what still waits for Undo goes out
+    const held = cx ? [...this.holds.values(), ...this.closing.values()] : [];
+    for (const x of held) { x.cancel(); x.send(cx); }
+    if (held.length) await new Promise((go) => cx.timer.after(1, go)); // the commands have begun, and run on
     if (copies().get(this.mod) === this) copies().delete(this.mod);
   }
 
@@ -468,7 +471,7 @@ export default class NeedsMe extends View {
     if (key && !key.startsWith("area:")) this.box(`box:${key}`, this.alone && !this.own ? "A question or a new topic" : "A question, a task or a new topic", (cx) => this.topics.boxPress(key, "ask", cx));
   }
 
-  /** A timer that also knows what it will do: closing the Details tab does it at once. */
+  /** A timer that also knows what it will do: closing the panel does it at once. */
   later(cx, ms, send) { return Object.assign(cx.timer.after(ms, send), { send }); }
 
   /** Send in 4 seconds, unless Undo is pressed. */
@@ -496,6 +499,7 @@ export default class NeedsMe extends View {
     if (this.savedWords[id]) input.set_value(this.savedWords[id]); // what was half typed when the user left
     // Enter on an empty box sends nothing
     input.on("submit", (_e, cx) => {
+      if (this.pick !== id) return; // Enter held down: the next card is open already
       if (c.words.id === "send" || input.value().trim()) this.press(BESIDE[c.words.id], cx); // as the button beside it
     });
     input.on("change", () => this.save()); // kept as it is typed, so closing the tab loses none of it
@@ -772,7 +776,7 @@ export default class NeedsMe extends View {
   save() {
     this.saveTyped();
     const added = this.added.filter((a) => !this.own || a.bad || !a.done); // on its own list by now: no second copy of the words, as `forget` doesn't reach it
-    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.rail && { rail: true }), ...(this.rail && Object.keys(this.keptOpen).length && { under: this.keptOpen }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.cardRow.kept && { row: this.cardRow.kept }), ...(this.topics.inside && { inside: true }), ...(this.topics.kept.size && { kept: [...this.topics.kept] }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.rail && { rail: true }), ...(this.rail && Object.keys(this.keptOpen).length && { under: this.keptOpen }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.cardRow.kept && { row: this.cardRow.saved }), ...(this.topics.inside && { inside: true }), ...(this.topics.kept.size && { kept: [...this.topics.kept] }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
     if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
   }
 

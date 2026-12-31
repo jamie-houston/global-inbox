@@ -82,7 +82,7 @@ export class Row {
     this.kept = null;
     if (!from) return;
     const { data, topics } = this.view;
-    const r = !data || !topics.data ? { from, ids: null, done: {}, skipped: [] } : rule.of(from, this.scope(from), id);
+    const r = !data || !topics.data ? { from, ids: null, done: {}, skipped: [] } : rule.of(from, this.scope(from).filter((x) => x === id || !this.at.held(x)), id);
     if (r) this.kept = { ...r, cur: id, place: this.place };
   }
 
@@ -138,14 +138,26 @@ export class Row {
   get held() { return [...this.sent].filter(([, x]) => !x.out); }
   release(cx) { for (const [, x] of this.held) { x.out = true; x.go(cx); } }
 
-  /** Its command runs: too late for Undo. */
-  out(id) { const x = this.sent.get(id); if (x) x.out = true; }
+  /** What is kept for the next start: what still waits for Undo isn't done yet, as a window that is killed never sends it. */
+  get saved() {
+    const r = this.kept, held = new Set(this.held.map(([id]) => id));
+    return r && { ...r, done: Object.fromEntries(Object.entries(r.done).filter(([id]) => !held.has(id))) };
+  }
+
+  /** Its command runs: too late for Undo. The line on top goes, which moves the card's buttons. */
+  out(id) {
+    const x = this.sent.get(id);
+    if (!x) return;
+    x.out = true;
+    this.view.movedAt = Date.now();
+    this.view.save();
+  }
   /** It ended. `why`: it wasn't saved. */
   ended(id, why) {
     const x = this.sent.get(id);
     if (!x) return false;
     if (why === undefined) x.ended = Date.now();
-    else { this.sent.delete(id); this.lost.set(id, { name: x.name, why }); }
+    else { this.taken(id); this.lost.set(id, { name: x.name, why }); this.view.movedAt = Date.now(); }
     return why !== undefined;
   }
   /** Undo was pressed, here or on the card itself. */
@@ -155,8 +167,10 @@ export class Row {
   }
 
   again(id, cx) {
-    if (this.now?.ids?.includes(id)) this.goTo(id, cx);
-    else this.view.open(id, cx, true);
+    const { view } = this;
+    if (this.now?.ids?.includes(id)) return this.goTo(id, cx);
+    if (view.word === "messages" || view.topics.open) view.choose("topics", cx); // no card shows there
+    view.open(id, cx, true);
   }
 
   // --- drawing: all of it on top of the card or the list ---
@@ -178,8 +192,11 @@ export class Row {
     const last = this.held.at(-1), lost = [...this.lost].at(-1);
     const strip = (words, color, button) => root.child(h_flex().id("row-strip").w_full().flex_none().gap(8).items_center().px(px).py(4).bg(t.surface)
       .child(div().flex_1().min_w(0).text_size(12).text_color(color).child(words)).children(button ? [button] : []));
-    if (last) strip(`${rule.said(last[1].what, last[1].words)} · ${this.name(last[0])}`, t.muted, view.button("row-undo", "Undo", (cx) => { last[1].undo(cx); this.again(last[0], cx); }, true));
-    else if (lost) strip(rule.lost(this.name(lost[0]), lost[1].why), t.blocked, this.at.card(lost[0]) && view.button("row-open", "Open", (cx) => { this.lost.delete(lost[0]); this.again(lost[0], cx); }));
+    if (last) strip(`${rule.said(last[1].what, last[1].words)} · ${this.name(last[0])}`, t.muted, view.button("row-undo", "Undo", (cx) => { if (last[1].out || this.sent.get(last[0]) !== last[1]) return; last[1].undo(cx); this.again(last[0], cx); }, true)); // it may go out before this is drawn again
+    else if (lost) {
+      const [id, { why }] = lost, there = this.at.card(id) || this.typed(id); // answered elsewhere, with nothing typed: there is nothing to open
+      strip(rule.lost(this.name(id), why), t.blocked, view.button(there ? "row-open" : "row-ok", there ? "Open" : "OK", (cx) => { this.lost.delete(id); if (there) this.again(id, cx); else cx.notify(); }));
+    }
     if (r?.cur === "end") root.child(this.end(r, px));
     return r;
   }

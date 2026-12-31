@@ -74,12 +74,8 @@ export default class Details extends Overview {
     run("pane.close", { pane: own.pane });
   }
 
-  /** The tab was closed: an answer in its 4 seconds goes out now. */
   async close(cx) {
     this.saveTyped();
-    const held = [...this.holds.values(), ...this.closing.values()];
-    for (const x of held) { x.cancel(); x.send(cx); }
-    if (held.length) await new Promise((go) => cx.timer.after(1, go)); // the commands have begun, and run on
     await super.close(cx);
   }
 
@@ -87,7 +83,7 @@ export default class Details extends Overview {
 
   save() {
     this.saveTyped();
-    const now = JSON.stringify({ pick: this.pick, topic: this.topics.open, key: this.topics.proj, order: this.order, ...(this.cardRow.kept && { row: this.cardRow.kept }), from: this.came, kept: [...this.topics.kept] });
+    const now = JSON.stringify({ pick: this.pick, topic: this.topics.open, key: this.topics.proj, order: this.order, ...(this.cardRow.kept && { row: this.cardRow.saved }), from: this.came, kept: [...this.topics.kept] });
     if (now !== this.openThere) { this.openThere = now; setShared(lib.THERE, JSON.parse(now)); }
   }
 

@@ -233,7 +233,9 @@ test("what is held goes out when the panel closes, and the row comes back with t
   yes(p);
   const keep = structuredClone(globalThis.fake.shared);
   assert.doesNotMatch(JSON.stringify(keep["needs-me.view"].row), /Ask|Yes/);
-  await p.view.close(p.cx);
+  const shut = p.view.close(p.cx);
+  await calm(p);
+  await shut;
   await calm(p);
   assert.equal(sent().length, 1);
   const q = await screen({ keep, items: [1, 3, 4].map((n) => ask(n)) });
@@ -258,4 +260,169 @@ test("a button at the left opens the first card, or the one that was open under 
   for (const n of [1, 3]) { press(d, "row-skip"); assert.equal(d.view.pick, id(n), "never the one that is on its way"); }
   press(d, "row-skip");
   assert.match(d.text(), /The end/);
+});
+
+test("closing the panel waits until what was held has begun, in a row and by itself", async () => {
+  for (const alone of [false, true]) {
+    const p = await screen();
+    await openView(p);
+    if (alone) p.view.open(id(1), p.cx, true);
+    yes(p);
+    let shut = false;
+    p.view.close(p.cx).then(() => { shut = true; });
+    await new Promise(setImmediate);
+    assert.equal(shut, false, "Herdr stops what has not begun once this ends");
+    await calm(p);
+    await new Promise(setImmediate);
+    assert.equal(shut, true);
+    assert.equal(sent().length, 1);
+  }
+});
+
+test("feedback that never went out, as the window was killed, doesn't count as asked: the card is back with its words", async () => {
+  const p = await screen();
+  await openView(p);
+  p.view.inputs.get(id(1)).set_value("my words");
+  press(p, "feedback");
+  const q = await screen({ keep: structuredClone(globalThis.fake.shared) });
+  for (const n of [2, 3, 4]) { assert.equal(q.view.pick, id(n)); press(q, "row-skip"); }
+  assert.equal(q.view.pick, id(1));
+  assert.equal(q.view.inputs.get(id(1)).value(), "my words");
+});
+
+test("feedback that wasn't saved is no longer counted as asked once its card is opened again", async () => {
+  const p = await screen({ items: [ask(1), ask(2)] });
+  await openView(p);
+  p.fails.talk = "no room";
+  p.view.inputs.get(id(1)).set_value("my words");
+  press(p, "feedback");
+  await fire(p);
+  press(p, "row-open");
+  p.view.inputs.get(id(1)).set_value("");
+  await p.read();
+  assert.equal(p.view.pick, id(1), "the card that was just opened stays");
+  press(p, "row-skip"); press(p, "row-skip");
+  assert.match(p.text(), /The end[^]*2 skipped/);
+  assert.doesNotMatch(p.text(), /asked about/);
+});
+
+test("an answer that wasn't saved as the card was answered on the phone: said, and the line can be put away; typed words are shown first", async () => {
+  for (const words of ["", "my words"]) {
+    const p = await screen();
+    await openView(p);
+    p.fails.answer = p.fails.talk = "it is answered already";
+    if (words) p.view.inputs.get(id(1)).set_value(words);
+    press(p, words ? "feedback" : "a-c-Yes");
+    p.drop(1);
+    await fire(p);
+    await p.read();
+    assert.match(p.text(), /Not saved: Ask 1/);
+    if (words) { press(p, "row-open"); assert.match(p.text(), /my words/); } else press(p, "row-ok");
+    assert.doesNotMatch(p.text(), /Not saved/);
+  }
+});
+
+test("Enter held down in a box sends nothing of the next card", async () => {
+  const p = await screen();
+  await openView(p);
+  p.view.inputs.get(id(1)).set_value("under one");
+  p.view.inputs.get(id(2)).set_value("half typed");
+  p.view.movedAt = 0;
+  p.view.inputs.get(id(1)).fire("submit", p.cx);
+  assert.equal(p.view.pick, id(2));
+  p.view.movedAt = 0; // more than half a second later
+  p.view.inputs.get(id(1)).fire("submit", p.cx);
+  assert.equal(p.view.pick, id(2));
+  await fire(p);
+  assert.equal(sent().length, 1);
+});
+
+test("an answer's line on top goes by itself: a press just then, aimed at what stood there, isn't taken", async () => {
+  const p = await screen();
+  await openView(p);
+  yes(p);
+  p.view.movedAt = 0;
+  await fire(p);
+  p.click("a-c-No");
+  assert.equal(p.view.pick, id(2));
+});
+
+test("a view with nothing left to open doesn't show the end of the row before", async () => {
+  const p = await screen({ items: [ask(1), ask(2)] });
+  await openView(p);
+  yes(p); yes(p);
+  await fire(p);
+  p.drop(1, 2);
+  await p.read();
+  assert.match(p.text(), /2 answered/);
+  p.click("row-leave");
+  press(p, p.view_("Waiting on me"));
+  press(p, p.view_("Waiting on me"));
+  assert.doesNotMatch(p.text(), /2 answered/);
+});
+
+test("Undo from a topic's page beside the list shows the card again", async () => {
+  for (const way of ["narrow", "wide"]) {
+    const p = await screen({ way });
+    if (way === "wide") press(p, p.view_("Waiting on me")); else await openView(p);
+    yes(p);
+    p.view.topics.show("next-one", p.cx, "project:bandroom");
+    await calm(p);
+    press(p, "row-undo");
+    assert.match(p.text(), /Ask 1\?/, way);
+  }
+});
+
+test("Undo from Messages, or from a topic's page in Details, shows the card again", async () => {
+  const p = await screen();
+  await openView(p);
+  yes(p);
+  p.view.choose("messages", p.cx);
+  press(p, "row-undo");
+  assert.match(p.text(), /Ask 1\?/);
+  const q = await screen({ way: "main" });
+  await openView(q);
+  const d = await q.details();
+  yes(d);
+  d.view.topics.open = "next-one";
+  press(d, "row-undo");
+  assert.equal(d.view.topics.open, null);
+  assert.equal(d.view.pick, id(1));
+  await fire(d);
+  assert.deepEqual(sent(), []);
+});
+
+test("Undo pressed at the moment the answer goes out does nothing, and the open card stays", async () => {
+  const p = await screen();
+  await openView(p);
+  yes(p);
+  const undo = p.find("row-undo");
+  await fire(p);
+  undo.click({ click_count: 1 }, p.cx);
+  assert.equal(p.view.pick, id(2));
+  assert.equal(sent().length, 1);
+});
+
+test("a card that is on its way is not in a row begun meanwhile", async () => {
+  const p = await screen();
+  await openView(p);
+  yes(p);
+  p.click("back");
+  press(p, `row-${id(3)}`);
+  assert.deepEqual(p.view.cardRow.kept.ids, [3, 4, 2].map(id));
+  assert.match(p.text(), /1 of 3/);
+});
+
+test("Undo on a plan keeps what was picked and noted", async () => {
+  const p = await screen({ items: [plan(1), plan(2)] });
+  await openView(p, "Plans to approve");
+  await calm(p);
+  p.view.plans.state(id(1)).picks.Colour = "Red";
+  press(p, p.ids().find((i) => /^plan-approve/.test(i)));
+  assert.equal(p.view.pick, id(2));
+  press(p, "row-undo");
+  assert.equal(p.view.pick, id(1));
+  assert.deepEqual(p.view.plans.state(id(1)).picks, { Colour: "Red" });
+  await fire(p);
+  assert.deepEqual(sent(), []);
 });
