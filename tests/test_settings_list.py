@@ -172,6 +172,26 @@ class Every(unittest.TestCase):
         self.assertEqual(self.rows()["dashboard"]["now"], "set")
         self.assertNotIn("local_page", self.rows())
 
+    def test_what_isnt_followed_or_cant_be_written_has_no_switch(self):
+        self.write('{"server": {}, "local_page": true, "tasks": "local", "ask": "made.up", "waits": "/made.up", "page_title": "made.up"}')
+        rows = self.rows()
+        for name in ("local_page", "tasks"):
+            self.assertEqual((rows[name]["now"], rows[name]["choices"], rows[name]["add"]), ("not followed on a Mac with a server", [], ""))
+        self.assertNotIn("made.up", json.dumps(settings_list.every()))
+        self.write('{"tasks": null}')  # a name in the file, so no press that says "not set" gets through
+        self.assertEqual(self.rows()["tasks"]["choices"], [])
+
+    def test_odd_layout_and_notes_in_the_file_stay(self):
+        for before, after in (
+                ('\n{ "_why" : "a \\"tasks\\": {note}" ,\r\n\t"tasks":"local" , "x": {"tasks": "local"},\r\n\r\n "me":"s\u00e4m" }\n\n',
+                 '\n{ "_why" : "a \\"tasks\\": {note}" , "x": {"tasks": "local"},\r\n\r\n "me":"s\u00e4m" }\n\n'),
+                ('{\n  "tasks": "local",\n  "_why": "note"\n}', '{\n  "_why": "note"\n}')):
+            with open(self.file, "w", encoding="utf-8", newline="") as f:
+                f.write(before)
+            self.assertEqual(self.press("tasks", "local", None), (200, "Saved"))
+            with open(self.file, encoding="utf-8", newline="") as f:
+                self.assertEqual(f.read(), after)
+
     def test_a_switch_goes_on_and_off_again_and_the_rest_stays(self):
         self.write('{\n  "me":  "sam",\n  "local_page": false\n}\n')
         self.assertEqual(self.press("local_page", False, True), (200, "Saved"))

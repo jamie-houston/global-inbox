@@ -198,8 +198,10 @@ def _now(entry, given):
     if name not in given:
         return entry["holds"]
     if entry["screen"]:
+        if not _applies(entry, given):
+            return "not followed on a Mac with a server"
         return next((label for v, label in entry["values"] if _same(value, v)), "something it can't be")
-    if entry["kind"] == "server":
+    if "server" in (entry["kind"], entry["where"]):
         return "set"
     if name in NAMES_ONLY:
         return ", ".join(value) if isinstance(value, dict) and value else "nothing" if value in ({}, []) else "set"
@@ -221,14 +223,15 @@ def every():
         rows = []
         for s in (by_name[n] for n in names if n in by_name):
             name, value = s["name"], given.get(s["name"])
-            if not (name in given or _applies(s, given)):
+            counts = _applies(s, given)
+            if not (name in given or counts):
                 continue
-            ours = s["screen"] and _applies(s, given) and (name not in given or any(_same(value, v) for v, _ in s["values"]))
+            ours = s["screen"] and counts and (name not in given or value is not None and any(_same(value, v) for v, _ in s["values"]))
             holds = value if name in given else s["default"]
             rows.append({"name": name, "what": s["what"], "now": _now(s, given), "note": s["note"] if ours else "",
                          "shown": value if ours else None,
                          "choices": [{"value": v, "label": label, "on": _same(v, holds)} for v, label in s["values"]] if ours else [],
-                         "add": "" if ours or name in given and not s["screen"] else s["add"] or f'"{name}": ...'})
+                         "add": "" if ours or name in given and not (s["screen"] and counts) else s["add"] or f'"{name}": ...'})
         if rows:
             groups.append({"name": group, "rows": rows})
     return {"file": where, "groups": groups}
