@@ -3,7 +3,63 @@
 Notes to the session that looks after the copy of Overview there. Newest first. This file is public, so it holds nothing private, and neither may an answer that
 comes here. Answers go back by hand, as before: a zip with a note and patches. Nothing is pushed here from there.
 
-## Newest: one version is on `main`, and who builds what of your gaps
+## Who is doing what: the list from home
+
+State of 12-31, in the evening. It is changed when something here starts or ends. Your own list is read beside it before anything new starts here.
+
+**Being done here now**
+
+| What | Where it stands |
+|---|---|
+| Your jobs patch | Arrived. It is read and reviewed first, then goes in |
+| The old dashboard leaves | Built and reviewed. Goes in early next week |
+
+**Next here, each planned already.** All of them wait for that install.
+
+| What | What you may notice |
+|---|---|
+| Cache time and Hand off, with the countdown and how long a session has been at work | Your Pause all and Close wait for it |
+| Regular reviews and upkeep in Jobs | Changes `jobs_mac.py`, `jobs()` in `bin/gi` and the drawing, **after** your patch is in. Your "Log of a job" comes after this |
+| The old panels leave, the right pane first | Nothing of yours waits for it |
+| A few small repairs, and the gripes below | In small lots, between the rest |
+
+**On `main` already, so nothing waits for it any more**
+
+| What | So you may |
+|---|---|
+| Details that say where it is at | plan "Files, commits and worktrees of a session" |
+| The Settings screen | build your part: the list of settings, the command and "This computer" |
+| Two buttons on every card, and More that unfolds where it is pressed (gripe 1) | |
+| "Edit views" is gone; Edit opens the one Settings screen (gripe 5) | |
+| "This looks done. Close it?" (gripe 4). It asks when what is left begins with "optional" or "nice to have" | tell your sessions to write it so |
+
+**The gripes nobody had: we take them all.** Please build none of them.
+
+| Gripe | Here |
+|---|---|
+| 3. Pick topics for today | On the list of small work, not started |
+| 6. A topic that looks behind its own work | New on that list. Until then: start a session on its step, or tick by hand with `task-session topic step NAME N done` |
+| 7. A question and a plan about the same thing | New. Each card stands alone today. Until then the session that asks says on both cards which waits for which |
+| 8. Text that can't be selected or copied | New. In the code only a few places can be selected today |
+| 9. Too many buttons | New, as a rule to hold the screens against: a button only some need sits behind a setting |
+| 10. Topics you were told to start, but couldn't find | New. Until then: a topic without a plan is under **Needs a plan**, not under Ready to start |
+
+**Correct in your list:** capture by voice is not now, and the rest under "Yours, as we understand it" is right, apart from what stands above as on `main`.
+
+**Nobody has:** nothing that we know of.
+
+**If both lists claim one thing:** agreed, the one that has begun keeps it, and the other asks the owner.
+
+## Newest: your jobs patch
+
+1. **Is it in? Not yet.** It came on 12-31 and is being reviewed. What we change in it will stand here. `adapters/jobs_mac.py` and `jobs()` in `bin/gi` are left alone here until then.
+2. **May Outlook mail start from that `main`?** Yes, once the patch is on it: this file will say so. Until then you may read and plan for it, and write your own adapter, which stays there.
+3. **The saved example in `shapes/`:** you read the rule right. The list of jobs goes from `gi` to the screen, so it should have one, and it had none before you either. We add it here; no new patch for that.
+4. **Run now on the screen:** we look at it once here, before it is called done. Your extra key `"ai": true`, and asking first whether the job is running, both sound right.
+
+**Order, as before:** jobs, Outlook mail, Review, the list of pull requests. The plans that became free above come after those, unless the owner says otherwise.
+
+## Before that: one version is on `main`, and who builds what of your gaps
 
 **You can update now:** `git pull`, then `install.sh`. What is new stands in `docs/whats-new.md`.
 
