@@ -3,6 +3,7 @@
 import json
 import os
 import plistlib
+import pty
 import subprocess
 import sys
 import time
@@ -214,6 +215,30 @@ class Switch(unittest.TestCase):
         self.assertIn("only you turn this on", self.gi("alone", "on", code=1))
         self.assertIn("timer's own command", self.gi("alone", "run", code=1))
         self.assertFalse(os.path.exists(f"{self.home}/Library/LaunchAgents"))
+
+    def test_no_agent_turns_it_on_from_a_terminal_either_and_a_person_does(self):
+        os.makedirs(f"{self.home}/bin")
+        os.makedirs(f"{self.home}/.local/bin")
+        self.write(".local/bin/gi", "")
+        self.write("bin/launchctl", '#!/bin/sh\necho "$1" >> "$HOME/asked"\n')
+        os.chmod(f"{self.home}/bin/launchctl", 0o755)
+        plist = f"{self.home}/Library/LaunchAgents/com.global-inbox.lookups.plist"
+
+        def typed(**marks):
+            ours, theirs = pty.openpty()
+            try:
+                return subprocess.run([sys.executable, f"{HERE}/bin/gi", "alone", "on"], stdin=theirs, capture_output=True, text=True, timeout=60,
+                                      env={**self.env, "PATH": f"{self.home}/bin:{self.env['PATH']}", **marks})
+            finally:
+                os.close(ours)
+                os.close(theirs)
+
+        for mark in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CURSOR_AGENT", "ANTIGRAVITY_CONVERSATION_ID", "GI_JOB", "DEVIN_PROJECT_DIR"):
+            with self.subTest(mark):
+                self.assertRegex(typed(**{mark: "1"}).stderr, "only you turn this on|this is a person's command")
+                self.assertFalse(os.path.exists(plist) or os.path.exists(f"{self.home}/asked"))
+        self.assertIn("On. Every 15 minutes", typed().stdout)
+        self.assertTrue(os.path.exists(plist))
 
     def test_the_timer_is_there_only_while_it_is_on(self):
         asked = []
