@@ -6,6 +6,7 @@ import { home, readTextFile, theme } from "herdr";
 import * as lib from "./lib.js";
 
 const AGAIN = 60000; // ms before they are read anew
+const BUSY = 3000; // while an update runs: so at the next tick
 const NAMES = 90; // the width of a fact's name
 const SHOWN = 3; // what ran before, until "Show all"
 const SAID = 70; // letters of what came of a review that fit two lines of the list
@@ -25,7 +26,7 @@ export class Jobs {
   }
 
   read(cx, force = false) {
-    if (!force && Date.now() - this.askedAt < AGAIN) return;
+    if (!force && Date.now() - this.askedAt < (this.got?.news?.state === "busy" ? BUSY : AGAIN)) return;
     this.askedAt = Date.now();
     cx.spawn(async (cx) => {
       try {

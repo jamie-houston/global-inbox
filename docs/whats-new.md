@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Update Overview with a press
+
+The line that tells you about a newer version has **Update now**. Afterwards it says what is new, with **Go back to the version before**. Nothing of
+yours in the folder is changed: where something is in the way it says what, and where the install fails you keep the version you had.
+
 ## Lookups can start by themselves
 
 Type `gi alone on`, and a task you mark `agent` on the phone, with no project's label, comes back as a card with nobody at the Mac. At most five runs a day, only while
@@ -20,7 +25,7 @@ a review opens its notes. The line at the foot of Projects is gone from the Mac;
 
 ## Overview tells you when there is a newer version
 
-On a Mac without a server, once an hour. A line on top says what is new, with **Copy the two commands**; it never installs by itself.
+On a Mac without a server, once an hour. A line on top says what is new; it never installs by itself.
 **Put off** takes the line away for a while. In **Jobs**, **Is there a new Overview?** looks at once, sets how often, or pauses it.
 
 ## The server's old web pages are gone, all but two

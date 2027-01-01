@@ -239,9 +239,10 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   own, the phone too. A Mac away for five minutes: its part says as of when. No server in the settings: the Mac's own only. The words for a job are
   `hermes/jobs.about.json`, for a Mac's `adapters/jobs_mac.py`: a new job gets a line there, or the Sunday report says so. A job of your own has its words in the settings.
 - **A newer version**, on a Mac without a server that has Overview as a git clone: a line on top of Overview, "A new version of Overview: 3 things new"
-  with the newest title. It is no card and isn't counted among what waits on you. **Copy the two commands**, **What's new** and **Put off** (1 hour, Tomorrow,
+  with the newest title. It is no card and isn't counted among what waits on you. **Update now**, **What's new** and **Put off** (1 hour, Tomorrow,
   Until the next update); a folder with changes, commits or a branch of its own gets the reason in place of the commands. It is told at the look that
-  finds it. In Jobs the row **Is there a new Overview?** has **Run now** (looks at once and brings the line back), **Bring it back** where it is put off,
+  finds it. After **Update now** it says **Updated** with **OK**, **What's new** and **Go back to the version before** (not where the folder changed
+  since); where the install failed, that you have the version you had, and the installer's words; cut off halfway, **Finish**. In Jobs the row **Is there a new Overview?** has **Run now** (looks at once and brings the line back), **Bring it back** where it is put off,
   **Pause** or **Turn on again**, and **Every hour**, **Every day**, **Every week**. Overview reads what the look wrote; it fetches nothing itself. Not on
   the phone or the browser page.
 - `questions` needs a second, 0 px block with `"engine": true`, which notices questions while the tab is closed.

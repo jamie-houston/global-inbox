@@ -1,4 +1,5 @@
-// The line on top of Overview that says there is a newer version. `gi jobs` reads it with the jobs; the words are adapters/news_mac.py's.
+// The line on top of Overview that says there is a newer version, and how an update went. `gi jobs` reads it with the jobs; the words are
+// adapters/news_mac.py's, and so are the buttons that change the folder (`act`).
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
@@ -10,6 +11,7 @@ export function newsLine(view, box) {
   const say = (words, color = t.foreground) => out.child(div().w_full().min_w(0).text_size(12).text_color(color).child(words));
   say(n.head);
   say(n.said, t.dim);
+  for (const words of n.more ?? []) say(words, t.dim);
   if (view.newsOpen) {
     for (const note of n.notes) {
       say(note.title);
@@ -17,19 +19,20 @@ export function newsLine(view, box) {
     }
   }
   const press = (id, words, what, strong) => view.button(id, words, (cx) => jobs.press(n.id, what, cx), strong);
-  const buttons = [];
-  if (n.commands.length) buttons.push(press("news-copy", n.commands.length > 1 ? "Copy the two commands" : "Copy the command", "copy", true));
-  else buttons.push(press("news-run", "Run now", "run", true));
-  if (n.notes.length) buttons.push(view.button("news-open", view.newsOpen ? "Less" : "What's new", () => (view.newsOpen = !view.newsOpen)));
+  const copy = (strong) => press("news-copy", n.commands.length > 1 ? "Copy the two commands" : "Copy the command", "copy", strong);
+  const buttons = (n.act ?? []).map(([what, words], i) => press(`news-do-${i}`, words, what, i === 0));
+  if (!n.act) buttons.push(n.commands.length ? copy(true) : press("news-run", "Run now", "run", true));
+  else if (n.state === "broken") buttons.push(copy(false));
+  if (n.notes.length) buttons.splice(1, 0, view.button("news-open", view.newsOpen ? "Less" : "What's new", () => (view.newsOpen = !view.newsOpen)));
   // "Put off" and its choices as the cards and mail have them (core/buttons.py)
-  buttons.push(view.button("news-off", "Put off", () => (view.newsOff = !view.newsOff), view.newsOff));
+  if (n.off !== false) buttons.push(view.button("news-off", "Put off", () => (view.newsOff = !view.newsOff), view.newsOff));
   out.child(h_flex().gap(6).flex_wrap().children(buttons));
-  if (view.newsOff) {
+  if (view.newsOff && n.off !== false) {
     const off = (what, words) => view.button(`news-${what}`, words, (cx) => ((view.newsOff = false), jobs.press(n.id, what, cx)));
     out.child(h_flex().gap(6).flex_wrap().items_center().child(div().text_size(11.5).text_color(t.dim).child("Put off for"))
       .children([off("off-hour", "1 hour"), off("off-day", "Tomorrow"), off("off-next", "Until the next update")]));
   }
   const [answer, bad] = jobs.said[n.id] ?? [];
-  if (answer && answer !== "Put off") say(answer, bad ? t.blocked : t.dim); // it would still stand there when the line comes back
+  if (answer && !["Put off", "Updating…", "OK"].includes(answer)) say(answer, bad ? t.blocked : t.dim); // it would still stand there when the line comes back
   box.child(out);
 }

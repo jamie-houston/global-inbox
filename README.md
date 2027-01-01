@@ -214,8 +214,12 @@ Where there is none, make it, with this inside the brackets:
 ## Bring it up to date, or move it
 
 **With git, Overview tells you.** Once an hour it looks whether there is a newer version. If there is, a line on top of the Overview tab says what is new,
-with **Copy the two commands**: paste them into Terminal and press Return. It never installs by itself.
+with **Update now**. It never installs by itself.
 
+- **Update now** takes the version the line told you about and runs `install.sh`. The line then says **Updated**, with **Go back to the version
+  before**, until you press **OK**. Open sessions go on, but the commands they use are the new ones at once.
+- It changes nothing of yours: where you changed a file, made commits or switched branch in that folder, it says which and doesn't update. Where the
+  install fails, you get the version you had back, and what the installer said. Cut off halfway, it offers **Finish**.
 - **What's new** on that line shows the release notes. **Put off** takes the line away for 1 hour, until tomorrow, or until the next update.
 - In **Jobs**, **Is there a new Overview?** says when it last looked. **Run now** looks at once. **Pause** switches it off, and it
   stays off until you press **Turn on again**. **Every hour**, **Every day** or **Every week** sets how often.

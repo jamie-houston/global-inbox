@@ -303,6 +303,10 @@ their own skills need to work with it. `tests/test_own_skills.py` runs that page
   `install.sh` adds one timer, `com.global-inbox.news`, noted in `made.json`. It runs `git fetch` of `main`, asks nothing and changes no file in the
   folder; what it saw, Pause, how often and what is put off are in `~/.local/share/overview/news.json`. Not reached: it tries again after 1 and 5 minutes, as a Mac that just woke
   has no network yet. Anywhere else there is no job and no line.
+- **Update now** (`adapters/update_mac.py`) is a process of its own under `~/.local/share/overview/update.lock`, started only by a person's press. It
+  moves the folder by a fast-forward, or back by `git reset --keep`, never over a changed file or one of yours where the version makes a file, and then
+  runs `install.sh` with the `PATH` of the terminal that installed it last (`path` in `made.json`). What it is about to do is in `news.json` first.
+  A `git` that was killed leaves `.git/index.lock`: the line shows git's words, and only you take the file away.
   `--remove` takes both away. Another look goes into the same program and the same file.
 - It stops on the owner's own Mac: `~/.local/bin/task-session` is there and isn't its own.
 - On a Mac without a server `launch` starts Claude with the person's own settings file and no snapshot of it. With the snapshot Claude Code asked at
