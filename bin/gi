@@ -1601,9 +1601,14 @@ def jobs(a, s, record, routes):
             server = {"at": None, "list": [], "failed": True}
     own = mac_jobs(s, buttons=True)
     from adapters import news_mac
+    extra = {}
+    if sys.platform == "darwin":  # the jobs somebody shared: what their page says, and whether there is a place to add from
+        from adapters import shared_mac
+        from core import settings as at
+        extra = shared_mac.Shared(settings=at.file()).on_the_list(own)
     news = news_mac.line()  # only where there is one: a newer Overview, on a Mac without a server
     macs = [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []
-    return {**vault_name(s.get("vault")), "server": server, "macs": macs, **({"news": news} if news else {})}
+    return {**vault_name(s.get("vault")), "server": server, "macs": macs, **extra, **({"news": news} if news else {})}
 
 
 def fences(a, s, record, routes):

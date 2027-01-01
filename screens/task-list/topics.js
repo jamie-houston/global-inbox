@@ -202,6 +202,7 @@ export class Topics {
     this.readDecided(cx);
     this.readItems(cx);
     if (!name?.startsWith(lib.JOBS)) this.proj = proj; // a job is of no project: the pick stays
+    else this.view.jobs.shared.opened(name.slice(lib.JOBS.length), cx);
     this.view.projectBox(this.proj);
     this.view.pick = null;
     this.view.notice = null;

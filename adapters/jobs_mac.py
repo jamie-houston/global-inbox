@@ -22,6 +22,7 @@ ABOUT = {"com.global-inbox.check": ("Nightly check", "Is everything installed ri
          "com.global-inbox.lookups": ("Lookups by themselves", "Looks up on the web what you marked `agent`, at most five a day. Off: gi alone off.",
                                       "A card each")}
 ASKS_AI = ("com.global-inbox.lookups",)
+SHARED = "com.global-inbox-shared."  # the jobs somebody shared (adapters/shared_mac.py): added switched off
 REVIEWS = ("com.global-inbox.cost-facts",)  # ours that are a review; its agent says where its notes are (`ReviewNotes`, written by `global-inbox timer on`)
 
 
@@ -123,6 +124,8 @@ def own(label, entry, folder, run):
         if agent["Label"] != label:
             raise ValueError
         job = row(f"mac-{label}", agent, (name, *texts), run, flags[0])
+        if label.startswith(SHARED) and not {"StartCalendarInterval", "StartInterval"} & set(agent):
+            job["when"] = "switched off"
     except FileNotFoundError:
         return {**broken(label, name, "no plist of that name in LaunchAgents"), "press": []}
     except subprocess.TimeoutExpired:

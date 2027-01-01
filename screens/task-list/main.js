@@ -430,6 +430,11 @@ export default class NeedsMe extends View {
     this.main = s.main ?? false;
     this.inBrowser.on = s.inBrowser ?? false;
     if (s.jobs) Object.assign(this.jobs, s.jobs, s.jobs.unfolded && { unfolded: new Set(s.jobs.unfolded) });
+    if (s.adds) { // shared jobs, made up: what `gi shared` would have said
+      const { data, ...rest } = s.adds;
+      Object.assign(this.jobs.shared, rest);
+      for (const [key, got] of Object.entries(data ?? {})) this.jobs.shared.took(key, got);
+    }
     this.there = s.there ?? null;
     this.data = s.data ?? null;
     this.moreCard = s.moreCard ?? null;
@@ -1020,6 +1025,7 @@ export default class NeedsMe extends View {
     this.projectBox(this.topics.proj); // one picked under another word has none yet
     this.topics.inside = tasks || (next === "topics" && !!this.picked); // narrow: a word on top shows its list, or the picked page
     this.topics.scroll.scroll_to_item(0); // everything and the table of tasks are one list to Herdr, which would keep the other's place
+    if (next === "jobs") this.jobs.shared.look(cx);
     this.settle(cx); this.save(); cx.notify();
   }
 

@@ -82,6 +82,7 @@ ROUND = {
     },
     "claude-files": {
         "bin/cost-facts": 1,
+        "adapters/shared_mac.py": 1,  # reads none of them: names the folder, to say that a job which may read it reads what was said
         "bin/global-inbox": 2,
         "hermes/links.py": 1,
         "skills/token-audit/scripts/analyze.py": 1,

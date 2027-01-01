@@ -4,8 +4,8 @@ Newest first.
 
 ## Jobs somebody shared
 
-Name a repo in the setting `shared`, and `gi shared list` says what is in it. You see all of a job before you add it, it is added switched off, and macOS holds it to
-what its page says. So far in the terminal, and without AI ([how](install.md)).
+Name a repo in the setting `shared`, and Jobs on the Mac has **+ Add a shared job**. You see all of one before you add it, it is added switched off, and macOS holds
+it to what its page says. A newer version waits until you take it. Without AI so far ([how](screens.md), and in the terminal: [`gi shared`](install.md)).
 
 ## Lookups can start by themselves
 

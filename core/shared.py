@@ -15,6 +15,7 @@ GETS = ("read", "write", "words")  # what an answer gives the job: a folder to r
 RESERVED = r"HOME|PATH|TMPDIR|RESULTS|LANG|SHELL|ENV|IFS|(DYLD|LD|PYTHON|BASH|GIT|SSH|GI)_.*"
 DAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 FILES, BYTES = 40, 200_000  # more than a person reads through
+LINE = 500  # letters: a longer line is not read, it is scrolled past
 NO_AI = "jobs that use AI can't be added yet"
 
 
@@ -45,6 +46,12 @@ def times(when):
     raise Refused("`when` in job.json is none of: 8:30, Mon 8:30, weekdays 8:30, every 30 minutes (5 or more)")
 
 
+def plain(text, long):
+    """Words from a repo or from git about one, for a screen: one line, nothing that hides, and not more than `long`."""
+    out = " ".join("".join(c for c in str(text) if c in "\n\t " or not unicodedata.category(c).startswith(("C", "Z"))).split())
+    return out if len(out) <= long else out[:long - 1] + "…"
+
+
 def text_of(path, mode, data):
     if mode == "120000":
         raise Refused(f"{path} is a link")
@@ -58,6 +65,8 @@ def text_of(path, mode, data):
         raise Refused(f"{path} isn't text")
     if hides(text):
         raise Refused(f"{path} has characters that can hide what is written there")
+    if any(len(line) > LINE for line in text.splitlines()):
+        raise Refused(f"{path} has a line too long to read: at most {LINE} letters")
     return text
 
 

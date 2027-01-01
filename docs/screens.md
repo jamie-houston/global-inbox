@@ -238,6 +238,13 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   The rows and words are one set of rules in `core/view.js`, for Overview, Details and the phone. Hermes not reached: the Mac says so and shows its
   own, the phone too. A Mac away for five minutes: its part says as of when. No server in the settings: the Mac's own only. The words for a job are
   `hermes/jobs.about.json`, for a Mac's `adapters/jobs_mac.py`: a new job gets a line there, or the Sunday report says so. A job of your own has its words in the settings.
+- Jobs somebody shared (`screens/task-list/shared.js`, [the setting `shared`](install.md#settings)). Without the setting there is no button and nothing is read. With it,
+  **+ Add a shared job** under the list opens what the places have, and one press shows all of one before anything of it runs: what it is for, what it can reach, what it asks
+  and every line of its files, all as plain words, nothing opened or rendered. **Add, switched off** adds it; **Let Claude read it with me** opens a session with
+  Read, Glob and Grep only, on a copy of the files, which can't add it. An added job stands in Jobs with "From …": its page has **Run now**, **Switch on** and **Off**,
+  and **Take it off this Mac**, which asks once more. A newer version is looked for when Jobs is opened, once a day at most. Its page then shows the changed lines, in red
+  what it reaches more than yours, and **Take the new version** or **Leave mine**; yours stays until you take it. The phone shows an added job like the others, without
+  buttons.
 - **A newer version**, on a Mac without a server that has Overview as a git clone: a line on top of Overview, "A new version of Overview: 3 things new"
   with the newest title. It is no card and isn't counted among what waits on you. **Copy the two commands**, **What's new** and **Put off** (1 hour, Tomorrow,
   Until the next update); a folder with changes, commits or a branch of its own gets the reason in place of the commands. It is told at the look that

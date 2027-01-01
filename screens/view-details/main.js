@@ -48,6 +48,7 @@ export default class Details extends Overview {
     if (Date.now() - (this.topics.readAt ?? 0) >= 5000) this.topics.readDecided(cx);
     // the issues' lines, with their Close: only in sight, and not while one of them is on its way
     if (this.inFront && ![...this.topics.pressed.values()].some((x) => x.busy)) this.topics.readItems(cx);
+    if (this.topics.open?.startsWith(lib.JOBS)) this.jobs.shared.ensure(this.topics.open.slice(lib.JOBS.length), cx);
     const from = this.other;
     if (from?.data && Date.now() - from.readAt < LATE) {
       if (from.began <= (this.began ?? 0) || from.data === this.taken) return; // one that began before an answer given here still has that card
@@ -55,8 +56,10 @@ export default class Details extends Overview {
       this.data = { ...from.data, ...this.liveSessions() };
       this.began = from.began;
       this.topics.data = from.topics.data;
-      this.jobs.got = from.jobs?.got; // at an install this may be the newer of the two
-      [this.jobs.url, this.jobs.error] = [from.jobs?.url, from.jobs?.error]; // a press here goes where Overview's reading came from
+      if (!this.jobs.shared.pressedAt || from.jobs?.askedAt > this.jobs.shared.pressedAt) { // a job added or taken off here stays so
+        this.jobs.got = from.jobs?.got; // at an install this may be the newer of the two
+        [this.jobs.url, this.jobs.error] = [from.jobs?.url, from.jobs?.error]; // a press here goes where Overview's reading came from
+      }
       for (const k of ["last", "boardError", "status", "alone", "page", "heard", "error"]) this[k] = from[k];
       // 0: a linked card that isn't in it may be newer than it; only a reading of its own says that it isn't there
       cx.spawn(async (cx) => { await this.arrived(0, cx); cx.notify(); });

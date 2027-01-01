@@ -504,6 +504,32 @@ const pressAt = (more, extra = {}, id = "Weekly news") => ({ ...jobsAt(extra, []
 Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly news" }), "job-said": pressAt({ said: { "Morning note": ["Paused.", false] } }, {}, "Morning note"),
   "job-buttons-narrow": pressAt({ said: { "Weekly news": ["Not done. Hermes didn't take it.", true] } }, { narrow: true }) });
 
+// Shared jobs: the button, what the places have, one before it is added, an added one and its new version
+const reach = [["Reads", "~/.claude/projects (your words are in this)"], ["Writes", "only its own results folder"], ["Internet", "On: any address, and your home network too. This Mac's own ports and socket files are shut"],
+  ["Never", "your private notes, keys or the keychain"], ["Your sessions", "Claude's session files hold what was said in them, not only the counts, and it reads all of it"]];
+const sharedRow = (more = {}) => ({ name: "counted", place: "team", by: "Sam", costs: "Nothing: no AI", when: "Mon 8:30", on: false, reaches: reach, newer: false, ...more });
+const sharedJob = (status, more) => oneJob("Counted", "mac", { id: "mac-com.global-inbox-shared.counted", status, last: status === "new" ? null : ran, when: more?.on ? "Mon 8:30" : "switched off", press: ["run"], shared: sharedRow(more) });
+const sharedAt = (id, data = {}, row, more = {}, adds = {}) => ({ ...jobsAt(more, [], id), jobs: { got: { ...jobsGot, shared: true, macs: [{ machine: "mac", at: ran + 7200, list: [...jobsGot.macs[0].list, ...(row ? [row] : [])] }] } }, adds: { data, ...adds } });
+const places = { ok: true, places: [{ place: "team", error: "", jobs: [{ id: "team/counted", name: "Counted", what: "Counts the made-up notes of a folder.", by: "Sam", costs: "Nothing: no AI", refused: "" },
+  { id: "team/thinker", name: "thinker", what: "", by: "", costs: "", refused: "jobs that use AI can't be added yet" }] }, { place: "far", error: "the made-up repo didn't answer, in words that are long enough to be cut or go on to a second line", jobs: [] }, { place: "empty", error: "", jobs: [] }] };
+const program = "import os\n\n# <a href=x>not a link</a> https://example.invalid/never\nfor n in range(3):\n    print(n)\n";
+const shownJob = (files = { "job.json": '{\n "name": "Counted"\n}\n', "count.py": program }) => ({ ok: true, id: "team/counted", commit: "a".repeat(40), name: "Counted", what: "Counts the made-up notes of a folder.", result: "A line with the number", by: "Sam",
+  run: "count.py", when: "Mon 8:30", costs: "Nothing: no AI", needs: [], changed: "2026-12-28 by Kim", reaches: reach, asks: { FOLDER: { ask: "Folder with the notes", gets: "write" }, TITLE: { ask: "A title", gets: "words" } }, files });
+const newerGot = (more) => ({ ok: true, same: false, commit: "b".repeat(40), changed: "2026-12-30 by Sam: “counts weekends too”", files: [{ file: "count.py", lines: [["@", "@ -1,3 +1,3 @@"], [" ", "import os"], ["-", "DAYS = 5"], ["+", "DAYS = 7"]] }],
+  more, reaches: reach, asks: more.length ? { FOLDER: { ask: "Folder with the notes", gets: "write" } } : {} });
+const newAt = (more, narrow = {}) => sharedAt("mac-com.global-inbox-shared.counted", { "new:counted": newerGot(more) }, sharedJob("ok", { on: true, newer: true }), narrow);
+Object.assign(scenarios, { "shared-list": sharedAt("", {}, sharedJob("new")), "shared-list-narrow": sharedAt("", {}, sharedJob("ok", { on: true, newer: true }), { narrow: true }),
+  "shared-shelf": sharedAt("+shared", { "+shared": places }), "shared-shelf-narrow": sharedAt("+shared", { "+shared": places }, null, { narrow: true }), "shared-shelf-reading": sharedAt("+shared"),
+  "shared-before": sharedAt("+shared/team/counted", { "+shared/team/counted": shownJob() }), "shared-before-narrow": sharedAt("+shared/team/counted", { "+shared/team/counted": shownJob() }, null, { narrow: true }),
+  "shared-before-long": sharedAt("+shared/team/counted", { "+shared/team/counted": shownJob(Object.fromEntries([["count.py", `${"x = 1  # made up\n".repeat(11000)}`], ...Array.from({ length: 39 }, (_, i) => [`f${i}.py`, "pass\n"])])) }),
+  "shared-before-refused": sharedAt("+shared/team/counted", { "+shared/team/counted": { ok: false, said: "jobs that use AI can't be added yet" } }),
+  "shared-added": sharedAt("mac-com.global-inbox-shared.counted", {}, sharedJob("new")), "shared-added-on": sharedAt("mac-com.global-inbox-shared.counted", {}, sharedJob("ok", { on: true }), { narrow: true }),
+  "shared-taking": sharedAt("mac-com.global-inbox-shared.counted", {}, sharedJob("new"), {}, { taking: "counted" }),
+  "shared-gone": sharedAt("mac-com.global-inbox-shared.counted", {}, null, {}, { gone: { "mac-com.global-inbox-shared.counted": "Taken off. Its program is in the Trash; its results stay." } }),
+  "shared-newer": newAt([]), "shared-newer-more": newAt(["Internet goes on: any address, and your home network too"], { narrow: true }),
+  "shared-said": sharedAt("mac-com.global-inbox-shared.counted", {}, sharedJob("new"), {}, { said: { "mac-com.global-inbox-shared.counted": ["it changed, look again", true] } }),
+  "view-details-shared": detail(null, { jobs: { got: { ...jobsGot, shared: true } }, adds: { data: { "+shared/team/counted": shownJob() } }, topics: { data: topics, open: "jobs:+shared/team/counted" } }) });
+
 // Questions from the box on top of Messages: on their way, answered with a long reply not opened yet, failed; and one's own page
 const boxed = (id, state, more = {}) => ({ id, talk: id, kind: "say", at: new Date(now).toISOString(), box: true, state, project: null, text: long, key: null, task: null, session: null,
   from: { name: "jordy", kind: "person" }, to: { name: "answering run", kind: "agent" }, asked: { card: null, topic: null, talk: id }, read: "2000-01-01T00:00:00Z", came: null, ...more });
