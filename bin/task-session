@@ -9046,9 +9046,10 @@ def personality(name, printed):
 
 def this_computer():
     """What Overview's Settings screen shows and can pick from: core/computer.py, and the four ways a front desk talks."""
+    from core import settings_list  # only for the screen
     soul = desk_soul()
     now = None if soul else tones.on(ROOT)[0]
-    return {**computer.here(), "news": computer.news(100),
+    return {**computer.here(), "news": computer.news(100), "settings": settings_list.fresh(),
             "tones": {"soul": bool(soul), "own": not soul and now is None,
                       "ready": [{"name": n, "on": n == now, "sounds": [computer.plain(x) for x in tones.ready(ROOT, n)[1].splitlines() if x.strip()]} for n in tones.NAMES]}}
 

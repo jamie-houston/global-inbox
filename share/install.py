@@ -10,6 +10,7 @@ HERE, REMOVE = sys.argv[1], sys.argv[2] == "--remove"
 HOME = os.path.expanduser("~")
 sys.path.insert(0, HERE)
 from adapters import news_mac  # noqa: E402  the job that looks for a newer version
+from core import settings_list  # noqa: E402
 from core import settings as own_settings  # noqa: E402
 MADE = f"{HOME}/.local/share/overview"
 RECORD, BEFORE = f"{MADE}/made.json", f"{MADE}/claude-settings.before.json"
@@ -194,6 +195,7 @@ def install():
         if not os.path.lexists(NOTES):
             write(f"{NOTES}/areas/work/first-project/first-project.md", FIRST.encode())
             print(f"Made a notes folder with a first project: {short(NOTES)}")
+    settings_list.fill()  # what a later update brings is told, also if Overview is never opened before it
     updates(new)
     if f"{HOME}/.local/bin" not in os.environ.get("OVERVIEW_PATH", "").split(":"):
         print("Your terminal doesn't look in ~/.local/bin yet. Paste this line, then open a new terminal:\n"
@@ -243,6 +245,9 @@ def remove():
         for name in ("news.json", "news.lock", "news.json.new", "update.lock"):
             if os.path.exists(f"{MADE}/{name}"):
                 os.remove(f"{MADE}/{name}")
+    for name in ("settings-seen.json", "settings-seen.json.new", "settings.lock"):
+        if os.path.exists(f"{MADE}/{name}"):
+            os.remove(f"{MADE}/{name}")
     left = []
     for path in [*made["links"], *made["files"]]:
         if ours(path):
