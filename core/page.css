@@ -187,6 +187,13 @@ select { font:inherit; color:var(--fg); background:#2a303c; border:1px solid var
 .box.tick { border:none; font-size:12px; line-height:11px; }
 .box { flex:none; width:11px; height:11px; border-radius:3px; border:1.5px solid #6c7586; }
 a.web { color:var(--acc); direction:ltr; unicode-bidi:isolate-override; } /* an address shows in the order it is in, whatever stands before it */
+/* what a lookup found: all that a web page could have steered, marked */
+.made { border-left:3px solid var(--yellow); background:#1d2028; border-radius:0 8px 8px 0; padding:8px 11px; margin:10px 0 4px; overflow-wrap:anywhere; }
+.made .who { color:var(--yellow); font-size:14px; margin:0 0 5px; }
+.made .lab { margin:6px 0 1px; font-size:14px; font-weight:600; color:var(--mid); }
+.made ul { margin:2px 0; padding-left:20px; }
+.made .res { white-space:pre-wrap; color:var(--mid); }
+button.open { display:block; min-height:44px; }
 body.wide { max-width:1100px; }
 body.wide #list { display:flex; gap:14px; align-items:flex-start; }
 body.wide { padding-bottom:0; } /* or the end of the page would push the right side, and its way back, out of sight */

@@ -384,7 +384,9 @@ It does nothing else: no buying, booking or sending. The task stays open. `gi ad
 - it has your employer's label (`employer` in the settings), or a link to a note in `private/` (`gi add` refuses that too). A private note named by its title alone isn't known
 - it has the label of a project with code that `gi` doesn't have
 
-Code can't tell that a task you typed is about health, money or another person: don't mark those. One you typed in Todoist has no `via-` label, so Hermes and the phone show it without its words or result; `gi show` on the Mac has them.
+Code can't tell that a task you typed is about health, money or another person: don't mark those. One you typed in Todoist has no `via-` label; the phone shows it like any other lookup, with its words, result and buttons. One this list refuses for where it came from or what it names goes to Hermes without its words, as does a code task without the label.
+
+**On its card**, on the Mac and the phone: what is left for you and the result stand in one block with a yellow edge, "Made from web pages others wrote. Not checked." In there words stay words, and only a whole `https://` address can be pressed. A long result shows its beginning until you open it; then come "Copy the result" and the sites it opened.
 One that turns private later isn't started again, and from then on none of its words go to Hermes, its result neither. What went there before stays there, as with every task; the phone's page doesn't show its question any more. A task that ran with code stays one with code, whatever happens to its label.
 
 - Refused for every agent: tasks labelled `needs-triage`, with steps, already in Doing, or waiting, or that a Claude

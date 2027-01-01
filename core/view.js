@@ -698,5 +698,30 @@
     lost: (name, why) => `Not saved: ${name}. ${why}`,
   };
 
-  globalThis.viewRules = { row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  // What a lookup found, on its card: `result`, `left` (lines left for the person) and `sites`. Web pages could have steered the first two, so both screens
+  // show them in one block under `FOUND_HEAD`, as plain words with only a whole https address to press. A long result shows its beginning until it is opened.
+  const FOUND_HEAD = "Made from web pages others wrote. Not checked.", LONG_RESULT = 700, RESULT_START = 420;
+  function beginning(result) {
+    let out = "";
+    for (const line of result.split("\n")) {
+      if (out.length + line.length > RESULT_START) { // cut only at a space: half an address would lead somewhere else
+        if (!out) out = line.slice(0, RESULT_START + 1).replace(/\S*$/, "");
+        break;
+      }
+      out += `${out ? "\n" : ""}${line}`;
+    }
+    return `${out.trimEnd()} …`;
+  }
+  /** What to draw of it, or null for a card without. `open`: a long one was opened. */
+  function found(c, open) {
+    const result = c.result ?? "", left = c.left ?? [], sites = c.sites ?? [];
+    if (!result && !left.length && !sites.length) return null;
+    const long = result.length > LONG_RESULT, minutes = Math.round(result.split(/\s+/).length / 200);
+    return { result, left, sites, shown: long && !open ? beginning(result) : result, long,
+      fold: !long ? null : open ? "Fold the result ▴" : `Read all of it · ${minutes < 1 ? "under a minute" : `about ${minutes} min`} ▾`,
+      copy: !!result && (!long || !!open), all: !long || !!open, // `all`: copy and sites stand under a short or an opened one
+      sitesHead: sites.length > 3 ? `Sites it opened · ${sites.length}` : null, sitesLine: `Sites it opened: ${sites.join(", ")}` };
+  }
+
+  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

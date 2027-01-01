@@ -70,6 +70,7 @@ export default class NeedsMe extends View {
     this.keptOpen = {}; // with buttons at the left: button -> what was open under it, {pick} or {topic, key}
     this.moreCard = null; // the task card whose "More" is open
     this.rowMore = new Set(); // the cards in the list whose "More" is unfolded
+    this.foundOpen = new Set(); // what is unfolded of what a lookup found, by card and part
     this.thread = null; // `gi show` for the picked task
     this.error = null; // why the last refresh failed, in gi's words
     this.notice = null; // why the last button failed
@@ -451,6 +452,7 @@ export default class NeedsMe extends View {
     this.picking = s.picking ?? false;
     this.menu2 = s.menu2 ?? null;
     this.busy = new Map(Object.entries(s.busy ?? {}));
+    this.foundOpen = new Set(s.found ?? []);
     this.asCards = !!s.cards;
     const { shaping, ...views } = s.views ?? {};
     Object.assign(this.views, { list: null, error: null, strip: null, reds: null, on: "", draft: s.word === "tasks" && !views.on ? TASKS : null, ...views });
@@ -1800,6 +1802,34 @@ export default class NeedsMe extends View {
     return box;
   }
 
+  /** What a lookup found (`viewRules.found`): left for the person and the result in the marked block, then copy and the sites. */
+  foundBlock(side, c) {
+    const t = theme(), read = `${c.pick}\nread`, sites = `${c.pick}\nsites`, f = globalThis.viewRules.found(c.found, this.foundOpen.has(read));
+    const flip = (key) => (cx) => { if (!this.foundOpen.delete(key)) this.foundOpen.add(key); cx.notify(); };
+    const small = (words) => div().w_full().min_w(0).text_size(this.big(11.5)).child(words);
+    const words = (id, text) => TextView.markdown(id, lib.madeWords(text)).raw_html(false).selectable(true)
+      .on_link_click((url, cx) => { const to = lib.webOnly(url); if (to) this.mail.openUrl(to, cx); });
+    const folding = (id) => h_flex().child(this.button(id, f.fold, (cx) => { lib.madeWords(f.result); flip(read)(cx); })); // its words are made ready at the press: a draw has little time
+    if (f.long && this.foundOpen.has(read)) side.child(folding("found-fold-top"));
+    const box = v_flex().w_full().min_w(0).gap(4).border_l(3).border_color(ORANGE).pl(8).text_size(this.big(12.5));
+    box.child(small(globalThis.viewRules.FOUND_HEAD).text_color(ORANGE));
+    if (f.left.length) {
+      box.child(small("Left for you").font_semibold().text_color(t.muted));
+      f.left.forEach((l, i) => box.child(h_flex().w_full().min_w(0).gap(6).items_start().child(div().flex_none().child("•")).child(div().flex_1().min_w(0).child(words(`${c.pick}-left${i}`, l)))));
+    }
+    if (f.result) {
+      if (f.left.length) box.child(small("Result").font_semibold().text_color(t.muted));
+      box.child(div().w_full().min_w(0).child(words(`${c.pick}-result`, f.shown)));
+    }
+    side.child(box);
+    if (f.copy) side.child(h_flex().child(this.button("found-copy", this.copied === `found\n${c.pick}` ? "Copied" : "Copy the result", (cx) => { cx.write_to_clipboard(f.result); this.copied = `found\n${c.pick}`; cx.notify(); })));
+    if (f.all && f.sites.length) {
+      if (f.sitesHead) side.child(h_flex().child(this.button("found-sites", `${f.sitesHead} ${this.foundOpen.has(sites) ? "▴" : "▾"}`, flip(sites))));
+      if (!f.sitesHead || this.foundOpen.has(sites)) side.child(small(f.sitesHead ? f.sites.join(", ") : f.sitesLine).text_color(t.dim));
+    }
+    if (f.fold) side.child(folding("found-fold"));
+  }
+
   /** The size of what is read: a bit larger in Details. */
   big(px) { return px; }
 
@@ -1815,8 +1845,8 @@ export default class NeedsMe extends View {
     const topic = lib.topicWith(this.topics.data, c.item, { task: c.task, message: c.pick.startsWith("m:s:") && c.pick.slice(4) });
     if (topic && topic.name !== this.topics.open) side.child(h_flex().child(this.button("card-topic", `Topic: ${lib.clip(topic.title, 60)} ›`, (cx) => this.topics.fromCard(topic, c, cx))));
     const theirs = c.item?.ask === "heard"; // the lines under it are the answers of the person outside: nothing in them is pressed
-    const open = new Set(lib.addresses(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report));
-    open.message = c.pick.startsWith("m:"); // its words name topics and plans
+    const open = c.found ? null : new Set(lib.addresses(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report)); // a lookup's summary has nothing to press either
+    if (open) open.message = c.pick.startsWith("m:"); // its words name topics and plans
     side.child(this.words("w-title", c.title, open).text_size(this.big(15)).font_semibold());
     detailsPage(this, side, { top: page ? lib.cardTop(this.data, c) : null, needs: () => this.cardBody(side, c, foot, open, theirs) });
     return side;
@@ -1827,6 +1857,7 @@ export default class NeedsMe extends View {
     const t = theme();
     if (c.chat) side.child(bubble(this, { ...c.chat, key: `${c.pick}-own` }));
     else if (c.text) side.child(this.words("w-text", c.text, open).text_size(this.big(13)));
+    if (c.found) this.foundBlock(side, c);
     if (c.code) { // all of it, as it stands: no mark-up is read in it, and nothing is folded away
       const box = v_flex().w_full().min_w(0).border(1).border_color(ORANGE).rounded(6).px(8).py(6).text_size(this.big(12.5));
       for (const l of c.code.split("\n")) box.child(div().w_full().min_w(0).child(l || " "));
