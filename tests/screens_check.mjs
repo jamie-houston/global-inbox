@@ -375,6 +375,15 @@ Object.assign(scenarios, {
   "queue-move": { word: "topics", data: fullDay, status, topics: { data: movedTopics }, views: { list: [queueView], on: "Queue", move: { was: ["t-0"], ops: [["t-50", "top"], ["t-10", "up"]], pages: 1 } } },
   "queue-moving": { word: "topics", data: fullDay, status, topics: { data: movedTopics }, views: { list: [queueView], on: "Queue", move: { was: null, ops: [["t-50", "top"]], pages: 1 } } },
 });
+// The desk's line-up: what runs, the steps of one unfolded, test runs, small wishes
+const upAt = Date.now() / 1000, upSteps = [{ id: "a", n: 1, name: "Step 1: The frame", done: true }, { id: "b", n: 2, name: "Step 2: The glass", done: false, work: "about 1 hour" }, { id: "c", n: 0, name: "Review", done: false, work: "about 15 min" }];
+const up = (id, state, title, more) => ({ ...topics.projects[0].topics[0], id, name: id, title, state, list: state, turn: undefined, cards: [], sessions: [], steps: upSteps, place: 1, ...more });
+const lineUp = { ...topics, runs: [{ kind: "tests", for: ["The window", "The door"], since: upAt - 300, usual: 14 }, { kind: "queued", for: [], since: null, usual: 14 }], wishes: [{ project: "paint", n: 1, title: "A better brush" }, { project: "paint", n: 2, title: long }],
+  projects: topics.projects.map((p, i) => (i ? { ...p, topics: [] } : { ...p, topics: [
+    up("u1", "works", "The window", { sessions: [{ id: "x", name: "x", role: "impl", state: "works", step: 2 }], time: { left: "1 build left", mins: 75, due: upAt + 900, after: 30, now: { role: "build", since: upAt - 720, usual: 28, long: 40 } } }),
+    up("u2", "works", long, { sessions: [{ id: "y", name: "y", role: "review", state: "works", step: 2 }], time: { left: "1 build left", mins: 75, due: upAt - 1500, after: 30, now: { role: "review", since: upAt - 2460, usual: 16, long: 20 } } }),
+    up("u3", "stopped", "The door", { after: "The window", time: { left: "built and reviewed; the tests of everything, then it goes live", mins: 30 } }), up("u4", "planned", "The shelf", { time: { left: "1 build left", mins: 75 } }), up("u5", "planned", "The stairs", { place: 2 })] })) };
+scenarios["queue-line-up"] = { word: "topics", data: real, status, topics: { data: lineUp }, unfolded: { "steps:topic:u1": 3, "queue:wishes": 50 }, views: { list: [queueView], on: "Queue" } };
 const manyViews = [...shownViews, ...Array.from({ length: 30 }, (_, n) => ({ ...plain, name: `${long.slice(0, 70)}${n}` }))];
 const drafted = (draft, shaping = { box: "filter" }, more = {}, on = "") => viewed(on, more, { draft: { ...plain, ...draft }, shaping }); // picked, and not kept
 const undoable = { words: "“Mine” is changed.", back: [] };

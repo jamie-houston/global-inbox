@@ -438,6 +438,42 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       width = own;
     });
 
+    test("the desk's line-up: what runs on top, steps under a line on a press, and nothing sticks out", async (t) => {
+      const long = "A made-up topic with a title that goes on and on, and averyveryverylongwordwithoutanyspaceinitatall", at_ = Date.now() / 1000;
+      const steps = [{ id: "a", n: 1, name: "Step 1: The frame", done: true }, { id: "b", n: 2, name: `Step 2: ${long}`, done: false, work: "about 1 hour" }, { id: "c", n: 0, name: "Review", done: false, work: "about 15 min" }];
+      const one = (id, state, more) => topic(id, state, { steps, place: 1, sessions: [], ...more });
+      projects = [{ project: "Recipe site", queue: true, open: OPEN, done: 0, state: "works", first: "", sessions: [], cards: [], wishes: 12,
+        runs: [{ kind: "tests", for: ["Print the labels", long], since: at_ - 300, usual: 14 }, { kind: "queued", for: ["Sort the spoons"], since: null, usual: 14 }],
+        topics: [one("w1", "works", { title: "Print the labels", sessions: [{ name: "x", state: "works", step: 2, role: "impl" }], time: { left: "1 build left", mins: 75, due: at_ + 900, after: 30, now: { role: "build", since: at_ - 720, usual: 28, long: 40 } } }),
+          one("w2", "works", { title: long, sessions: [{ name: "y", state: "works", step: 2, role: "review" }], time: { left: "1 build left", mins: 75, due: at_ - 1500, after: 30, now: { role: "review", since: at_ - 2460, usual: 16, long: 20 } } }),
+          one("d1", "stopped", { title: "Hang the door", after: long, time: { left: "built and reviewed; the tests of everything, then it goes live", mins: 30 } }),
+          one("p1", "planned", { title: "Sort the spoons", time: { left: "1 build left", mins: 75 } }), one("p2", "planned", { title: "Paint the shelf", place: 2, time: { left: "1 build left", mins: 75 } })] }];
+      t.after(() => { machineAt = null; return js("localStorage.removeItem('gi-view')").catch(() => {}); });
+      const own = width;
+      for (width of at < 700 ? [320, at, 430] : [at]) {
+        await start();
+        await js(`localStorage.setItem("gi-view", ${q(JSON.stringify({ on: "", draft: { what: "topic", group: "queue" } }))})`);
+        await start();
+        if (width < 700) await press("All projects");
+        await js("document.querySelector('#list .row[data-id=\"topic:w1\"]').click()");
+        const words = await js("document.getElementById('list').innerText.replace(/\\s+/g, ' ')");
+        for (const said of ["3 things run now, one takes longer than usual", "Then 1 more for the desk, about 30 min of work.", "about 15 min left", "Open its page", "waits for its turn", "after A made-up", "1 more", "Small wishes, built together · 12"]) assert.ok(words.includes(said), `${said} in ${words}`);
+        assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+        assert.deepEqual(await js("[...document.querySelectorAll('#list *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 80))"), []);
+        assert.ok(await js("document.querySelector('.insteps .link').getBoundingClientRect().height >= 40"), "room for a finger");
+        if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/line-up-${width}.jpg`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true, format: "jpeg", quality: 40 })).data, "base64"));
+        machineAt = new Date(Date.now() - 3 * 3600e3).toISOString(); // asleep: what was last heard, and nothing counts on
+        await start();
+        if (width < 700) await press("All projects");
+        const off = await js("document.getElementById('list').innerText.replace(/\\s+/g, ' ')");
+        assert.ok(off.includes("Your Mac is off or asleep This is as it was last heard") && !off.includes("run now") && !off.includes("Tests of everything"), off);
+        assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+        if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/line-up-off-${width}.jpg`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true, format: "jpeg", quality: 40 })).data, "base64"));
+        machineAt = null;
+      }
+      width = own;
+    });
+
     // One card after another
     const PLAIN = "Read me.\n\nThat is all.";
     const seven = () => [card("q1"), card("q2"), card("q3"), card("p1", { kind: "plan", title: "Hall", text: "Plan 1 is ready", choices: [], plan: true }),

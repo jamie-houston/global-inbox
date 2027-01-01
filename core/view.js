@@ -201,6 +201,16 @@
     return out;
   }
 
+  /** A topic's steps, each with its mark and its time; `now`: in the line-up, where the step in work says how long it still takes. */
+  function stepRows(t, now) {
+    const next = t.steps.find((s) => !s.done), on = new Set(t.sessions.filter((e) => e.state === "works" || e.state === "waits").map((e) => e.step)), { due } = t.time ?? {};
+    const left = now && due ? (queueWords({ status: "works", time: t.time }, now).long ? "longer than usual" : `${duration((due - now / 1000) / 60)} left`) : "";
+    return t.steps.map((s) => {
+      const here = !s.done && (on.has(s.n) || ((t.state === "stopped" || t.state === "works" && !on.size) && s === next));
+      return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (s === next && left) || (listed(t) === "works" ? "now" : "here") : s.done ? "" : s.work ?? "" };
+    });
+  }
+
   /** A view of the queue that narrows nothing: only that one has the line-up's top, test runs and small wishes. */
   const wholeQueue = (v) => v.group === "queue" && v.what === "topic" && !v.project && !v.area && !v.status && !v.step;
 
@@ -210,10 +220,10 @@
   function runThings(runs, now) {
     return (runs ?? []).map(({ kind, for: names = [], since, usual }, i) => {
       const min = since ? Math.max(0, Math.round(now / 1000 / 60 - since / 60)) : 0, long = !!since && !!usual && min > usual;
-      const title = { tests: "Tests of everything", live: "Going live", waits: "Goes live after its tests" }[kind];
-      const sub = [named(names), since && `${min} min so far${long ? ", longer than usual" : usual ? `, usually ${usual}` : ""}`].filter(Boolean).join(" · ");
-      const side = long ? "longer than usual" : since && usual ? duration(usual - min) : "";
-      return { id: `run:${i}`, what: "topic", title, status: kind === "waits" ? "stopped" : "works", step: "", due: null, deadline: null, at: null, minutes: 0, project: "", area: "", projectName: "",
+      const title = { tests: "Tests of everything", live: "Going live", queued: "Tests of everything", waits: "Waits to go live" }[kind];
+      const sub = [named(names), kind === "queued" && "waits for its turn", since && `${min} min so far${long ? ", longer than usual" : usual ? `, usually ${usual}` : ""}`].filter(Boolean).join(" · ");
+      const side = long ? "longer than usual" : since && usual ? duration(usual - min) : kind === "queued" && usual ? duration(usual) : "";
+      return { id: `run:${i}`, what: "topic", title, status: kind === "waits" || kind === "queued" ? "stopped" : "works", step: "", due: null, deadline: null, at: null, minutes: 0, project: "", area: "", projectName: "",
         run: { sub, side, long }, time: since && usual ? { due: since + usual * 60, after: 0 } : undefined };
     });
   }
@@ -221,12 +231,12 @@
   /** The two lines on top of the queue. `things`: those of the view, runs and all. */
   function queueHead(things, now) {
     const running = things.filter((t) => t.status === "works"), desk = things.filter((t) => t.status === "stopped" && !t.run);
-    const long = running.some((t) => (t.run ?? queueWords(t, now)).long), ready = running.filter((t) => t.time?.due).map((t) => tillReady(t.time, now));
-    const work = desk.reduce((sum, t) => sum + (t.time?.mins ?? 0), 0), of = work ? `, ${duration(work)} of work` : "";
+    const isLong = (t) => (t.run ?? queueWords(t, now)).long, long = running.filter(isLong).length, ready = running.filter((t) => t.time?.due && !isLong(t)).map((t) => tillReady(t.time, now));
+    const timed = desk.filter((t) => t.time?.mins), of = timed.length ? `, ${duration(timed.reduce((sum, t) => sum + t.time.mins, 0))} of work${timed.length < desk.length ? ` for ${timed.length} of them` : ""}` : "";
     const first = running.length || desk.length ? null : things.filter((t) => t.status === "planned" && t.time?.mins).sort((a, b) => a.rank - b.rank)[0];
     const one = running.length === 1;
-    return [running.length ? `${running.length} ${one ? "thing runs" : "things run"} now${long ? ", one takes longer than usual" : ""}` : "Nothing runs now",
-      [ready.length && `The first is likely ready in ${duration(Math.min(...ready))}.`, desk.length && `${ready.length ? "Then " : ""}${desk.length}${ready.length ? " more" : ""} for the desk${of}.`,
+    return [running.length ? `${running.length} ${one ? "thing runs" : "things run"} now${long ? `, ${long === 1 ? "one takes" : `${long} take`} longer than usual` : ""}` : "Nothing runs now",
+      [ready.length && `The first is likely ready in ${duration(Math.min(...ready))}.`, desk.length && `${running.length ? "Then " : ""}${desk.length}${running.length ? " more" : ""} for the desk${of}.`,
         first && `First is ${first.title}, ${duration(first.time.mins)} of work.`].filter(Boolean).join(" ")];
   }
 
@@ -782,5 +792,5 @@
       sitesHead: sites.length > 3 ? `Sites it opened · ${sites.length}` : null, sitesLine: `Sites it opened: ${sites.join(", ")}` };
   }
 
-  globalThis.viewRules = {  FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another , duration, queueWords, queueHead, runThings, wholeQueue };
+  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, queueWords, queueHead, runThings, wholeQueue, stepRows };
 })();

@@ -8516,45 +8516,73 @@ def note_views(idents):
     return out
 
 
+INBOX_STATE = os.path.expanduser("~/.local/state/global-inbox")  # `global-inbox`'s own: its runs and whose turn it is (tools/one_run.py)
+
+
 def tests_took():
-    """Seconds of each whole run of the tests that passed here, oldest first (`keep_seconds` in tools/one_run.py)."""
+    """[(here?, seconds)] of each whole run of the tests that passed, oldest first: here (`keep_seconds` in tools/one_run.py) or on GitHub's Macs
+    (`count` in tools/github_run.py, which also has those that ran here after all)."""
     found = []
-    with contextlib.suppress(OSError), open(os.path.join(STATE, "whole-runs.jsonl")) as f:
-        for line in f:
-            with contextlib.suppress(ValueError, KeyError, TypeError):
-                found.append(float(json.loads(line)["seconds"]))
-    return found
+    for name in ("whole-runs.jsonl", "github-runs.jsonl"):
+        with contextlib.suppress(OSError), open(os.path.join(INBOX_STATE, name)) as f:
+            for line in f:
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    run, here = json.loads(line), name == "whole-runs.jsonl"
+                    if here or run["where"] == "github" and run["passed"]:
+                        found.append((run["at"], here, float(run["seconds"])))
+    return [(here, seconds) for _, here, seconds in sorted(found)]
+
+
+def whose_turn():
+    """(the words of whoever runs all tests or installs on this Mac now, since when), or ("", None): `queue` in tools/one_run.py."""
+    with contextlib.suppress(OSError), open(os.path.join(INBOX_STATE, "test-turn")) as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return f.read().strip().rpartition(", process ")[0], int(os.fstat(f.fileno()).st_mtime)
+    return "", None
 
 
 def going_now():
     """The test runs and the branches going live of `global-inbox`, from the notes those hold while they run (`WAITS` there). A note whose lock
-    is free is a run that died, and doesn't count. `kind`: "tests", "live", or "waits" for one that goes live once its run has passed."""
+    is free is a run that died, and doesn't count. `kind`: "tests"; "queued", a run that waits for its turn on this Mac; "live"; or "waits", to go live.
+    One typed by hand has no note, only the turn."""
     folder, out = os.path.join(STATE, TEST_WAITS), []
+    turn, since = whose_turn()
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if not name.endswith(".json"):
             continue
         with contextlib.suppress(OSError, ValueError), open(os.path.join(folder, name)) as f:
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)  # shared: two readings at once are no run
                 continue
             except BlockingIOError:
                 pass
             note = json.load(f)
             kind = "live" if name.startswith("going-") else "waits" if note.get("live") else "tests"
-            began = re.match(r"(\d{8}-\d{6})-", name) if kind == "tests" else None
-            out.append({"kind": kind, "sid": note.get("sid"), "since": int(time.mktime(time.strptime(began[1], "%Y%m%d-%H%M%S"))) if began else None})
+            here, began = bool(note.get("run")), None
+            if here:  # not on GitHub's Macs: it began when it got its turn
+                mine = turn == f"the tests of {note.get('root')}"
+                kind, began, turn = kind if mine else "queued", since if mine else None, "" if mine else turn
+            elif kind == "live" and turn.startswith("`install"):
+                began, turn = since, ""
+            elif kind == "tests" and (at := re.match(r"(\d{8}-\d{6})-", name)):
+                began = int(time.mktime(time.strptime(at[1], "%Y%m%d-%H%M%S")))
+            out.append({"kind": kind, "sid": note.get("sid"), "since": began, "here": here})
+    if turn and (turn.startswith("the tests of") or not any(r["kind"] == "live" for r in out)):
+        out.append({"kind": "tests" if turn.startswith("the tests of") else "live", "sid": None, "since": since, "here": True})
     return out
 
 
-def small_wishes():
+def small_wishes(notes):
     """The small wishes that are built together: of each project's `stories/README.md`, the part "Batch", each one's number and bold title.
-    One with a private word in it is left out."""
+    One with a private word in it is left out. `notes`: `project_notes()`."""
     out = []
-    for p in project_notes():
+    for p in notes:
         if not p["only"]:
             continue
         with contextlib.suppress(OSError, UnicodeDecodeError):
-            text = read(os.path.join(p["folder"], "stories", "README.md"))
+            text = read(os.path.join(VAULT, p["folder"], "stories", "README.md"))
             part = re.search(r"^### Batch[ \t]*\n(.*?)(?=^#{1,3} |\Z)", text, re.M | re.S)
             for n, title in re.findall(r"^(\d+)\. \*\*(.+?)\*\*", part[1] if part else "", re.M):
                 if not private_rules.names_private(title):
@@ -8564,10 +8592,15 @@ def small_wishes():
 
 def glance(cover=covered_words, paged=False, numbers=False, labels=None, running=None):
     """Every project with its topics and where each one stands, from the record alone."""
-    labels = labels if labels is not None else {os.path.basename(p["folder"]): p["label"] or p["name"] for p in project_notes() if p["only"]}
+    notes = project_notes()
+    labels = labels if labels is not None else {os.path.basename(p["folder"]): p["label"] or p["name"] for p in notes if p["only"]}
+    took, runs = tests_took(), going_now()
+    for r in runs:
+        if r["kind"] in ("tests", "queued"):  # a run on GitHub's Macs takes another time than one here
+            r["usual"] = record_pace.tests_middle([s for here, s in took if here == (r["here"] or r["kind"] == "queued")])
     seen = record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), labels, cover, paged, numbers,
-                                dead=lambda pid: not app.alive(pid), running=running, desk=HAS_DESK, tests=record_pace.tests_middle(tests_took()),
-                                runs=going_now(), wishes=small_wishes())
+                                dead=lambda pid: not app.alive(pid), running=running, desk=HAS_DESK, tests=record_pace.tests_middle([s for _, s in took]),
+                                runs=runs, wishes=small_wishes(notes))
     with_items = [t for p in seen["projects"] for t in p["topics"] if t.get("items")]
     if with_items:  # another agent isn't kept from private words by `cover`, and a source may have become stricter since
         place = typist.place() if cover is covered_words else "away"

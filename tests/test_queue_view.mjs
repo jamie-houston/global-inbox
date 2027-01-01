@@ -109,7 +109,7 @@ test("the line-up on All projects: what runs on top, test runs among the topics,
   const topics = [t("t1", "The door", "planned", 2, { mins: 60 }), t("t2", "The window", "planned", 1, { mins: 60 })];
   const runs = [{ kind: "tests", for: ["The roof"], since: Date.now() / 1000 - 300, usual: 14 }], wishes = [{ project: "paint", n: 7, title: "A better brush" }];
   const view = { ...rules.PLAIN, name: "Queue", what: "topic", group: "queue" };
-  const list = { ...LIST, cards: [], views: [view], lines: [{ ...LIST.lines[0], ids: [] }], projects: [{ ...LIST.projects[0], topics, runs, wishes }] };
+  const list = { ...LIST, cards: [], views: [view], lines: [{ ...LIST.lines[0], ids: [] }], projects: [{ ...LIST.projects[0], topics, runs, wishes: 1 }] }; // the phone gets how many, never their names
   const shown = async (l) => {
     const p = await phone({ list: l });
     const text = () => p.run("allProjects().map((i) => i.make())").map((n) => n.textContent).join("\n");
@@ -121,10 +121,39 @@ test("the line-up on All projects: what runs on top, test runs among the topics,
   for (const words of ["1 thing runs now", "The first is likely ready in about 10 min.", "Tests of everythingfor The roof · 5 min so far, usually 14", "The window", "1 more", "Small wishes, built together · 1"]) assert.ok(first.includes(words), `${words} in ${first}`);
   assert.ok(!first.includes("The door") && !first.includes("A better brush"), first);
   p.run(`open.add("queue:planned"); open.add("queue:wishes")`);
-  assert.ok(text().includes("The door") && text().includes("A better brush"), text());
+  assert.ok(text().includes("The door") && text().includes("Their names are on the Mac."), text());
   const off = (await shown({ ...list, machines: [{ name: "mac", at: "2026-01-01T00:00:00Z", saved: 0 }] })).text();
   assert.ok(off.includes("Your Mac is off or asleep") && !off.includes("Tests of everything") && !off.includes("runs now"), off);
   const mac = lines.drawn(lines.thingsOf({ glance: { projects: [{ project: "paint", topics }] } }, Date.now(), ["topic"]), rules.tidy(view), { data: { glance: { runs, wishes, projects: [] } }, open: new Map([["queue:wishes", 25]]) });
   assert.equal(mac.head[0], "1 thing runs now");
   assert.deepEqual(mac.rows.map((r) => r.sect ?? r.fold ?? r.more ?? r.wish ?? r.title), ["Working now", "Tests of everything", "Planned, in this order", "The window", "queue:planned", "queue:wishes", "A better brush"]);
+});
+
+const STEPS = [{ id: "s1", n: 1, name: "Step 1: The frame", done: true }, { id: "s2", n: 2, name: "Step 2: The glass", done: false, work: "about 1 hour" }, { id: "s3", n: 0, name: "Review", done: false, work: "about 15 min" }];
+const glass = (due) => ({ ...LIST.projects[0].topics[0], id: "t1", name: "The window", title: "The window", state: "works", list: "works", line: "", tasks: [], steps: STEPS, sessions: [{ id: "x", name: "x", role: "impl", state: "works", step: 2 }],
+  time: { mins: 75, due, after: 15, now: { role: "build", since: due - 1680, usual: 28, long: 40 } }, page: { next: "", waits: "", answers: [], came: [], talk: [], since: null, new: 0, new_at: null } });
+
+test("a press on a line of the line-up shows its steps, each with its time, and the way to its page", async () => {
+  const due = Date.now() / 1000 + 600, view = { ...rules.PLAIN, name: "Queue", what: "topic", group: "queue" }, t = glass(due);
+  assert.deepEqual(rules.stepRows(t, Date.now()).map((s) => [s.mark, s.side]), [["✓", ""], ["●", "about 10 min left"], ["○", "about 15 min"]]);
+  assert.equal(rules.stepRows(glass(due - 7200), Date.now())[1].side, "longer than usual");
+  assert.equal(rules.stepRows(t)[1].side, "now"); // elsewhere, as ever
+  const p = await phone({ list: { ...LIST, cards: [], views: [view], lines: [{ ...LIST.lines[0], ids: [] }], projects: [{ ...LIST.projects[0], topics: [t] }] } });
+  const text = () => p.run("allProjects().map((i) => i.make())").map((n) => n.textContent).join("\n");
+  await p.press("allProjects().map((i) => i.make())", "Queue");
+  assert.ok(!text().includes("The glass"), text());
+  p.run(`open.add("steps:t1")`);
+  for (const words of ["✓Step 1: The frame", "●Step 2: The glassabout 10 min left", "○Reviewabout 15 min", "Open its page"]) assert.ok(text().includes(words), `${words} in ${text()}`);
+  const things = lines.thingsOf({ glance: { projects: [{ project: "paint", topics: [t] }] } }, Date.now(), ["topic"]);
+  const draw = (open) => lines.drawn(things, rules.tidy(view), { data: { glance: { projects: [] } }, open }).rows.map((r) => r.step ?? r.page ?? r.sect ?? r.title);
+  assert.deepEqual(draw(new Map()), ["Working now", "The window"]);
+  assert.deepEqual(draw(new Map([["steps:topic:t1", 3]])), ["Working now", "The window", "✓ Step 1: The frame", "● Step 2: The glass", "○ Review", "topic:t1"]);
+});
+
+test("with the Mac off nothing counts on: the phone's line-up is as it was last heard", async () => {
+  const at = Date.now() - 7200e3, view = { ...rules.PLAIN, name: "Queue", what: "topic", group: "queue" };
+  const p = await phone({ list: { ...LIST, cards: [], views: [view], lines: [{ ...LIST.lines[0], ids: [] }], machines: [{ name: "mac", at: new Date(at).toISOString(), saved: 0 }], projects: [{ ...LIST.projects[0], topics: [glass(at / 1000 + 600)] }] } });
+  await p.press("allProjects().map((i) => i.make())", "Queue");
+  const text = p.run("allProjects().map((i) => i.make())").map((n) => n.textContent).join("\n");
+  assert.ok(text.includes("build, 18 min so far, usually 28") && text.includes("This is as it was last heard, ") && !text.includes("longer than usual"), text);
 });

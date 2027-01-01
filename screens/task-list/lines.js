@@ -41,7 +41,7 @@ export function thingsOf(data, now = Date.now(), kinds = Object.keys(KIND).filte
   const topics = [], topicOf = new Map();
   for (const p of data.glance?.projects ?? []) for (const t of p.topics) {
     const came = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply"), last = came[came.length - 1];
-    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, after: t.after, since: t.since, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : lib.deskWords(t) || t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }),
+    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, after: t.after, since: t.since, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : lib.deskWords(t) || t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }), stepsN: t.steps?.length ?? 0, steps: (at) => rules.stepRows(t, at),
       text: () => [t.about, t.steps.length ? `Steps: ${t.steps.map((s) => `${s.done ? "✓" : "○"} ${s.name}`).join("  ")}` : "", rules.doneOf(t).out ?? (last ? `Last result: ${last.text}` : NOTHING), rules.doneOf(t).see && `See it: ${t.came_out.see}`].filter(Boolean).join("\n\n"), where: "its topic page in Overview", open: { name: t.name, key: p.project ?? "" } });
     topics.push(it); topicOf.set(t.name, it);
   }
@@ -162,8 +162,13 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
     if (!some.length) continue;
     const ok = g.name && rules.allOk(some, things);
     if (g.name) rows.push({ sect: g.name, n: g.things.length, ...(ok && { ok }) });
+    const unfolded = (t, i) => { // in the line-up a press shows a topic's steps, and the way to its page
+      const key = `steps:${t.id}`, row = line(t, i);
+      if (!lineUp || !t.stepsN) return [row];
+      return [{ ...row, key, steps: t.stepsN }, ...(open.has(key) ? [...t.steps(now).map((s) => ({ step: `${s.mark} ${s.name}`, side: s.side, here: s.mark === "●" })), { page: t.id }] : [])];
+    };
     const first = lineUp && g.numbered && !open.has("queue:planned") && some.length > 1; // of the planned the first, the rest on a press
-    rows.push(...(first ? some.slice(0, 1) : some).map((t, i) => line(t, from + i)));
+    rows.push(...(first ? some.slice(0, 1) : some).flatMap((t, i) => unfolded(t, from + i)));
     if (first) {
       tucked += some.length - 1;
       rows.push({ more: "queue:planned", words: `${g.things.length - 1} more`, to: lib.OPEN_STEP });
