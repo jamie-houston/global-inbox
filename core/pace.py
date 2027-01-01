@@ -12,12 +12,18 @@ SMALL = 15  # minutes of a Plan, a Review or a Release
 SMALL_STEP = 0.15  # and the part of a step it is, in the speed
 RECENT, OWN = 3, 14  # days
 ENOUGH = 10  # builds, or there are no times
+RUNS = 10  # whole runs of the tests whose middle time counts
 SIDE = 2
 LEAST = 20  # minutes a step in work still has, however long it has run
 ROLES = {"impl": "build", "docs": "build", "review": "review", "plan": "plan"}
 
 
-def counted(topics, sessions, log, now):
+def tests_middle(seconds):
+    """Minutes a run of all tests takes: the middle one of the last RUNS that passed, oldest first in `seconds`; 0 with none."""
+    return round(statistics.median(seconds[-RUNS:]) / 60) if seconds else 0
+
+
+def counted(topics, sessions, log, now, tests=0):
     """{"all": numbers or None, "own": {project: numbers}, "pace": built steps a day}. `topics`: with their `steps`, `done` when each was
     ticked, by hand or by a report. `sessions`: the newest line of each, or every line."""
     first = {}
@@ -36,7 +42,7 @@ def counted(topics, sessions, log, now):
         usual = lambda v: round(statistics.median(v)) if v else 0
         upper = lambda v: round(v[min(len(v) - 1, int(len(v) * 0.75))]) if v else 0
         return {"build": usual(builds), "build_long": upper(builds), "review": usual(reviews), "review_long": upper(reviews),
-                "builds": len(builds), "days": days}
+                "builds": len(builds), "days": days, "tests": tests}
 
     everyone = numbers(RECENT)
     own = {}
@@ -55,7 +61,7 @@ def _numbers(c, project):
 
 
 def _minutes(kind, n):
-    return n["build"] + n["review"] + INSTALL if kind == "build" else 0 if kind == "check" else SMALL
+    return n["build"] + n["review"] + n.get("tests", 0) + INSTALL if kind == "build" else 0 if kind == "check" else SMALL
 
 
 def _weight(kind):
@@ -145,7 +151,8 @@ def _words(r, left, n, moment):
     what = f"{builds} build{'s' if builds > 1 else ''} left" if builds else f"only the {' and '.join(s['kind'] for s in left if s['kind'] != 'check')} left"
     out = {"left": f"{what} · {duration(sum(_minutes(s['kind'], n) for s in left))} of work",
            "steps": [None if s["done"] else "you" if s["kind"] == "check" else duration(_minutes(s["kind"], n)) for s in r["steps"]]}
-    out["counted"] = (f"A build is {n['build']} min, its review {n['review']}, the install about {INSTALL}: counted from "
+    tests = f" the tests of everything {n['tests']}," if n.get("tests") else ""
+    out["counted"] = (f"A build is {n['build']} min, its review {n['review']},{tests} the install about {INSTALL}: counted from "
                       f"{'all projects, ' if n['shared'] else ''}the last {n['days']} days. A guess, not a promise.")
     if moment:
         out["at"] = _noon(moment)
@@ -160,7 +167,9 @@ def _words(r, left, n, moment):
 
 
 def times(rows, c, now):
-    """{id: {left?, side?, at?, now?, steps?, counted?, why?, walk?}} for the topics that have something to say. `side` stands where a day would."""
+    """{id: {left?, side?, at?, now?, steps?, counted?, why?, walk?, mins?, after?, due?}} for the topics that have something to say. `side` stands where a day would.
+    For the line-up: `mins`, the work left, and while a step is in work `due`, when it is likely ready, and `after`, the work behind it; the
+    screen takes off what that step has had. A row with `built` has only its tests and its going live left."""
     found, out = moving(rows, c, now), {}
     moments = run(found["rows"], found["pace"], found["side"], now) if found else {}
     walked = {ident: [due, left, found["pace"], found["side"]] for ident, due, left in found["rows"]} if found else {}
@@ -186,6 +195,16 @@ def times(rows, c, now):
                 mine["why"] = f"No times: no built step was ticked in the last {RECENT} days."
             else:
                 mine.update(_words(r, left, {**n, "shared": r["project"] not in c["own"]}, moments.get(r["id"])))
+        n = _numbers(c, r["project"])
+        if n and r.get("built"):
+            mine["mins"] = n.get("tests", 0) + INSTALL
+        elif n and "steps" in mine:
+            mine["mins"] = sum(_minutes(s["kind"], n) for s in left)
+            if state == "works" and r["live"]:
+                role, since = r["live"][0]
+                step = _minutes(left[0]["kind"], n)
+                before = n["build"] if role == "review" and left[0]["kind"] == "build" else 0
+                mine.update(due=since + (step - before) * 60, after=mine["mins"] - step)
         if r["id"] in walked:
             mine["walk"] = walked[r["id"]]
         if mine:
