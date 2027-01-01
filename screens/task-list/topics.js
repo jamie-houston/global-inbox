@@ -64,7 +64,7 @@ export class Topics {
   /** Narrow, "‹ Back" on top: the page come from; with none, from a topic to the page under it, from a page to the projects. */
   back(cx) {
     if (this.trail.length) return this.stepBack(cx);
-    if (this.open === lib.JOBS) { this.open = null; this.inside = false; }
+    if (this.open?.startsWith(lib.JOBS)) { this.open = null; this.inside = false; }
     else if (this.open) { this.look(this.open, cx); this.open = null; }
     else { this.lookOn(this.proj, cx); this.inside = false; if (this.view.picked) this.proj = null; } // "‹ Projects" ends a pick
     this.view.notice = null;
@@ -89,7 +89,7 @@ export class Topics {
 
   stepBack(cx) {
     const v = this.view, to = this.trail.pop();
-    if (this.open !== lib.JOBS) this.look(this.open, cx);
+    this.look(this.open, cx);
     if (!this.open) this.lookOn(this.proj, cx);
     const { proj, mode, open, inside, page, deep } = to;
     Object.assign(this, { proj, mode, open, inside, page, deep, putting: null, told: "", news: false });
@@ -97,7 +97,7 @@ export class Topics {
     Object.assign(v.views, { on: to.on, draft: to.draft, there: to.there });
     v.views.sync();
     if (to.sought) { v.searchBox.set_value(to.sought); v.seek(cx); }
-    if (open && open !== lib.JOBS) v.sayBox(open);
+    if (open) v.sayBox(open);
     v.projectBox(proj);
     v.open(to.pick, cx);
     v.order = to.order;
@@ -111,7 +111,7 @@ export class Topics {
   placeName({ word, sought, pick, proj, open, inside }) {
     const v = this.view;
     if (open?.startsWith(lib.TALKPAGE)) return lib.clip(lib.talkView(this.data, open.slice(lib.TALKPAGE.length))?.rows[0]?.text ?? "Talk", 40);
-    if (open === lib.JOBS) return "Jobs"; // no topic, though its id stands where one's does
+    if (open?.startsWith(lib.JOBS)) return lib.clip(v.jobs.named(open.slice(lib.JOBS.length)), 40); // no topic, though its id stands where one's does
     if (open?.startsWith(lib.DEC)) return "Decisions";
     if (open?.startsWith(lib.SESSIONPAGE)) return lib.clip(lib.sessionView(this.data, open.slice(lib.SESSIONPAGE.length))?.name ?? "Session", 40);
     if (open) return lib.clip(lib.topicOf(this.data, open)?.title ?? "Back", 40);
@@ -198,11 +198,11 @@ export class Topics {
     this.told = "";
     this.news = false;
     this.look(name, cx);
-    if (name && name !== lib.JOBS) this.view.sayBox(name); else if (!name) this.lookOn(proj, cx);
+    if (name) this.view.sayBox(name); else this.lookOn(proj, cx);
     this.readDecided(cx);
     this.readItems(cx);
-    this.proj = proj;
-    this.view.projectBox(proj);
+    if (!name?.startsWith(lib.JOBS)) this.proj = proj; // a job is of no project: the pick stays
+    this.view.projectBox(this.proj);
     this.view.pick = null;
     this.view.notice = null;
     this.scroll.scroll_to_item(0); // another page starts at its top
@@ -405,7 +405,7 @@ export class Topics {
     if (!view.narrow) return root.child(body.child(this.left(side)).child(this.right(side)));
     if (!this.inside) return root.child(body.child(this.left(side)));
     const under = this.opened && side.rows[this.key(side)];
-    return root.child(view.backBar(this.trail.length ? `‹ ${this.placeName(this.trail.at(-1))}` : under ? `‹ ${under.name}` : view.picked && !this.open ? "‹ Projects" : this.opened === lib.JOBS ? "‹ Projects" : "‹ Back", (cx) => this.back(cx))).child(body.child(this.right(side)));
+    return root.child(view.backBar(this.trail.length ? `‹ ${this.placeName(this.trail.at(-1))}` : under ? `‹ ${under.name}` : view.picked && !this.open ? "‹ Projects" : "‹ Back", (cx) => this.back(cx))).child(body.child(this.right(side)));
   }
 
   head(box, words) {
@@ -420,7 +420,7 @@ export class Topics {
     const list = v_flex().id("projects").size_full().overflow_y_scrollbar().track_scroll(this.sideScroll).pb(10);
     // boxed when whole: Herdr uses an element up
     const column = () => (view.narrow ? v_flex().id("left").flex_1().min_w(0) : v_flex().id("left").w("33%").min_w(280).max_w(480).flex_none()).h_full().min_h(0).child(list);
-    const jobs = this.opened === lib.JOBS, picked = jobs || this.opened?.startsWith("card:") ? undefined : this.key(side);
+    const picked = this.opened?.startsWith("card:") ? undefined : this.key(side);
     const n = lib.counts(view.data, view.whose).needs;
     list.child(this.row("project-all", picked === null, "", "All projects", n || lib.stalled(view.data.glance, (p) => view.shows(p)).some((x) => globalThis.viewRules.listed(x) === "needs") ? "What needs you" : "Nothing needs you", "", (cx) => this.show(null, cx, null, true), 0, n));
     if (!this.data) {
@@ -440,7 +440,6 @@ export class Topics {
       this.head(list, "No project, by area");
       side.areas.forEach(line);
     }
-    view.jobs.line(list, jobs);
     view.inBrowser.foot(list);
     if (view.alone && !side.states.length) list.child(div().px(10).py(6).w_full().min_w(0).text_size(12).text_color(t.dim).child("No project yet. A project is a note under areas/ in your notes folder (or where `project_folders` in your settings says) that begins with `type: project`. Ask Claude to make one: its skill `overview` says how."));
     return column();
@@ -500,10 +499,10 @@ export class Topics {
     else if (view.views.here && !view.views.alone) out.child(view.views.pageRow());
     if (!tasks && this.data) this.newsBar(out, opened, key);
     // every other page has its own; `open`: a topic Filter shut, and this is its page
-    if (this.trail.length && !view.narrow && (!this.open || opened === lib.JOBS)) list.child(this.upBar());
+    if (this.trail.length && !view.narrow && (!this.open || opened?.startsWith(lib.JOBS))) list.child(this.upBar());
     if (tasks) view.taskHead(out);
     if (tasks) { this.nobody(list); view.taskRows(list); this.below(list); }
-    else if (opened === lib.JOBS) view.jobs.page(list);
+    else if (opened?.startsWith(lib.JOBS)) view.jobs.one(list, opened.slice(lib.JOBS.length));
     else if (opened?.startsWith("card:")) this.looseOne(list, opened.slice(5), !view.narrow);
     else if (opened) this.one(list, opened, !view.narrow); // narrow: "‹ Back" stands on top, outside what scrolls
     else if (key === null && view.views.now) { this.nobody(list); view.views.draw(list); this.below(list); }

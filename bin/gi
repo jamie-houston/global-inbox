@@ -933,7 +933,7 @@ def page(a, s, record, routes):
         if s.get("waits"):
             threading.Thread(target=keep_push_list, args=(s, locked_to.address), daemon=True).start()
         phone_page.serve(a.socket, locked_to, lambda: {**for_phone(Record(STATE, s["machine"]), tasks.read()), **views_shown(Record(STATE, s["machine"])),
-                                                             "jobs": jobs_shown(jobs_there.read(), Record(STATE, s["machine"])),
+                                                             "jobs": jobs_shown(jobs_there.read(), Record(STATE, s["machine"]), s.get("vault")),
                                                              "about": about_shown(Record(STATE, s["machine"]))}, given_there,
                          lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view, on_link, jobs_there.press)
     except (OSError, ValueError, KeyError) as e:
@@ -1002,12 +1002,17 @@ def of_question(c):
 JOBS_FRESH = 300  # seconds: a Mac says its jobs each minute; one silent for longer is away
 
 
-def jobs_shown(server, record):
+def vault_name(vault):
+    """What Obsidian calls the vault, for the link to a job's note."""
+    return {"vault": os.path.basename(os.path.normpath(os.path.expanduser(vault)))} if vault else {}
+
+
+def jobs_shown(server, record, vault=None):
     """The list of jobs for the page: the server's, as read last, and each other machine's own as it said them with its last sync. A time goes
     along only once it says something, or the page would be new each minute (`core/delta.py`)."""
     from adapters import jobs_dashboard
     said = lambda at: None if at and time.time() - at < JOBS_FRESH else at or 0
-    return {"server": {**server, "at": server["at"] if server["failed"] else None, "read": server["at"] is not None},
+    return {**vault_name(vault), "server": {**server, "at": server["at"] if server["failed"] else None, "read": server["at"] is not None},
             "macs": [{"machine": c.machine, "at": said(c.heard.get("jobs_at")), "list": [jobs_dashboard.job(j) for j in c.heard["jobs"] if isinstance(j, dict)]}
                                        for c in copies(record) if c.heard.get("jobs")]}
 
@@ -1504,7 +1509,7 @@ def jobs(a, s, record, routes):
         except Exception:  # why can't be told apart here, and its words could hold anything
             server = {"at": None, "list": [], "failed": True}
     own = mac_jobs(s, buttons=True)
-    return {"server": server, "macs": [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []}
+    return {**vault_name(s.get("vault")), "server": server, "macs": [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []}
 
 
 def fences(a, s, record, routes):

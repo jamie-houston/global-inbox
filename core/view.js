@@ -526,18 +526,37 @@
   const jobButtons = (j) => JOB_BUTTONS.filter(([what]) => j.press?.includes(what));
   const JOB_SURE = { ask: "Pause it? It won't run by itself until you turn it on again.", yes: "Yes, pause", no: "Keep it on" };
 
+  // the reviews in the order they were planned in; one that isn't here comes after them
+  const REVIEW_ORDER = ["weekly-checkin", "gmail-audit", "mac-com.global-inbox.cost-facts", "speed-look", "monthly-review"];
+  const reviewPlace = (j) => { const n = REVIEW_ORDER.indexOf(j.id.split(":").pop()); return n < 0 ? REVIEW_ORDER.length : n; };
+  /** What came of a review, as its newest note says it. */
+  const jobSaid = (j) => { const b = j.before?.[0]; return !b ? "" : b.line || (b.failed ? "Failed" : b.note ? "open the note" : ""); };
+  /** What ran before, as shown: [{when, words, note, failed}]. A review's newest is "what came of it", so it isn't said again. */
+  const jobBefore = (j, now) => (j.before ?? []).slice(j.group === "review" ? 1 : 0).map((b) => ({ when: b.at ? jobLast(b.at, now) : "", note: b.note, failed: b.failed,
+    words: b.line || (b.failed ? "failed" : b.note ? "open the note" : "") }));
+
+  function jobNext(next, now) {
+    const then = new Date(next * 1000), today = new Date(now * 1000);
+    const after = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    const day = then.toDateString() === today.toDateString() ? "today" : then.toDateString() === after.toDateString() ? "tomorrow" : `${WEEK[then.getDay()].slice(0, -1)}, ${MONTH[then.getMonth()]} ${then.getDate()}`;
+    return `${day} ${clock(then)}`;
+  }
+
   /** What an opened job says: [[name, words]], without the ones with nothing to say. */
   function jobFacts(j, now) {
     const how = JOB_BAD[j.status] ? jobState(j).replace(/^./, (c) => c.toLowerCase()) : j.status === "ok" ? "went well" : "";
     const ai = !j.ai ? "none" : j.cost ? `about ${money(j.cost.run)} a run, ${money(j.cost.month)} a month` : "uses AI, not measured";
-    return [["What for", j.what], ["Runs", jobWhen(j.when)], ["Last run", [jobRan(j, now), how].filter(Boolean).join(", ")], ["Result", j.result], ["AI", ai]].filter(([, said]) => said);
+    const next = j.status === "off" ? "" : j.next ? jobNext(j.next, now) : j.group === "review" ? "no day set" : "";
+    return [["What for", j.what], ["Next", next], ["Runs", jobWhen(j.when)], ["As of", j.asOf], ["Last run", [jobRan(j, now), how].filter(Boolean).join(", ")], ["Result", j.result], ["AI", ai]].filter(([, said]) => said);
   }
 
   /** The list. `server`: {at, list, failed} as Hermes said it last, or null where the settings name none. `macs`: [{machine, at, list}].
    *  The phone gets no `at` of what is fresh, and `read` instead. "All went well" is only said when each job that is on is known to have. */
   function jobs({ server, macs }, now) {
     const several = (macs ?? []).length > 1; // the same jobs on each
-    const own = (macs ?? []).flatMap((m) => (several ? m.list.map((j) => ({ ...j, id: `${m.machine}:${j.id}`, name: `${j.name} · ${m.machine}` })) : m.list));
+    // what a sleeping Mac said is marked on each of its rows: a review of its own stands among Hermes's, under no "as of" heading
+    const own = (macs ?? []).flatMap((m) => (several ? m.list.map((j) => ({ ...j, id: `${m.machine}:${j.id}`, name: `${j.name} · ${m.machine}` })) : m.list)
+      .map((j) => (now - (m.at ?? now) > MAC_AWAY ? { ...j, asOf: jobLast(m.at, now) } : j)));
     // a "look" row is only the day of a dated look: it goes onto the job it names, and is no job of its own
     const days = new Map(own.filter((j) => j.group === "look").map((j) => [j.id.split(":").pop(), j.next]));
     const there = (server?.list ?? []).map((j) => (days.has(j.id) ? { ...j, next: days.get(j.id) } : j));
@@ -552,7 +571,7 @@
     const unsure = lost ? "Hermes away" : reading ? "reading…" : away ? "the Mac is away" : "";
     const part = (key, name, rows) => ({ key, name, rows, folded: JOB_FOLDED.includes(key), fold: `${count(rows.length)}, ${rest(rows).join(", ") || "all fine"}` });
     const well = (group) => all.filter((j) => j.group === group && !JOB_BAD[j.status] && j.status !== "off");
-    const groups = JOB_GROUPS.map(([key, name]) => part(key, key === "mac" ? `${name}${age}` : name, well(key)));
+    const groups = JOB_GROUPS.map(([key, name]) => part(key, key === "mac" ? `${name}${age}` : name, key === "review" ? well(key).sort((a, b) => reviewPlace(a) - reviewPlace(b)) : well(key)));
     groups.splice(3, 0, part("paused", "Paused", all.filter((j) => j.status === "off"))); // after what tells and what does
     const parts = [part("failed", "Failed", bad), ...groups];
     return {
@@ -678,5 +697,5 @@
     lost: (name, why) => `Not saved: ${name}. ${why}`,
   };
 
-  globalThis.viewRules = { row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

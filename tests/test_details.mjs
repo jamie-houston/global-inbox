@@ -430,3 +430,47 @@ test("an opened plan says which one it is, and when it was asked", async () => {
   assert.match(d.text(), /global-inbox:plan-49/);
   assert.match(d.text(), / · Mar 4, \d{1,2}:00 [AP]M$/m);
 });
+
+// --- jobs: a list under the word Jobs, and one job beside it ----------------------------------------------------------
+
+const madeJob = (id, more = {}) => ({ id, name: id, group: "review", what: `What ${id} is for`, result: "", link: "", when: "0 18 * * 0", last: Date.now() / 1000 - 3600, status: "ok", error: "", ai: false, cost: null, press: [], next: null,
+  before: [{ at: Date.now() / 1000 - 3600, line: `Newest of ${id}`, note: `notes/${id}`, failed: false }, { at: Date.now() / 1000 - 86400 * 7, line: `Older of ${id}`, note: "", failed: false }], ...more });
+const JOBS = { vault: "made-up", server: { at: Date.now() / 1000, failed: false, list: [madeJob("speed-look"), madeJob("weekly-checkin"), madeJob("broken", { group: "do", status: "failed", error: "made up", before: [] })] }, macs: [] };
+async function jobsColumn(options) {
+  const p = await column(options);
+  p.now.jobs = JOBS;
+  p.view.jobs.read(p.cx, true);
+  await step(p);
+  p.click("w-jobs");
+  await step(p);
+  return p;
+}
+
+test("the word Jobs shows the list, and a job opens beside it; the reviews stand in their order, what failed on top", async () => {
+  const p = await jobsColumn({ details: "column" });
+  assert.deepEqual(p.ids().filter((id) => /^job-(?!list|rows)/.test(id)), ["job-broken", "job-weekly-checkin", "job-speed-look"]);
+  assert.ok(p.text().includes("Newest of weekly-checkin"));
+  p.click("job-weekly-checkin");
+  await step(p);
+  assert.equal(p.view.topics.open, "jobs:weekly-checkin");
+  for (const words of ["What weekly-checkin is for", "Next", "no day set", "Older of weekly-checkin", "Open the note"]) assert.ok(p.text().includes(words), words);
+  assert.ok(p.view.inputs.has("say:on:job:weekly-checkin"));
+  assert.ok(!p.ids().includes("job-speed-look"), "narrow: the job takes the list's place");
+  p.click("back");
+  p.click("job-speed-look");
+  await step(p);
+  assert.equal(p.view.topics.open, "jobs:speed-look");
+  p.click("w-topics");
+  assert.equal(p.view.topics.open, null, "another word leaves it");
+});
+
+test("with details in the main pane a job opens in Details, and the list marks it", async () => {
+  const p = await jobsColumn();
+  p.click("job-weekly-checkin");
+  await step(p);
+  const d = await p.details();
+  assert.equal(d.view.topics.open, "jobs:weekly-checkin");
+  assert.ok(d.text().includes("What weekly-checkin is for"), d.text());
+  assert.equal(p.view.topics.open, null);
+  assert.ok(!p.text().includes("What weekly-checkin is for"), "only the list here");
+});

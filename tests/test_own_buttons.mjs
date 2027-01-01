@@ -67,7 +67,7 @@ const number = (p, key) => { p.ids(); return words(p.find(`rail-${key}`)).slice(
 const listed = (p) => { p.ids(); return p.view.placed.filter((x) => typeof x === "string" && !/^(rail-|w-|view-\d)/.test(x)); };
 const click = async (p, id) => { p.ids(); p.view.railMoved = 0; p.click(id); await p.settle(); };
 const names = (p) => { p.ids(); return p.view.views.list.map((v, n) => (p.find(`view-${n}`) ? v.name : null)).filter(Boolean); };
-const FIXED = ["topics", "tasks", "messages", "mail"];
+const FIXED = ["topics", "tasks", "messages", "mail", "jobs"];
 
 test("without the file the starting row, with Tasks as the name; with the switch off nothing changes and nothing is asked of gi buttons", async () => {
   const h = home(), p = await tab(h);
@@ -88,7 +88,7 @@ test("a view on the strip leaves the row of views, and shows what it shows there
   const want = listed(plain);
   h.ok("buttons", "--add", "Asks", "--place", "2");
   const p = await tab(h);
-  assert.deepEqual(strip(p), ["topics", "view:Asks", "tasks", "messages", "mail"]);
+  assert.deepEqual(strip(p), ["topics", "view:Asks", "tasks", "messages", "mail", "jobs"]);
   assert.deepEqual(names(p), ["Questions"]);
   await press(p, "view:Asks");
   assert.deepEqual(listed(p).filter((x) => x.startsWith("row") || x.includes(":")), want.filter((x) => x.startsWith("row") || x.includes(":")));
@@ -124,12 +124,12 @@ test("while a view at the left is pressed there is no row of the others; Filter 
 });
 
 test("the red number is what waits or is due in the view, as Overview counts it", async () => {
-  const h = home([["Asks", "what=asks"], ["Questions", "what=question"], ["All", "status=needs"], ["Jobs", "what=task"], ["Old", "what=message"], ["Work", "what=work"]]);
-  for (const n of ["Asks", "Questions", "All", "Jobs", "Old", "Work"]) h.ok("buttons", "--add", n);
+  const h = home([["Asks", "what=asks"], ["Questions", "what=question"], ["All", "status=needs"], ["Chores", "what=task"], ["Old", "what=message"], ["Work", "what=work"]]);
+  for (const n of ["Asks", "Questions", "All", "Chores", "Old", "Work"]) h.ok("buttons", "--add", n);
   const p = await tab(h);
   assert.equal(number(p, "topics"), "3");
   assert.equal(number(p, "view:All"), "2"); // the two questions: that is what the view shows
-  assert.equal(number(p, "view:Jobs"), "1"); // the task that is due
+  assert.equal(number(p, "view:Chores"), "1"); // the task that is due
   assert.equal(number(p, "view:Asks"), "2");
   assert.equal(number(p, "view:Questions"), "2");
   assert.equal(number(p, "view:Old"), "");
@@ -138,7 +138,7 @@ test("the red number is what waits or is due in the view, as Overview counts it"
   p.view.settle(p.cx);
   assert.equal(number(p, "view:Asks"), "2?");
   const picked = await tab(h, { pick: "garden" });
-  assert.deepEqual([number(picked, "view:All"), number(picked, "view:Asks"), number(picked, "view:Jobs"), number(picked, "view:Work")], ["1", "1", "1", "1"]);
+  assert.deepEqual([number(picked, "view:All"), number(picked, "view:Asks"), number(picked, "view:Chores"), number(picked, "view:Work")], ["1", "1", "1", "1"]);
 });
 
 test("the numbers are worked out once for a reading, not at each draw", async () => {
@@ -152,12 +152,12 @@ test("the numbers are worked out once for a reading, not at each draw", async ()
 });
 
 test("exactly one button is lit: each kind of view, a restart, a project picked", async () => {
-  const views = [["Asks", "what=asks"], ["Jobs", "what=task"], ["Topics", "what=topic"], ["Projects", "what=project"], ["Said", "what=message"], ["Work", "what=work"]];
+  const views = [["Asks", "what=asks"], ["Chores", "what=task"], ["Topics", "what=topic"], ["Projects", "what=project"], ["Said", "what=message"], ["Work", "what=work"]];
   const h = home(views);
   for (const [n] of views) h.ok("buttons", "--add", n);
   for (const pick of [null, "garden"]) {
     const p = await tab(h, { pick });
-    for (const key of [...views.map(([n]) => `view:${n}`), "topics", "tasks", "messages", "view:Asks", "mail", "view:Jobs", "topics"]) {
+    for (const key of [...views.map(([n]) => `view:${n}`), "topics", "tasks", "messages", "view:Asks", "mail", "view:Chores", "topics"]) {
       await press(p, key);
       assert.deepEqual(lit(p), [key], `${key}, pick ${pick}`);
       const again = await tab(h, { view: globalThis.fake.shared["needs-me.view"] });
@@ -215,7 +215,7 @@ test("what gi does shows at the next reading", async () => {
   const h = home(), p = await tab(h);
   h.ok("buttons", "--add", "Asks", "--place", "2");
   await p.read();
-  assert.deepEqual(strip(p), ["topics", "view:Asks", "tasks", "messages", "mail"]);
+  assert.deepEqual(strip(p), ["topics", "view:Asks", "tasks", "messages", "mail", "jobs"]);
   h.ok("view", "Asks", "--rename", "Waiting");
   await p.read();
   assert.deepEqual(strip(p)[1], "view:Waiting");
@@ -272,7 +272,7 @@ test("a view deleted or renamed on the Settings screen takes its button along, a
   await click(p, "delete-0");
   assert.deepEqual(strip(p), FIXED);
   await click(p, "shape-undo");
-  assert.deepEqual(strip(p), ["topics", "view:Asks", "tasks", "messages", "mail"]);
+  assert.deepEqual(strip(p), ["topics", "view:Asks", "tasks", "messages", "mail", "jobs"]);
   p.view.views.shaping.names.get("Asks").set_value("Waiting");
   await click(p, "edit-done");
   assert.equal(strip(p)[1], "view:Waiting");
@@ -307,11 +307,11 @@ test("two windows: Undo in one takes back its own change only, not what the othe
   await click(other, "strip-edit");
   await click(other, "offer-view:Questions");
   await click(p, "shape-undo");
-  assert.deepEqual(h.row(), ["topics", "sessions", "tasks", "messages", "mail", "Questions"]);
+  assert.deepEqual(h.row(), ["topics", "sessions", "tasks", "messages", "mail", "jobs", "Questions"]);
   await click(p, "button-off-2");
   h.ok("buttons", "--take-off", "Questions");
   await click(p, "shape-undo");
-  assert.deepEqual(h.row(), ["topics", "sessions", "tasks", "messages", "mail"]);
+  assert.deepEqual(h.row(), ["topics", "sessions", "tasks", "messages", "mail", "jobs"]);
 });
 
 test("the row moved by a command while Edit is open: a press just then changes nothing", async () => {

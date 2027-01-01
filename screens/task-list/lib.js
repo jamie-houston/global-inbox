@@ -5,7 +5,7 @@
 import "./lib-plan.js"; // a plan by its parts and a card's lines: `planRules`, the phone's page's own (core/plan.js)
 import "./lib-view.js"; // what fits a view: `viewRules` (core/view.js)
 
-export const WORDS = [["topics", "Projects"], ["messages", "Messages"], ["mail", "Mail"]];
+export const WORDS = [["topics", "Projects"], ["messages", "Messages"], ["mail", "Mail"], ["jobs", "Jobs"]];
 /** The word on top for a kept or saved one. "needs" (Needs you) and "tasks" are both Projects now: everything on All projects, and its
  *  table of tasks. A page kept from before still says "needs" and "tasks". */
 export const wordOf = (w, sessions = false) => (w === "needs" ? "topics" : words(sessions).some(([k]) => k === w) ? w : "topics");
@@ -20,6 +20,7 @@ export const ABOUT = {
   topics: "Projects by where they stand. All projects has what needs you now, and every task. A view shows a part of it: press it again for everything. Filter makes one.",
   messages: "What was said between you, your sessions and the agents in the last 30 days.",
   mail: "Only the emails that need a decision from you.",
+  jobs: "What runs again and again, by itself or when you press it.",
 };
 
 /** What a command said when it failed, without the program's own framing. `first`: it begins the line, so with a capital. */
@@ -468,7 +469,7 @@ export function columnOf(node) {
 // Where a question, plan, topic or task opens: in the column, or in one tab of the main pane, Details. The layout's own option `details` says so
 // (Settings, Look; docs/screens.md).
 export const DETAILS = "view-details"; // that tab's mod
-export const JOBS = "jobs:"; // in the place of a topic's id: the page of the jobs
+export const JOBS = "jobs:"; // before a job's id, in the place of a topic's: what is open is that job
 export const OPEN = "needs-me.open"; // shared: what was pressed, for Details to take: {pick} or {topic, key}, and {order, from, at}, with `unfold`: the fold that must stand open
 export const THERE = "needs-me.details"; // shared: what Details has open: {pick, topic, key, order, from, kept}. Only Details writes it
 export const TYPED = "needs-me.typed"; // shared: {n, words, plans}: what is half typed and marked, one for Overview and Details. `n` goes up at each change
