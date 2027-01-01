@@ -22,7 +22,7 @@ test("an old card that is one long paragraph is cut before its bold labels and i
   assert.deepEqual(lines("Draft 20, version 2. " + "word ".repeat(40)).length, 1, "a number in a sentence begins no list");
 });
 
-test("only https, or a plain file of this Mac, can be pressed; what shows is where it goes", () => {
+test("only https, this Mac itself, or a plain file of it, can be pressed; what shows is where it goes", () => {
   assert.equal(lib.openable("https://example.invalid/a"), "https://example.invalid/a");
   assert.equal(lib.openable("file:///Users/x/.local/share/mock.html"), "file:///Users/x/.local/share/mock.html");
   for (const no of ["http://example.invalid/a", "https://bank.example@example.invalid/b", "file://server/share/a.html", "file:///Users/x/run.command",
@@ -32,6 +32,16 @@ test("only https, or a plain file of this Mac, can be pressed; what shows is whe
   assert.equal(lib.openable("file:///private/tmp/mock.html"), "file:///private/tmp/mock.html");
   assert.equal(lib.marked("see https://example.invalid/a_b."), "see <https://example.invalid/a_b>\\.");
   assert.equal(lib.marked("**Go** to [bank](http://x.invalid) www.x.invalid"), "**Go** to \\[bank\\]\\(http\\:\\/\\/x\\.invalid\\) www\\.x\\.invalid");
+});
+
+test("plain http is for this computer only, however its address is written", () => {
+  const goes = { "http://localhost:3000": "http://localhost:3000", "http://LOCALHOST:3000/a?b=1": "http://localhost:3000/a?b=1", "http://shop.localhost:3000/": "http://shop.localhost:3000/",
+    "http://127.0.0.1:8080/a": "http://127.0.0.1:8080/a", "http://[::1]:5173/": "http://[::1]:5173/", "http://2130706433/": "http://127.0.0.1/", "http://127.1/": "http://127.0.0.1/", "http://127.0.0.1./": "http://127.0.0.1/" };
+  for (const [found, to] of Object.entries(goes)) assert.equal(lib.openable(found), to, found); // another form is shown as what it is
+  for (const no of ["http://localhost.example.invalid/", "http://127.0.0.1.example.invalid/", "http://notlocalhost.invalid/", "http://localhost@example.invalid/", "http://example.invalid#localhost", "http://example.invalid/?localhost",
+    "http://localhost./", "http://0.0.0.0/", "http://127.0.0.2/", "http://[::ffff:127.0.0.1]/", "http://[::2]/", "ftp://localhost/"]) assert.equal(lib.openable(no), null, no);
+  assert.equal(lib.marked("open http://localhost:3000."), "open <http://localhost:3000>\\.");
+  assert.deepEqual(lib.addresses("http://127.1/a and http://example.invalid/b"), ["http://127.0.0.1/a"]);
 });
 
 test("Herdr's font has one weight, so the bold words are tinted: where they stand in what is drawn", () => {

@@ -484,6 +484,25 @@ class Page(unittest.TestCase):
         self.assertEqual([send(body), send(body)], [200, 200])
         self.assertEqual([(e["id"], e["card"], e["do"], e["text"]) for e in self.forwards()], [(body["press"], ident, "say", "Which colour?")])
 
+    def test_settings_has_how_many_sources_the_mac_has_and_never_their_names(self):
+        """And the release notes. What the Mac sent that is no number isn't passed on."""
+        kept = json.loads(open(f"{self.home}/config/settings.json").read())
+        self.write("config/settings.json", json.dumps({**kept, "sources": {"made-up-secret": {"run": "sources/github"}}}))
+        self.start()
+        self.gi("sync")
+        about = self.waiting()["about"]
+        self.assertEqual(about["macs"], [{"machine": "mac", "version": None, "sources": 1}])
+        self.assertTrue(about["news"][0]["title"])
+        self.assertNotIn("made-up-secret", json.dumps(self.waiting()))
+        at = f"{self.kept}/from/mac/heard.json"
+        heard = json.loads(open(at).read())
+        with open(at, "w") as f:
+            json.dump({**heard, "computer": {"version": "/made/up", "sources": "an address", "token": "t"}}, f)
+        self.assertEqual(self.waiting()["about"]["macs"], [{"machine": "mac", "version": None, "sources": 0}])
+        with open(at, "w") as f:
+            json.dump({k: v for k, v in heard.items() if k != "computer"}, f)  # an older `gi` on the Mac
+        self.assertEqual(self.waiting()["about"]["macs"], [])
+
     def test_a_button_on_a_job_is_the_phones_on_this_page_and_one_the_job_has(self):
         """The lock is /answer's; then only a button the last list gave that job; one press sent twice is done once."""
         got = self.dashboard()
@@ -515,6 +534,14 @@ class Page(unittest.TestCase):
         self.assertEqual((code, json.loads(text)), (200, {"ok": True, "text": "Sent. The reply comes here in a few minutes."}))
         self.assertEqual(got, [("/api/capture", "1", "application/json", {"text": "Buy a hose for the shed", "from": "page"})])
         self.assertNotIn("hose", self.said_so_far())
+
+    def test_add_as_a_task_is_never_read_as_a_question_and_takes_no_other_field(self):
+        got = self.dashboard()
+        self.start()
+        body = {"words": "Is the hose dry?", "id": "p1", "as": "task", "from": "desk", "path": "/api/jobs", "do": "start", "project": "work"}
+        self.assertEqual(self.send("POST", "/add", self.by_page(), json.dumps(body).encode())[0], 200)
+        self.assertEqual(self.send("POST", "/add", self.by_page(), json.dumps({"words": "And the tap?", "id": "p2", "as": "ask"}).encode())[0], 200)
+        self.assertEqual([(path, sent) for path, _, _, sent in got], [("/api/capture", {"text": "Is the hose dry?", "from": "dashboard"}), ("/api/capture", {"text": "And the tap?", "from": "page"})])
 
     def test_one_press_sent_twice_makes_one_task(self):
         got = self.dashboard()

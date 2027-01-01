@@ -76,8 +76,9 @@ fills up with narrative.
     builds makes the topic Done, so write it only if it is true.
     Three things you don't settle yourself but tell the front desk, or run when the owner
     says so: a new order (`topic order NAME …`), blocked
-    (`topic blocked NAME "why" [--on NAME] [--until DATE]`), a wrong tick
-    (`topic step NAME N open`).
+    (`topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`), a wrong tick
+    (`topic step NAME N open`). One wait you do set yourself: **if an approved plan says
+    a topic comes after another, or after a step of it, set it before you report.**
 
 A fresh vault clone needs `git config core.hooksPath .githooks` for the hook.
 

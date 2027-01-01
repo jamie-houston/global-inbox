@@ -17,7 +17,7 @@ import practice_lock
 
 practice_lock.require()
 import adapters
-from adapters import agent_antigravity, agent_claude, fence_mac, fences
+from adapters import agent_antigravity, agent_claude, agent_devin, fence_mac, fences
 from core import copies, worker
 import room_change
 
@@ -31,7 +31,8 @@ class Rules(unittest.TestCase):
         self.folder, self.home = os.path.realpath(d.name), os.path.realpath(os.path.expanduser("~"))
         with mock.patch.object(practice_lock, "locked", lambda: False):
             self.profiles = {n: argv[argv.index("-p") + 1].splitlines() for n, argv in (("tests", fence_mac.command(["/bin/x"], self.folder)),
-                             ("claude", agent_claude.fence(["/bin/x"], self.folder)), ("antigravity", agent_antigravity.fence(["/bin/x"], self.folder)))}
+                             ("claude", agent_claude.fence(["/bin/x"], self.folder)), ("antigravity", agent_antigravity.fence(["/bin/x"], self.folder)),
+                             ("devin", agent_devin.fence(["/bin/x"], self.folder)))}
 
     def test_every_fence_shuts_what_once_was_open(self):
         for name, rules in self.profiles.items():
@@ -43,9 +44,19 @@ class Rules(unittest.TestCase):
 
     def test_which_of_macos_own_programs_each_may_ask(self):
         may = {name: [l for l in rules if l.startswith("(allow mach-lookup")] for name, rules in self.profiles.items()}
-        self.assertEqual({n: len(l) for n, l in may.items()}, {"tests": 1, "claude": 1, "antigravity": 1})
+        self.assertEqual({n: len(l) for n, l in may.items()}, {"tests": 1, "claude": 1, "antigravity": 1, "devin": 1})
         self.assertNotIn("SecurityServer", may["tests"][0])
-        self.assertEqual([l[0].count("global-name") for l in may.values()], [len(fence_mac.SERVICES), 1, 2])
+        self.assertEqual([l[0].count("global-name") for l in may.values()], [len(fence_mac.SERVICES), 1, 2, 1])
+
+    def test_devin_writes_only_in_its_three_folders_starts_only_itself_and_calls_only_its_door(self):
+        rules = self.profiles["devin"]
+        writes = [l for l in rules if l.startswith("(allow file-write*")]
+        own = " ".join(f'(subpath "{self.folder}/{n}")' for n in ("work", "job", "tmp"))
+        self.assertEqual(writes, [f'(allow file-write* {own} (literal "/dev/null"))'])
+        kept = fence_mac.stays(self.folder)  # nor may it move one of them and put a link there
+        self.assertGreater(rules.index(kept), rules.index(writes[0]))
+        self.assertEqual([l for l in rules if l.startswith("(allow process-exec")], ['(allow process-exec* (literal "/bin/x"))'])
+        self.assertEqual([l for l in rules if l.startswith(("(allow network", "(deny network"))], ["(deny network*)", '(allow network-outbound (remote tcp (param "GATE")))'])
 
     def test_antigravity_cannot_change_what_the_users_own_agy_goes_by(self):
         """Nor move the folder that is in into its own, change it there and put it back: tried by hand on a made-up one."""
@@ -86,7 +97,8 @@ class TheList(unittest.TestCase):
     def test_a_list_with_its_own_ports_gives_a_rule_for_each(self):
         with netstat(8080, self.OWN):
             # its own too: another program can have that number under the Mac's other kind of address
-            self.assertEqual(fence_mac.others(), [f'(deny network-outbound (remote {k} "localhost:{p}"))' for k in ("tcp", "udp") for p in (8080, self.OWN)])
+            page = ['(deny network-outbound (remote tcp "localhost:8737"))', '(deny network-bind (local tcp "localhost:8737"))']  # the page on this Mac, in use or not
+            self.assertEqual(fence_mac.others(), page + [f'(deny network-outbound (remote {k} "localhost:{p}"))' for k in ("tcp", "udp") for p in (8080, self.OWN)])
 
     def test_an_empty_short_or_failed_list_and_one_without_its_own_port_start_nothing(self):
         for name, fake in (("empty", netstat()), ("short", netstat(8080)), ("failed", netstat(self.OWN, fails=True))):
@@ -133,6 +145,18 @@ class OwnFolder(unittest.TestCase):
             for agent in (agent_claude, agent_antigravity):
                 rules = agent.fence(["/bin/x"], folder)
                 self.assertIn("(deny file-write-unlink " + " ".join(f'(literal "{folder}/{n}")' for n in ("work", "job", "tmp")) + ")", rules[rules.index("-p") + 1].splitlines())
+
+
+    def test_a_path_the_run_can_change_is_read_as_named_and_not_as_where_it_leads(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            os.mkdir(f"{d}/notes")
+            os.symlink(f"{d}/notes", f"{d}/work")
+            with netstat(50000), mock.patch.object(socket.socket, "getsockname", lambda sock: ("127.0.0.1", 50000)), mock.patch.object(practice_lock, "locked", lambda: False):
+                rules = fence_mac.command(["/bin/x"], f"{d}/copy", own=[f"{d}/work"])
+        profile = rules[rules.index("-p") + 1]
+        self.assertIn(f'(subpath "{d}/work")', profile)
+        self.assertNotIn(f"{d}/notes", profile)
 
 
 class HiddenRepo(unittest.TestCase):
@@ -275,7 +299,7 @@ class Judging(unittest.TestCase):
         everything = {t: [True, "", False] for t in self.good}
         run = lambda wrap, where, program, at: self.good if wrap else everything
         said = io.StringIO()
-        with mock.patch.multiple(fences, run=run, planted=lambda *a: contextlib.nullcontext({}), own_repo=lambda temp: (True, True), fences=lambda: {None: None, "tests": True, "claude": True}), \
+        with mock.patch.multiple(fences, run=run, planted=lambda *a: contextlib.nullcontext({}), own_repo=lambda temp: (True, True), copied=lambda: ([], True), fences=lambda: {None: None, "tests": True, "claude": True}), \
                 mock.patch.object(practice_lock, "locked", lambda: False), mock.patch.object(adapters, "agents", lambda: ["antigravity", "claude", "codex"]):
             self.assertEqual(fences.main("/x", None, lambda text: print(text, file=said)), ["antigravity: it has no fence"])
         self.assertIn("not here: codex", said.getvalue())
@@ -287,7 +311,7 @@ class Judging(unittest.TestCase):
 
     def test_every_agent_with_a_fence_is_tried(self):
         self.assertEqual(set(fences.fences()), {None, "tests"} | {n for n in adapters.agents() if hasattr(adapters.agent(n), "fence")} | {"claude, for a lookup"})
-        self.assertLessEqual({"claude", "antigravity"}, set(fences.fences()))
+        self.assertLessEqual({"claude", "antigravity", "devin"}, set(fences.fences()))
 
     def test_in_a_lock_it_says_so_and_passes_nothing(self):
         self.assertEqual(len(fences.main("/x", None)), 1)

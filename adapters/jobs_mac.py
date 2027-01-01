@@ -1,11 +1,14 @@
 """The Mac's own jobs, for the list of jobs: the launchd agents `global-inbox timer on` writes, with when they run and how
-they ended. Their words are here and not beside that command, so that a copy without it can show its own too. Where there are no such agents
-there is nothing to say."""
+they ended. Their words are here and not beside that command, so that a copy without it can show its own too. Beside them, the agents that the
+settings name under `jobs`, by launchd's label, with their own words and, with `"run": true`, Run now. Where there are neither there is
+nothing to say."""
 import glob
 import os
 import plistlib
 import re
 import subprocess
+
+from adapters import jobs_dashboard
 
 LABEL = "com.global-inbox."
 ABOUT = {"com.global-inbox.check": ("Nightly check", "Is everything installed right, and do Mac, Hermes and phone agree?", "An alert if not"),
@@ -14,32 +17,125 @@ ABOUT = {"com.global-inbox.check": ("Nightly check", "Is everything installed ri
          "com.global-inbox.look": ("Which sessions work", "Keeps the state of sessions right with Overview closed.", "")}
 
 
-def when(agent):
-    """As a cron line, which the screens put in words."""
+DAYS = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+KEPT = ("WatchPaths", "QueueDirectories", "StartOnMount", "KeepAlive")  # what else starts an agent: none of these is a time
+WRONG = "its entry in the settings is wrong"
+UNSURE = 5  # seconds launchctl may take
+
+
+def when(agent, run=False):
+    """As a cron line, which the screens put in words; what a cron line can't say, or the screens can't read, in words. `run`: it has Run now."""
     if "StartInterval" in agent:
         return f"*/{max(agent['StartInterval'] // 60, 1)} * * * *"
-    at = agent.get("StartCalendarInterval") or {}
-    return f"{at.get('Minute', 0)} {at.get('Hour', '*')} * * {at.get('Weekday', '*')}"
+    at = agent.get("StartCalendarInterval")
+    if at is None:
+        return "at login" if agent.get("RunAtLoad") else "only with Run now" if run and not any(k in agent for k in KEPT) else "no set time"
+    try:
+        times = [{k: int(v) for k, v in t.items()} for t in (at if isinstance(at, list) else [at])]
+        same = {(t.get("Minute"), t.get("Day"), t.get("Month")) for t in times}
+        (minute, date, month), = same
+        hours = {t.get("Hour") for t in times}
+        days = {t["Weekday"] % 7 if "Weekday" in t else None for t in times}
+        each = {(t.get("Hour"), t["Weekday"] % 7 if "Weekday" in t else None) for t in times}
+        days = {None} if days == set(range(7)) else days
+        if minute is None or month is not None or (date is not None and days != {None}):
+            raise ValueError
+        if days != {None} and len(each) != len(hours) * len(days) or None in hours and (len(hours) > 1 or days != {None} or date is not None):
+            raise ValueError
+        hour = "*" if None in hours else ",".join(str(h) for h in sorted(hours))
+        if len(days) == 1:
+            day, = days
+            return f"{minute} {hour} {'*' if date is None else date} * {'*' if day is None else day}"
+        named = "weekdays" if days == {1, 2, 3, 4, 5} else ", ".join(DAYS[d][:3] for d in sorted(days))
+        return f"{named} {', '.join(f'{h}:{minute:02}' for h in sorted(hours))}"
+    except (TypeError, ValueError, AttributeError):  # also where the times differ in more than the hour and the weekday
+        return "at set times"
 
 
-def listing(folder=None, run=subprocess.run):
-    """The same fields as Hermes's jobs have (`hermes/jobslist.py`). `last`: when its log was last written, where it has one."""
+def printed(label, run):
+    """What launchd says of the agent."""
+    return run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=UNSURE)
+
+
+def row(ident, agent, words, run, can_run=False):
+    """One agent as a job. `words`: (name, what it is for, result)."""
+    got = printed(agent["Label"], run)
+    code = re.search(r"last exit code = (-?\d+)", got.stdout)
+    log = agent.get("StandardOutPath", os.devnull)
+    last = int(os.path.getmtime(log)) if log != os.devnull and os.path.isfile(log) and code else None
+    error = ("launchd doesn't run it" if got.returncode else f"exit code {code[1]}" if code and code[1] != "0" else
+             "stopped before it was done" if not code and "(never exited)" not in got.stdout else "")  # killed: launchd names no exit code
+    status = "failed" if error else "ok" if code else "new"
+    said, what, result = words
+    return {"id": ident, "name": said, "group": "mac", "what": what, "result": result, "link": "", "when": when(agent, can_run), "last": last,
+            "status": status, "error": error, "ai": False, "cost": None}
+
+
+def broken(label, name, why):
+    """The line of a named job that can't be shown as one."""
+    return {"id": f"mac-{label}", "name": name, "group": "mac", "what": "", "result": "", "link": "", "when": "", "last": None,
+            "status": "failed", "error": why, "ai": False, "cost": None}
+
+
+def own(label, entry, folder, run):
+    """A job the settings name, with `press` as its entry allows."""
+    words = entry if isinstance(entry, dict) else {}
+    name = words.get("name") if isinstance(words.get("name"), str) and words.get("name") else label
+    texts = [words.get(k, "") for k in ("what", "result")]
+    flags = [words.get(k, False) for k in ("run", "ai")]
+    if (name != words.get("name") or "/" in label or not all(isinstance(t, str) for t in texts) or not all(type(f) is bool for f in flags)):
+        return {**broken(label, name, WRONG), "press": []}
+    try:
+        with open(f"{folder}/{label}.plist", "rb") as f:
+            agent = plistlib.load(f)
+        if agent["Label"] != label:
+            raise ValueError
+        job = row(f"mac-{label}", agent, (name, *texts), run, flags[0])
+    except FileNotFoundError:
+        return {**broken(label, name, "no plist of that name in LaunchAgents"), "press": []}
+    except subprocess.TimeoutExpired:
+        return {**broken(label, name, "launchd didn't answer"), "press": []}
+    except Exception:  # whatever is in that file, the list holds
+        return {**broken(label, name, "its plist can't be read"), "press": []}
+    return {**job, "ai": flags[1], "press": ["run"] if flags[0] and job["error"] != "launchd doesn't run it" else []}
+
+
+def listing(folder=None, run=subprocess.run, named=None, buttons=False):
+    """The same fields as Hermes's jobs have (`hermes/jobslist.py`). `last`: when its log was last written, where it has one. `named`: the
+    setting `jobs`. `buttons`: with each named job's `press`, for this Mac's own screen only: a press from elsewhere goes to the server."""
+    folder = folder or os.path.expanduser("~/Library/LaunchAgents")
     out = []
-    for path in sorted(glob.glob(f"{folder or os.path.expanduser('~/Library/LaunchAgents')}/{LABEL}*.plist")):
+    for path in sorted(glob.glob(f"{folder}/{LABEL}*.plist")):
         try:
             with open(path, "rb") as f:
                 agent = plistlib.load(f)
             name = agent["Label"].removeprefix(LABEL)
-            got = run(["launchctl", "print", f"gui/{os.getuid()}/{agent['Label']}"], capture_output=True, text=True, timeout=5)
-        except (OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.TimeoutExpired):
+            out.append(row(f"mac-{name}", agent, ABOUT.get(agent["Label"], (name, "no description yet", "")), run))
+        except Exception:  # whatever is in that file, the list holds
             continue
-        code = re.search(r"last exit code = (-?\d+)", got.stdout)
-        log = agent.get("StandardOutPath", os.devnull)
-        last = int(os.path.getmtime(log)) if log != os.devnull and os.path.isfile(log) and code else None
-        error = ("launchd doesn't run it" if got.returncode else f"exit code {code[1]}" if code and code[1] != "0" else
-                 "stopped before it was done" if not code and "(never exited)" not in got.stdout else "")  # killed: launchd names no exit code
-        status = "failed" if error else "ok" if code else "new"
-        said, what, result = ABOUT.get(agent["Label"], (name, "no description yet", ""))
-        out.append({"id": f"mac-{name}", "name": said, "group": "mac", "what": what, "result": result, "link": "", "when": when(agent), "last": last,
-                    "status": status, "error": error, "ai": False, "cost": None})
+    if named is not None and not isinstance(named, dict):
+        out.append(broken("jobs", "Your own jobs", "`jobs` in the settings is wrong"))
+        named = None
+    for label, entry in (named or {}).items():
+        if not label.startswith(LABEL):  # our own are listed above, with our words and no button
+            job = own(label, entry, folder, run)
+            out.append(job if buttons else {k: v for k, v in job.items() if k != "press"})
     return out
+
+
+def press(ident, do, named, folder=None, run=subprocess.run):
+    """Run now on a named job: (code, what to say). Only one that has the button on the list as it is read just now. Without `-k`, so a run
+    that is going isn't stopped."""
+    job = next((j for j in listing(folder, run, named, buttons=True) if j["id"] == ident and do in j.get("press", [])), None)
+    if not job:
+        return 409, jobs_dashboard.CANT
+    label = ident.removeprefix("mac-")
+    try:
+        if "state = running" in printed(label, run).stdout:
+            return 409, "It is running already. Nothing was done."
+        got = run(["launchctl", "kickstart", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=UNSURE)
+    except subprocess.TimeoutExpired:
+        return 504, "No answer from launchd, so it may have started. Look again."
+    except OSError:
+        return 502, "Not done. launchd didn't start it."
+    return (502, "Not done. launchd didn't start it.") if got.returncode else (200, "Started")

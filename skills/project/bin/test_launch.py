@@ -39,6 +39,15 @@ class Command(unittest.TestCase):
 
 
 class Lanes(unittest.TestCase):
+    def test_a_dispatched_session_is_marked_and_no_other_inherits_the_mark(self):
+        self.assertEqual(launch.command("impl", ["go"], {}, dispatched=True)[1].get("GI_DISPATCHED"), "1")
+        self.assertNotIn("GI_DISPATCHED", launch.command("impl", ["go"], {"GI_DISPATCHED": "1"})[1])
+
+    def test_only_a_run_that_only_reads_is_marked_for_the_guard(self):
+        for kind in launch.READS_ONLY:
+            self.assertEqual(launch.command(kind, ["-p", "go"], {})[1].get("GI_READS_ONLY"), "1", kind)
+        self.assertNotIn("GI_READS_ONLY", launch.command("impl", ["go"], {"GI_READS_ONLY": "1"})[1])
+
     def test_a_lane_has_no_agent_tool_and_asks_nobody_only_when_dispatched(self):
         self.assertEqual(launch.command("impl", ["go"], {})[0][1], "--disallowedTools=Agent")
         self.assertEqual(launch.command("impl", ["go"], {}, dispatched=True)[0][1], "--disallowedTools=Agent,AskUserQuestion")
@@ -179,6 +188,48 @@ class Identity(unittest.TestCase):
             with open(f"{d}/areas/work/B.md", "w") as f:
                 f.write("---\ntype: resource\ntodoist-label: beta\n---\n")
             self.assertEqual(launch.labels(d), {"alpha"})
+
+
+class ProjectServer(unittest.TestCase):
+    """A project's own server, by the setting `project_servers`: its address never on the command line."""
+    ADDRESS = "http://made-up.invalid/the-secret-key"
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = os.path.realpath(d.name)
+        for name, said in (("settings.json", {}), (".claude.json", {"mcpServers": {"lamps": {"type": "http", "url": self.ADDRESS}, "other": {"type": "http", "url": "x"}}})):
+            with open(f"{self.dir}/{name}", "w") as f:
+                json.dump(said, f)
+        was = launch.os.execvpe, dict(os.environ)
+        self.addCleanup(lambda: (setattr(launch.os, "execvpe", was[0]), os.environ.clear(), os.environ.update(was[1])))
+        launch.os.execvpe = lambda program, cmd, env: setattr(self, "cmd", cmd)
+        os.environ.update({"CLAUDE_CONFIG_DIR": self.dir, "TMPDIR": self.dir, "GI_CONFIG": f"{self.dir}/gi"})
+        os.makedirs(f"{self.dir}/gi")
+
+    def names(self, server):
+        with open(f"{self.dir}/gi/settings.json", "w") as f:  # one that names a server: without, the user's own settings stay as they are
+            json.dump({"server": {}, "project_servers": {"porch": server}}, f)
+
+    def started(self, kind, project):
+        launch.main([kind, "--project", project, "--", "go"])
+        return [a.partition("=")[2] for a in self.cmd if a.startswith("--mcp-config=")]
+
+    def test_the_projects_session_gets_that_server_alone_from_a_file_of_the_users_own(self):
+        self.names("lamps")
+        for kind in ("plan", "impl", "hand"):
+            path, = self.started(kind, "porch")
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            with open(path) as f:
+                self.assertEqual(json.load(f), {"mcpServers": {"lamps": {"type": "http", "url": self.ADDRESS}}})
+            self.assertNotIn(self.ADDRESS, " ".join(self.cmd))
+            self.assertLess(self.cmd.index(f"--mcp-config={path}"), self.cmd.index("--settings"))  # an option follows, so the prompt isn't taken as a file
+
+    def test_no_other_project_no_run_that_only_reads_or_has_nobody_there_and_no_unknown_server_get_one(self):
+        self.names("lamps")
+        self.assertEqual([self.started(*x) for x in (("impl", "shed"), ("impl", "none"), ("answer", "porch"), ("room", "porch"), ("unattended", "porch"))], [[]] * 5)
+        self.names("gone")
+        self.assertEqual(self.started("impl", "porch"), [])
 
 
 class Pin(unittest.TestCase):

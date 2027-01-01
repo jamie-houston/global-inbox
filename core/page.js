@@ -18,9 +18,9 @@ const WHY_THERE = {
   moved: "the topic had changed by then. Look again", name: "a topic can't be made with that name. There may be one already", open: "a card of it is still open, or its session is working",
   full: "there is no room for it now", broke: "the Mac stopped halfway, so it may have started. Look there first", late: "the day it was put off to had passed", note: "the Mac can't show that plan here, so read it there", failed: "it went wrong on the Mac",
 };
-const notUsed = (p) => `Not used: ${(p.do in PRESSED ? WHY_THERE : WHY)[p.why] ?? p.why}.`;
+const notUsed = (p) => `Not used: ${p.do === "order" && p.why === "moved" ? "the order had changed by then. Look again" : p.do === "box-on" && p.why === "moved" ? "that task isn't open any more" : (p.do in PRESSED ? WHY_THERE : WHY)[p.why] ?? p.why}.`;
 const SORTS = ["Newest first", "Oldest first", "By project"];
-const STANDS = { needs: "Needs you", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
+const STANDS = { needs: "Needs you", stopped: "With the desk", works: "Working now", planned: "Planned", blocked: "Waiting", idea: "No plan yet", done: "Done" }; // as core/topics.py has them
 const SESSION = { works: "works", waits: "waits for you", idle: "is idle", ended: "ended", paused: "paused" };
 const wide = matchMedia("(min-width: 700px)"); // a wide screen: the lists at the left, what was picked at the right
 const open = new Set(), drafts = {}, marks = {}, picks = {}, plans = {}, sort = { fin: 0, msgs: 0 }, drawn = {}, tops = [];
@@ -52,7 +52,7 @@ const count = (n, soft) => (n ? el("span", n, soft ? "n soft" : "n") : null);
 const toggle = (key) => () => { if (!open.delete(key)) open.add(key); keepFolds(); draw(); };
 
 // Which groups are unfolded outlasts a reload, as the pressed view does; what is open in a card or a task doesn't
-const FOLDS = "gi-folds", IS_FOLD = /^(state|tasks|due):|^(due|rest|missed|signed|fin|pressed|off|answers)$/;
+const FOLDS = "gi-folds", IS_FOLD = /^(state|tasks|due|page):|^(due|rest|missed|signed|fin|pressed|off|answers)$/;
 try { for (const key of JSON.parse(localStorage.getItem(FOLDS)) ?? []) if (IS_FOLD.test(key)) open.add(key); } catch {} // nothing kept, or nothing that reads: all is folded
 function keepFolds() {
   try { localStorage.setItem(FOLDS, JSON.stringify([...open].filter((key) => IS_FOLD.test(key)))); } catch {} // full or forbidden: then a reload folds everything
@@ -65,6 +65,12 @@ function when(iso) {
     : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** When a thing was asked, on its card: date and time. */
+function stamp(iso) {
+  const d = new Date(iso);
+  return iso ? `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "";
+}
+
 function ago(iso) {
   const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
   return s < 120 ? `${s} seconds ago` : s < 7200 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} hours ago` : `${Math.round(s / 86400)} days ago`;
@@ -72,7 +78,7 @@ function ago(iso) {
 
 const the = (machine) => `the ${machine.charAt(0).toUpperCase()}${machine.slice(1)}`;
 const away = (m) => !m.at || Date.now() - Date.parse(m.at) > 180000; // it says something every minute while it is awake
-const waits = () => (data.machines.some(away) ? "Saved. The Mac is shut or offline; it goes in when it is back." : "Saved. The Mac takes it within a minute.");
+const waits = () => (LOCAL ? LOCAL.saved : data.machines.some(away) ? "Saved. The Mac is shut or offline; it goes in when it is back." : "Saved. The Mac takes it within a minute.");
 
 function say(text, bad = false) {
   const e = at("said");
@@ -84,7 +90,7 @@ function say(text, bad = false) {
 
 /** What was said of the last press goes with the page it was on, and once the Mac has what it was about. */
 const quieted = () => { if (at("said").textContent !== "Sending…") say(""); };
-const waiting = () => signs.size > 0 || [...data.pressed, ...projects().flatMap((p) => [...(p.pressed ?? []), ...p.topics.flatMap((t) => t.pressed ?? [])]), ...(data.boxes ?? []).flatMap((b) => b.pressed ?? []), ...data.fin.flatMap((f) => f.pressed ?? [])].some((p) => p.state === "waiting");
+const waiting = () => signs.size > 0 || [...data.pressed, ...projects().flatMap((p) => [...(p.pressed ?? []), ...p.topics.flatMap((t) => t.pressed ?? [])]), ...(data.boxes ?? []).flatMap((b) => b.pressed ?? []), ...(data.ask?.pressed ?? []), ...data.fin.flatMap((f) => f.pressed ?? [])].some((p) => p.state === "waiting");
 
 // --- a plan's or a report's text --------------------------------------------
 
@@ -102,9 +108,9 @@ function address(raw) {
 }
 
 /** `words` as text, with each address in them a link. The dot or bracket after one is the sentence's, not the address's. */
-function linked(parent, words) {
+function linked(parent, words, between = (bit) => [bit]) {
   String(words).split(ADDRESS).forEach((bit, i) => {
-    if (!(i % 2)) return parent.append(bit);
+    if (!(i % 2)) return parent.append(...between(bit));
     let cut = bit;
     while (".,;:!?'’‘…*~]}".includes(cut.at(-1)) || (cut.endsWith(")") && cut.split("(").length < cut.split(")").length)) cut = cut.slice(0, -1);
     parent.append(address(cut), bit.slice(cut.length));
@@ -113,6 +119,19 @@ function linked(parent, words) {
 }
 
 const topLine = (l) => [l?.mark, l?.text].filter(Boolean).join(" ");
+
+// A topic's issues and pull requests: their ids, and the address that one of GitHub's says by itself (`address` in core/on_topics.py). How
+// another source's are is known on the Mac alone, so such a one is named by its id, as is each from an older Mac.
+const REF_SHOWN = 80; // of an address or an id, the most that shows
+
+const shortRef = (words) => (words.length > REF_SHOWN ? `${words.slice(0, REF_SHOWN - 1)}…` : words);
+
+function hung({ ref, url }) {
+  const a = address(url ?? "");
+  if (!a.href) return el("p", shortRef(ref), "fact");
+  a.textContent = shortRef(a.textContent);
+  return put(el("p", undefined, "fact"), a);
+}
 
 /** A card's lines (`planRules.cardLines`) as paragraphs and lists, with `code`, **bold** and the addresses. */
 function laid(lines) {
@@ -214,7 +233,7 @@ function markdown(text) {
 
 // --- one card after another: the row, and the wait an answer has for Undo ------------------------------------
 
-const hold = { ms: 10000, deaf: 700 }; // how long an answer can be taken back; and how long a card that came by itself takes no tap
+const hold = { ms: viewRules.row.MS, deaf: 700 }; // how long an answer can be taken back; and how long a card that came by itself takes no tap
 const held = []; // what was pressed on a card and hasn't had the server's yes or no, in the order pressed
 let queue = Promise.resolve(), deaf = 0, deafAll = false, presses_ = 0; // deafAll: the list too, and not only a card
 let lostPress = null; // the last one that wasn't saved: {id, name, why}
@@ -233,7 +252,7 @@ function send(card, words, what = "answer", keys = []) {
   if (mine.some((h) => h.what === what && h.words === words)) return; // pressed twice
   if (what !== "discuss" && mine.some((h) => h.what === "answer")) return say("It is answered already, and on its way.", true);
   release(); // the one before goes now
-  const h = { n: ++presses_, card, words, what, keys, typed: keys.map((k) => drafts[k]), name: cardName(card), row: rowNow()?.row ?? null,
+  const h = { n: ++presses_, ...(LOCAL && { press: pressName() }), card, words, what, keys, typed: keys.map((k) => drafts[k]), name: cardName(card), row: rowNow()?.row ?? null,
     from: { proj, topic, leaf: leaf && structuredClone(leaf) } };
   held.push(h);
   if (lostPress?.id === card.id) lostPress = null; // of another card it stays, or a quick next answer would hide it
@@ -265,7 +284,7 @@ function deliver(h) {
     let why = null;
     try {
       const r = await fetch("/answer", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, keepalive: true,
-        body: JSON.stringify({ id: h.card.id, words: h.words, do: h.what }), signal: AbortSignal.timeout(LIMIT) });
+        body: JSON.stringify({ id: h.card.id, words: h.words, do: h.what, ...(LOCAL && { press: h.press }) }), signal: AbortSignal.timeout(LIMIT) });
       const reply = await r.json();
       if (!reply.ok) why = reply.text;
     } catch {
@@ -279,6 +298,7 @@ function deliver(h) {
       notSaved.set(id, h);
       say(`${why} Card: ${nameNow(id, h.name)}`, true);
     } else {
+      if (h.what === "answer" && h.typed.some(Boolean)) sentOff.push(h);
       wordsUsed(h);
       if (h.what === "answer") delete marks[id], delete picks[id], (data.cards = data.cards.filter((c) => c.id !== id));
       if (h.what === "snooze" && card) card.until = Date.now() / 1000 + 3600; // under "Put off" at once; the next list has its real end
@@ -291,6 +311,7 @@ function deliver(h) {
   })());
 }
 
+const sentOff = []; // presses the server has whose typed words are gone from the page: the Mac may still not take one
 const wordsUsed = (h) => h.keys.forEach((k, i) => { if (drafts[k] === h.typed[i]) delete drafts[k]; }); // more was typed meanwhile: that stays
 /** A new list that has a press after all: only the reply to it was lost. */
 function arrived(now) {
@@ -300,6 +321,28 @@ function arrived(now) {
     if (lostPress?.id !== id) continue;
     lostPress = null;
     say(waits());
+  }
+}
+
+/** The card that a plan's card was made into when its note changed, or none. */
+const madeAgain = (cards, id, first = id) => cards.find((c) => c.first && c.id !== id && (c.first === first || c.first === id));
+/** A plan's card that was made again has another id. What was typed on the old one, or sent from here and not taken as the plan had changed, goes into the
+ *  new one's own box: its parts may be others now, so no words, marks or picks go to a part. */
+function carryTyped(now) {
+  const move = (id, first, words) => {
+    const next = words.length && madeAgain(now.cards, id, first);
+    if (next) drafts[`w:${next.id}`] = [drafts[`w:${next.id}`], ...words].filter((w) => w?.trim()).join("\n");
+    return next;
+  };
+  const there = new Set(now.cards.map((c) => c.id)), typed = {};
+  for (const [k, v] of Object.entries(drafts)) {
+    const id = /^w:/.test(k) ? k.slice(2) : /^v:/.test(k) ? k.slice(2, k.lastIndexOf(":")) : null;
+    if (id && !there.has(id) && v.trim()) (typed[id] ??= []).push(v);
+  }
+  for (const [id, words] of Object.entries(typed)) if (move(id, data?.cards.find((c) => c.id === id)?.first, words)) for (const k of Object.keys(drafts)) if (k === `w:${id}` || k.startsWith(`v:${id}:`)) delete drafts[k];
+  for (const h of [...sentOff]) {
+    if (!now.pressed.some((p) => p.card === h.card.id && p.do === h.what && p.text === h.words && p.state === "unused" && p.why === "changed")) continue;
+    if (move(h.card.id, h.card.first, h.typed.filter(Boolean))) sentOff.splice(sentOff.indexOf(h), 1);
   }
 }
 
@@ -320,15 +363,15 @@ function takeBack(h) {
 
 /** A card that turned private since isn't named any more. */
 const nameNow = (id, name) => (data.cards.find((c) => c.id === id)?.private ? "A private card" : name);
-const SAID_DID = { answer: (w) => `You answered “${w}”`, discuss: (w) => `You asked “${w}”`, snooze: (w) => `You put it off: ${SNOOZES.find(([v]) => v === w)?.[1]}` };
+const untilWord = (w) => SNOOZES.find(([v]) => v === w)?.[1];
 /** What can still be taken back, else what wasn't saved. */
 function strip() {
   const out = el("div", undefined, "held"), h = held.findLast((x) => !x.sent && x.what !== "back");
-  if (h) return put(out, el("span", `${SAID_DID[h.what](headline(h.words))} · ${nameNow(h.card.id, h.name)}`), button("Undo", () => takeBack(h)));
+  if (h) return put(out, el("span", `${viewRules.row.said(h.what, h.what === "snooze" ? untilWord(h.words) : headline(h.words))} · ${nameNow(h.card.id, h.name)}`), button("Undo", () => takeBack(h)));
   if (!lostPress) return out;
   const { id, name, why } = lostPress, there = data.cards.some((c) => c.id === id);
   out.className = "held bad";
-  return put(out, el("span", `Not saved: ${nameNow(id, name)}. ${why}`), there ? button("Open", () => openAgain(id)) : null);
+  return put(out, el("span", viewRules.row.lost(nameNow(id, name), why)), there ? button("Open", () => openAgain(id)) : null);
 }
 const stripSig = () => [held.findLast((x) => !x.sent && x.what !== "back")?.n, lostPress, ...held.map((h) => nameNow(h.card.id, h.n)), lostPress && data.cards.some((c) => c.id === lostPress.id), lostPress && nameNow(lostPress.id, "")];
 
@@ -338,7 +381,7 @@ function openAgain(id) {
   level(ALL, null, { id, type: "card" });
 }
 
-// The row: {from: the list it was started in, ids: its cards in that order, done: id -> what was done, skipped: ids}. It is part of the
+// The row: `row` in core/view.js, which the Mac draws from too. It is part of the
 // card's level in the page's history, so Back is one step to the list, and a reload or a topic's link comes back to the same card.
 
 /** A project's own cards, as its page shows them. */
@@ -367,28 +410,19 @@ function openCard(key, on, id) {
   level(key, on, { id, type: "card", ...rowFrom(from, id) });
 }
 function rowFrom(from, id) {
-  const ids = scopeOf(from), i = ids.indexOf(id);
-  return i < 0 || ids.length < 2 ? {} : { row: { from, ids: [...ids.slice(i), ...ids.slice(0, i)], done: {}, skipped: [] } };
+  const row = viewRules.row.of(from, scopeOf(from), id);
+  return row ? { row } : {};
 }
 
 const rowNow = () => (leaf ? (leaf.row ? { row: leaf.row, cur: leaf.id } : null) : auto && self ? { row: self, cur: first } : null);
 const keepRow = () => { if (leaf?.row && history.state?.card) history.replaceState({ ...history.state, card: leaf }, ""); };
 
-/** "done", "open", "skipped", or "gone": answered or changed elsewhere. Worked out from the list, so a press that failed is open again. */
-function standing(row, id) {
-  if (isHeld(id)) return "done";
-  const c = data.cards.find((x) => x.id === id), did = row.done[id];
-  if (did && !notSaved.has(id) && !(did === "answered" && c) && !(did === "put off" && c && !later(c))) return "done";
-  if (!c || !rowable(c)) return "gone";
-  return row.skipped.includes(id) ? "skipped" : "open";
-}
+const knows = { held: isHeld, card: (id) => data.cards.find((c) => c.id === id), open: rowable, off: (c) => later(c), lost: (id) => notSaved.has(id) };
+const standing = (row, id) => viewRules.row.standing(row, id, knows);
 
-/** A new list: what was answered elsewhere leaves the row, what is new joins at the end. The open one stays, to say what became of it. */
+/** A new list: the open one stays, to say what became of it. */
 function catchUp(row, cur) {
-  const before = row.ids.join();
-  row.ids = row.ids.filter((id) => id === cur || standing(row, id) !== "gone");
-  for (const id of scopeOf(row.from)) if (!row.ids.includes(id) && standing(row, id) === "open") row.ids.push(id);
-  if (row.ids.join() !== before) keepRow();
+  if (viewRules.row.catchUp(row, cur, scopeOf(row.from), knows)) keepRow();
 }
 
 function goTo(id) {
@@ -399,17 +433,12 @@ function goTo(id) {
   at("side").scrollTop = 0;
 }
 
-/** The next one nobody has dealt with, from here on and then from the top; "end" when there is none. */
-function goOn(row, cur) {
-  const i = row.ids.indexOf(cur), order = [...row.ids.slice(i + 1), ...row.ids.slice(0, Math.max(i, 0))];
-  goTo(order.find((id) => standing(row, id) === "open") ?? "end");
-}
+const goOn = (row, cur) => goTo(viewRules.row.next(row, cur, knows));
 
 function onwards(card, what) {
   const r = rowNow();
   if (r?.cur === card.id) {
-    r.row.done[card.id] = { snooze: "put off", discuss: "asked about" }[what] ?? "answered";
-    r.row.skipped = r.row.skipped.filter((id) => id !== card.id);
+    viewRules.row.did(r.row, card.id, what);
     goOn(r.row, card.id);
   } else if (leaf?.id === card.id && what !== "discuss") { // alone: back to where it was opened from
     [deaf, deafAll] = [Date.now() + hold.deaf, true];
@@ -419,34 +448,32 @@ function onwards(card, what) {
 
 function skip() {
   const { row, cur } = rowNow();
-  row.skipped = [...row.skipped.filter((id) => id !== cur), cur];
+  viewRules.row.skip(row, cur);
   goOn(row, cur);
 }
 
 function rowBar({ row, cur }, leave, words) {
-  const back = row.skipped.filter((id) => id !== cur && standing(row, id) === "skipped").at(-1), n = row.ids.indexOf(cur) + 1;
+  const rules = viewRules.row, back = rules.previous(row, cur, knows), n = row.ids.indexOf(cur) + 1;
   return fixed("rowbar", [cur, n, row.ids.length, back, stripSig()], () => {
-    const previous = link("Previous", () => { row.skipped = row.skipped.filter((id) => id !== back); goTo(back); }, "turn");
+    const previous = link(rules.PREVIOUS, () => { row.skipped = row.skipped.filter((id) => id !== back); goTo(back); }, "turn");
     previous.disabled = !back;
-    return put(el("div", undefined, "rowbar"), put(el("div", undefined, "line"), link(`‹ ${words}`, leave), el("span", n ? `${n} of ${row.ids.length}` : "The end", "st nth"),
-      previous, cur === "end" ? null : link("Skip", skip, "turn")), strip());
+    return put(el("div", undefined, "rowbar"), put(el("div", undefined, "line"), link(`‹ ${words}`, leave), el("span", rules.place(row, cur), "st nth"),
+      previous, cur === "end" ? null : link(rules.SKIP, skip, "turn")), strip());
   });
 }
 
 const s_ = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 function rowEnd(row, leave) {
-  const left = row.ids.filter((id) => ["open", "skipped"].includes(standing(row, id))), failed = left.filter((id) => notSaved.has(id)), fresh = left.filter((id) => !failed.includes(id) && !row.skipped.includes(id));
-  const did = (what) => row.ids.filter((id) => row.done[id] === what && standing(row, id) === "done").length;
-  const counts = [[did("answered"), "answered"], [did("put off"), "put off"], [did("asked about"), "asked about"], [left.length - failed.length - fresh.length, "skipped"], [fresh.length, "new"], [failed.length, "not saved"]];
+  const { left, counts, head, again } = viewRules.row.ended(row, knows);
   const names = left.map((id) => cardName(data.cards.find((c) => c.id === id)));
   const hidden = data.cards.filter((c) => c.private && !later(c)).length, due = forMe().filter((t) => !t.step && !t.request).length;
   const notes = [hidden && `${s_(hidden, "private card")}: answer on the Mac.`, due && `${s_(due, "task")} due, on the list.`,
     data.machines.some(away) && "The Mac is asleep: your answers wait for it."].filter(Boolean);
-  return fixed("end", [counts, names, notes], () => put(el("div", undefined, "card"), el("h3", counts.filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ") || "Nothing left here"),
+  return fixed("end", [counts, names, notes], () => put(el("div", undefined, "card"), el("h3", head),
     names.length ? put(el("ul"), ...names.map((name) => el("li", name))) : null, ...notes.map((words) => el("p", words, "st")),
-    put(el("div", undefined, "btns"), left.length ? button(`Go through the ${left.length} ${fresh.length === left.length ? "new" : failed.length || fresh.length ? "left" : "skipped"}`, () => { row.skipped = []; goTo(left[0]); }, "main") : null,
-      button("Back to the list", leave))));
+    put(el("div", undefined, "btns"), left.length ? button(again, () => { row.skipped = []; goTo(left[0]); }, "main") : null,
+      button(viewRules.row.LEAVE, leave))));
 }
 
 /** The card of a row, or its end, under the row's bar. */
@@ -460,8 +487,8 @@ function rowNodes(r, leave, words = "List") {
     shown = cur;
     return [rowBar(r, leave, words), node(x, "card")];
   }
-  return [rowBar(r, leave, words), empty(x ? "That one is on its way." : "That one is gone from the list."),
-    fixed(`next:${cur}`, "", () => put(el("div", undefined, "btns"), button("Next", () => goOn(row, cur), "main")))];
+  return [rowBar(r, leave, words), empty(x ? viewRules.row.HELD : viewRules.row.GONE),
+    fixed(`next:${cur}`, "", () => put(el("div", undefined, "btns"), button(viewRules.row.NEXT, () => goOn(row, cur), "main")))];
 }
 
 /** A button that sends something else than what is in these boxes waits while there are words there: they would go with the card. */
@@ -500,9 +527,9 @@ function dropPlans() {
 
 /** A box and its button, which waits for words. */
 function wordsRow(key, hint, label, press, main) {
-  const go = button(label, () => press((drafts[key] ?? "").trim()), main ? "main" : "");
-  const check = () => { go.disabled = !(drafts[key] ?? "").trim(); };
-  const out = put(el("div", undefined, "send"), box(key, hint, check), go);
+  const made = button(label, () => press((drafts[key] ?? "").trim()), main ? "main" : "");
+  const check = () => { made.disabled = !(drafts[key] ?? "").trim(); };
+  const out = put(el("div", undefined, "send"), box(key, hint, check), made);
   check();
   return out;
 }
@@ -519,7 +546,20 @@ function tell(text, bad) {
   at("note").className = bad ? "no" : "";
 }
 
+const boxThere = () => Boolean(data?.ask); // a Mac wrote the box's line: the box on top asks there (core/feed.py). Without it, it sends to the agent as before
+let boxAs = null;
+
 function taskBox() {
+  const ask = boxThere();
+  if (ask !== boxAs) {
+    boxAs = ask;
+    at("ask").hidden = !ask;
+    at("add").textContent = ask ? "Add as a task" : "Send";
+    at("add").className = ask ? "" : "main";
+    at("task").placeholder = ask ? "Ask anything" : "Message agent";
+    at("task").setAttribute("aria-label", at("task").placeholder);
+  }
+  at("ask").disabled = busy || going || !task.words.trim();
   at("add").disabled = going || !task.words.trim();
   at("task").readOnly = going; // words typed while it is on its way would be emptied with it
 }
@@ -540,7 +580,7 @@ async function addTask() {
   tell("Sending…");
   taskBox();
   try {
-    const r = await fetch("/add", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify(task), signal: AbortSignal.timeout(LIMIT) });
+    const r = await fetch("/add", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify(boxThere() ? { ...task, as: "task" } : task), signal: AbortSignal.timeout(LIMIT) });
     const reply = await r.json();
     if (reply.ok) {
       Object.assign(task, { words: "", id: null });
@@ -556,17 +596,35 @@ async function addTask() {
   taskBox();
 }
 
+/** Ask: the words go to the Mac as a press, and wait there if it sleeps. */
+async function askThere() {
+  const words = task.words.trim();
+  if (going || !words) return;
+  going = true;
+  taskBox();
+  tell("");
+  if (await act(data.ask.id, "box", words) && task.words.trim() === words) {
+    Object.assign(task, { words: "", id: null });
+    localStorage.removeItem("gi-task");
+    at("task").value = "";
+  }
+  going = false;
+  taskBox();
+}
+
 at("add").onclick = addTask;
+at("ask").onclick = askThere;
 at("task").onkeydown = (e) => {
   if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
   e.preventDefault();
-  addTask();
+  (boxThere() ? askThere : addTask)();
 };
 taskBox();
 
 const readList = deltaRules.reader((url, how) => fetch(url, how)); // of a list it asked for before, only what changed is sent
 /** The chat is drawn from /sent alone: it shows with no list from /waiting. */
 async function loadTalk() {
+  if (LOCAL) return;
   const n = ++asked;
   try {
     const now = await readList("/sent", AbortSignal.timeout(LIMIT));
@@ -602,7 +660,7 @@ function drawChat() {
 // --- cards -------------------------------------------------------------------
 
 function byLine(c, project) {
-  return put(el("div", undefined, "by"), el("b", project), c.from ? el("span", c.from) : null, c.at ? el("span", when(c.at)) : null, c.private ? el("span", "private") : null);
+  return put(el("div", undefined, "by"), el("b", project), c.from ? el("span", c.from) : null, c.at ? el("span", stamp(c.at)) : null, c.private ? el("span", "private") : null);
 }
 
 const projectOf = (c) => c.project || (c.private ? "Private" : "No project");
@@ -615,11 +673,39 @@ const saidBy = (who, words) => linked(put(el("p", undefined, "words"), el("b", w
 /** `who`: "You" for the person's own words, which stand right. `at`: already in words, or "". */
 function bubble(who, words, at = "") {
   const mine = who === "You";
-  return put(el("div", undefined, mine ? "say" : "reply"), el("span", [who, at].filter(Boolean).join(" · "), "st who"), linked(el("p"), words));
+  return put(el("div", undefined, mine ? "say" : "reply"), el("span", [who, at].filter(Boolean).join(" · "), "st who"), linked(el("p"), words, named));
+}
+
+// --- a topic, plan or card named in a message is a link to it (`viewRules.namesIn`, as on the Mac) ---
+const namesOf = new WeakMap(); // by what was read
+function linkable() {
+  if (!data) return [];
+  if (!namesOf.has(data)) namesOf.set(data, viewRules.linkNames(
+    projects().filter((p) => p.project !== "Private").flatMap((p) => p.topics.map((t) => ({ title: t.title, name: t.name, private: t.private || t.title === "A private topic", to: ["topic", t.id] }))),
+    data.cards.map((c) => ({ title: c.title, short: c.short, private: c.private, to: ["card", c.id] }))));
+  return namesOf.get(data);
+}
+
+/** A message's words, the names in them pressable; the page that is open has no link to itself. */
+function named(words) {
+  return viewRules.namesIn(words, linkable()).map(([bit, to]) => {
+    if (!to || to[1] === (to[0] === "topic" ? topic : leaf?.id)) return bit;
+    const a = el("a", bit, "web");
+    a.href = "#";
+    a.leads = () => linkable().some(([name, x]) => name === bit.toLowerCase() && x[0] === to[0] && x[1] === to[1]);
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!a.leads()) return;
+      if (to[0] === "topic") toTopic(to[1], leaf ?? { type: "list" }); // over it: from Messages too, the topic is what shows
+      else level(ALL, null, { id: to[1], type: "card" });
+    });
+    return a;
+  });
 }
 
 /** Under the person's last words: that the reply comes here, or that none does and the way to ask again. */
-const awaited = (list, again) => { const words = viewRules.awaits(list); return !words ? [] : "none" in list.at(-1) ? [el("p", words, "st"), link("Send again", again)] : [el("p", words, "st")]; };
+const awaited = (list, again) => { const words = LOCAL ? "" : viewRules.awaits(list); return !words ? [] : "none" in list.at(-1) ? [el("p", words, "st"), link("Send again", again)] : [el("p", words, "st")]; };
 
 function thread(card) {
   const sent = [...data.pressed.filter((p) => p.card === card.id && p.do === "discuss" && p.state !== "taken"),
@@ -641,37 +727,43 @@ const choicesRow = (list, press, now) => put(el("div", undefined, "btns"), ...li
 // this page is still open and the server was put back to before the table: it draws, and a reload brings the older page
 const NO_BUTTONS = { show: [], more: [], say: "" };
 
+/** A card's buttons that this page draws. The page for this Mac sends an answer and put off, and draws no button for another press, whatever came along. */
+const shownOf = (c) => (c.buttons?.show ?? []).filter((b) => !LOCAL || b.box || LOCAL.buttons.includes(b.id));
+/** Here, or in Overview only? */
+const mayPress = (c) => !LOCAL || shownOf(c).length > 0;
+
 /** A card's buttons as the server gives them (`core/buttons.py`), in their order: its own answers, the box with the button beside it, and the rest.
  *  `key`: the box's. `before(press)`: what holds a press of the one beside the box back. */
 function cardButtons(c, key, before = (press) => press()) {
-  const all = c.buttons?.show ?? [], at = all.findIndex((b) => b.box), beside = at < 0 ? null : all[at + 1];
+  if (!mayPress(c)) return { answers: (c.choices?.length ?? 0) > 1 ? put(el("ul"), ...c.choices.map((x) => el("li", x))) : null, words: null, foot: [el("p", LOCAL.only, "st wait")] };
+  const all = shownOf(c), at = all.findIndex((b) => b.box), beside = at < 0 ? null : all[at + 1];
   const best = (b, i) => { const out = button(b.label, unless([key], () => send(c, b.value)), b.main ? "main" : ""); if (c.recommended === i) out.append(el("span", "recommended", "rec")); return out; };
   const answers = all.filter((b) => b.id === "answer").map(best), rest = all.slice(at + 2), off = rest.find((b) => b.ask), fold = `snooze:${c.id}`;
-  const said = (words) => send(c, beside.id === "change" ? `Change: ${words}` : words, "answer", [key]);
+  const said = (words) => (beside.id === "feedback" ? send(c, words, "discuss", [key]) : send(c, beside.id === "change" ? `Change: ${words}` : words, "answer", [key]));
   const back = all.find((b) => b.id === "back"); // of a card that is put off, its one button
   if (back) return { answers: put(el("div", undefined, "btns"), button(back.label, () => send(c, "", "back"), "main")), words: null, foot: [] };
   return { answers: answers.length ? put(el("div", undefined, "btns"), ...answers) : null,
-    words: beside ? wordsRow(key, all[at].box, beside.label, (words) => before(() => said(words)), beside.main) : null,
+    words: beside ? put(el("div"), wordsRow(key, all[at].box, beside.label, (words) => before(() => said(words)), beside.main), ...(beside.next ? [el("p", beside.next, "st next")] : [])) : null,
     foot: rest.length ? [put(el("div", undefined, "foot"), ...rest.map((b) => link(b.label, b.ask ? toggle(fold) : () => send(c, (drafts[key] ?? "").trim(), b.id, [key]), "quiet"))),
       off && open.has(fold) ? choicesRow(off.ask.map(([words, value]) => [value, words]), (when) => unless([key], () => send(c, when, "snooze"))()) : null].filter(Boolean) : [] };
 }
 
 function cardNode(c) {
   const out = cardShown(c);
-  if (!c.private) out.append(linkMore(c.id));
+  if (!c.private && !LOCAL) out.append(linkMore(c.id));
   return out;
 }
 
 function cardShown(c) {
   const out = el("section", undefined, "card"), key = `w:${c.id}`;
   if (c.private) {
-    return put(out, byLine(c, projectOf(c)), el("h3", "A private card"),
-      el("p", c.rec ? "Its words stay on the Mac. Answer it there." : `A private task has a question. Answer it on ${the(c.machine)}.`));
+    return put(out, byLine(c, projectOf(c)), thingTop(c, "card"), el("h3", "A private card"),
+      el("p", LOCAL ? LOCAL.hidden : c.rec ? "Its words stay on the Mac. Answer it there." : `A private task has a question. Answer it on ${the(c.machine)}.`));
   }
-  out.append(byLine(c, projectOf(c)));
+  put(out, byLine(c, projectOf(c)), thingTop(c, "card"));
   if (later(c)) {
     const back = (c.buttons?.show ?? []).some((b) => b.id === "back"); // an older Mac can't bring one back: there it keeps its answers
-    out.append(el("p", `Put off until ${dayWords(c.until)}.${back ? "" : " Answering it brings it back."}`, "st wait"));
+    out.append(el("p", `Put off until ${dayWords(c.until)}.${back || LOCAL ? "" : " Answering it brings it back."}`, "st wait"));
     if (back) return put(out, laid(planRules.cardLines(c.title && c.kind === "plan" ? `Plan: ${c.title}` : c.text)), cardButtons(c, key).answers);
   }
   if (c.rec && c.kind === "plan") return put(out, ...planNodes(c));
@@ -702,30 +794,38 @@ function guestNodes(c) {
 }
 
 function planNodes(c) {
-  const key = `w:${c.id}`, text = plans[c.id], out = [c.title ? el("h3", `Plan: ${c.title}`) : linked(el("h3"), headline(c.text))];
+  const key = `w:${c.id}`, text = plans[c.id], may = mayPress(c), out = [c.title ? el("h3", `Plan: ${c.title}`) : linked(el("h3"), headline(c.text))];
   if (c.title) out.push(linked(el("p", undefined, "words"), c.text));
+  // which plan this is: its key never changes, and names its project
+  out.push(el("p", c.id, "st")); // when it was asked stands in the line above
   if (c.summary.length) out.push(put(el("ul"), ...c.summary.map((s) => linked(el("li"), s))));
   const talk = thread(c);
   if (talk) out.push(talk);
-  const beside = () => Object.entries(marks[c.id] ?? {}).filter(([, m]) => m === "Change" || m === "Ask").map(([i]) => `v:${c.id}:${i}`); // the parts' boxes in sight
-  const { words: change, foot } = cardButtons(c, key, (press) => unless(beside(), press)());
-  if (!c.plan) return [...out, el("p", "Read this one on the Mac.", "st wait"), change, ...foot];
+  // the notes at the parts go with either button, so both are worked out at the press: typing draws nothing
+  const noted = () => Object.entries(marks[c.id] ?? {}).filter(([, m]) => m && m !== "OK").map(([i]) => `v:${c.id}:${i}`);
+  const reply = (form) => planReply(form, (i) => (noted().includes(`v:${c.id}:${i}`) ? drafts[`v:${c.id}:${i}`] : ""), (i) => picks[c.id]?.[i], drafts[key] ?? "");
+  const all = shownOf(c), there = all.find((b) => b.id === "approve"), back = all.find((b) => b.id === "feedback");
+  const goes = (form, which) => () => {
+    const words = reply(form)[which];
+    if (!words) return say("Type something first.", true);
+    send(c, words, which === "feedback" ? "discuss" : "answer", [key, ...noted()]);
+  };
+  const { words: change, foot } = cardButtons(c, key, (press) => unless(noted(), press)()); // only the page for this Mac keeps this row: its Change takes no notes
+  const boxed = () => (back ? box(key, all.find((b) => b.box).box) : change); // above the two buttons; the page for this Mac keeps its own row
+  const bar = (form) => { const r = reply(form); return approveBar(r.words, r.label, goes(form, "approve"), back ? [back.label, goes(form, "feedback")] : null, r.notes, c.title, [there?.next, back?.next]); };
+  if (!c.plan) return [...out, el("p", `Read this one ${ON_MAC}.`, "st wait"), change, ...foot];
   if (text === undefined) return [...out, el("p", "Loading the plan…", "st"), change, ...foot];
   if (text === null) return [...out, el("p", "Can't fetch the plan's text now.", "st wait"), link("Try again", () => { delete plans[c.id]; draw(); }), change, ...foot];
   const form = inParts(text);
-  if (!form) return [...out, markdown(text), change, approveBar("Read it to the end, then approve", "Approve", unless([key], () => send(c, "Approved", "answer", [key])), null, false, [], c.title), ...foot];
+  if (!form) return [...out, markdown(text), may ? boxed() : change, may ? bar(null) : null, ...foot].filter(Boolean);
 
   const mine = (marks[c.id] ??= {}), chosen = (picks[c.id] ??= {}), note = (i) => `v:${c.id}:${i}`;
   out.push(el("h4", "What is in it"));
   form.parts.forEach(([name, body], i) => {
-    const fold = `part:${c.id}:${i}`, shown = open.has(fold);
+    const fold = `part:${c.id}:${i}`, shown = open.has(fold), noted = mine[i] && mine[i] !== "OK"; // "Change" and "Ask": marks of before
     const part = put(el("div", undefined, "part"), put(button(undefined, toggle(fold), "head"), el("span", i + 1, "st"), el("span", `${name} ${shown ? "▴" : "▾"}`)));
-    const three = el("div", undefined, "three");
-    for (const word of ["OK", "Change", "Ask"]) {
-      three.append(button(word, () => { mine[i] = mine[i] === word ? undefined : word; draw(); }, mine[i] === word ? "on" : ""));
-    }
-    part.append(three);
-    if (mine[i] === "Change" || mine[i] === "Ask") part.append(box(note(i), mine[i] === "Ask" ? "What do you want to know?" : "What should be different?"));
+    if (may) part.append(link(noted ? "− note" : "+ note", () => { mine[i] = noted ? undefined : "Note"; draw(); }));
+    if (noted) part.append(box(note(i), "A change or a question about this part"));
     if (shown) part.append(put(el("div", undefined, "d"), markdown(body)));
     out.push(part);
   });
@@ -735,6 +835,7 @@ function planNodes(c) {
     options.forEach((option, j) => {
       const b = button(option, () => { chosen[i] = j; draw(); }, (chosen[i] ?? 0) === j ? "on" : "");
       if (!j) b.append(el("span", "recommended", "rec"));
+      b.disabled = !may;
       row.append(b);
     });
     out.push(linked(el("p"), question), row);
@@ -744,31 +845,31 @@ function planNodes(c) {
     out.push(link(open.has(fold) ? "Hide the rest of the plan" : "Read the rest of the plan", toggle(fold)));
     if (open.has(fold)) out.push(markdown(form.rest));
   }
-  const notes = form.parts.map((_, i) => note(i));
-  const reply = () => planReply(form, (i) => mine[i], (i) => drafts[note(i)], (i) => chosen[i]); // at the press: typing draws nothing
-  const goes = (which) => unless([key], () => (reply().missing ? say(reply().missing, true) : send(c, reply()[which], "answer", notes)));
-  const r = reply();
-  out.push(approveBar(r.words, r.label, goes("answer"), r.approve === undefined ? null : [r.approveLabel, goes("approve")], r.lead, r.notes, c.title));
-  return [...out, el("p", "Or change the plan as a whole:", "st"), change, ...foot];
+  if (!may) return [...out, ...foot];
+  return [...out, boxed(), bar(form), ...foot].filter(Boolean);
 }
 
-/** `lead`: the second button is the main one. */
-const approveBar = (words, label, press, yes, lead, notes = [], plan = null) => put(el("div", undefined, "bar"), put(el("span", words), ...[plan && `Plan: ${plan}`, ...notes].filter(Boolean).map((n) => el("small", n))),
-  button(label, press, lead ? "" : "main"), yes ? button(...yes, lead ? "main" : "") : null);
+/** Two buttons side by side, each with its line of what happens next. */
+const approveBar = (words, label, press, other, notes = [], plan = null, next = []) => {
+  const one = (b, i) => put(el("div", undefined, "one"), b, ...(next[i] ? [el("small", next[i])] : []));
+  return put(el("div", undefined, "bar"), put(el("span", words), ...[plan && `Plan: ${plan}`, ...notes].filter(Boolean).map((n) => el("small", n))),
+    one(button(label, press, "main"), 0), other ? one(button(...other), 1) : null);
+};
 
 function finNode(f) {
   const out = el("section", undefined, "card");
-  out.append(byLine(f, projectOf(f)));
-  if (f.private) return put(out, el("h3", "A private report"), el("p", "Its words stay on the Mac. Read it there."));
+  put(out, byLine(f, projectOf(f)), thingTop({ ...f, kind: "report" }, "fin"));
+  if (f.private) return put(out, el("h3", "A private report"), el("p", LOCAL ? "Its words aren't on this page. Read it in Overview." : "Its words stay on the Mac. Read it there."));
   out.append(el("h3", f.title));
   if (f.left) out.append(linked(put(el("p"), el("b", "Left for you: ")), f.left));
   const fold = `rep:${f.id}`;
   out.append(link(open.has(fold) ? "Hide the report" : "Read the whole report", toggle(fold)));
   if (open.has(fold)) out.append(markdown(f.text));
-  const [ask, no] = f.buttons?.show ?? [], key = `fin:${f.id}`, on = f.thread ?? [];
+  const [ask, no] = !LOCAL && f.buttons?.show || [], key = `fin:${f.id}`, on = f.thread ?? [];
   for (const m of on) out.append(bubble(m.you ? "You" : "Reply", m.text));
   if (!(f.pressed ?? []).some(going_)) out.append(...awaited(on, () => act(f.id, "not-right", on.at(-1).text)));
   if (no) out.append(wordsRow(key, ask.box, no.label, (words) => act(f.id, no.id, words, key), no.main));
+  if (f.asks) out.append(...inside_(thingTalks("result", f.id)));
   for (const p of f.pressed ?? []) out.append(pressEntry(p));
   return out;
 }
@@ -776,8 +877,8 @@ function finNode(f) {
 const who = (m) => (m.kind === "answer" || m.kind === "discuss" ? "you" : "to you");
 
 function msgNode(m) {
-  const out = put(el("section", undefined, "card"), byLine(m, projectOf(m)));
-  if (m.private) return put(out, el("h3", "A private message"), el("p", "Its words stay on the Mac. Read it there."));
+  const out = put(el("section", undefined, "card"), byLine(m, projectOf(m)), thingTop(m, "msgs"));
+  if (m.private) return put(out, el("h3", "A private message"), el("p", LOCAL ? "Its words aren't on this page. Read it in Overview." : "Its words stay on the Mac. Read it there."));
   if (m.about) out.append(el("p", `About: ${m.about}`, "st"));
   const talk = data.msgs.filter((x) => m.talk && x.talk === m.talk && !x.private).reverse(), lines = talk.length > 1 ? talk : [m];
   const said = new Set(lines.map((x) => x.text)); // a reply that is a line of its own shows once
@@ -805,7 +906,7 @@ function pressedNode(p) {
   out.dataset.id = p.id;
   if (p.title) out.append(el("p", p.title));
   const [did, words] = p.do in PRESSED ? pressedWords(p) : p.do === "snooze" ? ["You put it off: ", SNOOZES.find(([value]) => value === p.text)?.[1] ?? p.text] : p.do === "back" ? ["You brought it back", ""]
-    : [p.do === "discuss" ? "You said: " : "You answered: ", p.text || (p.private ? "(private)" : "(no words)")];
+    : [p.do === "discuss" ? "You wrote: " : "You answered: ", p.text || (p.private ? "(private)" : "(no words)")];
   out.append(put(el("p", undefined, "words"), el("b", did), words));
   out.append(p.state === "waiting" ? el("p", waits(), "st wait") : p.state === "taken" ? el("p", "The Mac has it.", "st") : el("p", notUsed(p), "st no"));
   return out;
@@ -845,6 +946,7 @@ const placeNow = () => ({ proj, topic, card: leaf && { id: leaf.id, type: leaf.t
 /** Its name, as it is now. */
 function placeName({ proj: p, topic: t, card: c, search, msgs: m }) {
   if (c?.type === "jobs") return "Jobs";
+  if (c?.type === "settings") return "Settings";
   if (c?.type === "talk") return headline(talkAt(c.id)?.rows[0].text ?? "Talk");
   if (c?.type === "link") return led?.name === c.id && led.got?.text ? headline(led.got.text).replaceAll("**", "") : "Back";
   if (c) {
@@ -937,6 +1039,40 @@ const cardsBy = (ids) => ids.map((id) => unheld().find((c) => c.id === id)).filt
 const stepsDone = (t) => (t.steps.length ? `${t.steps.filter((s) => s.done).length} of ${t.steps.length} step${t.steps.length > 1 ? "s" : ""}` : "");
 const howLong = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} day${s < 172800 ? "" : "s"}` : s >= 3600 ? `${Math.floor(s / 3600)} hour${s < 7200 ? "" : "s"}` : `${Math.max(1, Math.floor(s / 60))} min`);
 
+// --- the strip on top of a page in Details: whose turn it is and the one next thing, as the Mac said it (`strip` in core/view.js) ---
+let lost = false; // the last try to get the list came to nothing
+/** What is shown is old: since when, in words. "" while the Mac and the way to it are there. */
+function asOf() {
+  const shut = data.machines.find(away) ?? (lost ? data.machines[0] : null);
+  return !shut ? "" : shut.at ? `as of ${when(shut.at)}` : "not heard yet";
+}
+const TURN_OF = { needs: "you", stopped: "desk", works: "runs", planned: "planned", blocked: "waits", done: "done" }; // by a topic's `list`: of a private one that is all there is
+const short = (s) => (s >= 86400 ? `${Math.floor(s / 86400)}d` : s >= 3600 ? `${Math.floor(s / 3600)}h` : s >= 60 ? `${Math.floor(s / 60)}m` : "now"); // as the Mac says it
+
+/** null: an older Mac doesn't say whose turn it is. */
+function topOf(t) {
+  if (t.private) {
+    const top = viewRules.strip({ turn: TURN_OF[viewRules.listed(t)] });
+    return top && { ...top, sub: "" };
+  }
+  const asked = t.turn === "you" && t.state === "needs" && cardsBy(t.cards).some((c) => !c.waiting); // its card says the question, right below
+  const until = asOf() ? Date.parse(data.machines[0]?.at) || Date.now() : Date.now();
+  return viewRules.strip({ ...t, act: t.answered ? "" : t.act, line: asked ? "" : lineOf(t), out: doneOf(t).out },
+    !t.since ? "" : t.turn === "runs" ? short(until / 1000 - t.since) : stamp(new Date(t.since * 1000).toISOString()));
+}
+
+function stripNode(top) {
+  const old = asOf(), sub = [top.sub, old].filter(Boolean).join(" · ");
+  return put(el("div", undefined, `turn ${top.turn}${old ? " old" : ""}`), el("b", top.head), sub ? el("span", sub) : null);
+}
+
+/** The same on the page of a card, a result or a message: only where what is there says it. */
+function thingTop(x, type) {
+  if (type === "card") return x.waiting || later(x) ? null : stripNode(viewRules.strip({ turn: "you" }, stamp(x.at)));
+  const fin = x.kind === "report" && !x.private && data.fin.find((f) => f.id === x.id);
+  return fin && (!fin.left || NOTHING_LEFT.test(fin.left)) ? stripNode(viewRules.strip({ turn: "done" }, stamp(x.at))) : null;
+}
+
 /** Why it stands there. How long a session has sat idle is counted to when the Mac was last heard. */
 function lineOf(t) {
   if (doneOf(t).out) return doneOf(t).out;
@@ -945,7 +1081,7 @@ function lineOf(t) {
   return t.since && heard ? t.line.replace("sat idle,", `sat idle for ${howLong(Date.parse(heard) / 1000 - t.since)},`) : t.line;
 }
 
-const cardName = (c) => (c.private ? "A private card. Answer it on the Mac." : c.short || (c.kind === "plan" && c.title ? c.title : topLine(planRules.cardLines(c.text)[0]).replaceAll("**", "")));
+const cardName = (c) => (c.private ? `A private card. Answer it ${ON_MAC}.` : c.short || (c.kind === "plan" && c.title ? c.title : topLine(planRules.cardLines(c.text)[0]).replaceAll("**", "")));
 /** Under its line: how long it takes and since when it waits. A server of before has no size. */
 const cardNote = (c) => viewRules.lineWords([c.size?.words ?? (c.kind === "plan" ? "Plan" : ""), when(c.at)].filter(Boolean).join(" · "), c);
 
@@ -956,8 +1092,11 @@ function whereAsked(x) {
   const on = data.cards.some((c) => c.id === to.card);
   if (to.talk && talkAt(to.talk)) return openTalk(talkAt(to.talk).key, to.talk), true;
   if (on) level(at("search").value.trim() || place === "msgs" ? null : ALL, null, { id: to.card, type: "card" });
-  else if (topicOf(ALL, to.topic)) toTopic(to.topic, { type: "list" }, ALL);
-  else if (to.project && lineAt(to.project)) toTopic(null, { type: "list" }, to.project);
+  else if (topicOf(ALL, to.topic)) {
+    open.add(`page:${to.topic}:talks`); // it is in there
+    keepFolds();
+    toTopic(to.topic, { type: "list" }, ALL);
+  } else if (to.project && lineAt(to.project)) toTopic(null, { type: "list" }, to.project);
   else return false;
   document.querySelector(`[data-said="${CSS.escape(x.at)}"]`)?.scrollIntoView({ block: "center" });
   return true;
@@ -980,11 +1119,15 @@ function row(x, type, noProject) {
     return put(b, t);
   }
   b.append(el("span", type === "fin" ? "✓" : "›", type === "fin" ? "tick" : "st"));
-  t.append(x.private ? `A private ${type === "fin" ? "report" : "message"}. Read it on the Mac.` : type === "fin" ? x.title : headline(x.began ?? x.text));
+  t.append(x.private ? `A private ${type === "fin" ? "report" : "message"}. Read it ${ON_MAC}.` : type === "fin" ? x.title : headline(x.began ?? x.text));
   if (x.fresh && type === "msgs") b.classList.add("fresh"); // a talk with a reply not read yet
   if (x.began && !x.private) sub(headline(x.newest));
   sub(viewRules.lineWords([noProject ? "" : x.project, type === "msgs" && !x.private ? who(x) : "", type === "msgs" ? viewRules.saidWord(x) : ""].filter(Boolean).join(" · "), { replied: x.replied, result: type === "fin" && x.thread?.length }));
-  return put(b, t, el("span", when(x.at), "s"));
+  const under = type === "msgs" && !x.private ? viewRules.boxUnder(x) : null; // of a question from the box: until the talk is opened once
+  if (under?.reply) t.append(el("span", under.reply, "under"));
+  if (under?.words) t.append(el("span", under.words, "sub"));
+  put(b, t, el("span", when(x.at), "s"));
+  return under?.again && x.talk && !LOCAL ? put(el("div"), b, link("Send again", () => act(x.talk, "more", x.text))) : b;
 }
 
 /** The topic a card, a result, a message or a task is on, less the one that is open. */
@@ -999,8 +1142,8 @@ const item = (x, type, noProject) => ({ key: `row:${type}:${x.id}`, sig: JSON.st
 function node(x, type) {
   if (type === "card" && x.plan && plans[x.id] === undefined) fetchPlan(x.id);
   const mine = data.pressed.filter((p) => p.card === x.id), going = held.filter((h) => h.card.id === x.id).map((h) => h.n);
-  const sig = [x, going, !!leaf?.row, sentFrom[`fin:${x.id}`], mine, mine.length && waits(), [...open].filter((k) => k.includes(x.id)), marks[x.id], picks[x.id], plans[x.id] !== undefined && plans[x.id] !== null, plans[x.id] === null,
-    type === "msgs" && data.cards.some((c) => c.id === x.card)];
+  const sig = [x, asOf(), when(x.at), going, !!leaf?.row, sentFrom[`fin:${x.id}`], mine, mine.length && waits(), [...open].filter((k) => k.includes(x.id)), marks[x.id], picks[x.id], plans[x.id] !== undefined && plans[x.id] !== null, plans[x.id] === null,
+    type === "msgs" && data.cards.some((c) => c.id === x.card), x.asks && thingTalks("result", x.id).map((t) => t.sig)];
   const its = x.private ? null : itsTopic((t) => t.cards.includes(type === "msgs" ? x.card : x.id) || [t.page?.came, t.page?.answers].some((l) => l?.some((y) => y.of === x.id)));
   return { key: `open:${type}:${x.id}`, sig: JSON.stringify([sig, its?.id, its?.title]), make: () => {
     const out = NODES[type](x);
@@ -1154,7 +1297,7 @@ function jobsLine(sel) {
 function jobRow(j, now) {
   const key = `job:${j.id}`, mine = open.has(key);
   const mark = j.status === "off" || j.status === "new" ? "planned" : j.status === "ok" ? "done" : "stopped";
-  return fixed(key, [j, mine, Math.floor(now / 60), jobSaid[j.id], jobSure === j.id, jobBusy], () => {
+  return fixed(key, [j, mine, mine && [sentFrom[`on:job:${j.id}`], data.ask, data.boxes], Math.floor(now / 60), jobSaid[j.id], jobSure === j.id, jobBusy], () => {
     const fold = () => { delete jobSaid[j.id]; if (jobSure === j.id) jobSure = null; toggle(key)(); };
     const row = put(button(undefined, fold, "pl"), put(el("span", undefined, "l"), el("span", "●", `mark ${mark}`), el("b", j.name), el("span", viewRules.jobRan(j, now), "c")),
       el("span", viewRules.jobState(j), "sub"));
@@ -1166,8 +1309,17 @@ function jobRow(j, now) {
       [a.href, a.target, a.rel] = [j.link, "_blank", "noreferrer"];
       facts.append(el("dt", ""), put(el("dd"), a));
     }
-    return put(el("div", undefined, "job"), row, facts, ...jobActions(j));
+    return put(el("div", undefined, "job"), row, facts, ...jobActions(j), ...inside_(thingFoot("job", j.id)));
   });
+}
+
+/** Behind the gear: the views, what each Mac said of itself, and what is new. */
+function settingsPage() {
+  const { news = [], macs = [] } = data.about ?? {};
+  const says = (m) => `${m.machine}: ${m.version ? `version ${m.version}` : "not an installed version"}, ${m.sources === 1 ? "1 source" : `${m.sources || "no"} sources`}`;
+  return [fixed("settings:head", "", () => put(el("div", undefined, "jobshead"), el("h2", "Settings"))), ...phoneViews.settings(),
+    fixed("settings:computers", macs, () => put(el("div", undefined, "about"), el("h3", "This computer"), ...(macs.length ? macs.map((m) => el("p", says(m))) : [el("p", "No computer has said anything yet.", "st")]))),
+    fixed("settings:news", news, () => put(el("div", undefined, "about"), el("h3", "What's new"), ...news.flatMap((n) => [el("p", n.title), ...n.lines.map((words) => el("p", words, "st"))])))];
 }
 
 function jobsPage() {
@@ -1354,6 +1506,14 @@ function taskButtons(t) {
   return put(el("div", undefined, "go"), ...row(show, more.length ? moreButton(rest) : null), ...(open.has(rest) ? row(more) : []));
 }
 
+const talkOnTask = (id) => (data.tasked ?? []).filter((x) => x.id === id).flatMap((x) => x.thread);
+
+/** What was said on it, and Ask. The words go to its session, else to the front desk, as those of Ask on the Mac. */
+function taskFoot(id) {
+  const said = talkOnTask(id);
+  return [...said.map((m, i) => fixed(`said:task:${id}:${i}`, m, () => bubble(m.you ? "You" : "Reply", m.text))), ...thingFoot("task", id, said)];
+}
+
 /** Two lines, no columns. A press opens it in its place, with its buttons. `noProject`: under its project's own name. */
 function taskItem(t, noProject = true) {
   const key = `task:${t.id}`, on = open.has(key), name = noProject ? "" : lineName(t), p = presses.get(t.id);
@@ -1361,7 +1521,7 @@ function taskItem(t, noProject = true) {
   const asleep = (t.asleep ?? 0) > Date.now() ? `put off until ${new Date(t.asleep).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
   const sub = [did, name, WHERE[t.context] ?? t.context, t.minutes && `${t.minutes} min`, t.when, STATE[t.state], asleep, t.request && `from ${t.request}`].filter(Boolean).join(" · ");
   const parts = foldsOf(t).map((k) => open.has(k)), its = on && itsTopic((x) => x.made?.includes(t.id));
-  return fixed(key, [t, data.tasks.buttons?.[t.buttons], on, sub, p?.sent, p?.why, parts, its?.id, its?.title], () => {
+  return fixed(key, [t, data.tasks.buttons?.[t.buttons], on, on && [sentFrom[`on:task:${t.id}`], data.ask, talkOnTask(t.id)], sub, p?.sent, p?.why, parts, its?.id, its?.title], () => {
     const b = button(undefined, toggle(key), "row"), words = el("span", undefined, "t");
     b.dataset.id = t.id;
     words.append(t.title);
@@ -1380,6 +1540,7 @@ function taskItem(t, noProject = true) {
     if (p?.why) out.append(el("p", p.why, "st no go"));
     if (its) out.append(put(el("div", undefined, "go"), topicLink(its, { id: t.id, type: "task" })));
     if (on && !did) out.append(taskButtons(t));
+    if (on) out.append(...inside_(taskFoot(t.id)));
     return out;
   });
 }
@@ -1395,7 +1556,7 @@ const noTasks = () => (!data.tasks || data.tasks.at ? null : data.tasks.failed ?
 
 function sessionNode(s, steps) {
   const step = s.step === null || s.step === undefined ? "" : steps.find((x) => x.n === s.step)?.name.split(":")[0].replace("Step", "step");
-  const words = [SESSION[s.state] ?? s.state, step ? `on ${step}` : ""].filter(Boolean).join(", ") + (s.role && s.role !== s.name ? ` (${s.role})` : "");
+  const words = [SESSION[s.state] ?? s.state, step ? `on ${step}` : ""].filter(Boolean).join(", ") + (s.role && s.role !== s.name ? ` (${s.role})` : "") + (s.kept && s.state !== "works" ? `. ${s.kept}` : "");
   return put(el("div", undefined, "ses"), el("span", s.state in { ended: 1, paused: 1 } ? "○" : "●", s.state === "works" ? "tick" : "st"),
     put(el("span", s.name, "t"), el("span", words, "sub")));
 }
@@ -1410,16 +1571,17 @@ function sessions(key, list, steps = []) {
 /** `n`: its place in the order. `wait`: of one that waits, {words, day} as `waitGroups` in view.js gives them. */
 function topicLine(t, n, wait) {
   const its = [t.state === "done" ? "" : stepsDone(t), t.page?.new ? `${t.page.new} new` : ""].filter(Boolean);
-  const sub = wait ? [...wait.words, ...its].join(" · ") : t.state === "idea" ? t.line || STANDS.idea : lineOf(t);
-  const side = wait ? wait.day : its.join(" · ");
-  return fixed(`topic:${t.id}`, [t.title, sub, side, t.state, n], () => {
-    const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${t.state}`);
+  const time = wait ? null : viewRules.timeWords(t.time, t.state, Date.now());
+  const sub = wait ? [...wait.words, ...its].join(" · ") : time.sub || (t.state === "idea" ? t.line || STANDS.idea : lineOf(t));
+  const side = wait ? wait.day : [time.side, ...its].filter(Boolean).join(" · ");
+  return fixed(`topic:${t.id}`, [t.title, sub, side, viewRules.listed(t), n, time?.long], () => {
+    const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${viewRules.listed(t)}`);
     return put(button(undefined, () => level(proj, t.id), "row"), mark,
-      put(el("span", t.title, "t"), sub ? el("span", sub, "sub") : null), el("span", side, "s"));
+      put(el("span", t.title, "t"), sub ? el("span", sub, time?.long ? "sub long" : "sub") : null), el("span", side, "s"));
   });
 }
 
-/** A line's page: what needs the person and the topics that stopped or are in progress; then a line each for the other states and the tasks; then the
+/** A line's page: what needs the person and the topics that are with the desk or worked on now; then a line each for the other states and the tasks; then the
  *  sessions on no topic. Which states are open comes with the projects (`OPEN` in core/topics.py); from an older Mac it doesn't, and all are. */
 function projectView(l) {
   const key = lineKey(l), p = projects().find((x) => !l.area && (x.project ?? "") === key) ?? { topics: [], cards: [], sessions: [], queue: false, done: 0 };
@@ -1433,7 +1595,9 @@ function projectView(l) {
   const b = l.area ? undefined : boxOf(l.project);
   if (b) out.push(...projectBox(b));
   else if (!l.area) out.push(...talkLines(l.project));
-  const opened = projects().find((x) => x.open)?.open ?? Object.keys(STANDS), of = (state) => p.topics.filter((t) => t.state === state);
+  else out.push(...thingFoot("area", l.area));
+  const opened = projects().find((x) => x.open)?.open ?? Object.keys(STANDS);
+  const of = (group) => p.topics.filter((t) => viewRules.listed(t) === group);
   const asks = lineCards(l), there = new Set(asks.map((c) => c.id));
   const bare = of("needs").filter((t) => !t.cards.some((id) => there.has(id))); // one whose question stands here isn't said twice: the opened question has the way to it
   const mine = tasks().filter((t) => (l.project !== null ? t.under === l.project : !t.under && t.area === l.area)), due = mine.filter((t) => t.needs);
@@ -1448,8 +1612,9 @@ function projectView(l) {
     const list = of(state), nr = (i) => (state === "planned" && p.queue ? i + 1 : 0);
     const inside = () => (state === "blocked" ? viewRules.waitGroups(list).flatMap((g) => [...(g.name ? [sect(`wait:${g.name}`, `${g.name} · ${g.rows.length}`, 0)] : []), ...g.rows.map((r) => topicLine(r.topic, 0, r.topic.waiting && r))])
       : list.map((t, i) => topicLine(t, nr(i))));
-    if (!opened.includes(state)) return foldLine(`state:${state}:${key}`, STANDS[state], list.length, viewRules.stateTail(state, list), inside);
-    return list.length ? [sect(state, `${STANDS[state]} · ${list.length}`, 0), ...inside()] : [];
+    const name = STANDS[state];
+    if (!opened.includes(state)) return foldLine(`state:${state}:${key}`, name, list.length, viewRules.stateTail(state, list), inside);
+    return list.length ? [sect(state, `${name} · ${list.length}`, 0), ...inside()] : [];
   };
   const others = Object.keys(STANDS).filter((s) => s !== "needs" && s !== "done"), rest = mine.filter((t) => !t.needs);
   out.push(...others.filter((s) => opened.includes(s)).flatMap(group), ...others.filter((s) => !opened.includes(s)).flatMap(group),
@@ -1464,8 +1629,8 @@ function projectView(l) {
 
 // Which buttons a topic has, and their words, are the server's (`t.buttons`), and both it and the Mac refuse any other. Here: what was pressed, in words.
 const PUT_OFF = [["1", "Put off till tomorrow"], ["7", "Put off a week"], ["30", "Put off a month"]];
-const PRESSED = { say: "You: ", ask: "You: ", more: "You: ", make: "Make it a topic", new: "New topic", start: "Start", room: "When there is room", "room-now": "Start it now", "room-off": "Not any more", done: "Done",
-  reopen: "Put it back on the list", first: "First", off: "Put off", unblock: "Bring it back", "show-plan": "Show me the plan", "not-right": "Not right", ok: "OK", "ok-off": "Take the OK back" };
+const PRESSED = { box: "You: ", unfile: "Not this project", say: "You: ", ask: "You: ", more: "You: ", make: "Make it a topic", new: "New topic", start: "Start", room: "When there is room", "room-now": "Start it now", "room-off": "Not any more", done: "Done",
+  reopen: "Put it back on the list", first: "First", off: "Put off", unblock: "Bring it back", "show-plan": "Show me the plan", "not-right": "Not right", ok: "OK", "ok-off": "Take the OK back", order: "Save this order" };
 const sentFrom = {}; // a box's key -> how often its words were saved: it is drawn anew then, and so empty
 const names = new Map(); // a press with no reply keeps its name, so pressed again it is the same press: {name, at}
 /** Not for ever: pressed again much later it is meant anew, and the old name would be passed over as done. */
@@ -1480,9 +1645,11 @@ const pressName = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (
 /** [what was pressed, its words] */
 function pressedWords(p) {
   if (p.do === "desk") return ["You pressed: ", "Send to the front desk"];
+  if (p.do === "order") return ["You pressed: ", "Save this order"]; // its words are ids
   if (p.do === "ok" && p.text) return ["You pressed: ", "OK to all"]; // its words are a time and ids
   if (p.do === "off") return ["You pressed: ", PUT_OFF.find(([days]) => days === p.text)?.[1] ?? PRESSED.off];
-  return ["say", "ask", "more"].includes(p.do) ? ["You: ", p.text] : p.text ? [`${PRESSED[p.do]}: `, p.text] : ["You pressed: ", PRESSED[p.do]];
+  if (p.do === "box-on") return ["You: ", p.text.slice(p.text.indexOf(" | ") + 3)]; // before it stands what it was asked on
+  return ["box", "say", "ask", "more"].includes(p.do) ? ["You: ", p.text] : p.text ? [`${PRESSED[p.do]}: `, p.text] : ["You pressed: ", PRESSED[p.do]];
 }
 
 function emptied(key, words) {
@@ -1491,19 +1658,21 @@ function emptied(key, words) {
   sentFrom[key] = (sentFrom[key] ?? 0) + 1;
 }
 
-/** `key`: the box whose words these are, emptied once they are saved. */
-async function act(id, what, words = "", key = null) {
+/** `key`: the box whose words these are, emptied once they are saved; `typed`: what stands in it, if more than that is sent. */
+async function act(id, what, words = "", key = null, typed = words) {
   if (busy || Date.now() - pickedAt < 500 || Date.now() - movedAt < 500) return;
   busy = true;
   sends++;
   say("Sending…");
   const same = JSON.stringify([id, what, words]), name = nameOf(same, pressName);
+  let saved = false;
   try {
     const r = await fetch("/topic", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify({ id, do: what, words, press: name }), signal: AbortSignal.timeout(LIMIT) });
     const reply = await r.json();
     names.delete(same);
+    saved = reply.ok;
     if (reply.ok) {
-      if (key) emptied(key, words);
+      if (key) emptied(key, typed);
       open.delete(`more:${id}`);
       open.delete(`ask:${id}`);
       movedAt = Date.now(); // the buttons may stand elsewhere now
@@ -1515,6 +1684,7 @@ async function act(id, what, words = "", key = null) {
   busy = false;
   draw();
   await load();
+  return saved;
 }
 
 const kept = () => (data.machines.some(away) ? "Kept. The Mac is asleep; this goes out when it wakes." : "Saved. The Mac takes it within a minute.");
@@ -1592,6 +1762,8 @@ function didNode(d) {
 
 /** The talk the lines with this `of` make: on a project's page or on a topic's. null: the page doesn't have it. */
 function talkAt(id) {
+  const asked = viewRules.talks(data.ask?.quick).find((t) => t.id === id)?.rows; // on no project the page has a line for
+  if (asked) return { rows: asked, key: asked[0].project ?? null, topic: null, since: null };
   for (const b of data.boxes ?? []) {
     const rows = viewRules.talks(b.quick).find((t) => t.id === id)?.rows; // from an older Mac a line has no `of`
     if (rows) return { rows, key: b.project, topic: null, since: projects().find((p) => p.project === b.project)?.since };
@@ -1612,19 +1784,22 @@ function talkPage(id) {
   const t = talkAt(id), pressed = (data.talked ?? []).filter((p) => p.card === id && going_(p)), key = `say:${id}`;
   if (!t) return [empty("That one is gone from the list.")];
   if (readNew?.id !== id) readNew = { id, from: t.rows.find((x) => viewRules.unread(x, t.since))?.at };
-  const first = t.rows.findIndex((x) => x.at === readNew.from), read = t.rows.find((x) => x.read)?.read, newest = newestReply(t.rows);
+  const first = t.rows.findIndex((x) => x.at === readNew.from), read = t.rows.find((x) => x.read)?.read, newest = [newestReply(t.rows), viewRules.toRead(t.rows)].sort().at(-1);
   if (!read || Date.parse(newest) > Date.parse(read)) markSeen({ id }, { since: read, new: 1, new_at: newest }); // opening a talk is reading it
   const out = [t.topic ? fixed(`talk-topic:${id}`, t.topic.title, () => put(el("div", undefined, "more"), link(`Topic: ${t.topic.title} ›`, () => level(t.key, t.topic.id)))) : null];
   t.rows.forEach((x, i) => out.push(i === first ? fixed(`new:${id}`, "", () => el("div", "new", "newline")) : null,
-    fixed(`turn:${id}:${x.at}`, [x, when(x.at), first >= 0 && i >= first], () => talkNode({ ...x, fresh: first >= 0 && i >= first }, x.of ? () => act(id, "more", x.text) : null,
-      t.topic && x.needs && !x.did && !x.desk && i === t.rows.length - 1 && (t.topic.do ?? []).includes("start") && !(t.topic.pressed ?? []).some((p) => p.do === "start" && going_(p)) ? () => act(t.topic.id, "start") : null))));
-  if (!t.rows[0].of) return out.filter(Boolean); // that Mac can't go on with one yet
-  out.push(...pressed.map(pressRow), fixed(key, [id, sentFrom[key]], () => wordsBox(key, "Write here. The reply comes here.", [["Ask", (words) => act(id, "more", words, key)]])));
+    fixed(`turn:${id}:${x.at}`, [x, when(x.at), first >= 0 && i >= first], () => talkNode({ ...x, fresh: first >= 0 && i >= first }, x.of && !LOCAL ? () => act(id, "more", x.text) : null,
+      !LOCAL && t.topic && x.needs && !x.did && !x.desk && i === t.rows.length - 1 && (t.topic.do ?? []).includes("start") && !(t.topic.pressed ?? []).some((p) => p.do === "start" && going_(p)) ? () => act(t.topic.id, "start") : null))));
+  const filed = !t.topic && t.rows[0].box && t.key; // a question from Messages, on the project its words name
+  if (filed) out.unshift(fixed(`talk-project:${id}`, filed, () => put(el("div", undefined, "more"), link(`Project: ${filed} ›`, () => toTopic(null, { type: "list" }, filed)))));
+  if (!t.rows[0].of || LOCAL) return out.filter(Boolean); // that Mac can't go on with one yet
+  out.push(...pressed.map(pressRow), fixed(key, [id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(id, "more", words, key)]])));
   const more = `more:${id}`;
   const desk = t.rows[t.rows.length - 1].send && !pressed.some((p) => p.do === "desk");
   out.push(fixed(more, [open.has(more), desk], () => put(el("div", undefined, "btns"), moreButton(more),
     open.has(more) && desk ? button("Send to the front desk", () => act(id, "desk")) : null, open.has(more) ? copyButton("talk", id) : null)));
   if (!t.topic && !pressed.some((p) => p.do === "make")) out.push(fixed(`make:${id}`, "", () => put(el("div", undefined, "btns"), button("Make it a topic", () => act(id, "make")))));
+  if (filed && boxThere() && !pressed.some((p) => p.do === "unfile")) out.push(fixed(`unfile:${id}`, "", () => put(el("div", undefined, "btns"), button("Not this project", () => act(id, "unfile")))));
   return out.filter(Boolean);
 }
 
@@ -1647,13 +1822,33 @@ function talkLines(project, b, t) {
       if (unread) out.dataset.fresh = "1";
       return out;
     });
-  }), older > 0 ? fixed(`${fold}:older`, [older, open.has(fold)], () => (open.has(fold) || all.length <= 10 ? el("p", `${older} older: on the Mac`, "st more") : put(el("div", undefined, "more"), link(`${older} older`, toggle(fold))))) : null].filter(Boolean);
+  }), older > 0 ? fixed(`${fold}:older`, [older, open.has(fold)], () => (open.has(fold) || all.length <= 10 ? el("p", `${older} older: ${ON_MAC}`, "st more") : put(el("div", undefined, "more"), link(`${older} older`, toggle(fold))))) : null].filter(Boolean);
+}
+
+/** The talks on a result, an area or a job (`thing` in core/talks.py), the newest five, a line each. They are among those of the project or topic they went to. */
+function thingTalks(kind, id) {
+  const from = (rows, since) => (rows ?? []).map((x) => ({ ...x, since })), of = (b) => projects().find((p) => p.project === b.project)?.since;
+  const all = [...from(data.ask?.quick), ...(data.boxes ?? []).flatMap((b) => from(b.quick, of(b))), ...projects().flatMap((p) => p.topics.flatMap((t) => from(t.page?.talk, t.page?.since)))];
+  return viewRules.talks(all).filter(({ rows }) => rows[0].thing?.kind === kind && rows[0].thing.id === id).slice(0, 5).map(({ id: of, rows, last }) => [of, rows, last, !(lookedAt[of] >= newestReply(rows)) && rows.some((r) => viewRules.unread(r, r.since))]).map(([of, rows, last, unread]) => fixed(`talk:${kind}:${id}:${of}`, [rows, unread, when(last)], () => {
+    const x = rows[rows.length - 1], out = put(el("button", undefined, unread ? "talk fresh" : "talk"), el("b", rows[0].text), el("span", viewRules.didWords(x) || viewRules.needsWords(x) || x.reply || viewRules.sayWords(x) || x.text, "st"), el("span", when(last), "st"));
+    out.onclick = () => openTalk(talkAt(of)?.key, of);
+    return out;
+  }));
+}
+const inside_ = (rows) => rows.map((x) => x.make()); // a list's rows, inside a card
+
+/** Ask on an area, a job or a task, and its talks: the box on Messages takes the words, with what they are asked on before them. `said`: a press that is there already isn't drawn twice. */
+function thingFoot(kind, id, said = []) {
+  if (LOCAL || !data.ask?.on) return [];
+  const key = `on:${kind}:${id}`, start = `${kind} ${id} | `;
+  return [fixed(key, [data.ask.id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(data.ask.id, "box-on", start + words, key, words)]])),
+    ...(data.ask.pressed ?? []).filter((p) => p.do === "box-on" && p.text.startsWith(start) && !said.some((m) => m.you && m.text === p.text.slice(start.length) && Date.parse(m.at) >= Date.parse(p.at))).map(pressRow), ...thingTalks(kind, id)];
 }
 
 const newestReply = (rows) => rows.map((x) => x.reply_at ?? "").sort().at(-1) ?? "";
 
 /** With Overview shut the Mac is heard but takes nothing in: after some minutes the page says what it waits for. */
-const waitsFor = (p) => (!data.machines.some(away) && Date.now() - Date.parse(p.at) > 180000 ? "Kept. The Mac takes it once Overview is open there." : kept());
+const waitsFor = (p) => (data.machines.some(away) && ["box", "box-on"].includes(p.do) ? "Waits for the Mac. It is asked when the Mac wakes." : !data.machines.some(away) && Date.now() - Date.parse(p.at) > 180000 ? "Kept. The Mac takes it once Overview is open there." : kept());
 
 /** What was pressed and what became of it. That it is on its way is said by the machine that took it, not by whether the Mac is awake. */
 function pressRow(p) {
@@ -1672,13 +1867,13 @@ const going_ = (p) => p.state !== "unused";
 function underWay() {
   if (!data || data.machines.some(away)) return false;
   const fresh = (x) => Date.now() - Date.parse(x.at) < 600000;
-  return [...projects().flatMap((p) => p.topics.map((t) => [t.pressed, t.page?.talk])), ...(data.boxes ?? []).map((b) => [b.pressed, b.quick]), [data.talked, []], ...projects().map((p) => [p.pressed, []]), ...data.fin.map((f) => [f.pressed, []])]
+  return [...projects().flatMap((p) => p.topics.map((t) => [t.pressed, t.page?.talk])), ...(data.boxes ?? []).map((b) => [b.pressed, b.quick]), [data.ask?.pressed, data.ask?.quick], [data.talked, []], ...projects().map((p) => [p.pressed, []]), ...data.fin.map((f) => [f.pressed, []])]
     .some(([pressed, talk]) => (pressed ?? []).some((p) => going_(p) && fresh(p)) || (talk ?? []).some((x) => x.state === "way" && fresh(x)));
 }
 
 /** Under a project's name: the box, what was pressed there, and the quick questions with their replies. */
 function projectBox(b) {
-  const key = `box:${b.id}`, sent = b.pressed ?? [], rest = `more:${b.id}`, { show, more } = b.buttons ?? NO_BUTTONS;
+  const key = `box:${b.id}`, sent = b.pressed ?? [], rest = `more:${b.id}`, { show, more } = !LOCAL && b.buttons || NO_BUTTONS;
   const made = (x) => [x.label, (words) => (x.id === "task" ? addThere(words, key) : act(b.id, x.id, words, key))];
   const p = projects().find((p) => p.project === b.project), made_ = (p?.topics ?? []).filter((t) => t.page?.unopened);
   return [...(show.length ? [fixed(key, [b.id, sentFrom[key], adds(), open.has(rest)], () => put(el("div"), wordsBox(key, show[0].box, show.slice(1).map(made), more.map(made), rest, copyButton("project", b.project)), open.has(rest) && more.length ? el("p", adds(), "st note") : null))] : []),
@@ -1731,7 +1926,7 @@ const doneSig = (t) => { const p = signs.get(t.id); return [t.buttons, t.pressed
 
 /** Its buttons once it is done, and under them the box of Not right. */
 function doneButtons(t) {
-  const list = t.buttons?.show ?? [], fold = `wrong:${t.id}`, ask = list.find((b) => b.words), held = (id) => (t.pressed ?? []).some((p) => p.do === id && going_(p));
+  const list = !LOCAL && t.buttons?.show || [], fold = `wrong:${t.id}`, ask = list.find((b) => b.words), held = (id) => (t.pressed ?? []).some((p) => p.do === id && going_(p));
   const one = (b) => {
     if (b.id === "ok") return signButton(t.id, b.label, [[t.id, ""]], b.main, t.pressed);
     const out = button(b.label, b.words ? toggle(fold) : () => act(t.id, b.id), open.has(fold) && b.words ? "on" : b.main ? "main" : "");
@@ -1744,6 +1939,7 @@ function doneButtons(t) {
 
 /** The box at the bottom of a topic, and its buttons as the server gives them. */
 function topicBox(t) {
+  if (LOCAL) return [];
   const rest = `more:${t.id}`;
   const own = () => fixed(`link:${t.id}`, open.has(rest), () => put(el("div", undefined, "btns"), moreButton(rest), open.has(rest) ? copyButton("topic", t.id) : null));
   if (!t.do?.length) return [own()];
@@ -1756,7 +1952,7 @@ function topicBox(t) {
   };
   const shown = [...show, ...(open.has(rest) ? more : [])], off = shown.find((b) => b.ask && !held.has(b.id));
   return [
-    fixed(key, [t.id, sentFrom[key]], () => wordsBox(key, "Write here. The reply comes here.", [["Ask", (words) => act(t.id, "say", words, key)]])),
+    fixed(key, [t.id, sentFrom[key]], () => wordsBox(key, "Ask. The reply comes here.", [["Ask", (words) => act(t.id, "say", words, key)]])),
     doneOf(t).out ? fixed(`do:${t.id}`, doneSig(t), () => put(el("div", undefined, "does"), ...doneButtons(t))) : fixed(`do:${t.id}`, [t.buttons, [...held], open.has(rest), open.has(ask)], () => put(el("div", undefined, "does"), words ? el("p", words, "st") : null,
       put(el("div", undefined, "btns"), ...show.map(one), moreButton(rest), ...(open.has(rest) ? [...more.map(one), copyButton("topic", t.id)] : [])),
       off && open.has(ask) ? choicesRow(off.ask.map(([label, days]) => [days, label]), (days) => act(t.id, "off", days)) : null)),
@@ -1773,6 +1969,7 @@ const NOTHING_LEFT = /^\W*(nothing|none)( is)?( left)?\W*$/i;
 
 /** Opening a topic is a press: what was on it is seen, on the Mac too. A look alone changes nothing there. */
 async function markSeen(t, page = t.page) {
+  if (LOCAL) return;
   const newest = page?.new_at ?? "";
   if (!page || document.hidden || (page.since && !page.new && !page.unopened) || lookedAt[t.id] === newest) return;
   lookedAt[t.id] = newest;
@@ -1810,13 +2007,18 @@ function fold(key, name, make, sig) {
 function newest(key, list, older) {
   const first = list.findIndex((x) => x.fresh), keep = Math.max(SHOWN, first < 0 ? 0 : list.length - first);
   const all = open.has(key) || list.length <= keep;
-  return [older && all ? el("p", `${older} older: on the Mac`, "st more") : null,
+  return [older && all ? el("p", `${older} older: ${ON_MAC}`, "st more") : null,
     all ? null : put(el("div", undefined, "more"), link(`${list.length - keep} more`, toggle(key))), ...(all ? list : list.slice(-keep)).map((x) => x.node)];
 }
 
 /** One thing on the page: its words, when it was at the right, and what goes under. */
 function entry(fresh, words, at, ...under) {
-  const out = put(el("div", undefined, "entry"), put(el("div", undefined, "l"), words, el("span", fresh ? `new · ${when(at)}` : when(at), fresh ? "when new" : "when")),
+  return toldEntry(fresh, words, when(at), ...under);
+}
+
+/** `told`: when, already in words. */
+function toldEntry(fresh, words, told, ...under) {
+  const out = put(el("div", undefined, "entry"), put(el("div", undefined, "l"), words, el("span", fresh ? `new · ${told}` : told, fresh ? "when new" : "when")),
     ...under);
   if (fresh) out.dataset.fresh = "1";
   return out;
@@ -1856,73 +2058,84 @@ function decidedNode(x) {
   });
 }
 
+/** The same order as on the Mac (`topicView` in the Overview tab's lib.js): the strip, what needs the person, Next, Done, and the rest folded, each fold with
+ *  how much is in it and what of that is new. */
 function topicView(t) {
-  const page = t.page;
-  if (was?.id !== t.id || page?.new) was = { id: t.id, since: page?.since };
+  const page = t.page, id = t.id;
+  if (was?.id !== id || page?.new) was = { id, since: page?.since };
   const since = was.since, fresh = (at) => Boolean(since && at && Date.parse(at) > Date.parse(since));
-  const now = new Set(t.sessions.filter((s) => s.state === "works").map((s) => s.step));
-  const allDone = t.steps.length > 0 && t.steps.every((s) => s.done);
-  const strip = [];
-  if (page && t.state !== "done") {
-    if (allDone) strip.push(page.waits ? `All steps done. Waits for: ${page.waits}.` : "All steps done.");
-    else {
-      if (page.next) strip.push(`Next: ${page.next}.`.replace(/\.\.$/, "."));
-      if (page.waits) strip.push(`Waits for: ${page.waits}.`.replace(/\.\.$/, "."));
-    }
-  }
   const answers = (page?.answers ?? []).map((a) => ({ ...a, fresh: fresh(a.at) }));
   const came = (page?.came ?? []).map((x) => ({ ...x, fresh: x.kind !== "you" && fresh(x.at) || (x.thread ?? []).some((m) => !m.you && fresh(m.at)) }));
   const talk = (page?.talk ?? []).map((x) => ({ ...x, fresh: viewRules.unread(x, since) }));
   const count = [...answers, ...came, ...talk].filter((x) => x.fresh).length + (page?.asked ?? []).filter(fresh).length;
-  const side = stepsDone(t);
-  const head = fixed(`head:${t.id}`, [t.title, t.state, lineOf(t), side, t.description, t.about, t.came_out, t.signed && when(doneOf(t).at), strip, t.wait, t.do], () => put(el("div", undefined, "head"), el("h3", t.title),
-    put(el("p"), el("b", STANDS[t.state], `mark ${t.state}`), lineOf(t) && lineOf(t) !== STANDS[t.state] ? `. ${lineOf(t)}` : ""),
-    doneOf(t).see ? linked(el("p", undefined, "fact"), `See it: ${doneOf(t).see}`) : null, doneOf(t).status === "signed" ? el("p", `Signed off ${when(doneOf(t).at)}`, "st") : null,
-    t.description || t.about ? el("p", t.description || t.about, t.description ? "" : "st") : null,
-    ...strip.map((x) => el("p", x, "fact")), t.wait && !t.do?.includes("show-plan") ? el("p", "Read this one on the Mac.", "fact") : null));
-  const jump = count ? fixed(`new:${t.id}`, [count, when(since)], () => put(el("div", undefined, "more"),
-    link(`${count} new since you looked, ${when(since)} ↓`, () => at("list").querySelector("[data-fresh]")?.scrollIntoView({ block: "center" })))) : null;
+  const top = topOf(t), over = doneOf(t), side = stepsDone(t), list = viewRules.listed(t), done = t.state === "done", shut = [], parts = {};
+  const some = (list) => list.filter((x) => x.fresh).length;
+  const shutFold = (key, name, n, news, make, sig, tail = "") => {
+    if (news) shut.push(`page:${id}:${key}`);
+    return fold(`page:${id}:${key}`, [name, n, news && `${news} new`, tail].filter(Boolean).join(" · "), make, sig);
+  };
 
-  const out = [head, jump, ...cardsBy(t.cards).map((c) => item(c, "card", true))];
-  const made = tasks().filter((x) => (t.made ?? []).includes(x.id));
-  if (t.steps.length || made.length) {
-    const key = `steps:${t.id}`;
-    out.push(fold(key, `Steps and tasks${side ? ` · ${side} done` : ""}`, () => [
-      ...t.steps.map((s) => {
-        const on = !s.done && now.has(s.n);
-        return put(el("div", undefined, s.done ? "step d" : "step"), el("span", s.done ? "✓" : on ? "●" : "○", s.done || on ? "tick" : "st"), el("span", s.name, "t"),
-          on ? el("span", "now", "st") : null);
-      }),
-      made.length ? el("h4", "For you to do") : null, ...made.map((x) => el("p", x.title, "made")),
-    ], [t.steps, [...now], made.map((x) => x.title)]));
+  parts.strip = [fixed(`head:${id}`, [t.title, side, top, asOf(), list, lineOf(t), over.see, over.status === "signed" && when(over.at)], () => put(el("div", undefined, "head"), el("h3", t.title),
+    side ? el("p", side, "st") : null,
+    top ? stripNode(top) : put(el("p"), el("b", STANDS[list], `mark ${list}`), lineOf(t) && lineOf(t) !== STANDS[list] ? `. ${lineOf(t)}` : ""),
+    over.see ? linked(el("p", undefined, "fact"), `See it: ${over.see}`) : null, over.status === "signed" ? el("p", `Signed off ${when(over.at)}`, "st") : null))];
+
+  // what stands open or is done, as the lines of a step
+  const next = t.steps.find((s) => !s.done), on = new Set(t.sessions.filter((s) => s.state === "works" || s.state === "waits").map((s) => s.step));
+  const ahead = t.steps.filter((s) => !s.done).map((s) => {
+    const here = on.has(s.n) || (t.state === "stopped" || t.state === "works" && !on.size) && s === next;
+    return { mark: here ? "●" : "○", here, name: s.name, side: here ? (list === "works" ? "now" : "here") : s.work ?? "" };
+  });
+  if (page && !done) {
+    if (page.waits && !top?.head.includes(page.waits.replace(/^waits for /i, ""))) ahead.push({ mark: "", name: `Waits for: ${page.waits}`, side: "" });
+    // the written next line stands first, unless an open step or the strip says it already
+    const written = t.steps.length && !next ? "All steps done." : page.next;
+    if (written && !top?.head.includes(written) && !ahead.some((s) => s.name && (s.name.includes(written) || written.includes(s.name)))) ahead.unshift({ mark: "", name: written, side: "" });
   }
-  if (answers.length) {
-    const key = `answers:${t.id}`, n = answers.length + (page.older_answers ?? 0), unseen = answers.filter((a) => a.fresh).length;
-    const rows = answers.map((a) => ({ fresh: a.fresh, node: entry(a.fresh, el("b", a.text), a.at, a.about ? el("p", a.about.slice(0, 200), "st") : null) }));
-    out.push(fold(key, `Your answers (${n})${unseen ? ` · ${unseen} new` : ""}`, () => newest(`all-answers:${t.id}`, rows, page.older_answers).filter(Boolean),
-      [answers, open.has(`all-answers:${t.id}`), answers.map((a) => when(a.at))]));
-  }
-  const decided = viewRules.decidedOf(t, true);
-  if (decided.length) out.push(sect(`decided:${t.id}`, "What you decided on", 0), ...decided.map((x) => decidedNode(x)));
-  const notes = t.notes ?? [];
-  if (notes.length || came.length) out.push(sect(`came:${t.id}`, "What came out", 0), ...notes.map(noteNode));
-  if (came.length) {
-    const word = { step: "✓ Step done: ", you: "You: ", reply: "Reply: " };
-    const rows = came.map((x) => ({ fresh: x.fresh, node: entry(x.fresh, linked(el("span"), `${word[x.kind] ?? ""}${x.text}`), x.at,
-      x.left && !NOTHING_LEFT.test(x.left) ? el("p", `Left: ${x.left}`, "st") : null, ...(x.thread ?? []).map((m) => bubble(m.you ? "You" : "Reply", m.text))) }));
-    out.push(fixed(`came-list:${t.id}`, [came, page.older_came, open.has(`all-came:${t.id}`), came.map((x) => when(x.at))],
-      () => put(el("div"), ...newest(`all-came:${t.id}`, rows, page.older_came))));
-  }
-  const pressedHere = t.pressed ?? [], may = new Set(t.do ?? []), started = pressedHere.some((p) => p.do === "start" && going_(p));
-  if (talk.length || pressedHere.length || may.size) out.push(sect(`talk:${t.id}`, "Talks", 0));
-  out.push(...talkLines(t.project ?? proj, null, t));
-  if (page?.older_talk) out.push(fixed(`talk-older:${t.id}`, page.older_talk, () => el("p", `${page.older_talk} older: on the Mac`, "st more")));
-  out.push(...pressedHere.map(pressRow), ...topicBox(t));
-  if (t.sessions.length) {
-    out.push(sect(`ses:${t.id}`, "Who worked on it", 0), fixed(`ses:${t.id}`, [t.sessions, t.steps, open.has(`ses:${t.id}`)], () => put(sessions(`ses:${t.id}`, t.sessions, t.steps),
-      el("p", "A session's window opens only on the Mac.", "st note"))));
-  }
-  return out.filter(Boolean);
+  const made = tasks().filter((x) => (t.made ?? []).includes(x.id)).map((x) => x.title), time = t.time?.counted ? `${t.time.left}. ${t.time.counted}` : "";
+  const holds = t.private ? [] : projects().flatMap((p) => p.topics).filter((o) => o.id !== id && (o.waiting?.on === t.title || o.waiting?.on?.startsWith(`${t.title}, `))).map((o) => ({ id: o.id, title: o.title }));
+  const inNext = [ahead, made, holds, time];
+  parts.next = inNext.some((x) => x.length) ? [sect(`next:${id}`, "Next", 0), fixed(`next:${id}`, inNext, () => put(el("div"),
+    ...ahead.map((s) => put(el("div", undefined, "step"), el("span", s.mark, s.here ? "tick" : "st"), el("span", s.name, "t"), s.side ? el("span", s.side, "st") : null)),
+    ...made.map((x) => el("p", `For you to do: ${x}`, "made")), ...holds.map((o) => put(el("p", undefined, "made"), link(`Holds up: ${o.title}`, () => level(proj, o.id)))),
+    time ? el("p", time, "st made") : null))] : [];
+
+  const word = { step: "✓ Step done: ", you: "You: ", reply: "Reply: " };
+  const finished = came.filter((x) => x.kind === "step" || x.kind === "report").slice(-viewRules.DONE_SHOWN).reverse(), under = new Set(finished.filter((x) => x.kind === "step" && !x.thread?.length));
+  parts.done = finished.length ? [sect(`done:${id}`, side ? `Done · ${side.replace(/ steps?$/, "")}` : "Done", 0),
+    fixed(`done:${id}`, [finished], () => put(el("div"), ...finished.map((x) => toldEntry(x.fresh, linked(el("span"), x.text), stamp(x.at)))))] : [];
+
+  // an answer nobody has taken stays in sight: it was given at or after the time this has stood with the desk (or the person) since
+  const held = ["desk", "you"].includes(t.turn) && t.since ? answers.filter((a) => Date.parse(a.at) / 1000 >= Math.floor(t.since)) : [], told = answers.filter((a) => !held.includes(a));
+  const answered = (a) => entry(a.fresh, el("b", a.text), a.at, a.about ? el("p", a.about.slice(0, 200), "st") : null), n = told.length + (page?.older_answers ?? 0);
+  const full = came.filter((x) => !under.has(x)), notes = (t.notes ?? []).map(noteNode), inFull = full.length + notes.length + (page?.older_came ?? 0);
+  const decided = viewRules.decidedOf(t, true).map((x) => decidedNode(x));
+  const lines = talkLines(t.project ?? proj, null, t), older = page?.older_talk ?? 0, nTalk = new Set(talk.map((x) => x.of)).size + older, open_ = talk.filter((x) => viewRules.sayWords(x)).length;
+  const about = t.description || t.about, before = t.steps.filter((s) => s.done && !came.some((x) => x.kind === "step" && x.text.includes(s.name))).map((s) => s.name);
+  const asks = t.sessions.filter((s) => s.state === "waits").length, sigs = (list) => list.map((x) => x.sig), nodes = (list) => list.map((x) => x.make());
+  const pressedHere = t.pressed ?? [];
+  parts.folded = [
+    ...(held.length ? [sect(`wrote:${id}`, "What you wrote", 0), fixed(`wrote:${id}`, [held, held.map((a) => when(a.at))], () => put(el("div"), ...held.map(answered)))] : []),
+    decided.length ? shutFold("decided", "What you decided on", decided.length, 0, () => nodes(decided), sigs(decided)) : null,
+    n ? shutFold("answers", "Your answers", n, some(told), () => newest(`all-answers:${id}`, told.map((a) => ({ fresh: a.fresh, node: answered(a) })), page.older_answers).filter(Boolean),
+      [told, open.has(`all-answers:${id}`), told.map((a) => when(a.at))]) : null,
+    inFull ? shutFold("came", "What came out, in full", inFull, some(full), () => [...nodes(notes), ...newest(`all-came:${id}`, full.map((x) => ({ fresh: x.fresh, node: toldEntry(x.fresh, linked(el("span"), `${word[x.kind] ?? ""}${x.text}`), stamp(x.at),
+      x.left && !NOTHING_LEFT.test(x.left) ? el("p", `Left: ${x.left}`, "st") : null, ...(x.thread ?? []).map((m) => bubble(m.you ? "You" : "Reply", m.text))) })), page?.older_came).filter(Boolean)],
+      [sigs(notes), full, page?.older_came, open.has(`all-came:${id}`)]) : null,
+    about || t.items?.length || before.length ? shutFold("about", "What it is, notes and issues", 0, 0, () => [about ? el("p", about, "made") : null, ...(t.items ?? []).map((x) => hung(x)),
+      ...before.map((x) => el("p", `✓ ${x}`, "st made"))].filter(Boolean), [about, t.items, before]) : null,
+    t.sessions.length ? shutFold("sessions", "Who worked on it", t.sessions.length, 0, () => [sessions(`ses:${id}`, t.sessions, t.steps)], [t.sessions, t.steps, open.has(`ses:${id}`)], asks ? `${asks} waits for you` : "") : null,
+    nTalk ? shutFold("talks", "Talks", nTalk, some(talk), () => [...nodes(lines), older ? el("p", `${older} older: ${ON_MAC}`, "st more") : null].filter(Boolean), [sigs(lines), older], open_ ? `${open_} without a reply` : "") : null,
+    ...pressedHere.map(pressRow), ...topicBox(t)];
+
+  const jump = count ? fixed(`new:${id}`, [count, when(since), shut], () => put(el("div", undefined, "more"), link(`${count} new since you looked, ${when(since)} ↓`, () => {
+    for (const key of shut) open.add(key);
+    keepFolds();
+    draw();
+    at("list").querySelector("[data-fresh]")?.scrollIntoView({ block: "center" });
+  }))) : null;
+  parts.needs = [jump, t.wait && !t.do?.includes("show-plan") ? fixed(`read:${id}`, "", () => el("p", `Read this one ${ON_MAC}.`, "fact note")) : null, ...cardsBy(t.cards).map((c) => item(c, "card", true))];
+  return viewRules.PAGE_ORDER.flatMap((part) => parts[part]).filter(Boolean);
 }
 
 /** The list a line was pressed in. */
@@ -1947,6 +2160,7 @@ function inside() {
     return [bar(from ?? name), going ? fixed(`going:${going.n}`, "", () => put(el("section", undefined, "card"), el("h3", going.name), saidBy("You answered: ", going.words), el("p", "Not sent yet.", "st"))) : card ? node(card, "card") : !got || got.state === "open" ? empty("Looking for that card…") : fixed(`link:${leaf.id}`, [got, got.waits && waits()], () => linkNode(got))];
   }
   if (leaf?.type === "jobs") return [bar(from ?? "Projects"), ...jobsPage()];
+  if (leaf?.type === "settings") return [bar(from ?? "Projects"), ...settingsPage()];
   if (leaf?.type === "talk") return [bar(from ?? (topic ? topicOf(proj, topic)?.title ?? name : place === "msgs" && proj === null ? "Messages" : name)), ...talkPage(leaf.id)];
   if (leaf?.row) return rowNodes(rowNow(), up);
   if (leaf) {
@@ -1978,11 +2192,12 @@ function sides() {
 
 /** Messages: the person's answers that nothing came back to are one line with their number. */
 function msgs() {
-  if (!data.msgs.length) return [empty("Nothing was said yet.")];
+  const sent = (data.ask?.pressed ?? []).filter(going_).map(pressRow); // asked in the box and not at the Mac yet, or not answered into the picture yet
+  if (!data.msgs.length) return sent.length ? sent : [empty("Nothing was said yet.")];
   const said = data.msgs.map((m) => (lookedAt[m.talk] ? { ...m, read: lookedAt[m.talk] } : m)); // a talk opened here loses its dot before the Mac has taken that in
   const list = sorted("msgs", viewRules.talkHeads(said)), quiet = list.filter(viewRules.quietAnswer), line = (m) => item(m, "msgs");
   const rest = list.filter((m) => !viewRules.quietAnswer(m)), old = (m) => Date.now() - Date.parse(m.at) > 7 * 86400000;
-  return [sect("msgs", "What was said", 0, sorter("msgs")), ...foldLine("answers", "Your answers", quiet.length, "", () => capped("answers", quiet, line)),
+  return [...sent, sect("msgs", "What was said", 0, sorter("msgs")), ...foldLine("answers", "Your answers", quiet.length, "", () => capped("answers", quiet, line)),
     ...rest.filter((m) => !old(m)).map(line), ...foldLine("older", "Older than a week", rest.filter(old).length, "", () => capped("older", rest.filter(old), line))];
 }
 
@@ -1995,8 +2210,8 @@ function results(q) {
   const topicsFound = projects().flatMap((p) => p.topics.filter((t) => !t.private && hit(t.title, t.line)).map((t) => ({ p, t })));
   const groups = [
     ["Projects", lines().filter((l) => hit(l.name)), (l) => projectLine(l)],
-    ["Topics", topicsFound, ({ p, t }) => fixed(`found:${t.id}`, [t.title, named(p), t.state], () => put(button(undefined, () => level(p.project ?? "", t.id), "row"),
-      el("span", "●", `mark ${t.state}`), put(el("span", t.title, "t"), el("span", `${named(p)} · ${STANDS[t.state]}`, "sub"))))],
+    ["Topics", topicsFound, ({ p, t }) => fixed(`found:${t.id}`, [t.title, named(p), viewRules.listed(t)], () => put(button(undefined, () => level(p.project ?? "", t.id), "row"),
+      el("span", "●", `mark ${viewRules.listed(t)}`), put(el("span", t.title, "t"), el("span", `${named(p)} · ${STANDS[viewRules.listed(t)]}`, "sub"))))],
     ["Tasks", tasks().filter((t) => hit(t.title, lineName(t))), (t) => taskItem(t, false)],
     ["Questions", seen.filter((c) => c.kind !== "plan" && is(c)), (c) => item(c, "card")], ["Plans", seen.filter((c) => c.kind === "plan" && is(c)), (c) => item(c, "card")],
     ["Finished", data.fin.filter((f) => !f.private && hit(f.title, f.text, f.left, f.project)), (f) => item(f, "fin")],
@@ -2057,6 +2272,11 @@ function show(side, items) {
 
 function age() {
   const shut = data.machines.filter(away);
+  if (LOCAL) {
+    at("age").className = shut.length ? "shut" : "";
+    at("age").textContent = shut.length ? LOCAL.since(when(shut[0].at)) : LOCAL.now;
+    return;
+  }
   at("age").className = shut.length ? "shut" : "";
   const says = data.machines.map((m) => {
     const from = !m.at ? `Never heard from ${the(m.name)}.` : away(m) ? `No word from ${the(m.name)} since ${when(m.at)}: shut or offline. This list is from then.` : `From ${the(m.name)}, ${ago(m.at)}`;
@@ -2073,9 +2293,11 @@ function age() {
 function frame() {
   const q = at("search").value.trim(), messages = place === "msgs" && !q && !leaf && !over;
   at("find").hidden = Boolean(leaf || over); // a card's own page has the way back and nothing above to type in
-  at("chat").hidden = at("adding").hidden = !messages;
+  at("chat").hidden = at("adding").hidden = !messages || !!LOCAL;
   drawChat();
-  const words = at("words"), n = data ? number() : 0, asks = (talk?.sent ?? []).filter((m) => m.state === "asks").length;
+  taskBox();
+  const unopened = viewRules.boxNew((data?.msgs ?? []).map((m) => (lookedAt[m.talk] ? { ...m, read: lookedAt[m.talk] } : m))); // replies to the box not opened yet
+  const words = at("words"), n = data ? number() : 0, asks = (talk?.sent ?? []).filter((m) => m.state === "asks").length + unopened;
   const sig = JSON.stringify([place, n, asks, Boolean(q)]);
   if (words.dataset.sig === sig) return;
   words.dataset.sig = sig;
@@ -2092,6 +2314,7 @@ document.addEventListener("click", (e) => {
 }, true);
 
 function draw() {
+  at("gear").hidden = Boolean(LOCAL) || !data;
   if (data) phoneViews.fresh(data);
   frame();
   if (!data) return;
@@ -2107,6 +2330,7 @@ function draw() {
   }
   const split = wide.matches && place === "turn" && !q;
   document.body.classList.toggle("wide", split);
+  document.body.classList.toggle("old", Boolean(asOf()));
   shown = null;
   auto = false;
   const [items, side] = split ? sides() : [leaf || over ? inside() : q ? results(q) : place === "msgs" ? msgs() : proj !== null ? inside() : [...(news().length ? [bar("")] : []), ...firstLevel(null)], []];
@@ -2117,6 +2341,7 @@ function draw() {
   const active = document.activeElement, field = active?.dataset?.k, caret = field ? [active.selectionStart, active.selectionEnd] : null;
   show("left", items);
   show("side", side);
+  for (const a of at("list").querySelectorAll("a.web")) if (a.leads && !a.leads()) a.replaceWith(a.textContent); // gone or private since: a message that didn't change is kept as it was drawn
   const barred = Boolean(document.querySelector(".rowbar")), under = barred ? null : strip(); // in a row it stands under the row's bar
   at("held").replaceChildren(...(under?.childNodes.length ? [under] : []));
   document.body.classList.toggle("holding", Boolean(under?.childNodes.length));
@@ -2212,15 +2437,15 @@ function toItsProject(project) {
 /** The card of a link that isn't open any more, or isn't here. */
 function linkNode(x) {
   const out = el("section", undefined, "card");
-  if (x.kind === "decision") return put(out, el("h3", "A decision"), el("p", "Decisions are read on the Mac. Open this link there.", "st"));
-  if (x.kind && x.kind !== "card") return put(out, el("h3", `That ${x.kind} isn't here`), el("p", "It may be private, gone, or not sent to the phone. The same link on the Mac says which.", "st"));
+  if (x.kind === "decision") return put(out, el("h3", "A decision"), el("p", LOCAL ? "Decisions are read in Overview." : "Decisions are read on the Mac. Open this link there.", "st"));
+  if (x.kind && x.kind !== "card") return put(out, el("h3", `That ${x.kind} isn't here`), el("p", LOCAL?.gone ?? "It may be private, gone, or not sent to the phone. The same link on the Mac says which.", "st"));
   if (x.state === "gone") {
-    return put(out, el("h3", "That card isn't here"), el("p", "It may be private, or so new that the Mac hasn't sent it yet, or from before this phone was switched on. The same link on the Mac says which."));
+    return put(out, el("h3", "That card isn't here"), el("p", LOCAL?.gone ?? "It may be private, or so new that the Mac hasn't sent it yet, or from before this phone was switched on. The same link on the Mac says which."));
   }
   const [first, ...rest] = planRules.cardLines(x.text);
   put(out, byLine(x, projectOf(x)), x.topic ? topicLink(x.topic, { id: leaf.id, type: "link" }) : null, inline(el("h3"), topLine(first)), rest.length ? laid(rest) : null);
   if (x.state === "closed") return put(out, el("p", "It was closed without your answer: nobody needs one any more.", "st"));
-  return put(out, x.answer ? saidBy("You answered: ", x.answer) : el("p", "You answered it. Your words are on the Mac.", "words"), x.waits ? el("p", waits(), "st wait") : null);
+  return put(out, x.answer ? saidBy("You answered: ", x.answer) : el("p", `You answered it. Your words are ${ON_MAC}.`, "words"), x.waits ? el("p", waits(), "st wait") : null);
 }
 
 // a link pressed while the page is open here changes only what is after the `#`
@@ -2238,8 +2463,10 @@ async function load() {
     if (!now || sends !== before) return; // a press went out meanwhile; this list is from before it
     arrived(now);
     keepTyped(now);
+    carryTyped(now);
     const waited = data && waiting();
     data = now;
+    lost = false;
     dropPlans();
     forget();
     for (const [key, p] of signs) if (p.ok && p.ok <= before) signs.delete(key);
@@ -2253,9 +2480,10 @@ async function load() {
     if (got?.reading && !again && Date.now() / 1000 - (got.at ?? 0) > 120) again = setTimeout(() => { again = null; load(); }, 2000);
   } catch {
     if (!busy) {
+      lost = true;
       draw(); // a night may have passed: what is due by now is told from the old list too
       at("age").className = "shut";
-      at("age").textContent = "Can't reach it now. Is Tailscale on? What is shown may be old.";
+      at("age").textContent = LOCAL?.lost ?? "Can't reach it now. Is Tailscale on? What is shown may be old.";
     }
   }
 }
@@ -2267,7 +2495,8 @@ wide.addEventListener("change", () => {
   if (typing) level(ALL, null, { id: shown, type: "card" }, true);
   else draw();
 });
-const refresh = () => { if (!document.hidden) { load(); loadTalk(); } };
+const refresh = () => { if (!document.hidden) { if (data?.machines.some(away)) draw(); load(); loadTalk(); } };
+at("gear").onclick = () => { if (leaf?.type !== "settings") level(ALL, null, { id: "settings", type: "settings" }); else up(); };
 at("refresh").onclick = async () => {
   const b = at("refresh");
   b.disabled = true;

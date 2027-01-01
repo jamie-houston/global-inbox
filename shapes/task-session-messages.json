@@ -74,6 +74,7 @@
    ],
    "replied": true,
    "waits": "",
+   "asks": true,
    "buttons": {
     "show": [
      {
@@ -375,6 +376,7 @@
    ],
    "replied": true,
    "waits": "",
+   "asks": true,
    "buttons": {
     "show": [
      {

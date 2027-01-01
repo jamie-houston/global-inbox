@@ -1,0 +1,98 @@
+# What's new
+
+Newest first.
+
+## The server's old web pages are gone, all but two
+
+**Alerts** and **Email** stay. The start page, Tasks, Board, Projects, Activity and System lead to Alerts: what they showed is in Overview and on the phone's page.
+The answer to a question you asked opens the phone's page, or its task in Todoist.
+
+## Your own jobs in Jobs, with Run now
+
+Name your launchd jobs under `jobs` in `~/.config/gi/settings.json` ([how](install.md#settings)) and they stand in **Jobs**, at the foot of Projects, with what each
+is for, when it runs and how it last went. With `"run": true` a job has **Run now**, which only you can press. Without `jobs`, nothing changes.
+
+## A view of your own at the left stands alone
+
+While its button is pressed, the row with the other views is gone. **Filter** and the choice of project stay; the views are on **Overview**.
+
+## What a session asks in its window is a card
+
+A choice or a permission has its answers as buttons under **Needs you**, and a line to type. "Don't ask again" stays in the session's own window.
+
+## What a session asks in its chat is a card too
+
+A question at the end of its message is under **Needs you** after two minutes: type the answer there, or press **No answer needed**.
+A session that stopped on an error has **Continue**.
+
+## On the Mac, cards come one after another
+
+Press **Waiting on me** or **Plans to approve** and the first card opens. Answer it and the next one is there, as on the phone.
+**Undo** stays for ten seconds and brings the card back. **Skip** and **Previous** are on top.
+
+## Every page begins with whose turn it is
+
+A topic's page says on top whose turn it is, **Needs you**, **With the desk**, **Working now**, **Waiting** or **Done**, and the one next thing.
+Under it is what is asked of you, what is next and what came out last. The rest is folded, with its number and what is new.
+The phone has the same page. If the Mac is shut, it says how old that is.
+
+## Settings are behind one gear
+
+**⚙** is at the foot of the buttons at the left, or beside Refresh: the buttons, the views, the look, how the front desk talks, this computer and what's new.
+"Edit views" is gone, and **Edit** under the buttons opens the same screen. The phone's **⚙** has your views, your computers and what's new.
+
+## An agent's sign-in stays out of its work
+
+A plain copy of an agent's sign-in is never committed: if a run's work holds one, nothing is committed and it says why, without showing it.
+One in another form (encoded, or cut in pieces) gets past, and so does one renewed after it was copied.
+
+## Tests that ran over aren't failed tries
+
+A change whose tests didn't finish in time now says so, and isn't sent back for repair. The tests after a run no longer count against the agent's 20 minutes; those it asks for while it works still do.
+
+## A card has its yes and Send feedback
+
+Send feedback is never a yes: your words, or a question, go to the session, and the card stays until it has taken them. Put off takes the place of Later and Snooze.
+More on a bigger card unfolds there, and an opened card says when it was asked.
+
+## Start begins at once, on a Mac without a server
+
+Press Start and Claude begins, without a tab and without waiting for `go`. So a press now uses your plan with nothing on screen. It asks on cards, and Go to session shows it.
+If Claude stops at a question of its own, such as "Trust this folder?", it gets a tab within a minute. When it has reported that its step is finished, it is closed for you, unless you opened it.
+With a front desk on a server nothing changes. A Devin session still opens in a tab, and also begins at once.
+
+## A plan's card follows its note
+
+Change a plan's note and leave it alone for two minutes: its card then shows the new text. One you put off stays put off. A yes counts only for the plan you saw; if it changed, nothing is saved and it says so.
+What you had typed on the old card on the phone is in the box of the new one.
+
+## Details comes with `install.sh`
+
+The tab where a card opens large is now installed too. On a card, what was looked at and the plan's points are in larger, darker letters.
+
+## Other agents do more
+
+Codex can have tests run while it works. Devin's command line can now be an agent for your tasks: it waits until your settings say
+`"cleared": ["devin"]`, as what it reads goes to Cognition. Then type `gi try devin` once first.
+
+## Pick how your front desk talks
+
+Four ready ways: Plain, Warm, Dry and Short. Dry is on until you pick another. Tell the desk "talk like Plain", or type `task-session personality`
+to see all four. You can also write your own in `~/.config/gi/personality.md`. It counts from the desk's next start.
+
+## Move a topic in the queue
+
+Press Move above the queue list, on the Mac or the phone, then Top, ▲ or ▼. It says which days change and what waits for a topic you moved down. Nothing changes until Save this order.
+On the phone the days sometimes come only after Save. If the order changed in the meantime, nothing is saved and it says so.
+
+## Small things, seen and mended
+
+- An issue on a topic shows its title and Close in Details also when you put it there while the page is open.
+- A stopped topic shows on All projects too, under what needs you. Reopen session is beside it on the Mac, and on its own page on the phone.
+- On a project's page, a topic in progress with no session at work stands apart, under Open, not running. One that is built says it waits for the install.
+- An opened plan shows its key and date in small letters, so you can say which one you mean.
+
+## Your own buttons at the left
+
+Any view can be a button at the left of Overview. Press Edit under the buttons to add, move or take off; Overview itself stays.
+No buttons there? ⚙ Settings, then Buttons at the left: On. The one for all your tasks is now called Tasks.

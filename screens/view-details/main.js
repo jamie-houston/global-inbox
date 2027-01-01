@@ -29,10 +29,13 @@ export default class Details extends Overview {
     const was = shared(lib.THERE) ?? {}; // the tab comes back with the window, with what was open in it
     this.pick = was.pick ?? null;
     this.order = was.order ?? [];
+    this.cardRow.kept = was.row ?? null;
     this.came = was.from ?? this.came;
     this.topics.open = was.topic ?? null;
     this.topics.proj = was.key ?? null;
+    this.topics.kept = new Set(was.kept);
     cx.timer.every(2000, (cx) => { if (window()?.visible) this.tick(cx); });
+    cx.timer.every(5000, (cx) => { if (this.inFront) this.watchSessions(cx); }); // the open one's window: Overview doesn't read that again
     this.tick(cx);
     this.follows(cx);
   }
@@ -43,11 +46,13 @@ export default class Details extends Overview {
     if (!this.named && this.herd()[1]) { this.named = true; this.rename(); } // a pane just opened isn't listed yet
     if (!this.inFront && this.data) return;
     if (Date.now() - (this.topics.readAt ?? 0) >= 5000) this.topics.readDecided(cx);
+    // the issues' lines, with their Close: only in sight, and not while one of them is on its way
+    if (this.inFront && ![...this.topics.pressed.values()].some((x) => x.busy)) this.topics.readItems(cx);
     const from = this.other;
     if (from?.data && Date.now() - from.readAt < LATE) {
       if (from.began <= (this.began ?? 0) || from.data === this.taken) return; // one that began before an answer given here still has that card
       this.taken = from.data;
-      this.data = { ...from.data };
+      this.data = { ...from.data, ...this.liveSessions() };
       this.began = from.began;
       this.topics.data = from.topics.data;
       this.jobs.got = from.jobs?.got; // at an install this may be the newer of the two
@@ -70,20 +75,16 @@ export default class Details extends Overview {
     run("pane.close", { pane: own.pane });
   }
 
-  /** The tab was closed: an answer in its 4 seconds goes out now. */
   async close(cx) {
     this.saveTyped();
-    const held = [...this.holds.values(), ...this.closing.values()];
-    for (const x of held) { x.cancel(); x.send(cx); }
-    if (held.length) await new Promise((go) => cx.timer.after(1, go)); // the commands have begun, and run on
-    await super.close();
+    await super.close(cx);
   }
 
   get inFront() { const tab = this.herd()[1]; return spaces().find((s) => s.active)?.tabs.find((t) => t.active)?.id === tab; }
 
   save() {
     this.saveTyped();
-    const now = JSON.stringify({ pick: this.pick, topic: this.topics.open, key: this.topics.proj, order: this.order, from: this.came });
+    const now = JSON.stringify({ pick: this.pick, topic: this.topics.open, key: this.topics.proj, order: this.order, ...(this.cardRow.kept && { row: this.cardRow.saved }), from: this.came, kept: [...this.topics.kept] });
     if (now !== this.openThere) { this.openThere = now; setShared(lib.THERE, JSON.parse(now)); }
   }
 
@@ -99,14 +100,17 @@ export default class Details extends Overview {
 
   takes(link) { return lib.inMain(layoutOptions()) && !!link.name; }
 
-  take({ pick, topic, key, order, from }, cx) {
+  take({ pick, topic, key, order, row, from, unfold }, cx) {
     if (from) this.came = from;
+    if (unfold) this.topics.kept.add(`${topic}/${unfold}`);
     this.linked = this.notice = null;
     const show = () => {
       this.order = order ?? [];
       if (topic) return this.topics.show(topic, cx, key, true);
       this.topics.open = this.topics.proj = null;
       this.open(pick, cx);
+      this.cardRow.begin(row, pick);
+      this.save();
     };
     // what stands here now is where this was come from
     if ((this.topics.open || this.pick) && (topic ? topic !== this.topics.open : pick !== this.pick)) return this.topics.visit(show);
@@ -122,7 +126,7 @@ export default class Details extends Overview {
   /** Beside what was given, everything that waits: where that ends, the next question is another project's. */
   open(id, cx) {
     const { order } = this;
-    super.open(id, cx);
+    super.open(id, cx, true);
     this.order = [...new Set([...order, ...(this.data ? this.one().ids : [])])];
     this.sheet.scroll_to_item(0);
     this.save();
@@ -141,7 +145,7 @@ export default class Details extends Overview {
 
   /** A card that was answered gives way to the next one that waits; a task that wasn't among those to nothing. */
   settle(cx) {
-    if (!this.data || (this.topics.open && !this.topics.data)) return;
+    if (this.cardRow.settle(cx) || !this.data || (this.topics.open && !this.topics.data)) return;
     const { pick } = this;
     if (pick && (!lib.wasRead(this.data, pick) || lib.card(this.data, pick, null) || this.inputs.get(pick)?.value() || this.plans.typed(pick))) return;
     if (!pick && !this.topics.open) return;
@@ -155,6 +159,8 @@ export default class Details extends Overview {
     this.movedAt = Date.now();
     this.sheet.scroll_to_item(0);
   }
+
+  toTop() { this.sheet.scroll_to_item(0); }
 
   // --- drawing ---
 
@@ -173,6 +179,7 @@ export default class Details extends Overview {
     const sheet = (id, inside) => v_flex().id(id).flex_1().min_h(0).w_full().overflow_y_scrollbar().children(inside);
     const say = (words) => root.child(div().w_full().p(16).text_size(this.big(13)).text_color(t.dim).child(words));
     if (!this.data) return this.error ? root : say("Loading…");
+    if (this.cardRow.draw(root)?.cur === "end") return root;
     if (this.topics.open) {
       const list = { kids: [], child(x) { this.kids.push(x); return this; } };
       if (this.topics.open === lib.JOBS) this.jobs.page(list);

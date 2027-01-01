@@ -26,19 +26,46 @@ async function tab(glance, answers = {}) {
   return { ...p, now, ran: () => globalThis.fake.ran.map(([, a]) => a), seen: () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "topic" && a.includes("seen")).map((a) => a.at(-1)) };
 }
 
-test("on top: what is next and what it waits for; never an empty box, and nothing of a next step once all are done", () => {
-  const view = (more, name = "paint") => lib.topicView(paged({ [name]: page(more) }), name, NOW).strip;
-  assert.deepEqual(view({ waits: "your answer" }), ["Next: Paint it.", "Waits for: your answer."]);
-  assert.deepEqual(view({ next: "No plan yet" }, "bare"), ["Next: No plan yet."]);
-  assert.deepEqual(view({ next: "Order the paint." }), ["Next: Order the paint."]);
+test("under Next: what is next and what it waits for, each once, and nothing of a next step once all are done", () => {
+  const view = (more, name = "paint") => lib.topicView(paged({ [name]: page(more) }), name, NOW).ahead.map((s) => s.name);
+  assert.deepEqual(view({ waits: "your answer" }), ["Sand it", "Paint it", "Waits for: your answer"]);
+  assert.deepEqual(view({ next: "No plan yet" }, "bare"), ["No plan yet"]);
+  assert.deepEqual(view({ next: "Order the paint." }), ["Order the paint.", "Sand it", "Paint it"]);
   assert.deepEqual(view({}, "shipped"), []); // done: the line above says so
   const all = paged({ held: page({ next: "No plan yet", waits: "a week of numbers" }) });
   all.projects[0].topics.find((t) => t.name === "held").steps = [{ n: 0, name: "Plan", done: true }, { n: 1, name: "Sand it", done: true }];
-  assert.deepEqual(lib.topicView(all, "held", NOW).strip, ["All steps done. Waits for: a week of numbers."]);
+  assert.deepEqual(lib.topicView(all, "held", NOW).ahead.map((s) => s.name), ["All steps done.", "Waits for: a week of numbers"]);
+  Object.assign(all.projects[0].topics.find((t) => t.name === "held"), { turn: "waits", list: "blocked", line: "Waits for the fence", page: { ...page(), next: "No plan yet", waits: "waits for the fence" } });
+  const held = lib.topicView(all, "held", NOW);
+  assert.deepEqual([held.top.head, held.ahead.map((s) => s.name)], ["Waiting: for the fence", ["All steps done."]]); // "waits" once
   for (const p of paged().projects) for (const t of p.topics) {
     const v = lib.topicView(paged(), t.name, NOW);
     assert.ok(v.state && !JSON.stringify(v).includes("undefined"), t.name);
   }
+});
+
+test("the open step says where it is by whose turn it is, as the strip above it does", () => {
+  const side = (more) => { const g = paged(); Object.assign(g.projects[0].topics.find((t) => t.name === "paint"), { sessions: [], cards: [], ...more }); return lib.topicView(g, "paint", NOW).steps.find((s) => s.mark === "●")?.side; };
+  assert.equal(side({ state: "works", list: "works", turn: "runs" }), "now");
+  assert.equal(side({ state: "works", list: "stopped", turn: "desk" }), "here"); // reported: nothing runs
+  assert.equal(side({ state: "works", list: "needs", turn: "you" }), "here");
+  assert.equal(side({ state: "stopped" }), "here"); // from an older Mac
+});
+
+test("the shut fold of its sessions says that one waits for the user", async () => {
+  const p = await tab(paged());
+  p.click("project-garden"); await p.settle();
+  p.click("topic-at-a-dialog"); await p.settle();
+  assert.match(p.text(), /▸ Who worked on it · 1 · 1 waits for you/);
+  p.view.topics.show("paint", p.cx, "bandroom"); await p.settle();
+  assert.doesNotMatch(p.text(), /Who worked on it.*waits for you/);
+});
+
+test("a report that leaves nothing is done on its own page; one that leaves something isn't", () => {
+  const top = (left) => lib.cardTop({ said: { mine: { me: "jordy", messages: [{ id: "r1", kind: "report", at: at(12), text: "Sanded", left, from: { kind: "agent", name: "a" }, to: { kind: "agent", name: "b" } }], finished: [] }, agents: [] } }, { pick: "m:s:r1", stamp: "" });
+  assert.equal(top("nothing")?.turn, "done");
+  assert.equal(top(null)?.turn, "done");
+  assert.equal(top("the last coat"), null);
 });
 
 test("over ten answers: the newest ten and \"N more\"", () => {
@@ -76,7 +103,9 @@ test("opening a topic says once that it was looked at, and \"Next new\" opens th
   p.click("news-next");
   await p.settle();
   assert.equal(p.view.topics.open, "paint");
-  assert.match(p.text(), /new since you looked/);
+  assert.match(p.text(), /new since you looked[\s\S]*▸ Your answers · 1 · 1 new/); // folded, with its number
+  assert.doesNotMatch(p.text(), /Answer 1/);
+  p.click("new-here");
   assert.match(p.text(), /Answer 1/);
 });
 
@@ -109,7 +138,7 @@ test("Search finds an answer of any age, which opens in its topic or by itself w
   assert.match(p.text(), /Your answer, on no topic[\s\S]*Keep the latch\?[\s\S]*Put it in a topic[\s\S]*Open on bandroom/);
   p.view.open("a:x2", p.cx);
   assert.match(p.text(), /Grey slate/);
-  assert.match(p.text(), /Next: Paint it\./);
+  assert.match(p.text(), /Next\n[\s\S]*Paint it\n/);
 });
 
 test("what Jordy wrote themselves in a card's thread is never new", () => {
@@ -127,6 +156,8 @@ test("\"N new\" goes to the first new thing, an answer above a new report too, a
   await p.settle();
   assert.deepEqual(p.ran().filter((a) => a.includes("seen")), [["topic", "--until", "1234.5", "--", "seen", "paint"]]);
   p.view.render(p.cx);
+  p.click("new-here"); // opens the folds that hold something new
+  p.view.render(p.cx);
   globalThis.fake.scrolled = [];
   const words = (n) => (typeof n === "string" ? n : (n?.kids ?? []).map(words).join(" "));
   const find = (n) => (n?.id_ === "rows" ? n : (n?.kids ?? []).map(find).find(Boolean));
@@ -134,7 +165,7 @@ test("\"N new\" goes to the first new thing, an answer above a new report too, a
   p.cx.timer.after = (_ms, f) => { f(p.cx); return { cancel() {} }; }; // it goes there in two steps
   p.click("new-here");
   const to = globalThis.fake.scrolled.at(-1);
-  assert.match(words(rows[to]), /^Your answers, new since you looked$/);
+  assert.match(words(rows[to]), /Your answers · 1/);
   assert.match(words(rows[to + 1]), /Answer 1/);
 });
 
@@ -143,7 +174,9 @@ test("an answer just given stands under the columns, can be changed there, and i
   const p = await tab(given({ new: 1, new_at: at(11) }));
   p.view.topics.open = "paint";
   p.view.topics.was = { name: "paint", since: at(10) };
-  assert.match(p.text(), /Your answers\n[\s\S]*Answer 1[\s\S]*Your answers, new since you looked[\s\S]*Answer 2/);
+  p.click("fold-answers");
+  assert.match(p.text(), /Your answers · 2 · 1 new[\s\S]*Answer 1[\s\S]*Answer 2/);
+  assert.match(p.text(), /Change my answer/);
   p.click("change-a2");
   p.view.inputs.get("change:a2").set_value("The other one");
   p.click("change-send");
@@ -152,7 +185,7 @@ test("an answer just given stands under the columns, can be changed there, and i
   p.view.topics.was = null;
   p.view.topics.data = given({ since: at(12) }); // looked at since
   assert.doesNotMatch(p.text(), /new since you looked/);
-  assert.match(p.text(), /Your answers\n[\s\S]*Answer 1[\s\S]*Answer 2/);
+  assert.match(p.text(), /Your answers · 2\n[\s\S]*Answer 1[\s\S]*Answer 2/);
 });
 
 test("with nothing new on the other topics, the line on top says that it means those", async () => {
@@ -242,4 +275,36 @@ test("the box sends what was typed, keeps it if it wasn't taken, and a note open
   assert.equal(p.view.topics.reading.key, "paint/retro");
   p.view.topics.read("paint", "retro", p.cx);
   assert.equal(p.view.topics.reading, null);
+});
+
+test("how a done topic can be seen: its address is pressed, and nothing else there does anything", async () => {
+  const data = paged(), shipped = data.projects.flatMap((p) => p.topics).find((t) => t.name === "shipped");
+  Object.assign(shipped, { signed: 0, ended: NOW / 1000, came_out: { text: "It stands.", see: "Open https://box.example/shed.html. [or](file:///tmp/x.sh)", at: NOW / 1000 } });
+  const p = await tab(data);
+  p.view.topics.show("shipped", p.cx, "bandroom");
+  const see = p.find("topic-see");
+  see.link("file:///tmp/x.sh", p.cx);
+  see.link("https://elsewhere.example/", p.cx);
+  see.link("https://box.example/shed.html", p.cx);
+  await p.settle();
+  assert.deepEqual(globalThis.fake.ran.filter(([cmd]) => cmd === "open").map(([, a]) => a), [["https://box.example/shed.html"]]);
+});
+
+test("the question of an open card is said once, and a finished step is listed once", async () => {
+  const glance = paged({ paint: page({ came: [{ id: "r1", kind: "step", text: "Sand the wall", at: at(10) }] }) });
+  const t = glance.projects.flatMap((p) => p.topics).find((x) => x.name === "paint");
+  Object.assign(t, { turn: "you", act: "answer it", state: "needs", line: "Which white for the wall?", steps: [{ n: 1, name: "Sand the wall", done: true }], cards: [{ id: "c1", text: "Which white for the wall?" }] });
+  const p = await tab(glance);
+  p.view.topics.open = "paint";
+  assert.equal(p.text().match(/Which white for the wall\?/g).length, 1);
+  p.click("fold-about");
+  assert.equal(p.text().match(/Sand the wall/g).length, 1);
+});
+
+test("a moment is said in words where Herdr's own words for a date look at no options", (t) => {
+  for (const name of ["toLocaleDateString", "toLocaleTimeString", "toLocaleString"]) t.mock.method(Date.prototype, name, () => "12/30/2026, 02:05:00 PM");
+  assert.equal(lib.stampOf(new Date(2026, 11, 30, 14, 5).toISOString()), "Dec 30, 2:05 PM");
+  assert.equal(lib.stampOf(new Date(2026, 0, 2, 0, 30).toISOString()), "Jan 2, 12:30 AM");
+  assert.equal(lib.stampOf(undefined), "");
+  assert.equal(lib.dayWords(new Date(2026, 11, 30, 14, 5).getTime()), "Wed, Dec 30");
 });

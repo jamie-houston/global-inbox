@@ -447,7 +447,7 @@ export default class EmailReview extends View {
         (cx) => this.unsubscribe(u.id, cx)));
     } else if (u) actions.push(this.button(`unsub-${key}`, u.label, on, (cx) => this.openUrl(u.url, cx)));
     actions.push(this.button(`label-${key}`, "Label ▾", on, (cx) => this.pickLabel(key, ids, cx)),
-      this.button(`discuss-${key}`, "Discuss", on, (cx) => this.discuss(key, ids, cx)));
+      this.button(`discuss-${key}`, "Ask", on, (cx) => this.discuss(key, ids, cx)));
     box.child(h_flex().flex_wrap().gap(6).pt(2).children(actions));
     const hint = lib.hint(card);
     if (hint) box.child(div().text_size(11).text_color(t.dim).child(hint));
@@ -469,7 +469,7 @@ export default class EmailReview extends View {
     if (!p.labels) return box.child(div().text_color(t.dim).child("Looking…"));
     const many = card.items.length > 1 ? `Labels all ${card.items.length} emails. ` : "";
     return box.child(div().text_color(t.muted).child(`${many}Your Gmail labels:`))
-      .child(h_flex().id(`labels-${key}`).flex_wrap().gap(6).max_h(180).overflow_y_scrollbar()
+      .child(h_flex().id(`labels-${key}`).flex_wrap().gap(6).max_h(180).overflow_y_scroll()
         .children(p.labels.map((l, n) => this.button(`tag-${n}`, p.on.includes(l) ? `✓ ${l}` : l,
           this.fresh && !p.busy, (cx) => this.setLabel(l, cx)))));
   }
@@ -508,7 +508,7 @@ export default class EmailReview extends View {
     else {
       const hit = lib.matching(a.titles, a.mode, text);
       box.child(div().child(`Last 30 days: ${hit.length} of ${a.titles.length} reviewed from this sender match.`))
-        .child(v_flex().id("preview").max_h(140).overflow_y_scrollbar().text_color(t.muted)
+        .child(v_flex().id("preview").max_h(140).overflow_y_scroll().text_color(t.muted)
           .children(hit.map((title) => div().child(`• ${title}`))))
         .child(div().text_color(t.dim).child(`${a.mode === "sender" ? "Urgent mail and mail" : "Mail"} with a deadline still comes to you.`));
     }

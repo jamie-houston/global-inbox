@@ -18,11 +18,16 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
   it tests the copy the command is in, which has no git: those tests are skipped there, and only those (`needs_old`), also in `gi`'s test
   of an agent's change.
 - The command you type is the installed one. After a change to the runner itself (`tools/one_run.py`), type `./bin/global-inbox test`.
-- Each file runs locked, in a home folder and a copy of the code of its own, with its own `TMPDIR`. Four run side by side; those in
-  `ALONE` (`tools/one_run.py`) run one at a time after them. A new file that fails only beside others goes there.
+- Each file runs locked, in a home folder and a copy of the code of its own, with its own `TMPDIR`. Six run side by side on a Mac with ten cores or more, else four; those in
+  `ALONE` (`tools/one_run.py`) run one at a time after them (`ALONE_SIDE`). A new file that fails only beside others goes there.
+- `global-inbox test --part 2/5` runs one of five parts of them, so that five machines can share a run
+  (`.github/workflows/check.yml`). The split goes by the seconds in `tools/test_seconds.json`; a file that isn't in it counts as a
+  middle one. A part counts for no install, and one with a skipped test fails.
 - A line per file with its seconds and how many of its tests were skipped, the output of each that failed, exit code 1 if any did.
+  A whole run that passed keeps each file's seconds, a line in `~/.local/state/global-inbox/whole-runs.jsonl`.
   Every file runs, every time. A file in which no test ran (empty, none in it, every one skipped) fails.
-- **One whole run at a time on this Mac.** Another one says it waits and starts by itself; an install goes before any that waits.
+- **One whole run at a time on this Mac.** Another one says it waits and starts by itself; an install that has to run the tests goes
+  before any that waits. One that skips them waits for no run, only for another install.
   A killed run lets go. A run inside `gi`'s fence can't see the others and doesn't wait.
 - **A whole run that passed counts for exactly the same files.** `global-inbox test` writes it down under
   `~/.local/state/global-inbox/passed/`, by one hash of every file in the copy it ran, the macOS, the language, the Python and the node. `install mac` with the same
@@ -35,6 +40,27 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
   into the session that started it (else the front desk). A run that dies, a commit made before its turn came and a Mac that slept are
   said too. If the process that was to say it is gone (a restart), the minute's `task-session look` says it (`timer on`). With no front
   desk open, the line waits under `task-session reports`. Notes and output: `~/.local/state/task-session/test-waits/`.
+- **`global-inbox test --tell --join BRANCH=COMMIT…`** is one such run for reviewed branches that wait together. It merges them on top of
+  `main` in a new branch `join-…`, in a worktree beside the others (`<repo>-wt/`); a conflict is named and nothing is kept. COMMIT is the
+  one the review of that branch ended with: a branch that is past it is refused, as the run can publish it. No other
+  branch or folder changes, and `main` stays. The line about the run names the branches and their commits; a pass holds exactly
+  `join-…`, which `git merge --ff-only` can take while `main` hasn't moved.
+- **`global-inbox live BRANCH=COMMIT [--close NAME]…`** is for the front desk, after a review called that commit safe. A process of its own
+  waits until exactly those files have a pass that an install would trust, it is between 7:00 and 22:00 and no install or whole run is at work. Then
+  `main` takes the commit (fast forward only), `install hermes`, `install mac`, push, `hc kill` of each named session, and a `join-…`
+  worktree and branch are removed. Each install has to end with its check's own "ok"; an exit code isn't enough. Before each step it looks again: a quiet Mac
+  (45 minutes at most), before 23:00, `main` still on that commit. It stops at the first that is off, undoes nothing, and tells the desk one line.
+  An install that hangs for 45 minutes is told, not killed. A session at work by then stays open. Only the front desk's session can type it, and it
+  closes neither that one nor one the owner started. It refuses a branch
+  with a `By-hand:` line in a commit message, a `main` that has moved, uncommitted changes, and a push without the private check. One at
+  a time; `live --off` withdraws one that still waits. Ticking the release step and the topic's result stay the desk's.
+- **In the clone that pushes to the public repo, `test --tell` runs on GitHub's Macs** (`tools/github_run.py`): the commit goes up
+  as a branch `check/…`, after the private check has read each commit; `check.yml` runs the five parts; the branch is deleted.
+  A pass of all five counts for exactly those files, as a run here does. It runs here instead, and says why, when: `.github/`,
+  `tools/test_seconds.json`, `bin/global-inbox` or a file it loads (`AS_ON_MAIN` in `tools/github_run.py`) differ from
+  `main`; another run has GitHub's Macs; GitHub or the push fails; a part fails or gets no machine; no answer in 20 minutes.
+  A line for each goes to `~/.local/state/global-inbox/github-runs.jsonl`. A pass there says nothing about this Mac's macOS or the
+  owner's own values; the try on a copy and the fences still run here, at the install. Off: `git config globalinbox.githubchecks false`.
 - A file is given 10 minutes.
 - `install mac` runs `tests/` this way. `install hermes` runs `tests/hermes/`, the shapes, the seams and the homes. The ranking scripts in
   `tests/hermes/fixtures/rank/` are started by `tests/hermes/test_rank.py`. One set runs only by hand: `skills/project/bin/test_launch.py`.
@@ -72,7 +98,7 @@ It needs the word list in `~/.local/share/global-inbox/` and refuses without one
 - Off: `git config --unset core.hooksPath`. Past it once: `--no-verify`.
 - It doesn't see: a private thing that is no word on the list and fits no pattern, a word split over lines or written in code (base64, `%20` before it), what a
   picture shows (it asks for a look), and the names of branches and tags. A rebase or cherry-pick, an author, and a message line that begins with `#` are looked at only at the push.
-- In a clone that pushes to the public repo: `git config globalinbox.public true` lets only `main` out and stops excusing this Mac's own mail address, unless it is GitHub's no-reply one.
+- In a clone that pushes to the public repo: `git config globalinbox.public true` lets only `main` and `check/…` out and stops excusing this Mac's own mail address, unless it is GitHub's no-reply one.
 
 ## The pictures in the docs
 
@@ -84,7 +110,7 @@ screen changed. `how-it-fits.svg` is drawn by hand.
 - What is on them is `tests/pictures_world.mjs`. Only made-up words go in: a picture is read by no check.
 - It needs `magick` (ImageMagick), and says `BIG` for one of 200 KB or more.
 - The prints of those named `overview-*` are in `share/fine.txt`. Look at a new one, then put its print there
-  ([somebody else's Mac](install.md#somebody-elses-mac)). They show no date, and Overview as it is without a server.
+  ([somebody else's Mac](install.md#somebody-elses-mac)). They show Overview as it is without a server. The day on every picture is made up (`tests/pictures_clock.mjs`).
 
 ## The lock
 

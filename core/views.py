@@ -6,26 +6,27 @@ import json
 import re
 import shlex
 
-from core import mixes
+from core import areas, mixes
 from core.record import clean
 
 PLAIN = {"what": "", "project": "", "area": "", "status": "", "step": "", "due": "", "place": "", "minutes": 0, "show": "", "group": "project", "order": ""}
 MORE = {"agent": None, "filters": []}  # of tasks only: the usual agent, and filters by any other field of a task, as a mix has them
 ASKS = ("plan", "question", "try")
-KINDS = {"": (*ASKS, "task"), "asks": ASKS}
-WHATS = ("", "project", "topic", "asks", "plan", "question", "try", "task", "message", "result")
+KINDS = {"": (*ASKS, "task"), "asks": ASKS, "work": ("topic", "session")}
+WHATS = ("", "project", "topic", "asks", "plan", "question", "try", "task", "message", "result", "work")
 STATUS = ("needs", "stopped", "works", "planned", "blocked", "idea", "tasks", "nothing", "done", "signed")
 HAS = {"plan": ("needs",), "question": ("needs",), "try": ("needs",), "task": ("needs", "works", "blocked", "planned", "idea", "done"),
        "topic": ("needs", "stopped", "works", "blocked", "planned", "idea", "done", "signed"), "project": STATUS[:-1]}
 STEPS = ("plan", "build", "review", "release", "check")
 PLACES = ("home", "errands", "phone", "computer", "driving", "online")
-AREAS = ("work", "home", "personal", "family", "financial")
+AREAS = areas.FIVE
 DUE = ("today", "week")
 TASK_FIELDS = ("area", "topic", "priority", "minutes", "deadline", "agent")  # what the task table can also group and sort by
 ACTIVE = "*active"  # a `project`: any whose note is active
 
 # what the list is filled with the first time. From then on they are like any other
-START = (("Waiting on me", {"status": "needs"}), ("Due today", {"due": "today"}), ("Plans to approve", {"status": "needs", "step": "plan"}))
+START = (("Waiting on me", {"status": "needs"}), ("Due today", {"due": "today"}), ("Plans to approve", {"status": "needs", "step": "plan"}),
+         ("Ready to start", {"what": "topic", "status": "planned"}), ("Needs a plan", {"what": "topic", "status": "idea"}), ("In Progress", {"what": "topic", "status": "works", "show": "last"}))
 # a starting one that was taken out (Done shows the same). Still as it started, it isn't shown, and stays in the file: an older
 # version shows it again. One the person changed is theirs
 RETIRED = (("What everything did", {"what": "topic", "show": "last", "group": "none", "order": "new"}),)
@@ -33,6 +34,8 @@ RETIRED = (("What everything did", {"what": "topic", "show": "last", "group": "n
 
 def may(what, status="", step=""):
     """What each field may be in a view of this kind, as `allowed` in view.js; the first is what it is when nobody said."""
+    if what == "work":  # topics and sessions together: picked by project and area only
+        return {"status": [""], "step": [""], "due": [""], "place": [""], "show": [""], "group": ["work"], "order": [""]}
     kinds = KINDS.get(what, (what,))
     states = [s for s in STATUS if any(s in HAS.get(k, ()) for k in kinds)]
     tasks = "task" in kinds and not step
@@ -41,13 +44,13 @@ def may(what, status="", step=""):
     return {"status": ["", *states], "step": ["", *STEPS] if {"topic", "plan"} & set(kinds) else [""],
             "due": ["", *DUE] if dated and status not in ("blocked", "idea") else [""], "place": ["", *PLACES] if tasks else [""],
             "show": ["", "last"] if {"topic", "project"} & set(kinds) or set(ASKS) & set(kinds) and "task" not in kinds else [""],
-            "group": ["status", "none"] if what == "project" else ["project", *(["status"] if len(states) > 1 else []), *(["date"] if dated else []), "none", *(TASK_FIELDS if own else ())],
+            "group": ["status", "none"] if what == "project" else ["project", *(["status"] if len(states) > 1 else []), *(["queue"] if what == "topic" else []), *(["date"] if dated else []), "none", *(TASK_FIELDS if own else ())],
             "order": ["", *([] if own else ["new", "old"]), *(["due"] if dated else []), *(("title", "project", "state", *TASK_FIELDS) if own else ())]}
 
 
 def only_a_table_has(view):
     """What of it only the Mac's table of tasks can do, in words, or "": the phone would show more than was asked, or in another order."""
-    by = {"group": ("project", "status", "date", "none"), "order": ("", "new", "old", "due")}
+    by = {"group": ("project", "status", "queue", "date", "none"), "order": ("", "new", "old", "due")}
     return ", ".join([k for k in MORE if view[k]] + [f"{k}={view[k]}" for k, can in by.items() if view[k] not in can])
 
 
@@ -64,9 +67,9 @@ def name_of(words):
     return name
 
 
-def changed(view, words):
+def changed(view, words, known=AREAS):
     """The view with these fields changed: ["status=needs", "due="]. ValueError says what is wrong and which there are. What means nothing
-    any more after the change is dropped, so nothing out of sight narrows a list."""
+    any more after the change is dropped, so nothing out of sight narrows a list. `known`: the areas there are."""
     said = {}
     for word in words:
         key, is_, value = word.partition("=")
@@ -76,8 +79,8 @@ def changed(view, words):
     new = {**view, **{k: v or {**PLAIN, **MORE}[k] for k, v in said.items()}}
     if new["what"] not in WHATS:
         raise ValueError(f"“what” is one of: {one_of(WHATS)}")
-    if said.get("area") and new["area"] not in AREAS:
-        raise ValueError(f"“area” is one of: {', '.join(AREAS)}")
+    if said.get("area") and new["area"] not in known:
+        raise ValueError(f"“area” is one of: {', '.join(known)}")
     new["project"] = new["project"].removeprefix("project:")
     for first in ("status", "step"):  # the others go by these two
         settle(new, said, first)

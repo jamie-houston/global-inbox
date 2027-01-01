@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code's SessionStart hook: write down who this session is.
+"""Claude Code's SessionStart hook, which Devin runs too: write down who this session is. A Devin session is never written down as guarded.
 
 The one writer of a session's project and role. `launch` sets GI_PROJECT and GI_ROLE; a session the user typed `claude` into has
 neither, and gets the project whose folder it started in, decided once, marked `from: folder`. The record
@@ -10,15 +10,26 @@ gets GI_TOPIC and GI_STEP, the topic and step `launch --topic` gave it, which `t
 `guard: true` if the guard on private notes was on from its start (the settings that have the guard call this with `--guard`), and `private: true`
 with `private_since` if `launch --private` started it, which it is told here, or once it turned private. Neither: from before the guard. Always exits 0:
 a failure leaves the session unlabelled, never unstarted."""
+import contextlib
 import fcntl
+import io
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 
 STATE = os.environ.get("TASK_SESSION_STATE") or os.path.expanduser("~/.local/state/task-session")
 HOME_BIN = os.path.expanduser("~/.local/bin")
+
+
+CLAUDE_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def of_devin(sid):
+    """Devin runs this hook too, as it runs those in Claude's settings. It says which project it is in, and its ids are words."""
+    return "DEVIN_PROJECT_DIR" in os.environ and not CLAUDE_ID.fullmatch(sid)
 
 
 TOLD = ("You may open private/ in this session: it was started with --private. "
@@ -113,6 +124,18 @@ def decisions(sid):
 
 def main():
     event = json.load(sys.stdin)
+    if not of_devin(str(event.get("session_id") or "")):
+        return start(event)
+    printed = io.StringIO()  # Devin takes a hook's words only in this form
+    try:
+        with contextlib.redirect_stdout(printed):
+            start(event)
+    finally:  # what it was to be told reaches it even if something after that failed
+        if printed.getvalue():
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": printed.getvalue().strip()}}))
+
+
+def start(event):
     sid, cwd = event.get("session_id"), event.get("cwd") or os.getcwd()
     if not sid:
         return
@@ -121,7 +144,7 @@ def main():
     if os.environ.get("GI_PRIVATE"):
         print(TOLD)
         opens = {"private": True, "private_since": started}
-    elif "--guard" in sys.argv and os.access(f"{HOME_BIN}/private-guard", os.X_OK) and not inside_private(cwd):
+    elif "--guard" in sys.argv and not of_devin(sid) and os.access(f"{HOME_BIN}/private-guard", os.X_OK) and not inside_private(cwd):
         opens = {"guard": True}
     else:
         opens = {}

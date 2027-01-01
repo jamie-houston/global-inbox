@@ -23,7 +23,7 @@ rules and prompts for Hermes, the code about money and the house, and their note
 
 With tasks and mail there are two things more: **Due** and **All other tasks**, from Todoist, and the word **Mail**.
 
-A topic that is done has **Not right** in place of Put it back on the list: say what isn't, and it goes to the front desk.
+A topic that is done has **Send feedback** in place of Put it back on the list: say what isn't, and it goes to the front desk.
 
 ## All tasks
 
@@ -80,7 +80,7 @@ The one Claude session you talk to. The others report to it, and it hands out th
 
 1. Go to its tab, or type the front desk's command in a terminal: its name is `desk` in your `at-home.json` ([settings](install.md#settings)).
 2. Say what you want, in your own words.
-3. What comes out stands in Overview, under **Finished**. Something wrong there? Press **Not right? Say what**.
+3. What comes out stands in Overview, under **Finished**. Something wrong there, or a question? Type it under it and press **Send feedback**.
 
 An answer for a session that is closed goes to the front desk.
 

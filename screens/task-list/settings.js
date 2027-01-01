@@ -1,0 +1,125 @@
+// The Settings screen, behind the gear (at the foot of the buttons at the left, or beside Refresh): the buttons at the left, the views, how
+// Overview looks and the front desk talks, what this computer has on, and what is new. It takes the place of what is under the words on top.
+// Whether it is open is `shaping.box === "edit"` (list-shaping.js), which also draws the first two parts. What this computer has and the
+// release notes are `task-session this-computer`'s, read when the screen opens and at Refresh.
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { theme } from "herdr";
+import * as lib from "./lib.js";
+
+const NOTES = 8; // release notes at a time: a draw has a limit
+
+export const open = (view) => view.views.shaping.box === "edit";
+
+export function show(view, cx) {
+  view.endSearch(cx, false);
+  view.views.shaping.shut(cx);
+  view.views.shaping.open("edit");
+  view.notice = null;
+  view.notes = NOTES;
+  view.settingsScroll.scroll_to_item(0);
+  read(view, cx);
+  cx.notify();
+}
+
+/** Done, or the gear again: names typed over are kept, and the screen closes when they are. */
+export function done(view, cx) { view.views.shaping.rename(cx, true); }
+
+/** The gear. */
+export function press(view, cx) { return open(view) ? done(view, cx) : show(view, cx); }
+
+export function read(view, cx) {
+  cx.spawn(async (cx) => {
+    try {
+      const r = await view.session(["this-computer"]);
+      view.computer = r.code === 0 ? JSON.parse(r.stdout) : { failed: true };
+    } catch { view.computer = { failed: true }; }
+    cx.notify();
+  });
+}
+
+/** Another way for the front desk to talk, from its next start. */
+function talk(view, name, cx) {
+  if (view.busy.has("tone")) return;
+  view.busy.set("tone", name);
+  view.toneSaid = null;
+  cx.notify();
+  cx.spawn(async (cx) => {
+    const r = await view.session(["personality", name]).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+    view.toneSaid = r.code === 0 ? r.stdout.trim() : lib.plain((r.stderr || r.stdout || "").trim() || "That didn't work.");
+    view.busy.delete("tone");
+    read(view, cx);
+    cx.notify();
+  });
+}
+
+export function draw(view, root) {
+  const t = theme(), { shaping } = view.views;
+  const bar = h_flex().id("settings-bar").w_full().flex_wrap().gap(6).items_center().px(10).py(4);
+  root.child(bar.child(div().flex_1().min_w(0).font_semibold().child("Settings")).child(view.button("edit-done", "Done", (cx) => done(view, cx), true, t)));
+  shaping.foot(root, false); // what the last change did, with its Undo: in sight however far down the screen is
+  if (view.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(view.notice));
+  const page = v_flex().id("settings").flex_1().min_h(0).w_full().overflow_y_scrollbar().track_scroll(view.settingsScroll).gap(14).px(10).py(6).pb(16);
+  const head = (box, words) => box.child(div().text_size(12).font_semibold().child(words));
+  for (const part of shaping.sections(head, t)) page.child(part);
+  page.child(look(view, head, t)).child(computer(view, head, t)).child(news(view, head, t));
+  return root.child(page);
+}
+
+/** The switches, and the front desk's way to talk. */
+function look(view, head, t) {
+  const box = v_flex().id("look").w_full().gap(6);
+  head(box, "Look");
+  const line = (words) => h_flex().w_full().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child(words));
+  const one = (id, words, on, set) => view.button(id, words, set, on, t);
+  const cards = (on) => (cx) => { view.asCards = on; view.save(); cx.notify(); };
+  box.child(line("Show as").child(one("cards-off", "Lines", !view.asCards, cards(false))).child(one("cards-on", "Cards", !!view.asCards, cards(true))));
+  for (const [id, words, is, set] of [["sessions", "All live sessions", view.listSessions, "showSessions"], ["pick", "Pick a project once", view.pickOne, "showPick"], ["rail", "Buttons at the left", view.rail, "showRail"]]) {
+    box.child(line(words).child(one(`${id}-off`, "Off", !is, (cx) => view[set](false, cx))).child(one(`${id}-on`, "On", !!is, (cx) => view[set](true, cx))));
+  }
+  tones(view, box, t);
+  return box;
+}
+
+function tones(view, box, t) {
+  const got = view.computer?.tones, dim = (words) => div().w_full().text_size(12).text_color(t.dim).child(words);
+  box.child(div().pt(4).text_size(12).text_color(t.dim).child("The front desk talks"));
+  if (!got) return box.child(dim(view.computer?.failed ? "Can't read the ways to talk." : "Reading…"));
+  if (got.soul) box.child(dim("Your own soul.md counts, so none of these is on."));
+  else if (got.own) box.child(dim("Your own text in personality.md is on. Picking one here keeps it beside that file."));
+  for (const tone of got.ready) {
+    const name = tone.name[0].toUpperCase() + tone.name.slice(1);
+    const row = h_flex().w_full().gap(8).items_start();
+    const pick = got.soul ? div().text_size(12).child(name) : view.button(`tone-${tone.name}`, view.busy.get("tone") === tone.name ? "Saving…" : name, (cx) => talk(view, tone.name, cx), tone.on, t);
+    row.child(div().w(64).flex_none().child(pick));
+    box.child(row.child(v_flex().flex_1().min_w(0).text_size(11.5).text_color(t.dim).children(tone.sounds.map((words) => div().w_full().child(words)))));
+  }
+  if (view.toneSaid) box.child(div().w_full().text_size(12).child(view.toneSaid));
+}
+
+/** Read only: nothing is changed here. */
+function computer(view, head, t) {
+  const box = v_flex().id("this-computer").w_full().gap(4), got = view.computer;
+  head(box, "This computer");
+  const say = (words) => box.child(div().w_full().text_size(12).text_color(t.muted).child(words));
+  if (!got) say("Reading…");
+  else if (got.failed) say("Can't read it. `task-session this-computer` in a terminal says why.");
+  else {
+    say(got.version ? `Version ${got.version}` : "Not an installed version");
+    say(got.server ? "With a server" : "No server: everything is on this Mac");
+    say(got.sources.length ? `Sources: ${got.sources.map((s) => lib.clip(s, 40)).join(", ")}` : "No sources");
+  }
+  return box;
+}
+
+function news(view, head, t) {
+  const box = v_flex().id("whats-new").w_full().gap(8), all = view.computer?.news;
+  head(box, "What's new");
+  const dim = (words) => div().w_full().text_size(12).text_color(t.dim).child(words);
+  if (!all?.length) return box.child(dim(!view.computer ? "Reading…" : "No notes to show."));
+  for (const note of all.slice(0, view.notes ?? NOTES)) {
+    box.child(v_flex().w_full().gap(2).child(div().w_full().text_size(12).child(note.title)).children(note.lines.map((words) => dim(words))));
+  }
+  if (all.length > (view.notes ?? NOTES)) box.child(h_flex().child(view.button("notes-more", "Show older", (cx) => { view.notes = (view.notes ?? NOTES) + NOTES; cx.notify(); }, false, t)));
+  return box;
+}

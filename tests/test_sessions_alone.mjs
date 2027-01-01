@@ -39,13 +39,23 @@ function home(t, settings = {}) {
   mkdirSync(bin, { recursive: true });
   for (const name of ["task-session", "gi", "session-start-hook", "private-guard"]) if (existsSync(`${copy}/bin/${name}`)) symlinkSync(`${copy}/bin/${name}`, `${bin}/${name}`);
   for (const [name, file] of [["hc", "made_up_herdr.py"], ["herdr-app", "made_up_herdr.py"], ["claude", "made_up_claude.py"]]) { copyFileSync(`${here}tests/${file}`, `${bin}/${name}`); chmodSync(`${bin}/${name}`, 0o755); }
+  if (settings.session_agent === "devin") {
+    // the process has to be called `devin`, so a shell of that name runs the made-up one. macOS runs a copy only once it is signed again
+    mkdirSync(`${dir}/shell`);
+    copyFileSync("/bin/bash", `${dir}/shell/devin`); chmodSync(`${dir}/shell/devin`, 0o755);
+    if (process.platform === "darwin") execFileSync("/usr/bin/codesign", ["-s", "-", "-f", `${dir}/shell/devin`], { stdio: "ignore" });
+    // as Devin does with a window, it runs a second `devin`, which holds the session's lock
+    put(".local/bin/devin", `#!${dir}/shell/devin\n"${dir}/shell/devin" -c '/usr/bin/env python3 -B "$HOME/made_up_devin.py" "$@"; exit $?' devin "$@"\nexit $?\n`); chmodSync(`${bin}/devin`, 0o755);
+    copyFileSync(`${here}tests/made_up_devin.py`, `${dir}/made_up_devin.py`);
+  }
   for (const name of ["ssh", "curl", "open"]) { put(`.local/bin/${name}`, `#!/bin/sh\necho "${name} $*" >> "${dir}/calls"\nexit 1\n`); chmodSync(`${bin}/${name}`, 0o755); }
   const env = { HOME: dir, PATH: `${bin}:/usr/bin:/bin`, TMPDIR: process.env.TMPDIR, PYTHONDONTWRITEBYTECODE: "1", GLOBAL_INBOX_LOCKED: "1" };
   const run = (cmd, args, input) => new Promise((done) => {
     const p = execFile(cmd === "/bin/sh" ? cmd : `${bin}/${cmd.split("/").pop()}`, args, { env, cwd: dir }, (e, stdout, stderr) => done({ code: e ? e.code || 1 : 0, stdout, stderr }));
     p.stdin.end(input ?? "");
   });
-  const log = () => (existsSync(`${dir}/claude.log`) ? readFileSync(`${dir}/claude.log`, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+  const lines = () => (existsSync(`${dir}/${settings.session_agent || "claude"}.log`) ? readFileSync(`${dir}/${settings.session_agent || "claude"}.log`, "utf8").split("\n") : [""]);
+  const log = () => lines().slice(0, -1).map((l) => JSON.parse(l));  // what stands after the last line's end is still being written
   const until = async (what, find, seconds = 60) => {
     for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(100)) { const got = find(); if (got) return got; }
     const out = existsSync(`${dir}/herdr/t1.out`) ? readFileSync(`${dir}/herdr/t1.out`, "utf8") : "";
@@ -54,7 +64,9 @@ function home(t, settings = {}) {
   const close = async (terminal) => { await run("hc", ["send", terminal, "/exit"]); await until(`${terminal} closed`, () => existsSync(`${dir}/herdr/${terminal}.over`)); };
   t.after(async () => {
     for (const n of [1, 2, 3, 4]) if (existsSync(`${dir}/herdr/t${n}.json`) && !existsSync(`${dir}/herdr/t${n}.over`)) await close(`t${n}`);
+    const half = lines().at(-1);
     rmSync(dir, { recursive: true, force: true });
+    assert.equal(half, "", "a line of the log was never finished");
   });
   return { dir, put, run, log, until, close, calls: () => (existsSync(`${dir}/calls`) ? readFileSync(`${dir}/calls`, "utf8") : ""), ran: (word) => log().find((l) => l.ran?.[1] === word) };
 }
@@ -81,7 +93,7 @@ async function started(h, p, build = false) {
     await stdout(h, "topic", "step", "paint", "plan", "done");
     await p.again();
   }
-  await p.press(`fold-state:${build ? "planned" : "idea"}:gate`);
+  await p.press(`fold-state:planned:gate`);
   await p.press("topic-paint");
   await p.press("topic-more");
   assert.ok(!p.ids().includes("topic-room"), "nothing is looked at by itself on this Mac");
@@ -155,10 +167,27 @@ test("a closed session gets the answer when it is reopened, and Discuss reopens 
   assert.equal((await stdout(h, "answers", "gate")).trim(), "No open card.");
 });
 
+test("feedback on a finished result reopens the session that made it, and is never a yes", { timeout: 240000 }, async (t) => {
+  const h = home(t), p = await overview(h);
+  await started(h, p, true);
+  await p.again();
+  await p.press(p.ids().find((i) => i.startsWith("a-c-Blue")));
+  await h.until("the report", () => h.ran("report"));
+  await h.close("t1");
+  const sid = h.log()[0].sid;
+  const came = JSON.parse(await stdout(h, "messages")).finished[0];
+  assert.deepEqual(came.buttons.show.map((b) => b.box ?? b.label), ["What isn't right? Or a question", "Send feedback", "Reopen session"]);
+  assert.match(await stdout(h, "not-right", came.id, "The gate squeaks"), /Sent to its session/);
+  const told = await h.until("the words", () => h.log().find((l) => /squeaks/.test(l.heard ?? "")));
+  assert.match(told.heard, /sent feedback on a finished result: The gate squeaks/);
+  assert.equal(h.log().filter((l) => l.began).at(-1).sid, sid, "the same session, not another one");
+  assert.equal(h.calls(), "", "something was called outside this Mac");
+});
+
 test("a plan's yes goes to the session that filed it, and its chunks are the topic's steps", { timeout: 240000 }, async (t) => {
   const h = home(t), p = await overview(h);
   await started(h, p);
-  h.put("areas/work/gate/Gate plan.md", "## Chunk 1: Sand it\n\nBy hand.\n\n## Chunk 2: Paint it\n");
+  h.put("areas/work/gate/Gate plan.md", "## Chunk 1: Sand it\n\nBy hand.\n\n## Chunk 2: Paint it\n\n## Parts\n\n### One\n\nx\n");
   const sid = h.log()[0].sid, env = `CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=${sid}`;
   const plan = await h.run("/bin/sh", ["-c", `${env} task-session ask gate "How to paint it" --plan --summary "Sand, then paint" --file "Gate plan" --topic paint`]);
   assert.equal(plan.code, 0, plan.stderr);
@@ -174,7 +203,7 @@ test("a project in a folder with others can be asked about, and nothing there is
   const seen = JSON.parse(await stdout(h, "projects-at-a-glance", "--json"));
   assert.deepEqual(seen.projects.map((x) => [x.project, x.cards.length]), [["shed", 1]]);
   assert.match(await stdout(h, "answers", "shed"), /Move it\?/);
-  for (const args of [["review"], ["main"], ["handover"], ["release"], ["not-right", "x", "y"]]) assert.match((await h.run("task-session", args)).stderr, /there is no front desk on this Mac/);
+  for (const args of [["review"], ["main"], ["handover"], ["release"]]) assert.match((await h.run("task-session", args)).stderr, /there is no front desk on this Mac/);
   assert.match((await h.run("task-session", ["topic", "--project", "shed", "--", "room", "Roof: a look"])).stderr, /isn't there on this Mac/);
   const p = await overview(h);
   assert.doesNotMatch(p.text(), DESK);
@@ -206,4 +235,28 @@ test("the guard: none without the setting, the notes' own folder with it, and ev
   assert.equal(await ask(other), "");
   h.put(".config/gi/settings.json", "{not json");
   assert.match(await ask(other), /can't be read/);
+});
+
+test("with session_agent devin the same round works: start, card, answer, report, close and reopen", { timeout: 240000 }, async (t) => {
+  const settings = { session_agent: "devin" }, h = home(t, settings), p = await overview(h, settings);
+  const asked = await started(h, p, true);
+  assert.equal(asked.code, 0, asked.err);
+  assert.match(asked.out, /^asked as gate:/);
+  const began = h.log().find((l) => l.began);
+  assert.deepEqual([began.sid, began.topic, began.claude], ["made-up-1", "paint", []]);
+  assert.ok(!began.began.some((a) => a.startsWith("--")), "none of Claude's options");
+  await p.again();
+  const topic = () => stdout(h, "projects-at-a-glance", "--json").then((x) => JSON.parse(x).projects.find((y) => y.project === "gate").topics[0]);
+  assert.deepEqual([(await topic()).sessions.length, (await topic()).sessions[0].button], [1, "Go to session"]);
+  await p.press(p.ids().find((i) => i.startsWith("a-c-Blue")));
+  const report = await h.until("the report", () => h.ran("report"));
+  assert.equal(report.code, 0, report.err);
+  await p.again();
+  assert.match(p.text(), /The gate is painted\./);
+  await h.close("t1");
+  assert.match(await stdout(h, "resume", "made-up-1"), /^reopened the session/);
+  const again = await h.until("the reopened session", () => h.log().filter((l) => l.began)[1]);
+  assert.deepEqual([again.sid, again.began], ["made-up-1", ["--resume", "made-up-1"]]);
+  await h.close("t2");
+  assert.equal(h.calls(), "", "something was called outside this Mac");
 });

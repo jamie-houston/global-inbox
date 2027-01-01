@@ -22,7 +22,7 @@ class Buttons(test_say.Talk):
 
     def start(self, topic="search"):
         self.later(1)
-        ts.topic_start(topic)
+        ts.topic_start(topic, here=True)  # the button that opens a tab; Start itself goes to the front desk
         argv = self.opened[-1]
         return argv[1], self.option(argv, "--topic"), self.option(argv, "--step"), argv
 
@@ -190,7 +190,7 @@ class Change(Buttons):
         self.addCleanup(setattr, ts, "all_cards", ts.all_cards)
         every = ts.all_cards
         ts.all_cards = lambda: {**every(), card["id"]: {**card, "ask": "plan"}}
-        with self.assertRaisesRegex(ts.Stop, "Discuss"):
+        with self.assertRaisesRegex(ts.Stop, "ask about it instead"):
             ts.topic_change(mid, "No, wait")
 
 

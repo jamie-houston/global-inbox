@@ -23,6 +23,7 @@ CROSSES = {
     "adapters/fences.py": ["import practice_lock"],
     "bin/gi": ["/tools"],  # where the lock is
     "bin/items": ["/tools", "import private_rules"],  # which session counts as private is said in one place; that file is on the list as well
+    "core/computer.py": ["/docs/whats-new.md"],  # the release notes, which Settings shows: words that go to the server with `gi`; without them it shows none
 }
 
 
@@ -86,7 +87,9 @@ class Line(unittest.TestCase):
         self.assertEqual(panel_crossing(ROOT, listed), [])
         without = [n for n in listed if n not in ("core/plan.js", "screens/task-list/mail-lib.js")]  # and it would see one that isn't there
         self.assertEqual(panel_crossing(ROOT, without), [*(["screens/task-list/lib-plan.js: a link to ../../core/plan.js"] if os.path.islink(f"{ROOT}/screens/task-list/lib-plan.js") else []),
-                                                         "screens/task-list/mail.js: ./mail-lib.js"])  # An installed copy has the file itself
+                                                         "screens/task-list/mail.js: ./mail-lib.js",
+                                                         *(f"screens/view-details/{n}: a link to {to}" for n, to in (("lib-plan.js", "../../core/plan.js"), ("mail-lib.js", "../task-list/mail-lib.js"))
+                                                           if os.path.islink(f"{ROOT}/screens/view-details/{n}"))])  # the whole run's copy has the files themselves
 
     def test_what_goes_along_imports_only_what_goes_along(self):
         """All the Python on the list, the sessions' part too. `at_home` is what only the owner's Mac has, and may be missing."""

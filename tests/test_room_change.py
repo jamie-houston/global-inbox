@@ -203,6 +203,13 @@ class NotSmall(Change):
         self.refused("its tests still fail after 2 tries", {"does": 'open("broken", "w").write("x")'})
         self.assertEqual(len(self.changes()), 3)
 
+    def test_tests_that_run_over_are_not_called_tries_that_failed(self):
+        self.set(test="sleep 30")
+        with mock.patch.object(ts.room_change.test, "__defaults__", ((), 0.02)):
+            self.refused("its tests didn't finish in time", {"does": 'open("new", "w").write("x\\n")'})
+        self.assertNotIn("tries", self.reports()[-1]["result"])
+        self.assertEqual(len(self.changes()), 1)  # nothing failed, so there is nothing to hand back
+
     def test_a_link_and_a_file_that_is_no_text(self):
         self.refused("isn't text (out)", {"does": 'os.symlink("/etc", "out")'})
 
@@ -268,7 +275,7 @@ class Answers(Change):
         new = self.question()
         self.assertEqual((new["card"]["change"]["commit"], new["choices"]), (moved, ["Approve", "No"]))
         self.assertIn(moved[:10], new["text"])
-        with self.assertRaisesRegex(ts.Gone, "already replaced"):  # A screen that still shows the old one
+        with self.assertRaisesRegex(ts.Gone, "the card changed since it was shown"):  # A screen that still shows the old one
             ts.answer(old["key"], "Approve")
         self.assertEqual(self.at("desk")["steps"], [])
         self.says_yes()

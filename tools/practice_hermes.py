@@ -174,9 +174,23 @@ class _Users:
         return _Messages()
 
 
+class _Events:
+    """The made-up calendar, `calendar.json`: a list as Google gives it. It can only be read: another call fails."""
+    def list(self, **how):
+        def go():
+            try:
+                return {"items": json.load(open(ROOT + "/calendar.json"))}
+            except OSError:
+                return {"items": []}
+        return _Call(go)
+
+
 class _Service:
     def users(self):
         return _Users()
+
+    def events(self):
+        return _Events()
 
 
 def build_service(name, version):

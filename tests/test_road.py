@@ -324,6 +324,13 @@ class Rows(unittest.TestCase):
         self.setUp()
         self.assertNotIn("card", self.gone({**self.SAID, "key": "t:SECRET"})[0])  # on a task: no card is meant
 
+    def test_what_is_said_on_a_task_says_which(self):
+        for more, there in (({"kind": "discuss"}, "t:t1"), ({"kind": "reply"}, "t:t1"), ({"kind": "answer"}, None), ({"kind": "discuss", "private": True}, None),
+                            ({"kind": "discuss", "key": "t:a name of it"}, None), ({"kind": "discuss", "key": "paint:SECRET"}, None)):
+            with self.subTest(more):
+                self.setUp()
+                self.assertEqual(self.gone({**self.SAID, "key": "t:t1", **more})[0].get("key"), there)
+
     def test_a_private_message(self):
         self.assertEqual(self.gone(self.CARD, {**self.SAID, "private": True})[1], {"ev": "said", "bare": True, "id": 1, "at": 6.5, "kind": "report", "private": True})
         self.assertEqual(self.fits, ["card", "said"])

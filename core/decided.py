@@ -115,7 +115,8 @@ def page(text):
             while n < len(lines) and lines[n][:1] in " \t" and not starts(lines[n]):
                 words.append(lines[n].strip())
                 n += 1
-            items.append(parts(" ".join(words)))
+            said = " ".join(words)
+            items.append({**parts(said), **({"line": " ".join(said.split())} if item.re is ITEM else {})})  # `line`: all of it, to change it by
         else:
             words = [bare]
             while n < len(lines) and not starts(lines[n]):
@@ -259,11 +260,13 @@ def says_now(words, part):
     return part in without_was(words) or 0 <= words.find(part) < words.find(WAS)
 
 
-def replaced(text, part, line):
-    """(the file with this line in the place of the one item that has `part`, the old one's words). Raises `NotOne`."""
-    part = " ".join(part.split()).lower()
+def replaced(text, part, line, whole=False):
+    """(the file with this line in the place of the one item that has `part`, the old one's words). Raises `NotOne`.
+    `whole`: `part` is the whole line as it was on a screen, to the letter."""
+    part = " ".join(part.split())
+    part = part if whole else part.lower()
     lines = text.split("\n")
-    found = [r for r in rows(text) if part and says_now(r[3], part) and not lines[r[0]].lstrip().startswith("|")]
+    found = [r for r in rows(text) if part and (" ".join(r[3].split()) == part if whole else says_now(r[3], part)) and not lines[r[0]].lstrip().startswith("|")]
     if len(found) != 1:
         raise NotOne([(first + 1, words) for first, _, _, words in found])
     first, last, _, words = found[0]

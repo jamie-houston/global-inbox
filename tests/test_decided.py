@@ -9,7 +9,7 @@ import time
 import unittest
 import unittest.mock
 
-from paths import own, THEIRS, ROOT
+from paths import PARTS, own, THEIRS, ROOT
 import practice_lock
 
 practice_lock.require()
@@ -79,7 +79,7 @@ class Decided(Scene):
         self.cmd("ask", "t12", "On a task without a project?", by=WORKER)
         self.cmd("ask", "paint", own("Typed by Jordy?"))
         self.put(self.path, FILE)
-        self.put(f"{self.folder}/07-x.md", "The plan\n\n## Choices\n\n### What colour is the fence?\n- Red (recommended)\n- Blue\n")
+        self.put(f"{self.folder}/07-x.md", "The plan\n" + PARTS + "\n## Choices\n\n### What colour is the fence?\n- Red (recommended)\n- Blue\n")
         out = self.cmd("ask", "paint", "Plan 7", "--plan", "--summary", "One", "--file", "07-x", by=WORKER)
         self.assertIn("filed as", out)
         self.assertIn("The fence is green.", out)
@@ -103,8 +103,10 @@ class Decided(Scene):
         self.assertEqual(got["total"], 3)  # what is open isn't decided
         intro, colours, prices, _ = (s["items"] for s in got["subjects"])
         self.assertEqual(intro, [{"text": "Dates are 2026 unless said."}])
-        self.assertEqual(colours, [{"words": "The fence is green.", "src": "Jordy, 12-20, card `paint:fence`.", "was": ""},
-                                   {"words": "The guitar lesson is 40 minutes. Sam, 12-21, the sheet. Only for new people.", "src": "", "was": "30"}])
+        self.assertEqual(colours, [{"words": "The fence is green.", "src": "Jordy, 12-20, card `paint:fence`.", "was": "",
+                                    "line": "The fence is green. Jordy, 12-20, card `paint:fence`."},
+                                   {"words": "The guitar lesson is 40 minutes. Sam, 12-21, the sheet. Only for new people.", "src": "", "was": "30",
+                                    "line": "The guitar lesson is 40 minutes. Sam, 12-21, the sheet. Only for new people. (was: 30)"}])
         self.assertEqual(prices, [{"head": ["What", "Now"], "rows": [["Shed door", "$50"]]}])
 
     def test_the_page_reads_smaller_headings_wrapped_lines_links_and_tables_as_they_are_written(self):
@@ -112,7 +114,7 @@ class Decided(Scene):
                             "```\n## not a heading\n```\n\n| Who | Note |\n|:--|--:|\n| [[a|Sam]] | yes \\| no |\n"))
         got = self.page()
         self.assertEqual([s["name"] for s in got["subjects"]], ["", "A"])
-        self.assertEqual(got["subjects"][0]["items"], [{"words": "On top.", "src": "", "was": ""}])
+        self.assertEqual(got["subjects"][0]["items"], [{"words": "On top.", "src": "", "was": "", "line": "On top."}])
         self.assertEqual(got["subjects"][1]["items"], [
             {"smaller": "Under A"}, {"words": "1. Numbered.", "src": own("Jordy, 12-01, chat."), "was": "x (old)"}, {"text": "Plain words\nin two lines."},
             {"text": "```\n## not a heading\n```"}, {"head": ["Who", "Note"], "rows": [["[[a|Sam]]", "yes \\| no"]]}])

@@ -8,10 +8,14 @@ import "./lib-view.js"; // what fits a view: `viewRules` (core/view.js)
 export const WORDS = [["topics", "Projects"], ["messages", "Messages"], ["mail", "Mail"]];
 /** The word on top for a kept or saved one. "needs" (Needs you) and "tasks" are both Projects now: everything on All projects, and its
  *  table of tasks. A page kept from before still says "needs" and "tasks". */
-export const wordOf = (w) => (w === "needs" ? "topics" : WORDS.some(([k]) => k === w) ? w : "topics");
+export const wordOf = (w, sessions = false) => (w === "needs" ? "topics" : words(sessions).some(([k]) => k === w) ? w : "topics");
+/** The words on top. "Sessions", after Projects, only with its switch on, on the Settings screen. */
+export const SESSIONS_WORD = ["sessions", "Sessions"];
+export const words = (sessions) => (sessions ? [WORDS[0], SESSIONS_WORD, ...WORDS.slice(1)] : WORDS);
 
 /** One line under the words: what the picked one shows. */
 export const ABOUT = {
+  sessions: "Every session that is open: those that need you first, then the desk's, then those at work, then the rest.",
   tasks: "Every open task, yours and the agents', backlog included.",
   topics: "Projects by where they stand. All projects has what needs you now, and every task. A view shows a part of it: press it again for everything. Filter makes one.",
   messages: "What was said between you, your sessions and the agents in the last 30 days.",
@@ -111,14 +115,14 @@ export function todays(data) {
 
 /** Cards the user discussed that wait for a session's reply: shown under the ones that need the user and not counted. `task-session` says which. */
 export const waitingForReply = (data, whose = ALL) => (data.cards?.items ?? []).filter((i) => i.waits_for_reply)
-  .map((i) => ({ ...cardLine(data, i), dot: "yellow", needs: false, what: "awaiting a reply" })).filter((l) => visible(l, whose));
+  .map((i) => ({ ...cardLine(data, i), dot: "yellow", needs: false, what: "with its session" })).filter((l) => visible(l, whose));
 
 /** One line from today's card. A family request says who asked. */
 function cardLine(data, i, today = localToday()) { // `today`: from who has many, as asking the clock is slow in Herdr
   if (i.request) return { id: `c:${i.id}`, dot: "red", mark: "person", who: i.request, title: i.title, ...place(data, i.project ?? i.under), what: `From ${i.request}`, when: "", deadline: "", needs: true, kind: "request", at: "" };
   const asks = i.kind === "question" || i.kind === "plan" || i.kind === "unanswered" || i.kind === "waits";
   return {
-    id: `c:${i.id}`, dot: "red", mark: asks ? "agent" : "job", who: asks ? "session" : "Todoist", title: (asks ? i.short ?? i.text : i.title) || i.title, asks, size: i.size?.words ?? "", replied: !!i.replied,
+    id: `c:${i.id}`, dot: "red", mark: asks ? "agent" : "job", who: asks ? "session" : LIST, title: (asks ? i.short ?? i.text : i.title) || i.title, asks, size: i.size?.words ?? "", replied: !!i.replied,
     ...place(data, i.project ?? i.under), what: KIND_CARD[i.kind] ?? i.kind, when: i.due ? `due ${i.due.slice(5)}` : "", deadline: lessDue(i.deadline, today), overdue: isLate(i, today), needs: true, kind: i.kind, at: i.at ?? i.due ?? i.deadline ?? "",
   };
 }
@@ -143,6 +147,13 @@ export function oneDraw(draw) {
   try { return draw(); } finally { drawn = null; }
 }
 
+/** What `make` returns, worked out once in a draw for each `key`; outside a draw, each time. */
+export function perDraw(key, make) {
+  if (!drawn) return make();
+  if (!drawn.has(key)) drawn.set(key, make());
+  return drawn.get(key);
+}
+
 function needLines(data, now) {
   const seen = new Set(), today = localToday();
   return [...(data.questions ?? []).map((q) => askLine(data, q, now)), ...todays(data).map((i) => cardLine(data, i, today)), ...(data.stopped ?? []).map((s) => stoppedLine(data, s))]
@@ -151,24 +162,44 @@ function needLines(data, now) {
 
 // --- a session stopped at a question in its own window: Herdr's live list says which, nothing is recorded ---
 
+const terminalName = (t) => clip(String(t.name || t.title || t.labels?.role || "without a name").replace(/^[^\p{L}\p{N}]+/u, ""), 60);
 /** Of `terminals()`, the live ones that are blocked, a worker's too. */
 export const stoppedSessions = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && t.status === "blocked").map((t) => ({
-  address: t.address, name: clip(String(t.name || t.title || t.labels?.role || "without a name").replace(/^[^\p{L}\p{N}]+/u, ""), 60),
+  address: t.address, name: terminalName(t), turn: t.turn ?? null, msg: t.report?.msg ?? "",
   label: t.labels?.project && t.labels.project !== "none" ? t.labels.project : "" }));
+
+/** Of `terminals()`, the AI's sessions that sit idle or stopped on an error: each is asked once a turn whether its chat holds a question. */
+export const restingSessions = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && ["idle", "done", "error"].includes(t.status) && t.turn).map((t) => ({
+  address: t.address, name: terminalName(t), turn: t.turn, msg: t.status === "error" ? "error" : "rests", rests: true,
+  label: t.labels?.project && t.labels.project !== "none" ? t.labels.project : "" }));
+/** Is there a card for it now? `away`: the marks of questions that were put away or replied to. `front`: the terminals in sight. */
+export const showsChat = (s, away, front) => ["chat", "error"].includes(s.prompt?.kind) && !front.includes(s.address) && !(s.prompt.asked ?? []).some((m) => away.includes(m));
+
+const LIVE_STATE = { working: "works", blocked: "waits", error: "waits" }; // Herdr's status, read as `task-session` reads it; else idle
+/** Of `terminals()`, the live ones with an agent in them, for the list of all sessions. */
+export const liveAgents = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && (t.agent || t.status)).map((t) => ({ address: t.address,
+  state: LIVE_STATE[t.status] ?? "idle", name: t.agent && !t.agent.startsWith("claude") ? terminalName(t) : "a session with no name yet" })); // the record names Claude's, and may cover one
 
 /** The tasks a live session is labelled with. */
 export const labelledTasks = (terminals) => (terminals ?? []).filter((t) => t.state === "live" && t.labels?.todoist).map((t) => t.labels.todoist);
 
-const stoppedTitle = (s) => `Session “${s.name}” waits for you`;
-const stoppedLine = (data, s) => ({ id: `w:${s.address}`, dot: "red", mark: "agent", who: "session", title: stoppedTitle(s), ...place(data, s.label), on: s.label,
+// `s.prompt`: what \`task-session prompt\` read off its window (core/prompts.py), in memory only
+const stoppedTitle = (s) => s.prompt?.title || `Session “${s.name}” waits for you`;
+/** May it be opened by itself? A permission, or one not read yet, never: the owner opens it. */
+export const opensItself = (data, id) => !id.startsWith("w:") || ["choice", "chat", "error"].includes((data.stopped ?? []).find((s) => s.address === id.slice(2))?.prompt?.kind);
+const stoppedLine = (data, s) => ({ id: `w:${s.address}`, dot: s.prompt?.kind === "permission" ? "orange" : "red", mark: "agent", who: "session", title: s.prompt?.kind === "permission" ? `${s.name}: ${stoppedTitle(s)}` : stoppedTitle(s), ...place(data, s.label), on: s.label,
   what: "session", when: "", needs: true, kind: "stopped", at: "" });
 
 function stoppedCard(data, pick) {
   const s = (data.stopped ?? []).find((x) => x.address === pick.slice(2));
   if (!s) return null;
-  return { pick, tool: "window", number: null, task: null, key: null, address: s.address, sender: { name: "session", round: false }, kind: "stopped", project: place(data, s.label).project,
-    when: "", title: stoppedTitle(s), text: "It stopped at a question in its own window. Answer it there.", answers: [], words: null, report: "", proof: null, bullets: [], due: "",
-    standard: [{ id: "go", label: "Go to session", action: "window" }], stop: false, closeTask: false, before: [] };
+  const p = s.prompt, asks = p && p.kind !== "unread", permission = asks && p.kind === "permission";
+  const own = asks ? rowsOf(p.buttons) : { answers: [], words: null };
+  return { pick, tool: "window", number: null, task: null, key: null, address: s.address, is: asks ? p.is : null, permission, sender: { name: asks ? s.name : "session", round: false },
+    kind: permission ? "" : p?.kind === "chat" ? "Written in its chat" : p?.kind === "error" ? "An error" : asks ? "A choice" : "stopped", project: place(data, s.label).project,
+    when: "", title: stoppedTitle(s), text: permission ? "" : p?.text || (asks ? "" : "It stopped at a question in its own window. Answer it there."),
+    code: permission ? p.text : "", hint: permission ? "“Yes, and don’t ask again” is only in its own window." : "", answers: own.answers, words: own.words, report: "", proof: null, bullets: [], due: "",
+    standard: [{ id: "go", label: "Go to session", action: "window" }], stop: false, closeTask: false, before: [], marks: p?.asked ?? [] };
 }
 
 /** The numbers: one on Needs you (both lists), the others only counted; snoozed cards apart; `failed` names the lists that didn't load. */
@@ -180,7 +211,7 @@ export const counts = (data, whose = ALL) => {
   };
 };
 
-const LIST_NAMES = { questions: "the agents' questions", queue: "the agents' tasks", cards: "today's cards", board: "Todoist's tasks" };
+const LIST_NAMES = { questions: "the agents' questions", queue: "the agents' tasks", cards: "today's cards", get board() { return LIST === "Todoist" ? "Todoist's tasks" : "your tasks"; } };
 
 // --- Needs you as one list. Everything that needs the user by project, then what waits, finished, answered today and put off. ---
 
@@ -295,7 +326,7 @@ export function oneList(data, { whose = ALL, by = byProject, open = new Map(), p
     .flatMap(([name, list]) => section(`fin:${name}`, name, list.map((d) => ({ row: { id: d.m.id }, report: d.m })), open, pick).map(report))];
   const today = localToday(new Date(now));
   const off = (data.cards?.snoozed ?? []).filter((x) => shows(x.project ?? x.under)).sort((a, b) => a.until - b.until)
-    .map((x) => { const d = new Date(x.until); return { off: { id: x.id, title: x.title, until: `until ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}` } }; });
+    .map((x) => ({ off: { id: x.id, title: x.title, until: `until ${monthDay(new Date(x.until))}` } }));
 
   const below = [
     ...reports,
@@ -386,7 +417,7 @@ export function search(data, q, { plan = () => null, open = new Map(), kind = ""
     ["Your answers", [...(topics?.answers ?? [])].reverse().filter((a) => has(a, q, () => [a.text, a.about, a.title, projectName(a.project)], turn))
       .map((a) => row(`a:${a.id}`, "grey", a.about ? `${clip(oneLine(a.about), 120)} → ${a.text}` : a.text, () => [a.title || projectName(a.project), a.at && ago(a.at, now)]))],
     ["Topics", (topics?.projects ?? []).flatMap((p) => p.topics.filter((t) => has(t, q, () => [t.title, t.name, t.about, t.line, ...t.steps.map((s) => s.name), ...(t.page?.talk ?? []).flatMap((x) => [x.text, x.reply]), ...(t.came ?? []).map((m) => m.text), ...(t.said ?? []).map((m) => m.text)], turn))
-      .map((t) => row(`p:${t.name}`, STAND_DOT[t.state], t.title, () => [p.project ?? NONE, topics.stands[t.state]])))],
+      .map((t) => row(`p:${t.name}`, STAND_DOT[globalThis.viewRules.listed(t)], t.title, () => [p.project ?? NONE, topics.stands[globalThis.viewRules.listed(t)]])))],
     ["Tasks", tasks],
     ["Questions", found(false)],
     ["Plans", found(true)],
@@ -438,8 +469,8 @@ export function columnOf(node) {
 // (Settings, Look; docs/screens.md).
 export const DETAILS = "view-details"; // that tab's mod
 export const JOBS = "jobs:"; // in the place of a topic's id: the page of the jobs
-export const OPEN = "needs-me.open"; // shared: what was pressed, for Details to take: {pick} or {topic, key}, and {order, from, at}
-export const THERE = "needs-me.details"; // shared: what Details has open: {pick, topic, key, order, from}. Only Details writes it
+export const OPEN = "needs-me.open"; // shared: what was pressed, for Details to take: {pick} or {topic, key}, and {order, from, at}, with `unfold`: the fold that must stand open
+export const THERE = "needs-me.details"; // shared: what Details has open: {pick, topic, key, order, from, kept}. Only Details writes it
 export const TYPED = "needs-me.typed"; // shared: {n, words, plans}: what is half typed and marked, one for Overview and Details. `n` goes up at each change
 export const inMain = (options) => options?.details === "main";
 /** The one rule for where a thing opens. `what`: {card: its name} (a link), {pick: its line} or {topic, key} (no topic: the project), with `overview` if it has
@@ -466,6 +497,14 @@ export function alone(text) {
     return !!v && typeof v === "object" && !Array.isArray(v) && !["server", "dashboard", "page", "hub", "store"].some((k) => k in v);
   } catch (e) { return false; }
 }
+/** Has this Mac, without a server, a task list of its own? The rule is `wanted` in adapters/own_tasks.py; whether the setting is right, `task-session board` says. */
+export const ownTasks = (text) => alone(text) && (JSON.parse(text).tasks ?? null) !== null;
+let LIST = "Todoist";
+/** What the task list is called on screen. Set with each look at the settings. */
+export const nameList = (own) => { LIST = own ? "Your tasks" : "Todoist"; };
+export const listAway = () => (LIST === "Todoist" ? "Todoist can't be reached" : "Your task list can't be read");
+/** Is the page for this Mac's own browsers asked for? As `local_page` in core/settings.py. */
+export const localPage = (text) => alone(text) && JSON.parse(text).local_page === true;
 export const noSetting = (name) => `no \`${name}\` in ~/${SETTINGS} (or it doesn't read)`;
 export function linkName(raw) {
   const at = String(raw ?? "").indexOf("#");
@@ -492,7 +531,7 @@ export function hiding(data, word, whose, query, talk) {
 /** What to say when a list didn't load. null when all did. Says which, what shows instead, and why. */
 export function failedWords(data) {
   const f = Object.entries(data.failed ?? {}).filter(([k]) => !(k === "board" && data.board));
-  const old = data.failed?.board && data.board ? `Todoist can't be reached (${clip(plain(data.failed.board, false).split("\n")[0], 90)}): the task list is the last one read, ${ageWords(data.boardAge ?? 0)} old, and nothing is written until it is read again.` : null;
+  const old = data.failed?.board && data.board ? `${listAway()} (${clip(plain(data.failed.board, false).split("\n")[0], 90)}): the task list is the last one read, ${ageWords(data.boardAge ?? 0)} old, and nothing is written until it is read again.` : null;
   if (!f.length) return old;
   const shown = Object.keys(LIST_NAMES).filter((k) => data[k] && !data.failed[k]).map((k) => LIST_NAMES[k]);
   return (old ? `${old} ` : "") + `Couldn't read ${f.map(([k]) => LIST_NAMES[k] ?? k).join(" or ")} (${f.map(([, why]) => clip(plain(why, false).split("\n")[0], 90)).join("; ")}). ${shown.length ? `Showing ${shown.join(" and ")} only, so the number is short.` : "Nothing to show."}`;
@@ -557,10 +596,18 @@ export function worker(status, now = Date.now(), mix = null, queue = []) {
   return { ...strip, text: `A split with Hermes was repaired ${when === "now" ? "just now" : `${when} ago`} · ${strip.text}` }; // in front: the end is cut off first
 }
 
+/** When a thing was asked, on its opened card: date and time. "" if it has none. */
+export function stampOf(iso) {
+  const d = new Date(iso);
+  return d.getTime() > 0 ? `${monthDay(d)}, ${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "AM" : "PM"}` : "";
+}
+/** The month in three letters and the day. Herdr's toLocaleDateString looks at no options and gives only numbers. */
+const monthDay = (d) => `${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[d.getMonth()]} ${d.getDate()}`;
+
 /** The time alone today, else with the day in front. */
 function clockOf(iso, now) {
   const then = new Date(iso), time = then.toTimeString().slice(0, 5);
-  return then.toDateString() === new Date(now).toDateString() ? time : `${then.toLocaleString("en-US", { month: "short", day: "numeric" })}, ${time}`;
+  return then.toDateString() === new Date(now).toDateString() ? time : `${monthDay(then)}, ${time}`;
 }
 
 function working(status, now, mix, queue) {
@@ -625,7 +672,7 @@ export function card(data, pick, thread, now = Date.now()) {
     pick, tool: "gi", number: q?.number ?? null, task: t?.id ?? q?.task ?? null, closes: `gi:${t?.id ?? q?.task}`, ref: t?.attrs?.ref ?? null,
     sender: q ? { name: q.from?.name ?? "", round: round(q.from) } : { name: t.agent ?? "", round: false },
     title: q?.title ?? t.title, text: q?.text ?? "", kind: q ? kindWords(q.kind) : stateWords(t),
-    project: q?.project ?? t?.attrs?.project ?? "", when: q ? ago(q.asked, now) : "",
+    project: q?.project ?? t?.attrs?.project ?? "", when: q ? ago(q.asked, now) : "", stamp: stampOf(q?.asked),
     report: t?.report ?? "", proof: null, bullets: [], due: "",
     ...rowsOf(q?.buttons),
     stop: t?.state === "doing", closeTask: !!t && !q && t.state !== "doing",
@@ -644,11 +691,11 @@ export const BRING_BACK = "Bring it back"; // on a line of what was put off: a c
 /** The three rows of a card, from its `buttons`: {answers, words, standard}. */
 export function rowsOf(buttons) {
   const all = [...(buttons?.show ?? []), ...(buttons?.more ?? [])], at = all.findIndex((b) => "box" in b), beside = at < 0 ? null : all[at + 1];
-  const out = { answers: [], words: beside && { placeholder: all[at].box, id: beside.id, label: beside.label, strong: !!beside.main }, standard: [] };
+  const out = { answers: [], words: beside && { placeholder: all[at].box, id: beside.id, label: beside.label, strong: !!beside.main, ...(beside.next && { next: beside.next }) }, standard: [] };
   for (const b of all) {
     if (b === beside || "box" in b) continue;
     const action = ACTIONS[b.id] ?? b.id;
-    out[PLACES[b.id] ?? "answers"].push({ id: b.id === "answer" ? `c-${b.label}` : action, label: b.label, action, value: b.value, strong: !!b.main, ...(b.ask && { ask: b.ask }) });
+    out[PLACES[b.id] ?? "answers"].push({ id: b.id === "answer" ? `c-${b.label}` : action, label: b.label, action, value: b.value, strong: !!b.main, ...(b.ask && { ask: b.ask }), ...(b.next && { next: b.next }) });
   }
   return out;
 }
@@ -661,7 +708,7 @@ const taskOf = (buttons) => {
 };
 
 /** What was said on a card: `said`, the last words and the reply, which stand open; `waits`: what is said while there is none; `before`: the rest, folded. */
-function saidOn(thread, now) {
+export function saidOn(thread, now) {
   const { before, now: last } = globalThis.viewRules.spoken(thread ?? []), row = (m, n) => ({ id: `h${n}`, who: m.who ?? "", kind: "", text: m.text, when: m.at ? ago(new Date(m.at * 1000).toISOString(), now) : "" });
   const again = last.length && "none" in last[last.length - 1] ? last[last.length - 1].text : null;
   return { said: last.map((m, n) => ({ ...row(m, before.length + n), who: m.who === "claude" ? "Reply" : "You" })), waits: globalThis.viewRules.awaits(thread ?? []), again, before: before.map(row) };
@@ -675,8 +722,8 @@ function todayCard(data, pick, now) {
   const task = !!i.task && (i.kind === "task" || i.kind === "step");
   const c = {
     pick, tool: "task-session", item: i, number: null, task: i.task ?? null, key: i.key ?? null,
-    sender: { name: ["question", "plan", "unanswered"].includes(i.kind) ? "session" : i.kind === "waits" ? "topic" : "Todoist", round: false }, message: i.message ?? null,
-    title: i.title, text: i.text ?? "", kind: KIND_CARD[i.kind] ?? i.kind, project: place(data, i.project ?? i.under).project, when: i.due ? `due ${i.due}` : "",
+    sender: { name: ["question", "plan", "unanswered"].includes(i.kind) ? "session" : i.kind === "waits" ? "topic" : LIST, round: false }, message: i.message ?? null,
+    title: i.title, text: i.text ?? "", kind: KIND_CARD[i.kind] ?? i.kind, project: place(data, i.project ?? i.under).project, when: i.due ? `due ${i.due}` : "", stamp: stampOf(i.at),
     report: "", proof: null, bullets: i.summary ?? [], due: i.due ?? "", deadline: i.deadline ?? "", plan: i.file ?? "", looked: globalThis.viewRules.lookedAt(i),
     ...(task ? { answers: [], words: null, standard: [], rows: taskOf(i.buttons) } : rowsOf(i.buttons)),
     record: i.kind === "plan" && i.file ? i.record ?? null : null, // a plan's text is read by this (card-plan.js)
@@ -736,17 +783,21 @@ export function command(action, c, words) {
       default: return null;
     }
   }
+  if (c.tool === "window") { // `is`: the very prompt on the screen. The words in one piece with their name, as they may begin with a dash
+    if (!c.is || !w) return null;
+    return action === "answer" ? ["prompt", c.address, "--is", c.is, "--pick", w] : action === "discuss" ? ["prompt", c.address, "--is", c.is, `--text=${w}`] : null;
+  }
   const key = c.key, task = c.task, id = c.item?.id ?? `t:${task}`;
+  const shown = key && (c.item?.version ?? c.record ?? key); // the very card on the screen: a yes, a Send or feedback never goes to a newer one under the same key
   switch (action) {
     case "unblock": return c.item?.topic ? ["topic", "--", "unblock", c.item.topic] : null;
     case "snooze": return w ? ["snooze", id, w] : null; // `words` is the chosen time: hour, day, week or month
-    case "approve": return key ? ["answer", key, "Approved"] : null;
+    case "approve": return key ? ["answer", shown, "Approved"] : null;
     case "took": return c.item?.took ? ["took", c.item.took] : null;
     // the card goes to the phone as any plan's: a plan that names people too, by its owner's own choice
     case "plan-card": return c.item?.note && c.item.under ? planCard(c.item.under, c.title, c.item.note, c.item.topic) : null;
-    case "answer": return key && w ? ["answer", key, w] : null;
-    case "change": return key && w ? ["answer", key, `Change: ${w}`] : null;
-    case "discuss": return key ? ["talk", key, w] : task ? ["talk-task", task, w] : null; // words or none
+    case "answer": return key && w ? ["answer", shown, w] : null;
+    case "discuss": return !w ? null : key ? ["talk", shown, w] : task ? ["talk-task", task, w] : null; // never empty
     case "pics": return key ? ["person", "pictures", key] : null;
     case "see": return key ? ["room-see", key] : null;
     case "go": return c.session ? ["resume", c.session.id] : task ? ["continue", task] : c.item?.asked_by ? ["resume", c.item.asked_by] : null;
@@ -802,7 +853,6 @@ export function sessionButton(spaces, id) {
 
 // --- a plan by its parts ---------------------------------------------------------------------------------
 
-export const SEND_FIRST = "You typed something: send it, or clear it first";
 const sigOf = (text) => { let h = 5381; for (let i = 0; i < text.length; i++) h = (Math.imul(h, 33) ^ text.charCodeAt(i)) >>> 0; return `${text.length}.${h}`; };
 
 /** `task-session plan --json`'s {plan, before} by its parts, each {name, body, key, sig, asBefore}; null: it isn't written in parts. */
@@ -824,25 +874,28 @@ export function planForm({ plan, before }) {
 /** A part's mark. An OK was for the words as they were: a changed part loses it. A Change or an Ask stays, with what was typed. */
 export const markOf = (state, part) => { const m = state?.parts[part.key]; return m && (m.sig === part.sig || m.mark !== "OK") ? m.mark : undefined; };
 export const chosenOf = (state, [question, options]) => Math.max(0, options.indexOf(state?.picks[question]));
-export const planReply = (form, state, words) => globalThis.planRules.planReply(form, (i) => markOf(state, form.parts[i]), words,
-  (i) => (form.choices[i][1].includes(state?.picks[form.choices[i][0]]) ? chosenOf(state, form.choices[i]) : undefined)); // nothing: not picked
+export const planReply = (form, state, words, whole) => globalThis.planRules.planReply(form, (i) => { const m = markOf(state, form.parts[i]); return m && m !== "OK" ? words(i) : ""; }, // "Change" and "Ask": marks of before
+  (i) => (form.choices[i][1].includes(state?.picks[form.choices[i][0]]) ? chosenOf(state, form.choices[i]) : undefined), whole); // nothing: not picked
 
 
 // The addresses in a card's words, to be pressed where they stand. The phone page's rule (core/page.js): data from a session, so https only,
-// no name before an @, and what shows is where it goes. The Mac also opens a file of its own that only shows something: never a program,
+// no name before an @, and what shows is where it goes. The Mac also opens plain http on itself, a session's dev server, and a file of its own that only shows something: never a program,
 // nothing from Downloads, nothing private. The dot or bracket after one is the sentence's, not the address's.
-const ADDRESS = /((?:https:\/\/|file:\/\/\/)[^\s<>"`|“”«»]+)/i;
+const ADDRESS = /((?:https?:\/\/|file:\/\/\/)[^\s<>"`|“”«»]+)/i;
 const SHOWN_ONLY = /\.(html?|pdf|png|jpe?g|gif|webp|md|txt)$/i;
 
 /** A card's text as lines to draw (core/plan.js). */
 export const cardLines = (text) => globalThis.planRules.cardLines(text);
+
+const LOCAL_HOST = /^(?:(?:[^.]+\.)*localhost|127\.0\.0\.1|\[::1\])$/;
 
 /** The address as it may be opened and shown, or null. */
 export function openable(found) {
   let url = null, path = "";
   try { url = new URL(found); path = decodeURIComponent(url.pathname); } catch { return null; }
   if (url.username || url.password) return null;
-  if (url.protocol === "https:") return url.href === `${found}/` ? found : url.href;
+  // plain http only for this Mac: a dev server
+  if (url.protocol === "https:" || url.protocol === "http:" && LOCAL_HOST.test(url.hostname)) return url.href === `${found}/` ? found : url.href;
   if (url.protocol !== "file:" || url.host || url.search || !SHOWN_ONLY.test(path)) return null;
   if (/\/\/|[\x00-\x1f\x7f]/.test(path)) return null; // written to look like another path
   return /[^/]\/private\/|\/downloads\//i.test(path) ? null : url.href; // a private folder under any other; /private/tmp is macOS's own
@@ -871,6 +924,10 @@ const linked = (words) => words.split(ADDRESS).map((bit, i) => {
   const found = trimmed(bit), to = openable(found);
   return to ? `<${to}>${literal(bit.slice(found.length))}` : literal(bit);
 }).join("");
+
+/** A message's line in pieces (`viewRules.namesIn`) as Markdown in which only the names can be pressed, at `NAMED_AT` + the piece's place. */
+export const NAMED_AT = "https://name.invalid/";
+export const namedLine = (pieces) => pieces.map(([words, to], i) => (to ? `[${literal(words)}](${NAMED_AT}${i})` : literal(words))).join("").replace(/^ +/, (s) => "\u00a0".repeat(s.length));
 
 /** One line of a card as Markdown that shows **bold**, `code` and the addresses that can be pressed, and everything else as it was typed. */
 export function marked(line) {
@@ -909,7 +966,8 @@ export function planText(words) {
     const found = trimmed(all);
     return openable(found) ? `<${found}>${all.slice(found.length)}` : all;
   });
-  return { text, open: new Set(addresses(text.replace(/\]\(\s*\S*|\]:\s*\S*/g, " "))) };
+  let open; // asked for on a press only: a long page has hundreds of texts, and a draw has a time limit
+  return { text, get open() { return (open ??= new Set(addresses(text.replace(/\]\(\s*\S*|\]:\s*\S*/g, " ")))); } };
 }
 
 // --- the user's real tasks. `data.board` is `task-session board`, the command the Tasks panel reads. ---------------
@@ -1068,7 +1126,7 @@ export function taskGroups(data, view = PLAIN, today = localToday()) {
   const out = [...groups.values()].sort((a, b) => a.order - b.order);
   const onBoard = new Set(boardTasks(data.board).map((t) => t.id));
   const loose = view.filters.some(([k, v]) => k !== "agent" || v !== ANY) ? [] : (data.queue ?? []).filter((t) => !onBoard.has(t.attrs?.ref)).map((t) => queueLine(data, t));
-  if (loose.length) out.push({ name: "Agents' tasks not in Todoist", order: 100000, rows: loose });
+  if (loose.length) out.push({ name: LIST === "Todoist" ? "Agents' tasks not in Todoist" : "Agents' tasks", order: 100000, rows: loose });
   const named = out.map(({ name, rows }) => ({ name, rows }));
   hit.set(key, named);
   return named;
@@ -1173,7 +1231,7 @@ export function boardCard(data, pick, today = localToday(), now = Date.now()) {
   const answers = tick && open && tick !== "waiting" ? [{ id: "done", label: "Done", action: "done" }] : []; // its words say when to press it
   const until = (data.cards?.snoozed ?? []).find((x) => x.id === `t:${t.id}`)?.until, end = until && new Date(until);
   return {
-    pick, tool: "task-session", board: true, number: null, task: t.id, closes: t.id, tick: TICK_WORDS[tick] ?? "", key: null, item: null, sender: { name: "Todoist", round: false },
+    pick, tool: "task-session", board: true, done: !open, number: null, task: t.id, closes: t.id, tick: TICK_WORDS[tick] ?? "", key: null, item: null, sender: { name: LIST, round: false },
     title: t.title, text: clip(text, 600), kind: stateName(t.state), project: attributes(data.board).find((a) => a.key === "project")?.values.find((o) => o.value === t.project)?.label ?? t.project ?? "",
     when: [t.due && `due ${t.due}`, t.deadline && `deadline ${t.deadline}`, end && `put off until ${localToday(end)} ${end.toTimeString().slice(0, 5)}`].filter(Boolean).join(" · "), report: "", proof: null, bullets: [], due: "", plan: "", answers,
     words: null, standard: [], rows: taskOf(open && !tick ? t.buttons : null), stop: false, closeTask: false, ...saidOnTask(data, t.id, now), attrs, taskCard: open && !tick,
@@ -1201,21 +1259,25 @@ const oneLine = (text) => clip(String(text ?? "").slice(0, 400).replace(/\*\*/g,
 export function messagesOf(data, talk = TALK, whose = ALL) {
   const shown = new Map(); // project -> is it in this "whose"
   const inWhose = (p) => { if (!shown.has(p)) shown.set(p, visible(place(data, p), whose)); return shown.get(p); };
-  return ofTalk(data, talk).filter((m) => (!talk.who || m.from.name === talk.who || m.to.name === talk.who) && inWhose(m.project));
+  const justAsked = (m) => !!globalThis.viewRules.boxUnder(m); // what you asked in the box shows until you opened it, whatever Filter has
+  return ofTalk(data, talk).filter((m) => (!talk.who || m.from.name === talk.who || m.to.name === talk.who) && (inWhose(m.project) || justAsked(m)));
 }
-export const messageLine = (data, m, now = Date.now()) => ({ id: m.id, mark: m.from.kind, who: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`,
-  title: oneLine(m.began ? `${clip(m.began, 80)} — ${m.newest}` : m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended",
-  ...(m.fresh && { fresh: true }) });
+export function messageLine(data, m, now = Date.now()) {
+  const under = globalThis.viewRules.boxUnder(m); // then the reply stands under the line, not in it
+  return { id: m.id, mark: m.from.kind, who: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`,
+    title: oneLine(m.began ? (under ? m.began : `${clip(m.began, 80)} — ${m.newest}`) : m.about ? `${clip(m.text, 200)} — ${m.about}` : m.text), ...place(data, m.project), what: saidWords(m), when: ago(m.at, now), needs: m.state === "ended",
+    ...(m.fresh && { fresh: true }), ...(under && { under, talk: m.talk, said: m.text }) };
+}
 
 /** Where a message that was written on a plan, a topic or a project opens: {name, key, pick}, the topic (null: the project's page), its project and the plan's card
  *  while that is open. null: it has a page of its own, as one has whose topic is gone, or that its project doesn't show any more. */
 export function askedOn(data, glance, id) {
   const m = id?.startsWith("m:s:") ? everySaid(data).find((x) => x.id === id) : null, at = m && globalThis.viewRules.askedAt(m);
   if (!at) return null;
-  const t = at.topic && topicOf(glance, at.topic), p = at.project && (glance?.projects ?? []).find((p) => p.project === at.project);
+  const t = at.topic && topicOf(glance, at.topic), p = at.project !== null && (glance?.projects ?? []).find((p) => (p.project ?? "") === at.project); // "": on no project
   if (t) return { name: t.name, ...(at.talk && { talk: at.talk }), key: t.project ?? "", pick: at.card ? `c:q:${at.card}` : null, title: m.text };
   const row = p?.quick?.find((x) => x.id === m.message);
-  return row ? { name: null, talk: row.talk ?? row.id, key: p.project, pick: null, title: m.text } : null;
+  return row ? { name: null, talk: row.talk ?? row.id, key: p.project ?? "", pick: null, title: m.text } : null;
 }
 
 /** {rest, quiet}: the lines that show, and the user's answers that nothing came back to, which fold into one line. */
@@ -1266,12 +1328,12 @@ function messageCard(data, pick, now) {
   if (!m) return null;
   const report = m.kind === "report" && (m.result || m.left);
   const inQueue = m.tool === "gi" && (data.queue ?? []).some((t) => t.id === m.task);
-  const rows = rowsOf(m.buttons);
+  const rows = rowsOf(m.buttons), asks = m.kind === "report" && m.tool === "task-session" && m.asks;
   return {
-    pick, tool: m.tool, number: null, task: m.task ?? null, key: m.key ?? null, ref: null, item: null, message: m.message, session: m.session ?? null,
+    pick, tool: m.tool, number: null, task: m.task ?? null, key: m.key ?? null, ref: null, item: null, message: m.message, ...(asks && { asked: onThing("result", m.message) }), session: m.session ?? null,
     chat: m.from.kind === "person" || report || m.about || m.text !== oneLine(m.text) ? { mine: m.from.kind === "person", who: m.from.kind === "person" ? "You" : nameOf(data, m.from), text: m.text, when: ago(m.at, now) } : null,
     sender: { name: `${nameOf(data, m.from)} → ${nameOf(data, m.to)}`, round: round(m.from) }, title: (report && m.result) || m.about || oneLine(m.text), text: report || m.about || m.text !== oneLine(m.text) ? m.text : "",
-    kind: m.kind, project: place(data, m.project).project, when: ago(m.at, now), report: "", proof: null, due: "", plan: "",
+    kind: m.kind, project: place(data, m.project).project, when: ago(m.at, now), stamp: stampOf(m.at), report: "", proof: null, due: "", plan: "",
     bullets: [report && m.left && `Left: ${m.left}`, m.says, m.session && `Session${m.session.title ? ` “${clip(m.session.title, 80)}”` : ""}: ${m.session.alive ? "still open" : "ended"}`].filter(Boolean),
     came: m.came ? { text: m.came.text, when: ago(m.came.at, now) } : null, ...rows,
     standard: [...rows.standard, ...(inQueue ? [{ id: "task", label: "Show its task", action: "show-task" }] : [])],
@@ -1282,11 +1344,22 @@ function messageCard(data, pick, now) {
 // --- Projects. `data` is `task-session projects-at-a-glance --json`: {projects, loose, stands, tasks_as_of}. It says where
 // every topic stands, puts them in order and says how a session can be gone to; here it is only laid out. ---
 
-const STAND_DOT = { needs: "red", stopped: "red", works: "green", blocked: "yellow", planned: "ring", idea: "ring", done: "ring", signed: "ring" };
+// by a topic's `list`: red only for the user, green only for what runs, yellow for what is with the desk
+const STAND_DOT = { needs: "red", stopped: "yellow", works: "green", blocked: "grey", planned: "ring", idea: "ring", done: "ring", signed: "ring" };
 const NONE = "No project";
 const SESSION_WORDS = { works: "working", waits: "waits for you", idle: "idle", paused: "paused", ended: "ended" };
 const doneOf = (p) => `${p.done} of ${p.topics.length} done`;
 const stepsOf = (t) => (t.steps.length && t.state !== "done" ? `${t.steps.filter((s) => s.done).length} of ${t.steps.length} steps` : "");
+/** A topic's row on its project's page: under its name what it says of its time, else its own line; on the right the day, then its steps. */
+function timedRow(t, state) {
+  const time = globalThis.viewRules.timeWords(t.time, state, Date.now());
+  return { line: state === "done" ? "" : deskWords(t) || time.sub || t.line, side: [time.side, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), ...(time.long && { long: true }) };
+}
+/** Of a topic that is with the desk, what the desk is to do; "" of any other. */
+export const deskWords = (t) => (t.list === "stopped" && t.act ? cap(t.act) : "");
+/** The topics that are the user's or the desk's (`list`) with no card that says so, of the projects shown. */
+export const stalled = (glance, shows) => projectsShown(glance, shows).flatMap((p) => p.topics.filter(globalThis.viewRules.noCard)
+  .map((x) => ({ ...x, line: deskWords(x) || x.line, project: p.project })));
 /** A project's key, "" for the topics without one. */
 const keyOf = (p) => p.project ?? "";
 export const projectsShown = (data, shows = () => true) => (data?.projects ?? []).filter((p) => shows(p.project));
@@ -1450,12 +1523,13 @@ export const topicsOf = (data, lines) => new Set((data.cards?.items ?? []).filte
 export function projectView(data, key, shows = () => true) {
   const p = projectsShown(data, shows).find((x) => keyOf(x) === key);
   if (!p) return null;
-  const open = data.open ?? Object.keys(data.stands), of = (state) => p.topics.filter((t) => t.state === state);
+  const open = data.open ?? Object.keys(data.stands);
+  const of = (group) => p.topics.filter((t) => globalThis.viewRules.listed(t) === group);
   // the rows are made when they are drawn: most groups are folded, and one can have a hundred topics
   const groups = Object.entries(data.stands).map(([state, word]) => ({
     state, name: word, n: of(state).length, open: open.includes(state), tail: stateTail(state, of(state)), waits: state === "blocked" ? () => waitRows(p.topics) : null,
     made: null,
-    get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, line: state === "done" ? "" : t.line, side: [stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), dot: STAND_DOT[state], nr: state === "planned" && p.queue ? n + 1 : 0,
+    get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, ...timedRow(t, t.state), dot: STAND_DOT[state], nr: state === "planned" && p.queue ? n + 1 : 0,
       live: sessionRows(t.sessions, []).live.map((e) => ({ ...e, state: SESSION_WORDS[t.sessions.find((x) => x.id === e.id).state] })) }))); },
   })).filter((g) => g.n);
   return { key: keyOf(p), name: p.project ?? NONE, count: p.topics.length ? doneOf(p) : "", cards: p.cards, sessions: sessionRows(p.sessions, []),
@@ -1469,11 +1543,79 @@ const waitRows = (topics) => waitGroups(topics).map(({ name, rows }) => ({ name,
 /** Sessions as rows: {live, earlier}; each has its words and either a button (`args` for `task-session`) or a note in its place. */
 function sessionRows(sessions, steps) {
   const step = (e) => { const s = e.step === null || e.step === undefined ? null : steps.find((x) => x.n === e.step); return s ? `“${s.name}”` : ""; };
-  const row = (e) => ({ id: e.id, name: e.name, on: e.state === "works" || e.state === "waits",
+  const row = (e) => ({ id: e.id, name: e.name, on: e.state === "works" || e.state === "waits", ...(e.state === "waits" && { asks: true }), ...(e.private && { private: true }),
     words: [SESSION_WORDS[e.state] ?? e.state, step(e) && `on ${step(e)}`, e.role && e.role !== e.name && `(${e.role})`].filter(Boolean).join(" "),
     button: e.button ?? null, args: e.args ?? null, note: e.note ?? "" });
   const live = (e) => ["works", "waits", "idle"].includes(e.state);
   return { live: sessions.filter(live).map(row), earlier: sessions.filter((e) => !live(e)).map(row) };
+}
+
+const SESSION_STATES = { waits: "you", works: "runs", idle: "waits" }; // what an open window does -> whose turn it is, where the record says no more
+/** The heading a session stands under in the list of them all: whose turn it is, in the words of every page; two kinds that only wait have their own. */
+const sessionGroup = (x) => (x.turn !== "waits" ? x.turn : !x.topic ? "own" : x.kept.startsWith("Finished") ? "finished" : "waits");
+const SESSION_GROUPS = [["you"], ["desk"], ["runs"], ["own", "Yours, on no topic"], ["waits"], ["done"], ["finished", "Finished, kept until live"]];
+
+/** Every open session once: {groups: [{is, name, rows}], waits}. Two readings, joined by window: the glance's `running` (the record, its names
+ *  covered) and `live` (`liveAgents`), whose state wins. A row's words and button are those of its project's page. One the record
+ *  hasn't read yet is "a session with no name yet" (another make of agent, which it never has, keeps Herdr's name), gone to by its window. In each group the longest first; where the two differ, since when isn't known. */
+export function sessionList(glance, live) {
+  const on = new Map(); // session id -> its entry on a project's page
+  for (const p of glance?.projects ?? []) {
+    for (const entry of p.sessions ?? []) if (!on.has(entry.id)) on.set(entry.id, { entry, project: p.project ?? "" });
+    for (const t of p.topics) for (const entry of t.sessions) if (!on.get(entry.id)?.topic) on.set(entry.id, { entry, project: p.project ?? "", topic: t.title || t.name, steps: t.steps });
+  }
+  const open = new Map((live ?? []).map((t) => [t.address, t])), used = new Set(), all = new Map();
+  for (const r of glance?.running ?? []) {
+    const here = r.at.map((a) => open.get(a)?.state).filter(Boolean); // it can be open in two windows
+    if (r.at.length && live && !here.length) continue; // its window has closed since the glance was read
+    for (const a of r.at) used.add(a);
+    const states = Object.keys(SESSION_STATES), found = on.get(r.id);
+    const state = states.find((s) => here.includes(s)) ?? (states.includes(r.state) ? r.state : "idle");
+    const row = sessionRows([{ ...(found?.entry ?? r), state, private: r.private }], found?.steps ?? []).live[0];
+    const same = found?.entry.state === state; // else its window did something since: that is newer than why it was still there
+    all.set(r.id, { ...row, state, turn: (same && found.entry.turn) || SESSION_STATES[state], kept: (same && found.entry.kept) || "", ...(found && { onPage: true }), project: found?.project ?? r.project, topic: found?.topic, since: state === r.state && r.since ? r.since * 1000 : null });
+  }
+  for (const t of open.values()) if (!used.has(t.address)) all.set(t.address, { id: t.address, at: t.address, window: true, name: t.name,
+    state: t.state, turn: SESSION_STATES[t.state], kept: "", on: t.state !== "idle", words: SESSION_WORDS[t.state], button: "Go to session", project: "", since: null });
+  const rows = [...all.values()].sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || a.name.localeCompare(b.name));
+  return { groups: SESSION_GROUPS.map(([is, name]) => ({ is, name: name ?? globalThis.viewRules.TURNS[is], rows: rows.filter((x) => sessionGroup(x) === is) })).filter((g) => g.rows.length),
+    waits: rows.filter((x) => x.turn === "you").length };
+}
+
+const leftWords = (left) => (left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(left) ? `Left: ${left}` : "");
+
+export const SESSIONPAGE = "session:"; // a session where a topic's name stands (`Topics.open`): then its id
+
+/** A session's page: who has to act by why it is still there (`why_kept` in core/topics.py), its buttons as its line has them, its topic, what is
+ *  open there and what it last reported. null: it is on no page any more. */
+export function sessionView(glance, id, now = Date.now()) {
+  let found = null;
+  for (const p of glance?.projects ?? []) {
+    for (const t of p.topics) { const e = t.sessions.find((x) => x.id === id); if (e) found ??= { e, p, t }; }
+  }
+  for (const p of glance?.projects ?? []) { const e = p.sessions?.find((x) => x.id === id); if (e) found ??= { e, p, t: null }; }
+  if (!found) return null;
+  const { e, p, t } = found, rules = globalThis.viewRules;
+  const row = sessionRows([e], t?.steps ?? []), line = row.live[0] ?? row.earlier[0];
+  const step = t?.steps.find((s) => s.n === e.step)?.name;
+  const at = glance.running?.find((r) => r.id === id)?.since;
+  const since = !at ? "" : e.turn === "runs" ? ago(new Date(at * 1000).toISOString(), now).replace(/ ago$/, "") : stampOf(new Date(at * 1000).toISOString());
+  const why = e.turn === "runs" && step ? step : e.kept && e.kept[0].toLowerCase() + e.kept.slice(1);
+  const said = t?.page?.came.find((x) => x.id === e.said);
+  return { ...line, key: keyOf(p), project: p.project ?? NONE, top: rules.strip({ turn: e.turn, act: "", line: why }, since),
+    topic: t && { name: t.name, title: t.title, turn: rules.strip(t)?.head ?? "" },
+    next: (t?.steps ?? []).filter((s) => !s.done).map((s) => s.name),
+    report: said ? { text: said.text, left: leftWords(said.left), when: stampOf(said.at) } : null };
+}
+
+/** What the record says of whose turn a card is, or null: one that stands under Needs you is the user's; a task that is done, and a
+ *  report that leaves nothing, is done. */
+export function cardTop(data, c) {
+  const rules = globalThis.viewRules, top = (turn, line = "") => rules.strip({ turn, act: "", line }, c.stamp || "");
+  if (needs(data).some((l) => l.id === c.pick)) return top("you");
+  const m = c.pick.startsWith("m:") && (everySaid(data).find((x) => x.id === c.pick) ?? finished(data).find((x) => x.id === c.pick));
+  if (c.done || m?.kind === "report" && !leftWords(m.left)) return top("done");
+  return null;
 }
 
 export const PAGE_SHOWN = 10; // answers, or things that came out: the newest, and "N more"
@@ -1482,15 +1624,15 @@ export const PAGE_SHOWN = 10; // answers, or things that came out: the newest, a
 export function newsList(data, shows = () => true, open = null, page = null) {
   return projectsShown(data, shows).flatMap((p) => [...(p.new && (open || keyOf(p) !== page) ? [{ name: null, title: p.project, project: "What you asked there", key: keyOf(p), n: p.new, at: p.new_at ?? "", dot: "ring" }] : []),
     ...p.topics.filter((t) => t.page?.new && t.name !== open)
-      .map((t) => ({ name: t.name, title: t.title, project: p.project ?? NONE, key: keyOf(p), n: t.page.new, at: t.page.new_at ?? "", dot: STAND_DOT[t.state] }))])
+      .map((t) => ({ name: t.name, title: t.title, project: p.project ?? NONE, key: keyOf(p), n: t.page.new, at: t.page.new_at ?? "", dot: STAND_DOT[globalThis.viewRules.listed(t)] }))])
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || 0);
 }
 
 /** What a topic's button runs, by its id in `core/buttons.py`; `days`: of Put off. One that goes to a session brings its own. */
-function topicCommand(t, b, now, days) {
+export function topicCommand(t, b, now, days) {
   const topic = (...more) => ["topic", ...more.slice(0, -1), "--", more.at(-1), t.name];
   switch (b.id) {
-    case "start": case "done": case "reopen": case "unblock": case "room": return topic(b.id);
+    case "start": case "start-here": case "done": case "reopen": case "unblock": case "room": return topic(b.id);
     case "first": return topic("order");
     case "room-now": return topic("--now", "room");
     case "room-off": return topic("--off", "room");
@@ -1506,13 +1648,13 @@ function topicCommand(t, b, now, days) {
 export const topicButtons = (t, now = Date.now()) => (t.buttons?.show ?? []).map((b) => ({ ...b, args: topicCommand(t, b, now) }));
 
 /** The weekday, month and day of a time in ms. */
-export const dayWords = (ms) => new Date(ms).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+export const dayWords = (ms) => `${"Sun Mon Tue Wed Thu Fri Sat".split(" ")[new Date(ms).getDay()]}, ${monthDay(new Date(ms))}`;
 
 /** What the user wrote and what came back, as a page draws it. `again`: the command that sends the same words once more. */
 function talkRow(x, when) {
   const rules = globalThis.viewRules, talk = x.talk ?? x.of ?? x.id;
   return { id: x.id, talk, ...(x.read && { read: x.read }), ...(x.about && { on: { card: x.card, words: clip(x.about, 60) } }), text: x.text, when: when(x.at), reply: x.reply, replied: when(x.reply_at),
-    words: rules.sayWords(x), again: x.state === "none" ? ["topic", "--", "more", talk, x.text] : null, needs: rules.needsWords(x),
+    words: rules.sayWords(x), again: x.state === "none" ? ["topic", "--", "more", talk, x.text] : null, ...(rules.toRead([x]) && { failed: true }), needs: rules.needsWords(x),
     ...(x.did && { did: x.did }), newestDid: rules.didWords(x), ...(x.nothing && { nothing: x.nothing }), send: x.send ? ["topic", "--", "desk", talk] : null };
 }
 
@@ -1529,6 +1671,7 @@ function talksFrom(rows, since, now) {
     return { id, last,
       get title() { return oneLine(raw[0].text); },
       get on() { return raw[0].about ? `On “${clip(raw[0].about, 60)}”` : ""; },
+      line: raw[0].on, // the line of the decisions it was asked on
       get newest() { const x = newest(); return oneLine(x.newestDid || x.needs || x.reply || x.words || x.text); },
       get when() { return when(last); },
       get fresh() { return raw.some((r) => rules.unread(r, since)); },
@@ -1552,13 +1695,47 @@ export function footTalks(data, key, name, now = Date.now(), was) {
     .sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
 }
 
+/** The talks begun on one thing (`thing` of a row, core/talks.py), wherever they stand, the one written in last first. */
+export function thingTalks(data, kind, id, now = Date.now()) {
+  const out = [];
+  for (const p of data?.projects ?? []) for (const [rows, since] of [[p.quick, p.since], ...p.topics.map((t) => [t.page?.talk, t.page?.since])]) {
+    const begun = new Set((rows ?? []).filter((x) => x.thing?.kind === kind && x.thing.id === id).map((x) => x.talk));
+    if (begun.size) out.push(...talksFrom(rows.filter((x) => begun.has(x.talk)), since, now));
+  }
+  return out.sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
+}
+
+/** What was said back and forth on a card, as a talk's line (`talksFrom`), or null. `fresh`: the last word is a reply, and the user has said
+ *  nothing since: the record doesn't say when a card was read. */
+export function cardTalk(c) {
+  const said = c?.said ?? [], all = [...(c?.before ?? []), ...said];
+  if (!said.length) return null;
+  const last = all[all.length - 1];
+  return { id: c.pick, title: oneLine(all[0].text), newest: all.length > 1 ? oneLine(last.text) : "", when: last.when, fresh: last.who !== "You" };
+}
+
+export const askBox = (pick) => `ask:${pick}`; // the box to ask in on a task's card, which has no other
+export const asksHere = (c) => !!c?.taskCard && [...(c.rows?.show ?? []), ...(c.rows?.more ?? [])].some((s) => s.action === "discuss");
+
+export const ON = "on:"; // what is written on a thing goes by this, its kind and its id
+export const onThing = (kind, id) => `${ON}${kind}:${id}`;
+
+/** The command that sends what was written in the box of this name. `about`: what the screen says of a job. */
+export function sayArgs(name, text, about) {
+  if (name.startsWith(TALKPAGE)) return ["topic", "--", "more", name.slice(TALKPAGE.length), text];
+  if (!name.startsWith(ON)) return ["topic", "--", "say", name, text];
+  const [, kind, id] = name.match(/^on:([a-z]+):(.*)$/s);
+  return ["topic", `--kind=${kind}`, ...(about ? [`--about=${about}`] : []), "--", "ask", id, text];
+}
+
 export const TALKPAGE = "talk:"; // a talk where a topic's name stands (`Topics.open`): then the id of its first line
 
 /** One talk as its own page shows it, wherever it was written; null if it is gone. */
 export function talkView(data, id, now = Date.now(), was) {
   for (const p of data?.projects ?? []) {
     const quick = talksOn(data, p.project, now, was).find((t) => t.id === id);
-    if (quick) return { ...quick, key: p.project, topic: null, read: p.read, make: ["topic", "--", "make", id] };
+    const unfile = p.project && (p.quick ?? []).some((x) => x.box && (x.talk ?? x.id) === id); // found by its name in the words, maybe wrongly
+    if (quick) return { ...quick, key: p.project, topic: null, read: p.read, make: ["topic", "--", "make", id], ...(unfile && { unfile: ["topic", "--", "unfile", id] }) };
     for (const t of p.topics) {
       const rows = (t.page?.talk ?? []).filter((x) => (x.talk ?? x.id) === id);
       if (!rows.length) continue;
@@ -1584,26 +1761,18 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const next = t.steps.find((s) => !s.done);
   const onStep = new Set(t.sessions.filter((e) => e.state === "works" || e.state === "waits").map((e) => e.step));
   const steps = t.steps.map((s) => {
-    const here = !s.done && (onStep.has(s.n) || (t.state === "stopped" && s === next) || (t.state === "works" && !onStep.size && s === next));
-    return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (t.state === "stopped" ? "stopped here" : "now") : "" };
+    const here = !s.done && (onStep.has(s.n) || ((t.state === "stopped" || t.state === "works" && !onStep.size) && s === next));
+    return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (globalThis.viewRules.listed(t) === "works" ? "now" : "here") : s.done ? "" : s.work ?? "" };
   });
   const allDone = t.steps.length > 0 && !next;
-  const strip = []; // never an empty box: where it stands is always the first line
-  if (t.state !== "done") {
-    if (allDone) strip.push(page.waits ? `All steps done. Waits for: ${page.waits}.` : "All steps done.");
-    else {
-      if (page.next) strip.push(`Next: ${page.next}.`.replace(/\.\.$/, "."));
-      if (page.waits) strip.push(`Waits for: ${page.waits}.`.replace(/\.\.$/, "."));
-    }
-  }
   const cut = (key, list) => {
     const kept = all.has(key) ? list : list.filter((x, i) => i >= list.length - PAGE_SHOWN || x.fresh || x.thread?.some((m) => m.fresh)); // nothing new is left out
     return { list: kept, more: list.length - kept.length };
   };
-  const answers = page.answers.map((a) => ({ id: a.id, about: clip(a.about, 200), text: a.text, when: when(a.at), fresh: fresh(a.at) }));
+  const answers = page.answers.map((a) => ({ id: a.id, about: clip(a.about, 200), text: a.text, at: a.at, when: when(a.at), fresh: fresh(a.at) }));
   const came = [...(t.notes ?? []).map((n) => ({ id: `note-${n}`, text: `Note: ${n}`, note: n, when: "", fresh: false })),
-    ...page.came.map((x) => ({ id: x.id, text: x.kind === "step" ? `✓ Step done: ${x.text}` : x.kind === "you" ? `You: ${x.text}` : x.kind === "reply" ? `Reply: ${x.text}` : x.text,
-      left: x.left && !/^\W*(nothing|none)( is)?( left)?\W*$/i.test(x.left) ? `Left: ${x.left}` : "", when: when(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put, thread: (x.thread ?? []).map((m) => ({ text: `${m.you ? "You" : "Reply"}: ${m.text}`, when: when(m.at), fresh: !m.you && fresh(m.at) })) }))];
+    ...page.came.map((x) => ({ id: x.id, kind: x.kind, text: x.kind === "step" ? `✓ Step done: ${x.text}` : x.kind === "you" ? `You: ${x.text}` : x.kind === "reply" ? `Reply: ${x.text}` : x.text,
+      left: leftWords(x.left), when: stampOf(x.at), fresh: x.kind !== "you" && fresh(x.at), put: !!x.put, thread: (x.thread ?? []).map((m) => ({ text: `${m.you ? "You" : "Reply"}: ${m.text}`, when: when(m.at), fresh: !m.you && fresh(m.at) })) }))];
   const asks = t.cards.map((x) => fresh(x.at));
   const open = t.sessions.some((e) => ["works", "waits", "idle"].includes(e.state));
   const talk = (page.talk ?? []).map((x, i, all) => ({ ...talkRow(x, when), fresh: globalThis.viewRules.unread(x, since),
@@ -1611,8 +1780,22 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const over = globalThis.viewRules.doneOf(t); // of one that is done: what came out, and how to see it
   const runs = (list) => (list ?? []).map((b) => ({ ...b, ...(b.ask ? { ask: b.ask.map(([label, days]) => ({ id: `off-${days}`, label, args: topicCommand(t, b, now, Number(days)) })) } : { args: topicCommand(t, b, now) }) }));
   const news = [...answers, ...came, ...came.flatMap((x) => x.thread ?? []), ...talk].filter((x) => x.fresh).length + asks.filter(Boolean).length;
-  return { name: t.name, title: t.title, project: t.project ?? NONE, key: t.project ?? "", about: t.about, description: t.description ?? "", talk, state: over.status === "signed" ? `${data.stands[t.state]}, signed off ${dayWords(t.signed * 1000)}` : data.stands[t.state], dot: STAND_DOT[t.state], line: over.out ?? t.line, see: over.see ? `See it: ${over.see}` : "", over: !!over.out,
-    strip, news, asked: asks.indexOf(true), looked: since ? when(since) : "", count: stepsOf(t), cards: t.cards, steps, tasks: (t.tasks ?? []).filter(Boolean), decided: globalThis.viewRules.decidedOf(t).map((x) => ({ ...x, when: when(x.at) })), answers: cut("answers", answers), came: cut("came", came),
+  const rules = globalThis.viewRules;
+  const asked = t.turn === "you" && t.state === "needs" && t.cards.some((x) => !x.waits_for_reply); // its card says the question, right below
+  const top = rules.strip({ ...t, line: asked ? "" : t.line, out: over.out }, t.since ? (t.turn === "runs" ? ago(new Date(t.since * 1000).toISOString(), now).replace(/ ago$/, "") : stampOf(new Date(t.since * 1000).toISOString())) : "");
+  // what waits for this one: the same wait, read from the other side
+  const holds = (data.projects ?? []).flatMap((p) => p.topics).filter((o) => o.name !== t.name && (o.waiting?.on === t.title || o.waiting?.on?.startsWith(`${t.title}, `))).map((o) => ({ name: o.name, title: o.title }));
+  const waits = page.waits && !top?.head.includes(page.waits.replace(/^waits for /i, "")) && { mark: "", name: `Waits for: ${page.waits}`, side: "" };
+  const ahead = [...steps.filter((s) => s.mark !== "✓").map((s) => ({ ...s })), ...(t.state === "done" ? [] : [waits].filter(Boolean))];
+  // the written next line stands first, unless an open step or the strip says it already
+  const written = allDone ? "All steps done." : page.next;
+  if (t.state !== "done" && written && !top?.head.includes(written) && !ahead.some((s) => s.name && (s.name.includes(written) || written.includes(s.name)))) ahead.unshift({ mark: "", name: written, side: "" });
+  const finished = came.filter((x) => x.kind === "step" || x.kind === "report").slice(-rules.DONE_SHOWN).reverse();
+  // an answer nobody has taken: it was given at or after the time the thing has stood with the desk (or the user) since, and stays in sight
+  const held = ["desk", "you"].includes(t.turn) && t.since ? answers.filter((a) => Date.parse(a.at) / 1000 >= Math.floor(t.since)) : [];
+  return { held, top, holds, ahead, finished, reported: page.came.filter((x) => x.kind === "step").map((x) => x.text), time: t.time?.counted ? `${t.time.left}. ${t.time.counted}` : "",
+    name: t.name, title: t.title, project: t.project ?? NONE, key: t.project ?? "", about: t.about, description: t.description ?? "", talk, state: over.status === "signed" ? `${data.stands.done}, signed off ${dayWords(t.signed * 1000)}` : data.stands[globalThis.viewRules.listed(t)], dot: STAND_DOT[globalThis.viewRules.listed(t)], line: over.out ?? t.line, see: over.see ? `See it: ${over.see}` : "", over: !!over.out,
+    news, asked: asks.indexOf(true), looked: since ? when(since) : "", count: stepsOf(t), cards: t.cards, steps, tasks: (t.tasks ?? []).filter(Boolean), decided: globalThis.viewRules.decidedOf(t).map((x) => ({ ...x, when: when(x.at) })), answers: cut("answers", answers), came: cut("came", came),
     sessions: sessionRows(t.sessions, t.steps), close: t.close ?? null, show: runs(t.buttons?.show), more: runs(t.buttons?.more), say: t.buttons?.say ?? "" };
 }
 
@@ -1640,8 +1823,8 @@ export function looseView(data, key, now = Date.now()) {
 /** How old the Todoist lines are when Hermes can't be reached; null when they are fresh. `tasks_as_of` is a time, or "never". */
 export function todoistAge(data, now = Date.now()) {
   if (!data?.tasks_as_of) return null;
-  if (data.tasks_as_of === "never") return "Todoist can't be reached and was never read here, so its tasks are missing.";
-  return `Todoist can't be reached: its tasks are the last ones read, ${ageWords(now - Date.parse(data.tasks_as_of))} old.`;
+  if (data.tasks_as_of === "never") return `${listAway()} and was never read here, so its tasks are missing.`;
+  return `${listAway()}: its tasks are the last ones read, ${ageWords(now - Date.parse(data.tasks_as_of))} old.`;
 }
 
 /** The dated words for "Wait", as the Tasks panel checks them. */
@@ -1655,6 +1838,16 @@ export const MAYBE = "May have been saved: check the Todoist Inbox before sendin
 export const ADDED_SHOWN = 3;
 export const GIVE_UP = 600000;
 export const captureRequest = (text, base) => ({ url: `${base}/api/capture`, options: { method: "POST", headers: { "Content-Type": "application/json", "X-Dash": "1" }, body: JSON.stringify({ text }) } });
+/** The same line for a list on this Mac itself: what `items` is given, and what became of it. Nothing sorts it, so it is done at once. */
+export const ownAdd = (text, project) => ["add", "--in", "local", "--json", "--", text, ...(project ? [`project=${project}`] : [])];
+export function ownOutcome(r) {
+  try {
+    const j = JSON.parse(r.stdout);
+    if (j.outcome === "done") return { said: "✓ On your list", done: true };
+    if (j.outcome === "unsure") return { said: "May have been saved: look at your tasks before adding it again.", bad: true, done: true };
+    return { said: `Not saved: ${j.why ?? j.outcome}`, bad: true, done: true };
+  } catch (e) { return { said: `Not saved: ${(r.stderr || r.stdout || "").trim()}`, bad: true, done: true }; }
+}
 export const captureCheck = (id, base) => `${base}/api/capture?id=${id}`;
 /** What a post's answer means: saved (has an id), refused (400/403, with its words), or unsure (it may have landed). */
 export const captureOutcome = (status, j) => (status >= 200 && status < 300 && j?.id ? { id: j.id, said: SORTING } : status === 400 || status === 403 ? { said: `Not saved: ${j?.error}`, bad: true, done: true } : { said: MAYBE, bad: true, done: true });
@@ -1667,3 +1860,74 @@ export function ageWords(ms) {
 
 /** A task list with no long text, small enough to keep between openings of the tab. */
 export const lean = (board) => ({ ...board, columns: Object.fromEntries(Object.entries(board.columns).map(([k, l]) => [k, l.map(({ description, fields, folder, note, ...t }) => t)])) });
+
+// --- bigger cards: what stands on one, without opening it. Which buttons a thing has is still `core/buttons.py`'s ---
+
+export const READ = "Read it", CARD_MORE = "More";
+export const CARDS_MOST = 20; // on one page; what comes after stays lines, as Herdr breaks off a long draw
+export const CARD_WORDS = { narrow: 64, wide: 100 }; // letters that fit whole in a card's two rows, in the column and wider
+
+/** Are these all the words, and do they fit? In doubt: no. */
+export function wholeWords(text, most) {
+  const s = String(text ?? "").replaceAll("**", "").trim();
+  return !!s && s.length <= most && !/[\p{Cc}\p{Bidi_Control}\u200b\u2028\u2029\ufeff]/u.test(s) && !s.includes("](");
+}
+
+/** A card's buttons, from the thing's `buttons`: those in sight, less a box and what stands beside it, then "More" with what it unfolds, `under`. Where a press would
+ *  be a yes to words that aren't in sight (`plan`, a small change, not `whole`): "Read it" and Put off only. */
+export function cardButtons(buttons, { plan = false, whole = true } = {}) {
+  const show = buttons?.show ?? [], inSight = show.filter((b, n) => !("box" in b) && !(n && "box" in show[n - 1]));
+  const yes = inSight.some((b) => b.id === "approve" || (b.id === "answer" && /^approve/i.test(b.value)));
+  if (plan || yes || !whole) return [{ id: "read", label: READ }, ...inSight.filter((b) => b.id === "off")];
+  return [...inSight, ...(buttons?.more?.length ? [{ id: "more", label: CARD_MORE, under: buttons.more.filter((b) => !("box" in b)) }] : [])];
+}
+
+/** What a card's button is on the opened card: the same answer or button there, by what it runs. */
+export function onOpened(c, b) {
+  const action = b.id === "doing" ? "alone" : c.rows ? b.id : ACTIONS[b.id] ?? b.id; // on a task `off` is "Not on it"
+  return [...(c.answers ?? []), ...(c.standard ?? []), ...(c.rows?.show ?? []), ...(c.rows?.more ?? [])]
+    .find((a) => (a.action === "request" ? a.value === b.id : a.action === action && (b.id !== "answer" || a.value === b.value)));
+}
+
+const cardIndex = (data, glance) => {
+  const secret = glance.projects.flatMap((p) => p.topics).filter((t) => t.private !== false);
+  return {
+    cards: new Map((data.cards?.items ?? []).map((i) => [i.id, i])), board: new Map(boardTasks(data.board).map((t) => [t.id, t])),
+    questions: new Map((data.questions ?? []).map((q) => [q.id, q])), topics: new Set(secret.flatMap((t) => [t.id, t.name])), tasks: new Set(secret.flatMap((t) => [t.for, ...(t.made ?? []), ...(t.tasks ?? [])])), // ids and titles
+  };
+};
+const fits = (buttons, most) => (buttons.show ?? []).filter((b) => b.id === "answer").map((b) => b.label).join("  ").length <= most;
+/** What a question is about, when its words don't say it: the opened card says it over them. */
+const aboutOf = (title, text) => (title && !String(text ?? "").includes(title) ? title : "");
+const aTask = (buttons) => ({ show: (buttons?.show ?? []).map((b) => (NAMED[b.id] ? { ...b, label: NAMED[b.id] } : b)), more: buttons?.more ?? [] });
+
+/** The line `pick` as a card: {buttons, key: what a press of it is busy under, closes, title: its words whole, or null, about}; null: it stays
+ *  a line, as everything private does and what has no button. A question or plan that doesn't say it is ordinary is taken as private, and so
+ *  is everything while the topics aren't read. */
+export function cardThing(data, glance, pick, most) {
+  if (!glance?.projects) return null;
+  const at = perDraw("cards.index", () => cardIndex(data, glance)), id = pick.slice(2);
+  const made = (buttons, more, how = {}) => (buttons?.show?.length || buttons?.more?.length ? { buttons: cardButtons(buttons, how), title: null, ...more } : null);
+  const request = (t, more) => { const whole = wholeWords(t.title, most); return made(t.buttons, { ...more, title: whole ? t.title : null }, { whole }); };
+  if (pick.startsWith("c:")) {
+    const i = at.cards.get(id), ask = i?.kind === "question" || i?.kind === "plan";
+    if (!i || i.private || (ask && i.private !== false) || at.topics.has(i.topic) || at.tasks.has(i.task ?? i.title) || at.tasks.has(i.title)) return null;
+    const key = i.key ?? i.task ?? pick, closes = i.task ?? undefined;
+    if (i.kind === "task" || i.kind === "step") return i.request ? request(i, { key, closes }) : made(aTask(i.buttons), { key, closes });
+    const says = ask || i.kind === "waits", about = says ? aboutOf(i.title, i.text) : "";
+    const whole = !says || (wholeWords(i.text, most) && (!about || wholeWords(about, most)) && !i.summary?.length && !i.thread?.length && !i.pics && !i.see && fits(i.buttons ?? {}, most));
+    return made(i.buttons, { key, closes, about, title: says && whole ? i.text.replaceAll("**", "").trim() : null }, { plan: i.kind === "plan", whole });
+  }
+  if (pick.startsWith("q:")) {
+    const q = at.questions.get(id), t = q && (data.queue ?? []).find((x) => x.id === q.task);
+    if (!q || at.tasks.has(t?.attrs?.ref ?? q.task)) return null;
+    const whole = wholeWords(q.title, most) && (!q.text || q.text === q.title) && !!t && !t.report && !t.proof && fits(q.buttons ?? {}, most);
+    return made(q.buttons, { key: t?.attrs?.ref ?? q.task, closes: `gi:${q.task}`, title: whole ? q.title : null }, { plan: q.kind === "plan", whole });
+  }
+  if (pick.startsWith("b:")) {
+    const t = at.board.get(id);
+    if (!t || at.tasks.has(t.id) || at.tasks.has(t.title) || t.state === "done" || tickOf(data, t.id)) return null;
+    return t.request ? request(t, { key: t.id, closes: t.id }) : made(aTask(t.buttons), { key: t.id, closes: t.id });
+  }
+  return null;
+}

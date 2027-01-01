@@ -3,13 +3,15 @@
 `run`: without `~` or `/` in front it is in this repo. `level`: who may read it (core/items.py), private without one. `every`: minutes between readings.
 `keep`: a personal one may have a copy in a file; an open one always has, a private one never. `env`: variables it gets besides HOME, PATH, LANG and SOURCE,
 its own name here. The name is the front of every id, so it stays as it is once used.
-`sessions`: what a session may change there when its user asked for it: `add`, `done` or both. Nothing without it, and never anything else.
+`read_only`: nothing is changed there, whatever the program could do.
+`sessions`: what a session may change there when its user asked for it: `add`, `done` or both. Nothing without it, never anything else, and only tasks: no issue.
 
 The calls, each a start of the program that prints JSON:
   about          {"kinds": […], "can": {…}, "every": minutes, "level": a stricter one, "needs": [programs it runs]}: the last three only if it wants them
   list           {"complete": true, "items": […]}: all that is in the list now, as shapes/items.json has them. `complete` false: there is more, or part didn't come
   read REF…      a list with one item for each, in that order, also when it is done, or `gone`: no longer there, or not visible to you. Only here with `text`
   ref-of URL     the id for this address, or null
+  finished SINCE a list with the items that were finished after this moment. Only if `about` says "finished": true, for a source that keeps them
   change REF WHAT  only if `can` in `about` has WHAT. On stdin {"value": …, "version": the item's as it was seen or null, "press": an id: the same one twice is done once}.
                  It prints {"outcome": "done", "not possible" or "changed meanwhile", "why": …, "item": as it is now, "undo": {"what", "value", "version"}}, the last three if there are any.
                  REF is NAME:new for `add` and NAME:all for `restore`
@@ -58,6 +60,7 @@ class Source:
         self.run = run if os.path.isabs(run) else os.path.normpath(f"{ROOT}/{run}")
         self.every, self.keep, self.env = given.get("every"), given.get("keep") is True, given.get("env") or []
         self.sessions = given.get("sessions") or []
+        self.read_only = given.get("read_only") is True
 
 
 class Reading:
@@ -93,6 +96,8 @@ def wrong(name, given):
         return "`every` isn't a number of minutes"
     if given.get("keep") not in (None, True, False):
         return "`keep` is true or false"
+    if given.get("read_only") not in (None, True, False):
+        return "`read_only` is true or false"
     if not isinstance(given.get("env") or [], list) or not all(isinstance(v, str) for v in given.get("env") or []):
         return "`env` isn't a list of names"
     if not isinstance(given.get("sessions") or [], list) or not all(v in SESSIONS for v in given.get("sessions") or []):
@@ -105,8 +110,10 @@ def configured():
     try:
         with open(settings.file(), encoding="utf-8") as f:
             given = json.load(f)
-    except (OSError, ValueError):
+    except OSError:
         return [], []
+    except ValueError:
+        return [], ["the settings can't be read: they aren't JSON"]
     given = given.get("sources") if isinstance(given, dict) else None
     if given is None:
         return [], []
@@ -228,7 +235,7 @@ def about(source, **k):
     for n in needs:
         if not shutil.which(n, path=paths()):
             raise Failed(f"the program `{n}` wasn't found. Install it, or if you have it, put a link to it in ~/.local/bin")
-    return {**got, "level": items.strictest(source.level, *([got["level"]] if got.get("level") is not None else []))}
+    return {**got, **({"can": {}} if source.read_only else {}), "level": items.strictest(source.level, *([got["level"]] if got.get("level") is not None else []))}
 
 
 def taken(raw, source, level, call, text=False):
@@ -267,6 +274,11 @@ def read(source, level, refs, text=True, **k):
             raise Failed("broken: `read` gave another number of items than were asked for")
         out += got
     return out
+
+
+def finished(source, level, since, **k):
+    """The items that were finished after this moment (`2030-01-01T00:00:00Z`), of a source that keeps them."""
+    return taken(ask(source, "finished", since, **k), source, level, "finished")
 
 
 def ref_of(source, url):

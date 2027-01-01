@@ -16,8 +16,8 @@ It has two words on top, **Projects** and **Messages**.
 
 <img src="pictures/phone-question.png" width="300" alt="A question"> <img src="pictures/phone-plan.png" width="300" alt="A plan">
 
-1. Tap an answer, or type one and tap **Send**. The next card comes by itself.
-2. A plan: tap a part to read it, **Change** or **Ask** what isn't right, then **Approve all**. With a part marked **Change**: **Approve with my changes** is a yes with your notes, **Send answers** sends them and isn't a yes yet. What you type stays on the phone until you send it.
+1. Tap an answer, and the next card comes by itself. To say something else, or ask back, type it and tap **Send feedback**: it isn't a yes, and the card stays until its session has taken your words.
+2. A plan: tap a part to read it, **+ note** to say something about it, then **Approve**, which takes your notes with it. **Send feedback** isn't a yes. What you type stays on the phone until you send it.
 
 ### One card after another
 
@@ -36,15 +36,15 @@ Tap any card in a list: that one and the rest of the list come one at a time, wi
 
 <img src="pictures/phone-project.png" width="300" alt="A project's page"> <img src="pictures/phone-topic.png" width="300" alt="A topic's page">
 
-What needs you, what stopped and what is in progress is open. Planned, Waiting, Tasks and Done are a line each with their number: tap one to open it. It stays open until you tap it again. Under a question it says how long it takes, as a guess.
+What needs you, what is with the desk and what is worked on now is open. A topic's page begins with whose turn it is: **Needs you**, **With the desk**, **Working now**, **Waiting** or **Done**. If the Mac is shut, it says how old that is. Planned, Waiting, Tasks and Done are a line each with their number: tap one to open it. It stays open until you tap it again. Under a question it says how long it takes, as a guess.
 
 The same pages as [on the Mac](overview.md#a-project), and the same boxes: **Ask** and **New topic**, and under **More** also **Add as a task** and **When there is room**. A topic has the buttons it has on the Mac, by where it stands.
 
-A topic that is done says what came out. Tap **OK** if it is good; **Undo** stands there for 4 seconds, and **Take the OK back** after that. Tap **Not right** to say what isn't: it goes back under Planned, and your words go to the front desk. **OK to all** signs all of a project that is on the screen at once.
+A topic that is done says what came out. Tap **OK** if it is good; **Undo** stands there for 4 seconds, and **Take the OK back** after that. Tap **Send feedback** to say what isn't right: it goes back under Planned, and your words go to the front desk. **OK to all** signs all of a project that is on the screen at once.
 
 **What you decided on**, on a topic's page, has the plan you said yes to, word for word, and the picture as it was that day. A plan from before the phone was switched on says "On the Mac".
 
-A card you put off has **Bring it back**, and under something that came out you can say what is **Not right**. What you write stands on the card with its reply under it, and its line then says **replied**. **Topic: …** on a card goes to its topic, and Back comes to the card again. Not here, only on the Mac: **Go to session**, and changing an old answer.
+A card you put off has **Bring it back**, and under something that came out **Send feedback** says what isn't right, or asks. What you write stands on the card with its reply under it, and its line then says **replied**. **Topic: …** on a card goes to its topic, and Back comes to the card again. Not here, only on the Mac: **Go to session**, and changing an old answer.
 
 ## Your tasks
 
@@ -64,7 +64,7 @@ A view is a filter with a name: a button at the top of **All projects**.
 
 1. Tap one to see what is in it. Tap it again for everything.
 2. **Filter**, then **Save as a view**, makes a new one.
-3. **Edit views** gives one another name, moves it or deletes it. **Undo** puts it back.
+3. **⚙**, beside **Refresh**, gives one another name, moves it or deletes it. **Undo** puts it back. It also says what each of your computers runs, and what is new.
 
 The phone has its own views and the Mac has its own. Ask for one in a chat and it comes on both.
 
@@ -73,9 +73,12 @@ The phone has its own views and the Mac has its own. Ask for one in a chat and i
 <img src="pictures/phone-messages.png" width="300" alt="Messages: ask, or say what has to be done">
 
 1. Type a question, or something to do.
-2. Tap **Send**. The reply comes under it in a few minutes.
+2. Tap **Ask** for a question, **Add as a task** for something to do.
 
-A task goes on your list by itself. A question gets its answer there.
+A question is answered by your Mac, as one asked there: the reply comes under your words, and **Messages** shows a number until you opened it. While the Mac
+sleeps it says that it waits. It can see your open tasks and your main calendar, read at that moment, and says so under the reply. A task goes on your list, and is never taken for a question. **Not this project** takes a question off the project its words name.
+Until a Mac has written the box to the phone (an older version of either), there is one button, **Send**, to the agent, as before.
+With two Macs, a question goes to the first one on the list, also while only the other is awake.
 
 What you asked on a topic, a project or a plan is here too. Tap it to go to where you asked.
 

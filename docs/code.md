@@ -30,9 +30,10 @@ that number is what runs. Saving a file here changes nothing until then.
 
 | Folder | What is in it |
 |---|---|
-| `bin/` | the commands, linked from `~/.local/bin`: `global-inbox`, `task-session`, `gi`, `job`, the front desk's command, `cost-facts`, `ask-video`, and two Claude Code hooks |
+| `bin/` | the commands, linked from `~/.local/bin`: `global-inbox`, `task-session`, `gi`, `job`, the front desk's command, `cost-facts`, `ask-video`, `items`, and what Claude Code runs itself (two hooks and `private-guard`) |
 | `tools/private_rules.py` | what is private in the vault, and what a session may not open; `bin/private-guard` asks it before every tool call |
 | `tools/sessions.py` | the sessions themselves: the one file that runs Herdr and `hc` and reads what Claude keeps of them; `task-session` asks it |
+| `tools/sessions_devin.py` | what Devin keeps of its sessions, only ever read; only `tools/sessions.py` asks it |
 | `core/`, `adapters/` | what `gi` is made of: its rules in `core/`, and one file per outside thing (Claude, Codex, Antigravity, Todoist, ssh) in `adapters/` |
 | `ask/` | a page where one person answers questions with a link and no login; it stands on its own ([ask.md](ask.md)) |
 | `screens/` | the Herdr panels, each folder named as Herdr knows it |
@@ -96,6 +97,7 @@ Undo changes code, never data. If the tool itself is broken, two scripts work wi
 
 ## More
 
+- [design-rules.md](design-rules.md): what a change has to keep true, and why
 - [install.md](install.md): numbers, undo, the check, the nightly timers, Hermes
 - [testing.md](testing.md): the lock, the practice server, shapes
 - [sessions.md](sessions.md): `task-session`, the front desk, the hooks

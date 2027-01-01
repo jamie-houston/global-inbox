@@ -112,7 +112,7 @@ minute, also when it isn't in front. Not macOS's timer, as a yes to a plan is co
 
 - **Answer, card's end and `taken` go in with one write,** `taken` last. A press without its `taken` is looked at again, and what is there of it already isn't written twice.
   So the Mac may go off anywhere: it counts once.
-- **Discuss** is saved the same way, and `held`. Then it is typed into the session, then `sent`. Cut off in between, it is told again; the same if nobody could be told, each minute.
+- **Ask** is saved the same way, and `held`. Then it is typed into the session, then `sent`. Cut off in between, it is told again; the same if nobody could be told, each minute.
 - **Telling is a process of its own** (`presses --tell`), as a busy session can hold it up for minutes. An answer is told once; one that couldn't be waits as
   [any other does](sessions.md#the-front-desk), for the desk or for `continue`. Who hears it is `hears` in `core/answers.py`, the same as from Overview.
 - **Put off** is a press with `do: snooze` and `text` one of `hour`, `day`, `week`, `month`. The Mac runs its own snooze, counted from when it
@@ -174,7 +174,7 @@ What is written or pressed on a topic's page or in a project's box can start a r
 ## Settings
 
 `~/.config/gi/settings.json`: `me`, `machine`, `agent` (the default), `routes`, `hub`, `store`, `may_go` ([views](#views)), `repos`, `cleared`, below. Per repo: `path`;
-`test`, a shell command run on the agent's changes; `reads`, extra folders those tests may read; `open`, below. `GI_STATE` and
+`test`, a shell command run on the agent's changes (30 minutes at most); `test_some`, the command that `job test` gives the named files to (none: an agent is told so); `reads`, extra folders those tests may read; `open`, below. `GI_STATE` and
 `GI_CONFIG` name other folders.
 
 A repo's tests run behind a fence (`adapters/fence_mac.py`): no network, keys or view of the home and temp folders, nothing of other programs or
@@ -196,7 +196,7 @@ and nothing changes. An agent's session may make one when the owner asks; it can
 - They are in `views.json` beside the settings, on this machine. The first `gi view` or `gi mixes` fills it with the starting ones (`START` in `core/views.py`, the only place with their names) and what
   `mixes.json` had. Deleted ones don't come back. `mixes.json` is never written again: after `global-inbox undo mac` the saved filters are as they were on the day of the install.
 - A `views.json` that doesn't read is said in one line, by the screen too, and never written over. All projects then shows everything.
-- Overview's Filter and Edit views run the same commands ([screens.md](screens.md)).
+- Overview's Filter and Settings screen run the same commands ([screens.md](screens.md)).
 - **The Mac and the phone each have a list of their own**; the phone's is `views.json` on Hermes, kept by the `gi view` there, over ssh like an answer. Without `--on` a new view is made on both, and one that
   is there is changed where it is; `--on mac` or `--on phone` does only that one, and each prints its own way back. With Hermes away the Mac's is made and it says the phone's isn't. The phone refuses what only the
   Mac's table of tasks can do (`filters`, `agent`, a group or order by priority or the like).
@@ -231,15 +231,44 @@ open-project refusals stay. `core/mixes.py` reads the filters as the Overview ta
   task until its name is in `cleared` in the settings: `"cleared": ["antigravity"]`. Add it only once the owner has turned off
   Enable Telemetry (`agy`, then `/config`), which lets Google use what it sees to improve its products. `gi` can't read
   that switch. Its runs stay in `agy`'s own list of conversations.
+- `devin` is Devin's own `devin -p`, on the sign-in it keeps itself, for a computer that has it; where it isn't installed, a task named for it says so and stays queued. It is
+  `OPEN_ONLY`, has no shell, and `gi` runs the tests after it. What it reads goes to Cognition and to whoever runs the model. So it gets no real task until
+  its name is in `cleared` in the settings: the owner says first that it may. Then run `gi try devin` before its first task. The sessions a person opens are another setting,
+  `session_agent`.
+  - **Its fence** is macOS's: it writes only in its run's `work`, `job` and `tmp` and can't move them, of the home and temp folders reads only the run and its sign-in,
+    starts no program but itself, and reaches only Cognition's server, through the gatekeeper.
+  - **Weaker than the others:** that it doesn't search the web (that runs at Cognition) and leaves its own sign-in alone are its own rules, not macOS's. So are
+    settings its account's team made. A run that tries something its own rules refuse stops there, without an ending.
+  - **A plain copy of its sign-in is never committed,** nor of another agent's: before a run's work goes on its branch, `gi` looks in what is new for the files of each agent's sign-in (and a keychain
+    database). If it finds one it commits nothing, says in which file, never what, and keeps the copy. A sign-in written in another form (encoded, cut in pieces) gets past, and so does
+    one that was renewed after it was copied.
+  - It says no cost and no time when the plan has room again, and that the plan is out of room is guessed from its words.
 - `gi add … --agent codex` keeps a task for it. Codex is `OPEN_ONLY`: it gets a task only when a person names it and the
   repo has `"open": true`.
+- **Codex can have tests run while it works:** `job test tests/NAME …`. `gi` copies the folder, behind the tests' fence, runs the repo's `test_some` command on those
+  files there, and leaves what they printed in the run's `told/`, which Codex reads and can't write. Plain names of files in `tests/` only (no folder, no link), ten
+  times a run at most, 3 minutes each, inside the run's 20. Its own fence isn't wider for it; `/var/tmp` is hidden from it too. It names files, never a command. What the tests print is read from the file `gi` opened, never by its name, which a test can turn into a link. One thing a test sees that Codex itself doesn't: Homebrew's settings folders (`/opt/homebrew/etc`, `/usr/local/etc` and their `var`), as the tests after a run always did.
+  Antigravity has no shell to wait with. What a test needs a browser for is skipped there.
 - An agent that is out of room is skipped for that run. Its tasks wait for it and never move to another agent. If its program said when the plan has room again,
   `gi status` and the tab show it, the `ended` line keeps it as `until`, and a `gi run` that is on waits for it (`gi stop` or Ctrl-C ends the wait) and carries on.
   Only Claude gives a time `gi` goes by: `resetsAt`, seconds since 1970, in a `rate_limit_event` whose `status` is `rejected`, which is why its runs ask for
   `stream-json`. `gi` waits a minute longer than that, and reads the task list again before it starts anything. So a run's log (`runs/TASK-N/log` beside the record,
   on this machine only) holds each step, what it read included; nothing clears those away. Codex says it only in words (`try again at 3:05 PM`, or with a date, this Mac's time), and
   Antigravity only in words too (`Resets in 2h42m39s`, from reports by its users): neither is read.
-- `gi try AGENT` is the test each agent must pass, two short runs in a made-up repo. Run it after its program is updated.
+- `gi try AGENT` is the test each agent must pass, two short runs in a made-up repo. Run it after its program is updated. Codex also has to have one test run.
+
+### Who gets which job
+
+A guide for whoever adds the task. `gi` enforces only what is above: open projects, a named agent, and never a task from mail, family or the calendar.
+
+| Job | Who | Why |
+|---|---|---|
+| A small fix in this repo, with a test | Codex | it has a shell, and can test |
+| Reading: one named file, one clear question | Antigravity; at work Devin | no shell needed |
+| Removing files | Codex or Claude | Antigravity can't delete |
+| Pages somebody looks at | Claude | needs a browser |
+| Notes, mail, family, money, alerts, the hub, the fences | Claude | private, or it guards what is private |
+| Plans, reviews, looking things up on the web | Claude | the others have no web here, and Claude checks their work |
 
 ### The fence round Claude
 
@@ -295,6 +324,8 @@ A lookup is a task without code. A web page is written by a stranger, so it is s
 `gi fences` starts a plain program (`adapters/fence_tries.py`) behind each fence, Claude's, a lookup's, Antigravity's and the tests', and it tries to get at things planted for it: files in the home and temp folders in several ways,
 the names in the vault, the internet, the house network, this Mac's servers, other programs, an open terminal, macOS's own programs. No model, no cost, some three seconds. It names the fence and what got through.
 
+- It also makes [the copy for tests](#agents) of a folder where a file, or the whole folder, is a link to something planted, following the link: nothing of it may come along.
+
 - The same program runs behind no fence too. A try that fails there as well says nothing, so it counts as failed. So does one that something else than the fence stopped.
 - `install mac` runs it on the new copy, outside the tests' lock, and stops if one fails. The tests themselves are in a lock, and locks don't nest: they read the rules as text.
 - What a fence leaves open on purpose is `MAY` in `adapters/fences.py`. A new agent with a `fence` is tried by itself, with nothing left open; one without fails, unless `OWN_FENCE` names it.
@@ -327,6 +358,7 @@ the names in the vault, the internet, the house network, this Mac's servers, oth
 | **Antigravity** can read its own state (earlier conversations, its sign-in) and the keychain's files; that it leaves them alone is its own rule. It writes in the rest of that state, which later runs and your own `agy` read | not tested |
 | It can call a server on this Mac that starts after it did | by hand |
 | **Antigravity and a repo's tests** can open a server that the house network can call, if somebody there knows to: macOS takes "every address" for this Mac, and no rule was found that doesn't | by hand, from this Mac's own house address |
+| **Codex** can have code it just wrote run behind the tests' fence while it is still working (`job test`), so what is said of that fence holds during a run too | the copy: `gi fences`. Codex's side: `gi try codex`, and by hand with `codex sandbox` |
 | **A repo's tests** can start any program, which has the same fence, and call a server on this Mac that starts after they did | that they can start one: tested. The server: by hand |
 | They may read the folders in the repo's `reads` | not tested |
 | A program they leave running outlives them, behind the fence | by hand, before this |
@@ -445,11 +477,10 @@ each project by where it stands, then "Private", then what has no project by its
 what the page has (`feed.first_level`); the page only draws them. A card's link (the address with its name after `#`) opens that card, or says
 that it is answered (with the answer), put off, closed or not here, with its topic as a link. The page makes a hash of the name (`called` in `core/road.py`, the first 16 of its SHA-256) and asks `GET /card/HASH` (`feed.linked`); a card that isn't private carries that hash, and
 never its name. A private card is "not here". The topic of an answered one comes from the pictures, so one older than its topic's newest 20 answers has none. From a Mac or a `gi page` of before there is no such hash or address: then "All projects" opens with the cards
-of the project the name starts with all shown, and a name it knows no waiting card for changes nothing. Messages and the search have what was written on topics (the newest 20 of each) and projects (the newest 10) as well (`feed.written`); a press opens it there. **All projects** has [the views](#views) of this phone on top, with Filter and Edit views under them (below). With none pressed it has an answer that wasn't used, what waits for the person by
+of the project the name starts with all shown, and a name it knows no waiting card for changes nothing. Messages and the search have what was written on topics (the newest 20 of each) and projects (the newest 10) as well (`feed.written`); a press opens it there. **All projects** has [the views](#views) of this phone on top, with Filter under them (below). With none pressed it has an answer that wasn't used, what waits for the person by
 project, under "Due" the tasks that are only due (a subtask isn't only due), one line if they are more than three, then one line each for all other tasks, the finished work of the last week, what was pressed and hasn't reached the Mac ("On its way") and what is put off. A card that waits for a reply, and what was answered, are talks in Messages.
 A project folds [by state](screens.md), as on the Mac: which states are open comes from the Mac with each project (`open`), and what a topic waits for with the topic (`waiting`). From an older Mac neither comes, and then every state is open. The words of a folded line and the groups of what waits are
-`core/view.js`'s, for both screens. A topic whose question stands there isn't listed beside it; the opened question has the way to it. What is unfolded is kept on the phone (`gi-folds`). A line opens to its cards, tasks and topics, a topic to its page: where it stands, what is next and what it waits for, its
-cards, two folded lines ("Steps and tasks", "Your answers"), what came out with its notes, what was written there, and its sessions (words only). "Next new" in
+`core/view.js`'s, for both screens. A topic whose question stands there isn't listed beside it; the opened question has the way to it. What is unfolded is kept on the phone (`gi-folds`). A line opens to its cards, tasks and topics, a topic to its page, in the order [the Mac has](screens.md), its sessions in words only. "Next new" in
 the bar on top goes to the next topic with something new. At the bottom of a topic is its box, with the Mac's buttons but Go to session, Change an answer and Make it a topic; under a project's name the box with Ask, Add as a task, New topic and When there is room
 ([how they are taken in](#pressed-on-a-topic-or-a-project)). **A question, plan, report or message has a page of its own:** nothing unfolds inside a list. Each is one level: the bar at the top and
 the phone's button go up one, to where the list was left, and an answer goes up by itself. From 700 px wide the lines are at the left and the open level at the
@@ -486,7 +517,7 @@ and a sort link. An answer given there to one of `gi`'s own questions is the per
   and `core/said.py`, the same as the Mac. It decides nothing about privacy: a copy has only what the road let go.
 - **A press on one is one line in Hermes's record** (`press`: `id`, `at`, `card`, `do`, `text`), which [the Mac takes in](#what-was-pressed-there). The page says
   it is waiting until the Mac's `taken` comes. One that wasn't used shows for a day, with the reason. A second answer to a card that has one waiting is refused;
-  Discuss and Put off may be pressed again, but the same words are saved once while they wait. Words with a full number or a password are refused before anything is written.
+  Ask and Put off may be pressed again, but the same words are saved once while they wait. Words with a full number or a password are refused before anything is written.
 - **What was pressed on a topic or project** (`POST /topic`, `{id, do, words, press}`) shows there until the Mac's picture has what came of it: "Saved. The Mac takes it within a minute.", or with no word
   from the Mac for three minutes "Kept. The Mac is asleep; this goes out when it wakes.", or if the Mac is heard but took nothing for three minutes "Kept. The Mac takes it once Overview is open there."; "On its way…" once a machine has claimed it, whichever it is; or for a day why it wasn't used. While something is on its
   way the page looks every five seconds. Add as a task goes the way of the box on Messages, so it works with the Mac shut, and its reply comes there.
@@ -499,7 +530,7 @@ and a sort link. An answer given there to one of `gi`'s own questions is the per
 - **A question there needs no word in front:** `capture-fast.py` asks Jev two questions more for `via-page` (does it ask to be told something, does it also need something
   done), and hands what only asks to `answer-question.py`: an answered one is closed, so one that holds a task too must not be. The drain does the same with `capture-fast.py --answer ID`. By voice or the dashboard, only "question" or "?" makes one. On the
   page "question" or "work" without a colon is an ordinary word. `--answer` takes only a task that still has `capture` and is open. An answer may draw on Todoist and
-  the vault, so it can name other tasks; the prompt forbids `private/`.
+  the vault, so it can name other tasks; the prompt forbids `private/`. The answering run names its model itself, an Anthropic one (`MODEL` in `answer-question.py`), as it reads notes and tasks.
 - **After a change to the page** run `node --test tests/page_check.mjs`: a real headless Chrome on made-up cards. An install doesn't run it.
 - **All words go in as text.** A plan's and a report's headings, tables and lists are built from the text, element by element; a link shows its words and, in grey, its address.
 - **A web address can be tapped** (`address` in `page.js`), in a question's, plan's or report's text, and opens in a new tab. It is data from a session: only
@@ -515,7 +546,7 @@ The Mac's Overview tab marks it the same way: both read it with `core/plan.js` (
 that machine's install.
 
 A plan's note written like this gets OK, Change or Ask on each part and a button for each choice. All OK sends `Approved`; any Change or Ask sends one
-`Change: part 2, change: …`. A note without `## Parts` is shown whole, with Approve, Change and Discuss.
+`Change: part 2, change: …`. A note without `## Parts` is shown whole, with Approve, Change and Ask.
 
 ```markdown
 ## Parts

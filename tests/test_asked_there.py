@@ -61,13 +61,13 @@ class Link(Base):
     def test_one_answered_on_the_phone_says_so_before_the_mac_has_it_and_after(self):
         key = self.asked("Which roof?")
         shed = self.shown()
-        self.assertEqual(self.press(self.link_of(key)["id"], "A flat one", "answer"), (True, None))
+        self.assertEqual(self.press(self.link_of(key)["id"], "Change: A flat one", "answer"), (True, None))  # typed words from the phone answer nothing
         got = self.link_of(key)
-        self.assertEqual((got["state"], got["answer"], got["waits"], got["topic"]["id"]), ("answered", "A flat one", True, shed["id"]))
+        self.assertEqual((got["state"], got["answer"], got["waits"], got["topic"]["id"]), ("answered", "Change: A flat one", True, shed["id"]))
         self.later(1)
         self.taken()
         got = self.link_of(key)
-        self.assertEqual((got["state"], got["answer"], got["waits"], got["topic"]["id"]), ("answered", "A flat one", False, shed["id"]))
+        self.assertEqual((got["state"], got["answer"], got["waits"], got["topic"]["id"]), ("answered", "Change: A flat one", False, shed["id"]))
 
     def test_one_closed_without_an_answer(self):
         key = self.asked("Which roof?")

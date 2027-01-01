@@ -12,7 +12,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from paths import made_up_settings, ROOT
+from paths import PARTS, made_up_settings, ROOT
 import practice_lock
 
 practice_lock.require()
@@ -39,7 +39,7 @@ class Sessions(unittest.TestCase):
         self.inbox = f"{self.vault}/areas/work/paint/paint inbox.md"
         self.put(f"{self.vault}/areas/work/paint/paint.md", "---\ntype: project\narea: work\nstatus: active\ntodoist-label: paint\n---\n")
         self.put(self.inbox, "## FOR JORDY\n\n## FROM JORDY\n")
-        self.put(f"{self.vault}/areas/work/paint/07-paint.md", "Paint the hall\n")
+        self.put(f"{self.vault}/areas/work/paint/07-paint.md", "Paint the hall\n" + PARTS)
         self.put(f"{self.vault}/private/Diary/a.md", f"{SECRET}\n")
         self.put(f"{self.home}/.local/bin/hc", HC, 0o755)
         self.put(f"{self.home}/.local/bin/ssh", "#!/bin/sh\ncat \"$HOME/board\" 2>/dev/null || echo '{\"columns\": {}}'\n", 0o755)
@@ -97,7 +97,7 @@ class Sessions(unittest.TestCase):
         self.assertIn("stays on the Mac: other sessions don't get its words. A left-off line doesn't stay", words)
 
     def plan(self, sid, words, file="07-paint", **env):
-        self.put(f"{self.vault}/areas/work/paint/{file}.md", "Paint the hall\n")
+        self.put(f"{self.vault}/areas/work/paint/{file}.md", "Paint the hall\n" + PARTS)
         return self.run_it("task-session", "ask", "paint", words, "--plan", "--summary", f"{words} first", "--file", file, sid=sid, **env)
 
     def ask(self, where, words, sid):
@@ -389,7 +389,8 @@ class Sessions(unittest.TestCase):
             ts.answer(held, f"w{sid}heldw")
             real, ts.hermes = ts.hermes, lambda *a: json.dumps({"email": {"groups": [{"items": [{"id": "abc", "title": "x"}]}]}}) if a[0] == "reviewlib.py" else real(*a)
             ts.discuss(["abc"], f"w{sid}mailw")
-            self.kept(sid, private, *(f"w{sid}{what}w" for what in ("card", "own", "desk", "answer", "held", "mail")))
+            self.kept(sid, private, *(f"w{sid}{what}w" for what in ("card", "own", "desk", "answer", "held")))
+            self.kept(f"{sid}, an email", True, f"w{sid}mailw")  # whoever got it: the phone gets nothing on an email
         self.plan("clean", "Paint the door", "08-paint")
         self.desk("other").answer("paint:plan-08-paint", "wnobodyw")  # An ordinary card nobody is told of: only the card counts
         self.kept("no session", False, "wnobodyw")
@@ -489,13 +490,14 @@ class Sessions(unittest.TestCase):
     def test_an_ordinary_session_gets_no_private_word_and_the_overview_does(self):
         ts, mid = self.spoken()
         ts.note_passed(mid, "came", text=f"{SECRET} came", private=True, at=time.time())
-        self.assertEqual([what for what, out in self.looks().items() if SECRET not in out], [])  # the Overview tab and a plain terminal
+        self.assertEqual([what for what, out in self.looks().items() if SECRET not in out], ["topics"])  # the Overview tab and a plain terminal; the list says where a topic stands, not what came back
         for env in ({"sid": "clean"}, {"sid": "dirty"}, {"sid": "other"}, {"CODEX_THREAD_ID": "x"}, {"GI_JOB": "/x/job"}):
             for what, out in self.looks(**env).items():
                 self.assertNotIn(SECRET, out, (what, env))
                 self.assertNotIn("private/Diary", out, (what, env))
-                self.assertIn(PRIVATE_REPORT if what == "reports" else "(private: read it on the Mac)", out, (what, env))
-        self.assertTrue(all(SECRET in out for out in self.looks("launched", GI_PRIVATE="1").values()))  # the guard lets this one open the words themselves
+                if what != "topics":  # it says where a topic stands, not what came back
+                    self.assertIn(PRIVATE_REPORT if what == "reports" else "(private: read it on the Mac)", out, (what, env))
+        self.assertTrue(all(SECRET in out for what, out in self.looks("launched", GI_PRIVATE="1").items() if what != "topics"))  # the guard lets this one open the words themselves
 
     def test_everything_else_is_the_same_for_a_session(self):
         """Ids, states and which card needs Jordy don't change with who looks, and ordinary words stay."""
@@ -576,17 +578,17 @@ class EveryCommand(Sessions):
     def commands(self, project, task, plan, answered, lost):
         cards = [project, task, plan]
         return {
-            "board": [[], ["--area", "home"]], "looks": [[], ["--ids"], ["add", "A made-up check", "--on", "2030-01-01"], ["done", "nope", "Fine"]], "questions": [[]], "projects": [[]], "cards": [[]], "plan": [[c] for c in cards + [answered]] + [[c, "--json"] for c in cards], "linked": [[c] for c in cards + [answered, "no-such", "topic/hall", f"topic/{SECRET}-plan", f"talk/{lost}", "project/paint", "decision/paint/0000000000000000"]], "private": [[]], "may-go": [["--", "Paint"]], "messages": [[]], "mail": [[]],
+            "board": [[], ["--area", "home"]], "personality": [[], ["dry"], ["--print"]], "prompt": [["t1"], ["t1", "--is", "nope", "--pick", "1"]], "looks": [[], ["--ids"], ["add", "A made-up check", "--on", "2030-01-01"], ["done", "nope", "Fine"]], "questions": [[]], "projects": [[]], "cards": [[]], "plan": [[c] for c in cards + [answered]] + [[c, "--json"] for c in cards], "linked": [[c] for c in cards + [answered, "no-such", "topic/hall", f"topic/{SECRET}-plan", f"talk/{lost}", "project/paint", "decision/paint/0000000000000000"]], "private": [[]], "may-go": [["--", "Paint"]], "messages": [[]], "mail": [[]],
             "read": [[f"#card/{c}"] for c in cards + [answered]] + [[f"#{k}"] for k in (*cards, "topic/hall", f"topic/{SECRET}-plan", f"talk/{lost}", "project/paint", "decision/paint/0000000000000000")],
             "url": [["card", c] for c in cards + [answered]] + [["topic", "hall"], ["topic", f"{SECRET}-plan"], ["talk", lost], ["project", "paint"], ["decision", "paint", "Which wall?"]],
-            "topics": [[], ["--json"]], "topic-items": [["hall"], [f"{SECRET}-plan"]], "topic": [["hall"], ["hall", "--json"], ["done", "hall"], ["reopen", "hall"], ["add", "hall", "t12"], ["new", "Shed: a shed"], ["join", "hall"], ["describe", "hall", "Paint it."], ["note", "hall", "nothing"], ["desk", "nothing"], ["say", "hall", "Which colour?"], ["more", "nothing", "And the lid?"], ["start", "hall"], ["join", "hall", "--step", "1"], ["join", "hall", "--step", "9"],
+            "topics": [[], ["--json"]], "topic-items": [["hall"], [f"{SECRET}-plan"]], "topic": [["hall"], ["hall", "--json"], ["done", "hall"], ["reopen", "hall"], ["add", "hall", "t12"], ["new", "Shed: a shed"], ["join", "hall"], ["describe", "hall", "Paint it."], ["note", "hall", "nothing"], ["desk", "nothing"], ["say", "hall", "Which colour?"], ["unfile", f"{SECRET}-say"], ["more", "nothing", "And the lid?"], ["start", "hall"], ["start-here", "hall"], ["join", "hall", "--step", "1"], ["join", "hall", "--step", "9"],
                       ["step", "hall", "1", "done"], ["steps", "hall", "07-paint"], ["order", "hall"], ["blocked", "hall", "No paint"], ["unblock", "hall"],
                       ["ask", "paint", "How long?"], ["make", "nope"], ["change", answered, "Blue"], ["room", "hall"],
                       ["ok", "hall"], ["not-right", "hall", "It sticks"], ["result", "hall", "It is painted", "--see", "Go and look"], ["picture", "hall", "none.html", "As drawn"]],
             "projects-at-a-glance": [[], ["paint"], ["nope"]],
             "reports": [[], ["--ids"]], "report": [["All done", "--result", "it is red", "--left", "nothing"]], "tell": [["The run passed"]], "presses": [[], ["--tell"], ["--tell", answered]],
             "answers": [["paint"], [], ["--ids"]], "took": [[answered], [answered, "--nothing-decided"]], "told": [["say:nope", "--batch"], ["hall", "Which colour?", "It is painted."]], "decided": [["paint"], ["paint", "Which wall is it?"], ["paint", "--missing"], ["paint", "--start"]], "decide": [["paint", "So it is", "--under", "Walls", "--from", answered], ["paint", "So it is", "--under", "Walls", "--by", "desk", "--where", "here"]], "again": [[lost]], "enough": [[lost]], "project-of": [[f"{self.vault}/areas/work/paint"]],
-            "resume": [[IDS["dirty"]]], "begin": [["paint"]], "captured": [["abc", "paint"]], "file": [[IDS["dirty"], "paint"]], "looked": [[]], "review": [[]], "release": [[]],
+            "resume": [[IDS["dirty"]]], "begin": [["paint"]], "captured": [["abc", "paint"]], "project": [["new", "attic: dry it", "--area", "work"], ["new", "paint: again", "--area", "work"]], "area": [["new", "Attic"]], "file": [[IDS["dirty"], "paint"]], "looked": [[]], "local-page": [["open"], ["forget"], ["read"], ["serve"], ["off"], ["press"]], "review": [[]], "release": [[]], "this-computer": [[]],
             "not-right": [["nope", "Not so"]], "handover": [[], ["--take"], ["--close"]], "main": [[]], "discuss": [["19abc"]], "mail": [[]], 
             "settle": [[c, "asked again"] for c in cards + [answered]], "later": [[c, "week"] for c in cards + [answered]],
             **{name: [[c, "And then?"] for c in cards + [answered]] for name in ("answer", "talk", "reply")}, "talk-task": [["t11", "Hm"]],
@@ -603,7 +605,7 @@ class EveryCommand(Sessions):
         self.start("dirty")
         self.turn("dirty")
         self.put(f"{self.state}/topics.jsonl", json.dumps({"ev": "new", "at": 1, "name": "hall", "title": "Hall", "about": "Paint it", "project": "paint"}) + "\n")
-        self.put(f"{self.vault}/areas/work/paint/08-{SECRET}.md", f"Paint the shed\n\n## Chunk 1: {SECRET} step\n")
+        self.put(f"{self.vault}/areas/work/paint/08-{SECRET}.md", f"Paint the shed\n\n## Chunk 1: {SECRET} step\n" + PARTS)
         self.board({"id": "t11", "description": f"Continue: mac {IDS['clean']} {self.vault}"}, {"id": "t12"})
         with open(f"{ROOT}/shapes/what-now-board.json") as f:
             self.put(f"{self.home}/board", json.dumps({**json.load(f), **json.loads(self.read(f"{self.home}/board"))}))

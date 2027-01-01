@@ -66,7 +66,7 @@ def pick_old(token, dry, say):
 
 
 def pick_doubles(token, dry, say):
-    """Ask about two open tasks with the same name; hermes-asks.py says which those are."""
+    """Ask about two open tasks that look like one; hermes-asks.py says which those are."""
     hermes = asks()
     for a, b in hermes.doubles(wn.open_tasks(token)):
         say(f"double {a['id']} {b['id']} {a['content']} | {b['content']}")

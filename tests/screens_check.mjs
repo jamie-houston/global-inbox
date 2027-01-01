@@ -17,6 +17,11 @@ const board = makeBoard(150);
 const withBoard = { ...real, board };
 const lone = { ...real, board: makeBoard(12) };
 const asks = (id) => `q:${id}`;
+// a topic with issues and a pull request on it: the presses, one on its way, and what came of one, with its Undo
+const hung = [1, 2, 3].map((n) => ({ ref: `github:example/garden#${n}` }));
+const oneIssue = (n, more = {}) => ({ ref: `github:example/garden#${n}`, kind: "issue", title: "The gate sticks when it rains ".repeat(n), url: `https://example.invalid/garden/issues/${n}`, state: "open", says: "Open", can: { done: null }, version: "v1", seen: Date.now() / 1000, ...more });
+const itemTopics = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "paint" ? { ...t, items: hung } : t)) })) };
+const withItems = (pressed = {}) => ({ data: itemTopics, open: "paint", items: { paint: { ids: JSON.stringify(hung.map((h) => h.ref)), at: Date.now(), got: { problems: [], items: [oneIssue(1), oneIssue(2, { state: "done", says: "Closed", can: { reopen: null } }), oneIssue(3, { kind: "pr", can: {} })] } } }, pressed });
 const tab = (id, index, name, active = false) => ({ id, index, name, named: true, active });
 const herdr = (...tabs) => ({ own: "t3", spaces: [{ id: "s1", name: "mynotes", active: true, tabs }] });
 const there = herdr(tab("t1", 1, "front desk"), tab("t2", 2, "impl"), tab("t3", 3, "Needs me", true));
@@ -64,6 +69,16 @@ const mine = [agents, task("Bandroom", { project: "bandroom" }), fifteen];
 const many = [...mine, { ...plain, name: "Asks", what: "asks" }, task(long), ...Array.from({ length: 25 }, (_, n) => task(`Saved ${n}`, { minutes: n + 1 }))];
 const idle = { ...status, queue: null, task: null };
 const mixed = (more = {}, on = agents.name, list = mine) => ({ word: "topics", inside: true, data: withBoard, status: idle, views: { list, on }, ...more });
+const reading = (kind, title, text, labels, box, more = []) => ({ turn: null, msg: "", got: { kind, is: "f1", title, text, buttons: { more: [], show: [
+  ...labels.map((label, n) => ({ id: "answer", label, value: `${n + 1}`, ...(kind === "choice" && !n && { main: true }) })), ...(box ? [{ box }, { id: "feedback", label: "Send feedback" }] : []), { id: "go", label: "Go to session" }] } } });
+const asksLeave = { a1: reading("permission", "Do you want to proceed?", `Bash command\n\n${"cd garden && make beds --all --with 'peas and beans' \\\n  | tee beds.txt\n".repeat(6)}\nPlants all the beds`, ["Yes, this once", "No"], "No, and say what to do instead") };
+const asksWhich = { a1: reading("choice", "Which photo goes on top of the page about the garden?", "The table: with the lamp on\nThe hands: close by", ["The table (recommended)", "The hands", "No photo"], "Or type an answer") };
+const rests = (status) => ({ ...there, terminals: [{ address: "a1", state: "live", status, turn: 4, name: long, labels: { project: "garden" } }] });
+const inChat = (kind, title, text, first = []) => ({ a1: { turn: 4, msg: kind === "error" ? "error" : "rests", got: { kind, is: "chat-1", asked: ["chat-1"], title, text, buttons: { more: [], show: [...first,
+  { box: "Type an answer" }, { id: "feedback", label: "Send feedback" }, { id: "enough", label: "No answer needed" }, { id: "go", label: "Go to session" }] } } } });
+const asksChat = inChat("chat", "Shall I plant the beans along the fence as well, or leave that bed empty until the spring?", `The peas are in. ${"The bed along the fence is still free. ".repeat(12)}`);
+const asksOn = inChat("error", "It stopped on an error", "API Error: Connection dropped", [{ id: "answer", label: "Continue", value: "1" }]);
+const asksMany = { a1: reading("unread", "3 questions in one window", "Beds · Dates · Seeds. Answer these in its own window: from here a press could land on the wrong one.", []) };
 const last = (more) => ({ ...idle, last: [{ mix: "Agent queue", at: new Date(now - 9e6).toISOString(), ends: { done: 1, asked: 1, cant: 1 }, stopped: false, ...more }] });
 const lines = ["15:02  t1 started: Fix it", "15:10  t1 done"];
 const mixStates = {
@@ -98,6 +113,11 @@ const busy = [["s-a", "worker", "works"], ["s-b", long, "waits"], ["s-c", "a pri
 const line = (talk, n, more = {}) => ({ id: `${talk}${n}`, talk, text: `Which colour for the hall? ${n}`, at: new Date(now - (40 - n) * 6e4).toISOString(), state: "done", why: "", reply: `The warm white.\n${long.repeat(n ? 30 : 1)}`, reply_at: new Date(now - (40 - n) * 6e4 + 3e4).toISOString(), needs: "", ...more });
 const talked = { ...topics, projects: topics.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, older_quick: 2, since: new Date(now - 9e7).toISOString(), quick: [...Array.from({ length: 30 }, (_, n) => line("long", n, n === 29 ? { state: "slow", reply: "", reply_at: null } : {})),
   ...Array.from({ length: 12 }, (_, i) => line(`t${i}`, 0, i ? {} : { needs: "measure the hall", desk: true }))] })) };
+// Messages that name a topic and a card: those words are links
+const named = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, quick: [line("n0", 0, { text: "Is “paint” done? - and Which colour for the walls?", reply: "# The topic broken-one waits. [not a link](https://box.example) `code`" })] })) };
+// A long talk beside as many topics as a long project has: every line of it is looked through for their names
+const manyNames = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, topics: [...p.topics, ...Array.from({ length: 150 }, (_, i) => ({ ...p.topics[0], id: `mn${i}`, name: `made-up-${i}`, title: `The made-up thing ${i}`, state: "done", cards: [], sessions: [] }))],
+  quick: Array.from({ length: 8 }, (_, n) => line("long", n, { reply: Array.from({ length: 14 }, (_, k) => `A plain line of a reply, with the made-up thing ${k * 9} and more ordinary words after it.`).join("\n") })) })) };
 const talksMany = { ...talked, projects: talked.projects.map((p) => (p.project !== "bandroom" ? p : { ...p, quick: Array.from({ length: 200 }, (_, i) => line(`m${i}`, 0)) })) };
 const severalOpen = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "worker-repairs" ? { ...t, sessions: busy } : t)) })) };
 const topicStates = {
@@ -111,6 +131,9 @@ const topicStates = {
   "project-second-card": topicked({}, { pick: "c:q:bandroom:rail" }),
   ...Object.fromEntries([...names, "gone"].map((n) => [`open-${n}`, topicked({ open: n, folds: [`earlier:topic:${n}`] }, { pick: n === "paint" ? "c:q:bandroom:colour" : null })])),
   "open-loose": topicked({ open: "card:demo:loose" }), "open-loose-gone": topicked({ open: "card:no:such" }),
+  "open-items": { word: "topics", data: real, status, topics: withItems() },
+  "open-items-pressed": { word: "topics", data: real, status, topics: withItems({ "github:example/garden#1": { busy: "Closing…" }, "github:example/garden#2": { words: "Closed.", undo: { ref: "github:example/garden#2", what: "reopen", version: "v2" } } }) },
+  "cards-open-items": { word: "topics", cards: true, data: real, status, topics: withItems() },
   "open-busy": topicked({ open: "paint", busy: "topic" }), "open-refused": topicked({ open: "paint" }, { notice: "a card of it is still open: “x”. Answer it first" }), "open-second-card": topicked({ open: "paint" }, { pick: "c:q:bandroom:quote" }),
   "open-card-busy": topicked({ open: "paint" }, { pick: "c:q:bandroom:colour", busy: { "bandroom:colour": "answer" } }), "open-cards-unread": topicked({ open: "paint" }, { data: { ...real, cards: null, failed: { cards: away } }, pick: "c:q:bandroom:colour" }),
   "search": { word: "needs", data: real, status, search: "sand it", topics: { data: topics } }, "search-topic": { word: "needs", data: real, status, search: "sand it", pick: "p:next-one", topics: { data: topics } },
@@ -123,6 +146,8 @@ const deadlines = {
 const column = (more) => ({ column: true, data: withBoard, status, ...more });
 const columnStates = {
   "talk-lines": column({ topics: { data: talked, proj: "bandroom" } }), talk: column({ topics: { data: talked, proj: "bandroom", open: "talk:t0" } }), "talk-long": column({ topics: { data: talked, proj: "bandroom", open: "talk:long" } }),
+  "talk-many-names": column({ topics: { data: manyNames, proj: "bandroom", open: "talk:long" } }),
+  "talk-names": column({ topics: { data: named, proj: "bandroom", open: "talk:n0" } }),
   projects: column({ topics: { data: topics } }), all: column({ inside: true, topics: { data: topics } }), project: column({ topics: { data: topics, proj: "bandroom" } }),
   topic: column({ topics: { data: topics, open: "paint" } }), card: column({ pick: "c:q:bandroom:colour" }), plan: column({ pick: "c:q:global-inbox:plan-49" }),
   tasks: column({ word: "tasks", topics: { data: topics } }), task: column({ word: "tasks", pick: "b:t1001" }), messages: column({ word: "messages", data: { ...withBoard, said } }),
@@ -149,8 +174,8 @@ const scenarios = {
     "search-from-mail": { search: "a", word: "mail", board }, "search-no-board": { search: "a" },
     "search-plan-unread": { search: "a", board, plans: { "rec-x": { error: "that plan is private" } } },
   }).map(([k, { board: b, said: s = said, word = "needs", ...more }]) => [k, { word, data: { ...real, ...(b && { board: b }), said: s }, status, ...more }])),
-  "not-right": talk({ word: "needs", pick: "m:s:fin" }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", result: long, left: long, text: long }] } } }),
-  "not-right-told": talk({ word: "needs", pick: "m:s:fin", told: { pick: "m:s:fin", words: "No front desk is open. It gets your words when it opens." } }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", result: "Done", left: "nothing" }] } } }),
+  "not-right": talk({ word: "needs", pick: "m:s:fin" }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", asks: true, result: long, left: long, text: long }] } } }),
+  "not-right-told": talk({ word: "needs", pick: "m:s:fin", told: { pick: "m:s:fin", words: "No front desk is open. It gets your words when it opens." } }, { said: { ...said, mine: { ...said.mine, finished: [{ ...said.mine.messages[0], id: "fin", kind: "report", asks: true, result: "Done", left: "nothing" }] } } }),
   "waiting-for-reply": { word: "needs", data: { ...real, cards: waits }, status, pick: "c:q:bandroom:colour" },
   "waiting-for-reply-only": { word: "needs", data: { ...real, questions: [], cards: { ...waits, items: waits.items.filter((i) => i.waits_for_reply) } }, status },
   ...Object.fromEntries([["card-send", sendOne], ["card-send-two", sendTwo], ["card-heard", heard]].map(([name, c]) => [name, { word: "needs", pick: "c:q:bandroom:quote", data: { ...real,
@@ -181,6 +206,15 @@ const scenarios = {
   "card-request": { word: "needs", data: family, status, pick: "c:t:t9101" },
   "board-request": { word: "tasks", data: familyBoard, status, pick: "b:t1002" },
   "card-stopped": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped },
+  "prompt-permission": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped, prompts: asksLeave, asked: { pick: "w:a1", is: "f1" } },
+  "prompt-permission-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: stopped, prompts: asksLeave, asked: { pick: "w:a1", is: "f1" } },
+  "prompt-permission-new": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: stopped, prompts: asksLeave },
+  "prompt-choice": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped, prompts: asksWhich },
+  "prompt-choice-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: stopped, prompts: asksWhich },
+  "prompt-chat": { word: "needs", data: real, status, pick: "w:a1", herdr: rests("done"), prompts: asksChat },
+  "prompt-chat-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: rests("done"), prompts: asksChat },
+  "prompt-error-column": { word: "needs", column: true, narrow: true, data: real, status, pick: "w:a1", herdr: rests("error"), prompts: asksOn },
+  "prompt-many": { word: "needs", data: real, status, pick: "w:a1", herdr: stopped, prompts: asksMany },
   "stopped-column": { word: "needs", column: true, narrow: true, data: real, status, herdr: stopped },
   "card-gone": { word: "needs", data: real, status, pick: "c:t:nope" },
   "card-notice": { word: "needs", data: real, status, pick: "c:t:t9101", notice: "task-session: nothing to hide: that card is gone" },
@@ -242,7 +276,7 @@ const scenarios = {
 // Needs you as one list: 13 of one project beside one of another, and as much as it has to draw at once.
 const card = (i, project = "bandroom") => ({ id: `q:${project}:${i}`, kind: "question", project: `project:${project}`, needs: true, title: project, text: `${i} ${long}`, key: `${project}:${i}`,
   ask: "yesno", choices: [], actions: ["answer", "talk", "snooze"], thread: [], at: new Date(now - i * 3600000).toISOString() });
-const report = (i, project = "bandroom") => ({ id: `r${i}`, at: new Date(now - i * 600000).toISOString(), kind: "report", from: { name: "session", kind: "agent" }, to: { name: "front desk", kind: "agent" }, text: `${long}\n${long}`,
+const report = (i, project = "bandroom") => ({ id: `r${i}`, at: new Date(now - i * 600000).toISOString(), kind: "report", asks: true, from: { name: "session", kind: "agent" }, to: { name: "front desk", kind: "agent" }, text: `${long}\n${long}`,
   about: "", key: null, task: null, project, state: "", says: "", over: false, session: null, came: null, result: `${i} ${long}`, left: long });
 const reports = (n, spread = 1) => Array.from({ length: n }, (_, i) => report(i, spread === 1 ? "bandroom" : `made-up-${i % spread}`));
 const one = (items, finished, more = {}) => ({ word: "needs", status, data: { questions: [], queue: [], cards: { ...cards, items }, failed: {}, said: { mine: { me: "jordy", messages: said.mine.messages, finished }, agents: [], failed: {} } }, ...more });
@@ -312,7 +346,7 @@ const manyTalks = { ...pagedData, projects: pagedData.projects.map((p) => ({ ...
 const talking = (more) => topicked({ data: talkData, open: "paint", ...more });
 Object.assign(scenarios, { "page-full": paged({}, { open: "paint" }), "page-all": paged({}, { open: "paint", folds: ["answers:paint", "came:paint"] }),
   "page-news": paged({}, { open: "paint", news: true }),
-  "page-talk": talking({}), "page-many-talks": topicked({ data: manyTalks, open: "paint" }), "page-talk-sending": talking({ sending: { name: "paint", text: long } }), "page-note": talking({ reading: { key: "paint/long-note", text: `${long}\n\n`.repeat(150) } }), "page-off": paged({}, { proj: "bandroom", folds: ["off:bandroom"], putting: "x0" }),
+  "page-talk": talking({}), "page-talk-names": topicked({ data: named, open: "talk:n0", proj: "bandroom" }), "page-many-talks": topicked({ data: manyTalks, open: "paint" }), "page-talk-sending": talking({ sending: { name: "paint", text: long } }), "page-note": talking({ reading: { key: "paint/long-note", text: `${long}\n\n`.repeat(150) } }), "page-off": paged({}, { proj: "bandroom", folds: ["off:bandroom"], putting: "x0" }),
   "page-search": { ...paged(), word: "needs", search: "sand it", pick: "a:x1" }, "page-search-loose": { ...paged(), word: "needs", search: "sand it", pick: "a:x0" } });
 // The box on a project's page with its quick questions, "More" on a topic, a changed answer, a session put in a
 // project, an answer held back, and a plan's part with its old words
@@ -332,6 +366,13 @@ const fullDay = { ...real, board: makeBoard(200, { today: lib.localToday() }), s
 const doubleDay = { ...fullDay, board: makeBoard(400, { today: lib.localToday() }), cards: { ...fullDay.cards, items: [...fullDay.cards.items, ...fullDay.cards.items.map((i) => ({ ...i, id: `${i.id}-2`, key: i.key && `${i.key}-2` }))] } };
 const fullTopics = { ...topics, projects: topics.projects.map((p, i) => (i ? p : { ...p, topics: Array.from({ length: 90 }, (_, n) => ({ ...p.topics[n % p.topics.length], id: `n${n}`, name: `n${n}`, title: long })) })) };
 const viewed = (on, more = {}, views = {}) => ({ word: "topics", data: fullDay, status, topics: { data: fullTopics }, views: { list: shownViews, on, ...views }, ...more });
+// Move in the queue, with many planned topics
+const queueView = { ...plain, name: "Queue", what: "topic", group: "queue" };
+const movedTopics = { ...topics, projects: topics.projects.map((p, i) => (i ? p : { ...p, topics: Array.from({ length: 60 }, (_, n) => ({ ...p.topics[0], id: `t-${n}`, name: `t-${n}`, title: long, state: n % 9 ? "planned" : "blocked", place: n, waiting: n % 9 ? undefined : { why: "", on: long, until: null }, time: { words: "", walk: [0, 2, 3, 2] } })) })) };
+Object.assign(scenarios, {
+  "queue-move": { word: "topics", data: fullDay, status, topics: { data: movedTopics }, views: { list: [queueView], on: "Queue", move: { was: ["t-0"], ops: [["t-50", "top"], ["t-10", "up"]], pages: 1 } } },
+  "queue-moving": { word: "topics", data: fullDay, status, topics: { data: movedTopics }, views: { list: [queueView], on: "Queue", move: { was: null, ops: [["t-50", "top"]], pages: 1 } } },
+});
 const manyViews = [...shownViews, ...Array.from({ length: 30 }, (_, n) => ({ ...plain, name: `${long.slice(0, 70)}${n}` }))];
 const drafted = (draft, shaping = { box: "filter" }, more = {}, on = "") => viewed(on, more, { draft: { ...plain, ...draft }, shaping }); // picked, and not kept
 const undoable = { words: "“Mine” is changed.", back: [] };
@@ -378,6 +419,11 @@ const doneList = (more = {}, data = overTopics(200)) => viewed("Done", { topics:
 Object.assign(scenarios, { "done-list": doneList({}, overTopics(12)), "done-200": doneList(), "done-200-narrow": doneList({ narrow: true, inside: true, unfolded: { signed: 50 } }), "done-200-more": doneList({ unfolded: { view: 100, signed: 100 } }), "done-none": doneList({}, overTopics(0)),
   "done-box": doneList({ topics: { data: overTopics(12), wrong: "d0-0" } }), "done-box-narrow": doneList({ narrow: true, inside: true, topics: { data: overTopics(12), wrong: "d0-0" } }), "view-details-done": detail(null, { topics: { data: overTopics(12), open: "d0-0", proj: topics.projects[0].project, wrong: "d0-0" } }) });
 
+// A done topic whose "See it" holds an address
+const seen = overTopics(12);
+Object.assign(seen.projects[0].topics[0], { came_out: { text: "It stands.", see: "Open https://box.example/shed.html, then **Look**", at: now / 1000 } });
+Object.assign(scenarios, { "done-see": topicked({ data: seen, open: "d0-0", proj: seen.projects[0].project }), "column-done-see": column({ topics: { data: seen, open: "d0-0", proj: seen.projects[0].project } }) });
+
 // What was decided on, with the plan's text open
 const decidedRow = (more) => ({ kind: "picture", id: "p1", text: long.slice(0, 190), said: "", at: new Date(now).toISOString(), kept: true, file: "", there: true, why: "", private: false, url: "", ...more });
 const DECIDED = [decidedRow({ kind: "plan", id: "c1", said: long.slice(0, 280) }), decidedRow({ url: "https://box.example/kept-0123456789ab.html" }), decidedRow({ id: "p2", kept: false, why: "changed" })];
@@ -399,13 +445,20 @@ for (const [name, more] of [["", {}], ["-narrow", { narrow: true, column: true, 
 }
 
 // A project's Decisions page, a long file with every subject open: Herdr stops a draw that takes too long
-const decision = (i) => ({ words: `${long.slice(0, 90)} [a link](https://box.example/${i}) and **made-up** words, ${i}.`, src: "Jordy, 12-20, card `made-up`.", was: i % 3 ? "" : long.slice(0, 60) });
+const decision = (i) => ({ words: `${long.slice(0, 90)} [a link](https://box.example/${i}) and **made-up** words, ${i}.`, src: "Jordy, 12-20, card `made-up`.", was: i % 3 ? "" : long.slice(0, 60), line: `made-up line ${i}` });
 const subjects = [{ name: "", n: 0, items: [{ text: long }] }, ...Array.from({ length: 14 }, (_, s) => ({ name: `Subject ${s} ${long.slice(0, 50)}`, n: 15,
   items: [{ smaller: "A smaller heading" }, ...Array.from({ length: 12 }, (_, i) => decision(s * 100 + i)), ...(s % 2 ? [{ head: ["What", "Now", "From spring", "Who"], rows: Array.from({ length: 3 }, () => [long.slice(0, 60), "$1", "$2", "Store"]) }] : [])] }))];
 const decisionsGot = (more = {}) => ({ raw: "", got: { project: "bandroom", file: "/v/decisions.md", vault: "v", note: "decisions", total: 200, conflicts: ["decisions.sync-conflict-1.md"], subjects, ...more } });
+const someOpen = (n) => Object.fromEntries(subjects.slice(0, n).map((s, i) => [`dec:bandroom:${i}:${s.name}`, true]));
 const allOpen = Object.fromEntries(subjects.map((s, i) => [`dec:bandroom:${i}:${s.name}`, true]));
 const decisions = (more = {}, got = decisionsGot()) => ({ word: "topics", data: real, status, unfolded: allOpen, ...more, topics: { data: topics, open: "dec:bandroom", proj: "bandroom", inside: true, decided: { "dec:bandroom": got } } });
+const askedOn = (more = {}) => { // thirty questions on its lines, with their replies
+  const quick = Array.from({ length: 30 }, (_, i) => ({ id: `on${i}`, talk: `on${i}`, on: `made-up line ${100 + i % 12}`, text: long, at: "2026-12-21T11:20:00-06:00", state: i % 5 ? "done" : "none", reply: i % 5 ? long : "", reply_at: i % 5 ? "2026-12-21T11:21:00-06:00" : null, why: "", needs: "" }));
+  const d = decisions({ unfolded: someOpen(2), ...more });
+  return { ...d, topics: { ...d.topics, data: { ...topics, projects: topics.projects.map((p) => (p.project === "bandroom" ? { ...p, quick } : p)) } } };
+};
 Object.assign(scenarios, { "decisions-long": decisions(), "decisions-first-open": decisions({ unfolded: {} }), "decisions-column": decisions({ narrow: true, column: true, inside: true }),
+  "decisions-asked": askedOn(), "decisions-asked-column": askedOn({ narrow: true, column: true, inside: true }),
   "decisions-empty": decisions({}, decisionsGot({ total: 0, subjects: [], conflicts: [] })), "decisions-unread": decisions({}, { error: away }),
   "view-details-talk": detail(null, { topics: { data: talked, open: "talk:long", proj: "bandroom" } }),
   "view-details-decisions": detail(null, { unfolded: allOpen, topics: { data: topics, open: "dec:bandroom", proj: "bandroom", decided: { "dec:bandroom": decisionsGot() } } }),
@@ -419,12 +472,105 @@ const jobsGot = { server: { at: ran + 7200, failed: false, list: [oneJob("Mornin
   oneJob("Read the statements", "do", { when: "30 10 3 * *", ai: true, link: "https://example.invalid/sheet" }), oneJob("Build the pages", "keep", { when: "*/10 * * * *" })] },
   macs: [{ machine: "mac", at: ran + 7200, list: [oneJob("Nightly check", "mac", { when: "0 3 * * *" }), oneJob("To Hermes and back", "mac", { when: "*/1 * * * *" })] }] };
 const jobsAt = (more = {}, unfolded = []) => ({ word: "topics", data: real, status, ...more, jobs: { got: jobsGot, unfolded }, topics: { data: topics, open: "jobs:", inside: true } });
+// The foot on a thing that is no topic: a result's card (one box, with Ask beside it), an opened job and an area
+const footOn = (kind, id, n) => ({ ...topics, projects: [...topics.projects.filter((p) => p.project), { project: null, topics: [], cards: [], sessions: [], done: 0, quick: Array.from({ length: n }, (_, i) => (
+  { id: `on${i}`, talk: `on${i}`, box: true, at: new Date(ran * 1000).toISOString(), text: `Made-up question ${i} ${long}`, state: "done", reply: `Made-up reply ${long}`, reply_at: new Date(ran * 1000).toISOString(), thing: { kind, id, said: "made up" } })) }] });
+Object.assign(scenarios, { "foot-result": { ...scenarios["not-right"], topics: { data: footOn("result", "fin", 7) } }, "foot-job": { ...jobsAt({}, ["job:Sort new mail"]), topics: { data: footOn("job", "Sort new mail", 2), open: "jobs:" } },
+  "foot-area": { word: "topics", status, data: withBoard, topics: { data: footOn("area", "home", 2), proj: "area:home" } } });
 Object.assign(scenarios, { "jobs": jobsAt(), "jobs-open": jobsAt({}, ["job:Sort new mail", "job:Read the statements", "part:keep", "part:mac"]), "jobs-narrow": jobsAt({ narrow: true }),
   "jobs-away": { ...jobsAt(), jobs: { got: { server: { at: null, failed: true, list: [] }, macs: jobsGot.macs } } }, "jobs-unread": { ...jobsAt(), jobs: { got: null, error: "made up: gi didn't answer" } },
   "view-details-jobs": detail(null, { jobs: { got: jobsGot, unfolded: ["job:Sort new mail"] }, topics: { data: topics, open: "jobs:" } }) });
+const ownJob = (name, more) => oneJob(name, "mac", { id: `mac-com.example.${name}`, press: [], ...more });
+Object.assign(scenarios, { "jobs-own": jobsAt({}, ["part:mac", "job:mac-com.example.Weekly summary", "job:mac-com.example.Gone"]) });
+scenarios["jobs-own"].jobs.got = { server: null, macs: [{ machine: "mac", at: ran + 7200, list: [ownJob("Weekly summary", { when: "weekdays 15:00", press: ["run"] }), ownJob("Gone", { status: "failed", error: "no plist of that name in LaunchAgents", when: "", last: null })] }] };
 const pressable = { ...jobsGot, server: { ...jobsGot.server, list: jobsGot.server.list.map((j) => ({ ...j, press: j.status === "off" ? ["resume"] : j.group === "keep" ? [] : ["run", "pause"] })) } };
 const pressAt = (more, extra = {}) => ({ ...jobsAt(extra), jobs: { got: pressable, unfolded: ["job:Weekly check-in", "job:Morning note"], ...more } });
 Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly check-in", said: { "Morning note": ["Paused.", false] } }), "job-buttons-narrow": pressAt({ said: { "Weekly check-in": ["Not done. Hermes didn't take it.", true] } }, { narrow: true }) });
+
+// Questions from the box on top of Messages: on their way, answered with a long reply not opened yet, failed; and one's own page
+const boxed = (id, state, more = {}) => ({ id, talk: id, kind: "say", at: new Date(now).toISOString(), box: true, state, project: null, text: long, key: null, task: null, session: null,
+  from: { name: "jordy", kind: "person" }, to: { name: "answering run", kind: "agent" }, asked: { card: null, topic: null, talk: id }, read: "2000-01-01T00:00:00Z", came: null, ...more });
+const boxSaid = { ...said, mine: { ...said.mine, messages: [boxed("bw", "way"), boxed("bn", "none", { why: long }), ...Array.from({ length: 12 }, (_, i) => boxed(`ba${i}`, "answered",
+  { came: { text: `${long}\n\n${long}\n`.repeat(8), at: new Date(now).toISOString() }, needs: long })), ...said.mine.messages] } };
+const quickOn = (key) => ({ ...topics, projects: [{ ...topics.projects[0], project: key, topics: [], quick: [writtenThere("ba0", { box: true, reply: long, reply_at: "2026-12-21T11:20:00-06:00" })] }] });
+Object.assign(scenarios, { "messages-box": talk({}, { said: boxSaid }), "messages-box-narrow": talk({ narrow: true, column: true }, { said: boxSaid }),
+  "box-talk": topicked({ data: quickOn(null), open: "talk:ba0", proj: "" }), "box-talk-project": topicked({ data: quickOn("bandroom"), open: "talk:ba0", proj: "bandroom" }) });
+
+// Bigger cards: the heaviest pages with the switch on, a card being twice a line
+const heavy = ["full-all", "full-all-open", "full-project", "full-project-tasks", "calm-all-open", "calm-all-open-narrow", "views-more", "views-double", "views-topics", "views-of-tasks",
+  "one-200-finished-60-cards", "one-50-finished-50-projects", "done-200", "search-many", "page-full", "views-late", "column-done-see", "shape-tasks", "shape-double-tasks", "tasks-board"];
+// (not "calm-project-open": at the limit as lines, so it has cards for one draw only, which is broken off)
+// without these a task is a line: five buttons, as `of` gives a task in sight, and the topics read
+const five = { show: [["done", "Done"], ["off", "Put off"], ["snooze", "Later"], ["start", "Start"]].map(([id, label], n) => ({ id, label, main: !n })), more: [{ id: "drop", label: "Drop" }] };
+const pressed = (x) => (x.buttons ? x : { ...x, buttons: five });
+const asCards = (s) => ({ ...s, cards: true, ...(!s.topics?.data && { topics: { ...s.topics, data: topics } }), ...(s.data && { data: { ...s.data,
+  ...(s.data.cards?.items && { cards: { ...s.data.cards, items: s.data.cards.items.map(pressed) } }),
+  ...(s.data.board && { board: { ...s.data.board, columns: Object.fromEntries(Object.entries(s.data.board.columns).map(([k, l]) => [k, l.map(pressed)])) } }) } }) });
+Object.assign(scenarios, Object.fromEntries(heavy.filter((n) => scenarios[n]).map((n) => [`cards-${n}`, asCards(scenarios[n])])),
+  { "cards-shape-edit": { ...scenarios["shape-edit"], cards: true } });
+
+// All live sessions, its switch on: a few, none, and far more than are ever open
+const allOf = (n) => Array.from({ length: n }, (_, i) => ({ id: `run${i}`, name: `${i} ${long.slice(0, 90)}`, role: "impl", state: ["waits", "works", "idle"][i % 3], project: "bandroom",
+  since: now / 1000 - i * 60, private: !(i % 7), at: [`a${i}`], button: "Go to session", args: ["resume", `run${i}`] }));
+const listed = (n, more = {}) => ({ word: "sessions", sessions: true, data: { ...real, live: [{ address: "lone", state: "idle", name: long }, ...allOf(n).map((r) => ({ address: r.at[0], state: r.state, name: "" }))] }, status, topics: { data: { ...topics, running: allOf(n) } }, ...more });
+Object.assign(scenarios, { sessions: listed(5), "sessions-narrow": listed(5, { narrow: true, column: true }), "sessions-many": listed(200), "sessions-cards": listed(40, { cards: true }),
+  "sessions-none": listed(0, { data: real }), "sessions-loading": listed(0, { topics: {} }), "sessions-unread": listed(0, { topics: { error: away } }) });
+
+// A topic's page with 40 answers, 30 results and 30 talks, all of them new and every fold open: the longest page that must be drawn whole
+const fullPage = (n, more = {}) => { // `n`: how many of each, [answers, results, talks]
+  const at = (i) => new Date(now - i * 6e4).toISOString(), some = (k, make) => Array.from({ length: k }, (_, i) => make(i));
+  const page = { ...topics.projects[0].topics[0].page, since: at(9999), new: n[0] + n[1] + n[2], new_at: at(1), answers: some(n[0], (i) => ({ id: `an${i}`, about: `${i} ${long.slice(0, 120)}`, text: "The warm white, as on the door", at: at(i) })),
+    came: some(n[1], (i) => ({ id: `ca${i}`, kind: "report", text: `${i} ${long.slice(0, 160)}`, left: "The hinges", at: at(i), thread: i % 5 ? [] : [{ you: false, text: "A reply to it", at: at(i) }] })),
+    talk: some(n[2], (i) => ({ id: `ta${i}`, text: `${i} ${long.slice(0, 100)}`, at: at(i), reply: "The warm white.", reply_at: at(i), state: "replied" })) };
+  const all = { ...topics, projects: topics.projects.map((p) => ({ ...p, topics: p.topics.map((t) => (t.name === "paint" ? { ...t, page } : t)) })) };
+  return topicked({ data: all, open: "paint", folds: ["answers:paint", "came:paint", "talks:paint"], kept: ["decided", "answers", "came", "about", "sessions", "talks"].map((k) => `paint/${k}`) }, more);
+};
+Object.assign(scenarios, { "topic-full": fullPage([40, 30, 30]), "topic-full-narrow": fullPage([40, 30, 30], { narrow: true, column: true }), "topic-full-cards": fullPage([40, 30, 30], { cards: true }) ,
+  "view-details-topic-full": detail(null, { topics: { ...fullPage([40, 30, 30]).topics, proj: "bandroom" } }) });
+
+// The view of topics and sessions: 115 topics, each fifth with a session, and 20 sessions, half of them on no topic
+const workAll = (more = {}, extra = {}) => { // `extra`: what else the view says
+  const rows = allOf(20), states = ["needs", "works", "stopped", "planned", "blocked", "idea"];
+  const many = { ...topics, running: rows, projects: topics.projects.map((p, i) => ({ ...p, topics: i ? [] : Array.from({ length: 115 }, (_, k) => ({ ...p.topics[0], id: `w${k}`, name: `w${k}`, title: `${k} ${long.slice(0, 120)}`, state: states[k % 6], cards: [],
+    sessions: k < 50 && !(k % 5) ? [{ id: rows[k / 5].id, name: rows[k / 5].name, state: rows[k / 5].state }] : [] })) })) };
+  return { word: "topics", sessions: false, data: { ...real, live: rows.map((r) => ({ address: r.at[0], state: r.state, name: "" })) }, status, topics: { data: many }, views: { list: [{ ...plain, name: "Work", what: "work", group: "work", ...extra }], on: "Work" }, ...more };
+};
+Object.assign(scenarios, { work: workAll(), "work-narrow": workAll({ narrow: true, inside: true }), "work-column": workAll({ narrow: true, column: true, inside: true }),
+  "work-unfolded": workAll({ unfolded: { "queue:Planned": 50, "queue:Waiting": 50, "queue:No plan yet": 50 } }), "work-cards": workAll({ cards: true }), "work-area": workAll({}, { area: "home" }) });
+
+// Pick a project once, its switch on: each list under a pick, the drop-down open, narrow, and the Settings screen
+const pick = (s, more = {}) => ({ ...s, pickOne: true, topics: { data: topics, ...s.topics, proj: "bandroom" }, ...more });
+Object.assign(scenarios, { "pick-none": { ...scenarios["full-all"], pickOne: true }, "pick-project": pick(scenarios["full-project-tasks"]),
+  "pick-open": pick(scenarios["full-project-tasks"], { choosingPick: true }), "pick-narrow": pick(scenarios["full-project-tasks"], { narrow: true, column: true }),
+  "pick-sessions": pick(listed(40)), "pick-sessions-cards": pick(listed(40, { cards: true })), "pick-messages": pick(scenarios["messages-asked"]),
+  "pick-mail": pick({ ...scenarios["full-all"], word: "mail" }), "pick-shape-edit": { ...scenarios["shape-edit"], pickOne: true } });
+// The Settings screen with everything on it, and at its longest: 40 views and buttons, and every release note opened
+const computer = (many, own = {}) => ({ version: "61", server: true, sources: ["orchard", "a source with a long made-up name, longer than a narrow tab"], news: Array.from({ length: many }, (_, i) => ({ title: `A made-up change, number ${i + 1}`, lines: Array.from({ length: 4 }, () => "What it does, said in a line that is long enough to go on to a second one in a narrow tab.") })),
+  tones: { soul: false, own: false, ready: ["plain", "warm", "dry", "short"].map((name) => ({ name, on: name === "dry", sounds: ["A made-up line of how it talks.", "And another, as long as they come."] })), ...own } });
+const settings = (s, more = {}) => ({ ...s, computer: computer(8), ...more });
+Object.assign(scenarios, { settings: settings(scenarios["shape-edit"]), "settings-narrow": settings(scenarios["shape-edit-narrow"]), "settings-reading": scenarios["shape-edit"], "settings-soul": settings(scenarios["shape-edit"], { computer: computer(1, { soul: true }) }),
+  "settings-longest": settings(scenarios["shape-edit"], { computer: computer(200), notes: 200 }) });
+// Buttons at the left: alone, and with Sessions, the pick and the bigger cards all on
+const railed = (s, more = {}) => ({ ...s, rail: true, ...more });
+const all3 = (s, more = {}) => railed(pick(s), { sessions: true, cards: true, ...more });
+Object.assign(scenarios, { rail: railed(scenarios["full-all"]), "rail-narrow": railed(scenarios["full-all"], { narrow: true, column: true }), "rail-tasks": railed({ ...scenarios["full-all"], word: "tasks" }),
+  "rail-messages": railed(scenarios["messages-asked"]), "rail-mail": railed({ ...scenarios["full-all"], word: "mail" }), "rail-sessions": railed(listed(40)), "rail-sessions-many": railed(listed(200)),
+  "rail-all": all3(scenarios["full-project-tasks"]), "rail-all-narrow": all3(scenarios["full-project-tasks"], { narrow: true, column: true }), "rail-all-sessions": all3(listed(40)),
+  "rail-all-messages": all3(scenarios["messages-asked"]), "rail-shape-edit": railed(scenarios["shape-edit"]) });
+// Views as buttons: 38 of them with long names, topics and sessions among them, each with its number; the box that moves them; under a pick
+const ownViews = [...manyViews, { ...plain, name: "Work", what: "work", group: "work" }], strip = { row: ["topics", "sessions", ...ownViews.map((v) => v.name)], own: true };
+const owned = (more = {}, views = {}) => railed(viewed("Everything", more, { list: ownViews, strip, ...views }));
+Object.assign(scenarios, { "rail-own": owned(), "rail-own-narrow": owned({ narrow: true, column: true }), "rail-own-edit": owned({}, { shaping: { box: "edit" } }), "rail-own-pick": pick(owned()),
+  "settings-own-longest": owned({ computer: computer(200), notes: 200 }, { shaping: { box: "edit" } }), "settings-own-narrow": owned({ narrow: true, column: true, computer: computer(8) }, { shaping: { box: "edit" } }),
+  "rail-own-work": railed(workAll({}), { sessions: true, views: { list: ownViews, on: "Work", strip } }) });
+
+// Cards one after another: the second of forty in a row of three hundred, with the first one's Undo; and the end, with all of them skipped
+const many300 = Array.from({ length: 300 }, (_, n) => card(n)), ids300 = many300.map((c) => `c:${c.id}`);
+const inRow = (cur, more = {}) => ({ data: { ...real, board, cards: { ...cards, items: many300.slice(0, 40) } }, pick: cur === "end" ? null : cur,
+  row: { from: { at: "all" }, ids: ids300, cur, done: { [ids300[0]]: "answered" }, skipped: cur === "end" ? ids300.slice(1) : [], sent: [[ids300[0], { what: "answer", words: long, name: long }]] }, ...more });
+Object.assign(scenarios, { "row-wide": viewed("", inRow(ids300[1])), "row-narrow": viewed("", inRow(ids300[1], { narrow: true, column: true })), "row-rail": railed(viewed("", inRow(ids300[1]))),
+  "row-end": viewed("", inRow("end")), "row-end-narrow": viewed("", inRow("end", { narrow: true, column: true })),
+  "view-details-row": detail(ids300[1], inRow(ids300[1])), "view-details-row-end": detail(null, inRow("end")) });
 
 let failed = 0;
 const check = async ([name, state]) => {

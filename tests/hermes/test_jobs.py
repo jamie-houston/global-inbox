@@ -54,6 +54,15 @@ class Listing(unittest.TestCase):
         self.assertEqual([kind for kind, _, _ in jobslist.trouble(lost, NOW)], ["deliv"])
         self.assertEqual([kind for kind, _, _ in jobslist.trouble({**lost, "last_delivery_error": None}, NOW)], ["err"])
 
+    def test_a_job_that_would_go_to_another_makers_model_is_named(self):
+        """Its own model counts, else Hermes's default. One without a model, or with this maker's, is fine; no default at all is not."""
+        config = "model:\n  provider: made\n  default: {}  # said here\nother:\n  default: anthropic/x\n"
+        asks, own, named = job("asks", no_agent=False), job("own", no_agent=False, model="other/one"), job("named", no_agent=False, model="anthropic/one")
+        got = lambda default: [jobslist.other_maker(j, config.format(default)) for j in (asks, own, named, job("script", model="other/one"))]
+        self.assertEqual(got("other/two"), ["other/two", "other/one", None, None])
+        self.assertEqual(got("'anthropic/two'"), [None, "other/one", None, None])
+        self.assertEqual(jobslist.other_maker(asks, "other:\n  default: anthropic/x\n"), "no model named")
+
     def test_an_error_goes_out_whole(self):
         """Who shows it checks it for what may not be shown, and cuts it after that: half a key looks like no key."""
         self.assertGreater(len(listed()["broke"]["error"]), 120)

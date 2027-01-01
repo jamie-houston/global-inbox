@@ -2,17 +2,40 @@
 """job: how an agent the worker started says how its task is going. It only writes one file in its run's folder.
   job task                                  the task, what you may do, and what was said so far
   job report "TEXT"                         a line on how it's going
+  job test FILE...                          have these files of tests/ run on a copy of the folder, and print what they said
   job ask "QUESTION" [--yesno | --choice A --choice B ...]    ask, and end this run; a fresh run gets the answer
   job end done|cant|later "TEXT"
   job end blocked --after TASK "TEXT\""""
 import argparse
+import fcntl
 import json
 import os
 import sys
+import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))  # in Codex's own copy `core` is beside this file, which python looks at first
 from core import job
+
+
+def asked(folder):
+    """Which test of this run was just asked for: the first is 1."""
+    tests = []
+    wrong = job.read(f"{folder}/said.jsonl", tests)[2]
+    if wrong or not tests:
+        sys.exit(f"job: the worker can't read what was asked: {wrong or 'nothing is there'}")
+    return len(tests)
+
+
+def answered(folder, number):
+    """Wait for the worker's answer to that test, print it, and say by the exit code whether it passed."""
+    path = f"{os.path.dirname(folder)}/told/test-{number}"  # beside this run's folder: the worker writes there, an agent only reads
+    while not os.path.exists(path):
+        time.sleep(0.5)
+    with open(path, encoding="utf-8") as f:
+        how, _, words = f.read().partition("\n")
+    print(words)
+    return 0 if how == "passed" else 1
 
 
 def main():
@@ -23,6 +46,7 @@ def main():
     sub = p.add_subparsers(dest="do", required=True)
     sub.add_parser("task")
     sub.add_parser("report").add_argument("text")
+    sub.add_parser("test").add_argument("files", nargs="+")
     ask = sub.add_parser("ask")
     ask.add_argument("text")
     ask.add_argument("--yesno", action="store_true")
@@ -36,7 +60,7 @@ def main():
         with open(f"{folder}/task.md", encoding="utf-8") as f:
             print(f.read())
         return
-    said = {"do": a.do, "text": a.text}
+    said = {"do": a.do, "files": a.files} if a.do == "test" else {"do": a.do, "text": a.text}
     if a.do == "ask":
         said["choices"] = ["yes", "no"] if a.yesno else a.choice
         if len(said["choices"]) == 1:
@@ -52,7 +76,12 @@ def main():
     if job.read(f"{folder}/said.jsonl")[1]:
         sys.exit("job: this run has already ended. Stop now.")
     with open(f"{folder}/said.jsonl", "a", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)  # two asks at the same moment: each counts its own line, or one would hear the other's answer
         f.write(json.dumps(said, ensure_ascii=False) + "\n")
+        f.flush()
+        number = asked(folder) if a.do == "test" else None
+    if a.do == "test":
+        sys.exit(answered(folder, number))
     if a.do != "report":
         print("Written. Stop now; the worker takes it from here.")
 

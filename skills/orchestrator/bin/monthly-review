@@ -30,7 +30,7 @@ LAUNCH = f"{HOME}/.claude/skills/project/bin/launch"
 GUIDE = f"{HOME}/.claude/skills/orchestrator/references/monthly-review.md"
 LIMIT = "10"  # dollars at list price; `--print` makes the limit a real one
 PROMPT = f"You are this month's monthly review of global-inbox. Read {GUIDE} and follow it. Nobody answers you here."
-SHUT = "Workflow,Bash(git push:*),Bash(git * push *),Bash(*global-inbox install*),Bash(*global-inbox undo*),Bash(ssh *)"  # against a slip; `launch` shuts Agent
+SHUT = "Workflow,Bash(git push:*),Bash(git * push *),Bash(*global-inbox install*),Bash(*global-inbox undo*),Bash(*global-inbox live*),Bash(ssh *)"  # against a slip; `launch` shuts Agent
 OF_THE_CALLER = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "HC_TERMINAL_ID", "GI_JOB", "GI_PRIVATE", "GI_TOPIC", "GI_STEP", "GI_ROLE", "GI_PROJECT")
 
 

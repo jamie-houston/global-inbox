@@ -1,10 +1,12 @@
 """One test command and the rehearsal before an install: `global-inbox` in a made-up home."""
+import fcntl
 import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import time
 import unittest
@@ -19,6 +21,7 @@ sys.path.insert(1, f"{ROOT}/core")  # as `global-inbox` has it
 import one_run  # noqa: E402
 import rehearse  # noqa: E402
 import test_global_inbox as made  # noqa: E402: its scene is borrowed, not its tests
+import test_github_run as github  # noqa: E402: its stand-in for `gh`
 
 SECRET = "zebrasecret"
 # the end of a made-up test file: one test, so that it ran something
@@ -87,6 +90,62 @@ class OneRun(Scene):
                 self.assertIn("A test failed: tests/test_a_bad.py.", out.splitlines()[-1])
         self.assertEqual(self.read(f"{self.home}/ran"), "bb")
         self.assertEqual(self.live(), ["one\n", "one\n", "one\n"])
+
+    def test_a_new_home_takes_pythons_library_already_compiled(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("PYTHONPYCACHEPREFIX", None)
+            with one_run.compiled_library() as given:
+                if not sys.pycache_prefix:  # a Python that keeps what it compiled beside its library
+                    self.assertEqual(given, {})
+                    return
+                env = {"HOME": self.home, "PYTHONDONTWRITEBYTECODE": "1", **given}
+                at = subprocess.run([sys.executable, "-c", "import json; print(json.__cached__)"], env=env, capture_output=True, text=True, check=True).stdout.strip()
+                self.assertTrue(at.startswith(given["PYTHONPYCACHEPREFIX"] + "/"), at)
+                self.assertTrue(os.path.isfile(at), at)
+
+    def test_only_pythons_own_library_is_compiled_whatever_lies_around(self):
+        self.write(f"{self.home}/here/struct.py", f"open({self.home + '/ran'!r}, 'w')\n")  # a file by a library's name where the run was started
+        self.write(f"{self.home}/theirs/kept", "")
+        code = (f"import os, sys\nsys.path.insert(0, {ROOT + '/tools'!r})\nimport one_run\nos.chdir({self.home + '/here'!r})\n"
+                "with one_run.compiled_library() as given:\n    at = given.get('PYTHONPYCACHEPREFIX', '')\n"
+                "    print(at, *sorted({f'/{os.path.relpath(d, at)}' for d, _, files in os.walk(at) if files}), sep='\\n')")
+        env = {**self.env(), "PYTHONPYCACHEPREFIX": f"{self.home}/theirs"}  # set by whoever started the run: a folder with their own code in it
+        env.pop(practice_lock.MARK)
+        at, *folders = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertNotEqual(at, f"{self.home}/theirs")
+        self.assertFalse(os.path.exists(f"{self.home}/ran"))
+        library = os.path.realpath(sysconfig.get_paths()["stdlib"])
+        self.assertTrue(folders)
+        self.assertEqual([f for f in folders if not f"{os.path.realpath(f)}/".startswith(library + "/")], [])
+        self.assertFalse(os.path.exists(at))
+
+    def test_six_side_by_side_only_where_there_are_the_cores_for_it(self):
+        for cores, github, side in ((10, "", 6), (16, "", 6), (8, "", 4), (None, "", 4), (10, "true", 4)):
+            with self.subTest(cores=cores, github=github):
+                code = f"import os, sys\nos.cpu_count = lambda: {cores}\nsys.path.insert(0, {ROOT + '/tools'!r})\nimport one_run\nprint(one_run.SIDE)"
+                r = subprocess.run([sys.executable, "-c", code], env={**self.env(), "GITHUB_ACTIONS": github}, capture_output=True, text=True, check=True)
+                self.assertEqual(r.stdout.strip(), str(side))
+
+    def test_a_run_split_over_machines_runs_every_file_once_and_those_alone_stay_alone(self):
+        names = [f"test_{c}.py" for c in "abcdefg"] + ["hermes/test_h.py", *one_run.ALONE]
+        seconds = {n: 40 for n in names} | {"test_a.py": 400}
+        seconds.pop("test_b.py")  # a file nobody has timed
+        parts = [one_run.part(names, seconds, i, 3) for i in (1, 2, 3)]
+        self.assertEqual(sorted(sum(parts, [])), sorted(names))
+        self.assertEqual([one_run.part(names, seconds, i, 3) for i in (1, 2, 3)], parts)  # each machine works it out alike
+        load = [sum(seconds.get(n, 40) / (one_run.ALONE_SIDE if n in one_run.ALONE else one_run.SIDE) for n in p) for p in parts]
+        self.assertLess(max(load) - min(load), 60, load)
+
+    def test_one_part_runs_only_its_files_and_counts_for_no_install(self):
+        for name in "ab":
+            self.write(f"{self.repo}/tests/test_{name}.py", f"open({self.home + '/ran'!r}, 'a').write({name!r})\n" + ONE)
+        self.commit("two")
+        for i in (1, 2):
+            p = self.begin("test", "--part", f"{i}/2", cwd=self.repo)
+            self.assertEqual(p.wait(60), 0, p.said())
+        self.assertEqual(sorted(self.read(f"{self.home}/ran")), ["a", "b"])
+        self.assertFalse(os.path.exists(f"{self.home}/.local/state/global-inbox/passed"))
+        self.assertEqual(self.begin("test", "--part", "3/2", cwd=self.repo).wait(60), 2)
 
     def test_a_file_in_which_no_test_ran_fails(self):
         start = "import unittest\nclass T(unittest.TestCase):\n"
@@ -201,6 +260,27 @@ class OneRun(Scene):
             self.assertEqual(p.wait(timeout=60), 0, p.said())
         self.assertEqual(self.log(), ["A start", "A end", "C start", "C end", "B start", "B end"])
 
+    def test_the_files_that_run_alone_run_after_the_others_and_as_many_at_a_time_as_is_set(self):
+        at = self.folder("A", self.slow_test("A"))
+        for name in ("gi", "said"):  # two of `ALONE`
+            self.write(f"{at}/tests/test_{name}.py", self.slow_test(name))
+        run = self.begin("test", cwd=at)
+        self.until(lambda: "A start" in self.log())
+        time.sleep(1.5)  # long enough for one of the others to start, if it would
+        self.assertEqual(self.log(), ["A start"])
+        self.write(f"{self.home}/go", "")
+        self.assertEqual(run.wait(timeout=60), 0, run.said())
+        os.remove(f"{self.home}/go")
+        os.remove(f"{self.home}/log")
+        os.remove(f"{at}/tests/test_a.py")
+        run = self.begin("test", cwd=at)
+        at_once = min(one_run.ALONE_SIDE, 2)  # also right once it is put back to 1
+        self.until(lambda: len(self.log()) >= at_once, 20)
+        time.sleep(1.5)
+        self.assertEqual(sorted(self.log()), ["gi start", "said start"][:at_once])
+        self.write(f"{self.home}/go", "")
+        self.assertEqual(run.wait(timeout=60), 0, run.said())
+
     def test_a_killed_run_does_not_leave_the_queue_shut(self):
         first = self.begin("test", cwd=self.folder("A", self.slow_test("A")))
         self.until(lambda: "A start" in self.log())
@@ -264,6 +344,45 @@ class PassedRun(Scene):
         self.assertIn("TESTS SKIPPED", r.stdout, r.stdout + r.stderr)
         self.assertIn(os.path.realpath(self.repo), r.stdout.split("TESTS SKIPPED")[1].split("\n")[0])
         self.assertEqual(self.ran(), 1)
+
+    def test_an_install_that_skips_the_tests_does_not_wait_for_a_run(self):
+        self.suite()
+        self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
+        run = self.begin("test", cwd=self.folder("B", self.slow_test("B")))
+        self.until(lambda: "B start" in self.log())
+        install = self.begin("install", "mac")
+        self.assertEqual(install.wait(timeout=30), 0, install.said())
+        self.assertIn("TESTS SKIPPED", install.said())
+        self.assertNotIn("B end", self.log())
+        self.write(f"{self.home}/go", "")
+        self.assertEqual(run.wait(timeout=60), 0, run.said())
+
+    def test_an_install_that_skips_the_tests_still_waits_for_another_install(self):
+        self.suite()
+        self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
+        os.makedirs(f"{self.home}/.local/state/global-inbox", exist_ok=True)
+        with open(f"{self.home}/.local/state/global-inbox/test-one-install", "a") as another:
+            fcntl.flock(another, fcntl.LOCK_EX)
+            install = self.begin("install", "mac")
+            self.until(lambda: "waiting:" in install.said())
+            time.sleep(1.5)
+            self.assertIsNone(install.poll(), install.said())
+        self.assertEqual(install.wait(timeout=60), 0, install.said())
+
+    def test_a_passed_whole_run_keeps_each_files_seconds(self):
+        self.suite()
+        kept = f"{self.home}/.local/state/global-inbox/whole-runs.jsonl"
+        self.assertEqual(self.begin("test", "--part", "1/1", cwd=self.repo).wait(60), 0)
+        self.assertFalse(os.path.exists(kept))  # a part is no whole run
+        for _ in range(2):
+            self.assertEqual(self.tool("test", cwd=self.repo).returncode, 0)
+        runs = [json.loads(line) for line in self.read(kept).splitlines()]
+        self.assertEqual([sorted(r["files"]) for r in runs], [["test_a.py"]] * 2)
+        self.assertLessEqual({"at", "seconds", "sid"}, set(runs[0]))
+        self.write(f"{self.repo}/tests/test_b.py", "raise SystemExit('no')\n")
+        self.commit("a bad one")
+        self.assertEqual(self.tool("test", cwd=self.repo).returncode, 1)
+        self.assertEqual(len(self.read(kept).splitlines()), 2)
 
     def test_one_byte_more_and_the_install_runs_everything(self):
         self.suite()
@@ -385,8 +504,8 @@ class NobodyWaits(Scene):
         folder = f"{self.home}/.local/state/task-session/test-waits"
         return sorted(f for f in os.listdir(folder) if f.endswith(".json")) if os.path.isdir(folder) else []
 
-    def start(self):
-        r = subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell"], cwd=self.repo, env=self.env(),
+    def start(self, command=None):
+        r = subprocess.run([sys.executable, f"{command or self.repo}/bin/global-inbox", "test", "--tell"], cwd=self.repo, env=self.env(),
                            capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout
@@ -405,6 +524,159 @@ class NobodyWaits(Scene):
         self.assertIn("PASSED", text)
         self.assertIn("main", text)
         self.assertEqual(len(os.listdir(f"{self.home}/.local/state/global-inbox/passed")), 1)
+
+    def two_branches(self, a, b):
+        """`main` with a test, and two branches cut from it, each with one more file."""
+        self.suite(ONE)
+        self.git("branch", "-M", "main")
+        for name, (path, text) in (("one", a), ("two", b)):
+            self.git("switch", "-q", "-c", name, "main")
+            self.write(f"{self.repo}/{path}", text)
+            self.commit(name)
+        self.git("switch", "-q", "main")
+        self.git("config", "user.name", "t")  # the command merges by itself
+        self.git("config", "user.email", "t@t")
+
+    def state(self):
+        """What must stay: every branch but a joined one, and what the folder stands on."""
+        r = subprocess.run(["git", "-C", self.repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"], capture_output=True, text=True)
+        head = subprocess.run(["git", "-C", self.repo, "status", "--porcelain", "--branch"], capture_output=True, text=True).stdout
+        return [line for line in r.stdout.splitlines() if "/join-" not in line], head
+
+    def head(self, branch):
+        return subprocess.run(["git", "-C", self.repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}"], capture_output=True, text=True).stdout.strip()
+
+    def join(self, *branches):
+        """Each with the commit it is on, unless the test names one."""
+        names = [b if "=" in b else f"{b}={self.head(b)[:7] or '0000000'}" for b in branches]
+        return subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell", "--join", *names], cwd=self.repo,
+                              env=self.env(), capture_output=True, text=True, timeout=30)
+
+    def joined(self):
+        return sorted(os.listdir(f"{self.repo}-wt")) if os.path.isdir(f"{self.repo}-wt") else []
+
+    def test_joined_branches_get_one_run_and_the_line_names_them(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        before = self.state()
+        r = self.join("one", "two")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.until(lambda: self.told() and not self.waits())
+        (_, text), = self.told()
+        self.assertRegex(text, r"join-\S+ .*holding one \(\w{7}\) and two \(\w{7}\), PASSED: 3 files")
+        self.assertEqual(self.state(), before)
+
+    def test_a_failure_names_the_test_and_the_branches(self):
+        self.two_branches(("tests/test_b.py", ONE.replace("pass", "self.fail()")), ("tests/test_c.py", ONE))
+        before = self.state()
+        self.assertEqual(self.join("one", "two").returncode, 0)
+        self.until(lambda: self.told() and not self.waits())
+        text = self.told()[-1][1]
+        self.assertRegex(text, r"holding one \(\w{7}\) and two \(\w{7}\), FAILED: tests/test_b\.py\.")
+        self.assertEqual(self.state(), before)
+
+    def test_a_conflict_is_named_and_nothing_is_run_or_kept(self):
+        self.two_branches(("same.txt", "one\n"), ("same.txt", "two\n"))
+        before = self.state()
+        r = self.join("one", "two")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("two doesn't merge onto main + one, in same.txt.", r.stderr)
+        self.assertEqual((self.state(), self.joined(), self.told(), self.waits()), (before, [], [], []))
+        branches = subprocess.run(["git", "-C", self.repo, "branch"], capture_output=True, text=True).stdout
+        self.assertNotIn("join-", branches)
+
+    def test_a_name_that_is_no_branch_or_nothing_new_makes_nothing(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        for name in ("three", "main"):
+            r = self.join("one", name)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn(name, r.stderr)
+        self.assertEqual((self.joined(), self.waits()), ([], []))
+
+    def test_only_the_commit_a_review_ended_with_is_joined(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        reviewed = self.head("two")[:7]
+        self.git("switch", "-q", "two")
+        self.write(f"{self.repo}/late.txt", "after the review\n")
+        self.commit("late")
+        self.git("switch", "-q", "main")
+        for name in (f"two={reviewed}", "two=", "two=two", "two=HEAD"):
+            r = self.join("one", name)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn(f"two is on {self.head('two')[:7]}", r.stderr)
+        self.assertEqual((self.joined(), self.waits(), self.told()), ([], [], []))
+
+    def test_what_goes_in_is_said_before_the_run_starts(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        out = self.join("one", "two").stdout
+        self.until(lambda: self.told() and not self.waits())
+        for name in ("one", "two"):
+            self.assertIn(f"{name} ({self.head(name)[:7]}): 1 commit(s) that main hasn't", out.split("The whole run of")[0])
+
+    def test_a_join_stopped_halfway_leaves_nothing(self):
+        self.two_branches(("tests/test_b.py", ONE), ("tests/test_c.py", ONE))
+        self.write(f"{self.home}/hooks/commit-msg", f"#!/bin/sh\nkill -INT $(cat {self.home}/pid)\nsleep 1\n", 0o755)  # Ctrl-C during the second merge
+        self.git("config", "core.hookspath", f"{self.home}/hooks")
+        before = self.state()
+        def ready():  # a run in the background has Ctrl-C ignored in every child
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
+            self.write(f"{self.home}/pid", str(os.getpid()))
+        p = subprocess.Popen([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell", "--join", f"one={self.head('one')}", f"two={self.head('two')}"],
+                             cwd=self.repo, env=self.env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, preexec_fn=ready)
+        out = p.communicate(timeout=30)[0]
+        self.assertNotEqual(p.returncode, 0, out)
+        branches = subprocess.run(["git", "-C", self.repo, "branch"], capture_output=True, text=True).stdout
+        self.assertNotIn("join-", branches)
+        self.assertEqual((self.state(), self.joined(), self.waits()), (before, [], []))
+
+    def on_github(self, say, command="repo"):
+        """The made-up repo as the public clone: GitHub is a repo in a folder, `gh` a stand-in that answers `say`."""
+        self.suite(f"open({self.home + '/log'!r}, 'a').write('a\\n')\n" + ONE)
+        self.write(f"{self.home}/stand-ins/gh", github.GH.format(python=sys.executable, home=self.home), 0o755)
+        self.write(f"{self.home}/hooks/pre-push", "#!/bin/sh\nexit 0\n", 0o755)
+        subprocess.run(["git", "init", "-q", "--bare", f"{self.home}/github.git"], check=True)
+        self.git("branch", "-M", "main")
+        for name, value in (("remote.origin.url", "https://github.com/made-up/repo.git"), ("remote.origin.pushurl", f"{self.home}/github.git"),
+                            ("core.hookspath", f"{self.home}/hooks"), ("globalinbox.public", "true")):
+            self.git("config", name, value)
+        self.write(f"{self.home}/say", say)
+        self.write(f"{self.home}/sha", subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip())
+        self.assertIn("on GitHub's Macs", self.start(f"{self.home}/{command}" if command != "repo" else None))
+        self.until(lambda: self.told() and not self.waits())
+        return self.told()[-1][1]
+
+    def test_a_pass_on_githubs_macs_runs_nothing_here_and_an_install_takes_it(self):
+        self.assertRegex(self.on_github("passed"), r"PASSED: 1 files in \d+ seconds, on GitHub's Macs\.")
+        self.assertEqual(self.log(), [])
+        r = subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "install", "mac"], cwd=self.home, env=self.env(), capture_output=True, text=True)
+        self.assertIn("1 test files on GitHub's Macs at", r.stdout, r.stdout + r.stderr)
+        self.assertNotIn("with this Python", r.stdout)  # GitHub's are its own
+        self.assertEqual(self.log(), [])
+
+    def test_a_pass_there_is_noted_for_the_runner_that_ran_there(self):
+        """The command typed may be an older one than the commit's, which is what GitHub runs: at an install that one's pass isn't its own."""
+        self.suite(ONE)  # the stand-in for `task-session` too
+        for folder in ("bin", "tools", "core"):
+            shutil.copytree(f"{self.repo}/{folder}", f"{self.home}/older/{folder}", symlinks=True)
+        with open(f"{self.home}/older/tools/one_run.py", "a") as f:
+            f.write("# older\n")
+        self.assertIn("on GitHub's Macs.", self.on_github("passed", "older"))
+        folder = f"{self.home}/.local/state/global-inbox/passed"
+        record = json.loads(self.read(f"{folder}/{os.listdir(folder)[0]}"))
+        self.assertEqual(record["runner"], one_run._runner(self.repo))
+
+    def test_a_failure_on_githubs_macs_runs_the_tests_here_and_says_so(self):
+        said = self.on_github("failed")
+        self.assertIn("It ran here, not on GitHub: it didn't pass on GitHub (tests (3): failure).", said)
+        self.assertIn("PASSED", said)
+        self.assertEqual(self.log(), ["a"])
+
+    def test_started_with_ctrl_c_ignored_the_run_has_it_back(self):
+        """As under `nohup … &`: every child would ignore it too, and a test that sends it to a worker waits for nothing."""
+        self.suite("import signal\nassert signal.getsignal(signal.SIGINT) is signal.default_int_handler, 'Ctrl-C is ignored'\n" + ONE)
+        subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", "test", "--tell"], cwd=self.repo, env=self.env(), capture_output=True,
+                       timeout=30, check=True, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))
+        self.until(lambda: self.told() and not self.waits())
+        self.assertIn("PASSED", self.told()[-1][1])
 
     def test_after_a_failure_the_session_has_the_failed_files_and_the_desk_one_line(self):
         self.suite("raise SystemExit('the kettle is cold')\n")

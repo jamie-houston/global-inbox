@@ -631,3 +631,42 @@ def review_items(state=None, hist=None):
 def review_count():
     """Alerts still waiting for the owner's call: the Alerts page's "Needs review" list (the `alerts` Review)."""
     return sum(1 for i in review_items() if not i["review"])
+
+
+# What more than one check reads (the checks of the house).
+
+def env_file():
+    """~/.hermes/.env as {name: value}: the keys and passwords."""
+    text = Path("/home/hermes/.hermes/.env").read_text()
+    return dict(line.split("=", 1) for line in text.splitlines() if "=" in line and not line.startswith("#"))
+
+
+def home_assistant():
+    """A GET from Home Assistant: `home_assistant()("states")` gives the open answer. The address and the token are read
+    at once, so that a missing one stops the check there instead of looking like a Home Assistant that is down."""
+    import urllib.request
+    base = private_settings.need("home_assistant_url") + "/api/"
+    headers = {"Authorization": "Bearer " + env_file()["HA_TOKEN"].strip('"')}
+    return lambda path="", timeout=20: urllib.request.urlopen(urllib.request.Request(base + path, headers=headers), timeout=timeout)
+
+
+def own_settings(**kinds):
+    """This check's entry in the settings, as the runner hands it over, with these values in it:
+    `own_settings(days=float, name=str, places=dict)`. One that is missing or of another kind stops the check with its
+    name: none has a built-in value."""
+    try:
+        entry = json.loads(os.environ.get("ALERT_SETTINGS") or "{}")
+    except ValueError:
+        entry = {}
+    words = lambda v: isinstance(v, str) and bool(v.strip()) and one_line(v) == v.strip()  # on one line, as an alert is
+    for name, kind in kinds.items():
+        value = entry.get(name)
+        if kind is float:  # NaN and true would compare without a word and keep the check quiet
+            ok, word = type(value) in (int, float) and -1e18 < value < 1e18, "a number"
+        elif kind is str:
+            ok, word = words(value), "words"
+        else:
+            ok, word = isinstance(value, dict) and bool(value) and all(map(words, value.values())), "a set of names"
+        if not ok:
+            sys.exit(f"this alert's settings need {name!r} ({word})")
+    return entry

@@ -211,6 +211,20 @@ class Page(unittest.TestCase):
         code, _, text = self.send("POST", "/answer", self.by_page(**headers), json.dumps({"id": ident, "words": words, "do": do}).encode())
         return code, text
 
+    def test_typed_words_from_an_older_page_answer_nothing(self):
+        """A page left open from before draws "Send feedback" and still posts it as an answer: it is never one (`core/feed.py`)."""
+        book = said.Said(f"{self.home}/state", "mac")
+        book.record.write(road.line(True))
+        book.add(card("a"), card("w", ask="words", text="What name?"), card("y", ask="yesno", text="Now?"), card("t", ask="todo", text="Try it"), card("c", text="Which door?"), card("h", text="These dinners?", typed=True))
+        self.gi("sync")
+        self.start()
+        ids = {c["text"]: c["id"] for c in self.waiting()["cards"]}
+        for text, words in (("Which colour?", "why these two?"), ("What name?", "what for?"), ("Now?", "Change: later"), ("Try it", "it works"), ("Which door?", "blue"), ("These dinners?", "Tue rice")):
+            self.assertEqual(self.press(ids[text], words)[0], 200, words)
+        self.gi("sync")
+        got = [(e["do"], e["text"]) for e in road.pressed(book.record.refresh().events, hub.copies(book.record))]
+        self.assertEqual(got, [("discuss", "why these two?"), ("discuss", "what for?"), ("answer", "Change: later"), ("answer", "it works"), ("answer", "blue"), ("answer", "Tue rice")])
+
     def test_a_card_of_the_mac_is_shown_read_and_answered(self):
         book = said.Said(f"{self.home}/state", "mac")
         book.record.write(road.line(True))

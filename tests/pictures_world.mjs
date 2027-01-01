@@ -11,12 +11,12 @@ const day = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString("sv-SE
 const HOUR = 60;
 
 // --- the plan ------------------------------------------------------------------
-export const PLAN = `Dark colours for the recipe pages, so they are easy to read in the evening.
+export const PLAN = `Dark colors for the recipe pages, so they are easy to read in the evening.
 
 ## Parts
 
-### Chunk 1: the colours
-Two sets of colours in one file. Nothing on the pages changes yet.
+### Chunk 1: the colors
+Two sets of colors in one file. Nothing on the pages changes yet.
 
 ### Chunk 2: the switch
 A button at the top right. It keeps what you picked.
@@ -45,8 +45,8 @@ const searchBox = topic("search-box", "Search box", "needs", "Find a recipe by w
     talk: [{ id: "t1", text: "Does it find plurals too?", at: ago(3 * HOUR), state: "done", why: "", reply: "Yes: “tomato” also finds “tomatoes”.", reply_at: ago(3 * HOUR - 1), needs: "" }] } });
 const topicsOf = {
   "recipe-site": [searchBox,
-    topic("dark-colours", "Dark colours", "needs", "Easy to read in the evening", { line: "Plan waits for your yes", steps: steps(0, "Plan", "The colours", "The switch"),
-      cards: [{ id: "q:recipe-site:dark", kind: "plan", text: "The plan for Dark colours is ready", needs: true, waits_for_reply: false }], page: { next: "Plan", waits: "your yes to its plan" } }),
+    topic("dark-colors", "Dark colors", "needs", "Easy to read in the evening", { line: "Plan waits for your yes", steps: steps(0, "Plan", "The colors", "The switch"),
+      cards: [{ id: "q:recipe-site:dark", kind: "plan", text: "The plan for Dark colors is ready", needs: true, waits_for_reply: false }], page: { next: "Plan", waits: "your yes to its plan" } }),
     topic("shopping-list", "Shopping list", "works", "What to buy for the picked recipes", { line: "Add up the amounts", steps: steps(2, "Plan", "Pick recipes", "Add up the amounts"),
       sessions: [sitting("s-list", "Shopping list", "works", 2)], page: { next: "Add up the amounts" } }),
     topic("print-view", "Print view", "planned", "One recipe on one page", { line: "The page", steps: steps(1, "Plan", "The page"), page: { next: "The page" } }),
@@ -62,11 +62,11 @@ const NAMES = { "recipe-site": "Recipe site", "garden-shed": "Garden shed", "pho
 
 // --- cards ---------------------------------------------------------------------
 const card = (project, key, kind, ask, text, more = {}) => ({ id: `q:${project}:${key}`, kind, project: `project:${project}`, group: "needs", needs: true, title: NAMES[project], text, key: `${project}:${key}`, ask,
-  choices: [], actions: ["answer", "talk", "snooze", "go"], thread: [], at: ago(12), ...more });
+  choices: [], actions: ["answer", "talk", "snooze", "go"], thread: [], private: false, at: ago(12), ...more });
 const cardItems = [
   card("recipe-site", "notes", "question", "choose", SEARCH, { choices: ["Yes, everywhere", "Only in the recipes"], recommended: 0 }),
-  card("recipe-site", "dark", "plan", "plan", "The plan for Dark colours is ready", { record: "r1", asked_by: "11111111-2222-3333-4444-555555555555", file: "dark-colours", at: ago(40),
-    summary: ["Dark colours for the evening, with a switch.", "Two chunks, about an evening each."], actions: ["approve", "change", "discuss", "snooze", "go"] }),
+  card("recipe-site", "dark", "plan", "plan", "The plan for Dark colors is ready", { record: "r1", asked_by: "11111111-2222-3333-4444-555555555555", file: "dark-colors", at: ago(40),
+    summary: ["Dark colors for the evening, with a switch.", "Two chunks, about an evening each."], actions: ["approve", "change", "discuss", "snooze", "go"] }),
   card("recipe-site", "print", "question", "todo", PRINT, { at: ago(90) }),
   card("photo-book", "cover", "question", "choose", "Which photo goes on the cover?", { choices: ["The lake", "The long table"], at: ago(3 * HOUR) }),
 ];
@@ -135,9 +135,52 @@ export const mac = {
     mail: { data: mail, at: Date.now(), fresh: true, archivedToday: 6 }, ...more }),
 };
 
+// --- questions from the box on top of Messages: on its way, answered and not opened, failed ---
+const BOXED = [["q1", 0, "Which paint did we pick for the shed?", { state: "way" }], ["q2", 6, "How many cups are in a liter?", { state: "answered", reply: "A little over 4 (4.2 US cups).\n\nI know this one; I didn't look it up." }],
+  ["q3", 14, "Is there a recipe with lentils?", { state: "none", why: "It took longer than 2 minutes." }]];
+const UNREAD = "1970-01-01T00:00:01+00:00";
+/** Overview in a narrow place, on Messages. */
+export const macBox = () => {
+  const state = mac.full({ word: "messages", column: true }), rows = BOXED.map(([id, min, text, { reply, ...x }]) => msg(id, min, { kind: "say", to: { name: "answering run", kind: "agent" }, project: null, text, talk: id, box: true, read: UNREAD,
+    asked: { card: null, topic: null, talk: id }, ...x, ...(reply && { came: { text: reply, at: ago(min - 1) } }) }));
+  const { said } = state.data;
+  return { ...state, data: { ...state.data, said: { ...said, mine: { ...said.mine, messages: [...rows, ...said.mine.messages] } } } };
+};
+
 // --- the two tries, and the views ------------------------------------------------------
-const view = (name, more) => ({ name, what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "", agent: null, filters: [], ...more });
+export const view = (name, more) => ({ name, what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "", agent: null, filters: [], ...more });
+/** Bigger cards with words that try them: long ones with no space, wide letters, a long answer on a button. `width`: the window's. */
+export const cardsTried = (width, page = {}) => { // `page`: what is picked among the topics, as {proj}
+  const narrow = width < 700, state = mac.full({ cards: true, narrow, views: { list: views.list, on: "" } }, { inside: narrow, ...page });
+  const WIDE = "WWWWMMMMWWWWMMMMWWWWMMMM";
+  return [["Which photo goes on the cover?", `Is ${WIDE} right?`], ["The lake", `${WIDE}${WIDE}`], ["Photo book", `Coverofthephotobook ${WIDE}${WIDE.slice(0, 16)} mmm`],
+    ["The plan for Dark colours is ready", `The plan for ${WIDE}${WIDE}${WIDE} is ready to be read through`], ["Shopping list", `Shoppinglist${WIDE}${WIDE} and more WWW`],
+    ["Print view", `Print ${WIDE}${WIDE}${WIDE}`], ["Order the shed's window", `Order the ${WIDE}${WIDE}${WIDE} for the shed`]]
+    .reduce((all, [was, long]) => JSON.parse(JSON.stringify(all).replaceAll(JSON.stringify(was).slice(1, -1), long)), state);
+};
+/** "Sessions", its switch on: those of the topics, one on no topic, a private one, and one Herdr alone knows. `long`: names that don't fit. */
+export const sessionsShown = (long = "") => {
+  const state = mac.alone({ word: "sessions", sessions: true }), since = (min) => Date.now() / 1000 - min * 60;
+  const run = (id, name, how, project, min, at, more = {}) => ({ id, name: name + long, role: "impl", state: how, project, since: since(min), private: false, at: [at], ...goes(id), ...more });
+  state.topics.data.running = [run("s-search", "Search box", "idle", "recipe-site", 190, "t1"), run("s-list", "Shopping list", "works", "recipe-site", 25, "t2"),
+    run("s-tidy", "Tidy the photos", "works", "photo-book", 70, "t3"), run("s-own", "a private session", "idle", "", 40, "t4", { private: true })];
+  state.data = { ...state.data, live: [["t1", "idle"], ["t2", "waits"], ["t3", "works"], ["t4", "idle"], ["t5", "idle"]].map(([address, how]) => ({ address, state: how, name: `Seed list${long}` })) };
+  return state;
+};
 export const views = { list: [view("Waiting on me", { status: "needs" }), view("Due today", { due: "today" }), view("Plans to approve", { status: "needs", step: "plan" })], on: "Plans to approve" };
+/** Buttons at the left with views of the person's own among them. `more`: further views, each with a button. */
+export const ownShown = (more = []) => {
+  const state = sessionsShown(), list = [view("Work", { what: "work", group: "work" }), view("Waiting on me", { status: "needs" }), view("Due today", { due: "today" }), ...more];
+  const row = ["topics", "Work", "Waiting on me", "sessions", "tasks", "messages", "mail", ...more.map((v) => v.name)];
+  return { ...state, word: "topics", rail: true, views: { list, on: "Waiting on me", strip: { row, own: true } } };
+};
+/** "Work": the topics with their sessions, and those on no topic. `long` as in `sessionsShown`. */
+export const workShown = (long = "") => {
+  const state = sessionsShown(long), [search, , , own] = state.topics.data.running;
+  state.topics.data.projects.flatMap((p) => p.topics).find((t) => t.name === "search-box").sessions = [search];
+  state.data.live = state.data.live.map((t) => (t.address === own.at[0] ? { ...t, state: "waits" } : t));
+  return { ...state, word: "topics", sessions: false, views: { list: [view("Work", { what: "work", group: "work" })], on: "Work" } };
+};
 /** The topics that are done, in one list. */
 export const overOnes = { list: views.list, on: "", draft: view("", { what: "topic", status: "done" }) };
 /** "Filter" open over the table of tasks, with a place picked and not kept yet. */
@@ -166,4 +209,11 @@ export const phone = {
   sent: { agent: "Helper", sent: [
     { id: "w1", words: "Buy lamp oil", at: Date.now() / 1000 - 3000, state: "done", reply: "On your list: Home, due tomorrow", link: null },
     { id: "w2", words: "When does the library close?", at: Date.now() / 1000 - 9000, state: "answered", reply: "At six, and at one on Saturday.", link: null }] },
+};
+/** The phone's list with the same questions; `asleep`: the Mac is shut, and one more waits for it. */
+export const phoneBox = (asleep) => {
+  const list = phone.waiting(), rows = BOXED.map(([id, min, text, { reply, state, ...x }]) => ({ id, at: ago(min), kind: "discuss", private: false, project: null, text, came: reply ?? null, card: null, about: null, talk: id, box: true, read: UNREAD,
+    asked: { card: null, topic: null, talk: id }, state: reply ? "done" : state, reply: reply ?? "", needs: "", ...(reply && { reply_at: ago(min - 1) }), ...x }));
+  return { ...list, msgs: [...rows, ...list.msgs], ask: { id: "box", quick: rows.map(({ talk, ...x }) => ({ ...x, of: talk })), pressed: asleep ? [{ id: "p1", do: "box", text: "When does the library close?", at: ago(2), state: "waiting", why: null }] : [] },
+    ...(asleep && { machines: [{ name: "mac", at: ago(40), saved: 0 }] }) };
 };

@@ -5,15 +5,22 @@ every command. The Todoist key stays on Hermes, so reads and writes go over ssh,
 With no server in the settings ([which that is](screens.md)) `hermes()` gives an empty board and calls nobody; a command about a task says "no task
 list on this Mac". A folder that isn't named (`vault`, `repos_folder`) is then the home folder.
 
-**On such a Mac there is no front desk either** (`ALONE` in `task-session`): an answer, a plan's too, and a Discuss go to the session
-that asked. If that one is closed, a Discuss reopens it, and an answer waits until `resume` (Reopen session) hands it over. A report is `over` at once: it stands
-on its topic's page. What is the desk's own (`review`, `main`, `handover`, `release`, `not-right`) says there is none, "When there is room" is off, and
+**On such a Mac there is no front desk either** unless the settings name one (below) (`ALONE` in `task-session`): an answer, a plan's too, and feedback go to the session
+that asked; feedback on a finished result goes to the session that made it. If that one is closed, feedback reopens it, and an answer waits until `resume` (Reopen session) hands it over. A report is `over` at once: it stands
+on its topic's page. What is the desk's own (`review`, `main`, `handover`, `release`) says there is none, "When there is room" is off, and
 `launch` leaves a session its person's own skills, memory and tools. What a session has to know there is the skill in `share/skills/overview/`, which
 isn't installed here. `tests/test_sessions_alone.mjs` runs all of it from a copy that holds only what `share/list.txt` names.
 
+**With `front_desk` in its settings such a Mac has one** (`HAS_DESK`). Then a reply that takes work, a talk sent with "Send to the front desk", a dated look that is due and what a script has
+to say are typed into the session labelled `role=boss`; with none open, or one at a dialog, messages wait under `reports`, and looks for the next minute. The desk says in the talk what it does with it (`told`). Answers, reports
+and the desk's other commands go as without one. Its own program sets the label. `tests/test_desk_alone.py` holds this.
+
 - **The session app** is one file, `tools/sessions.py` (`app` in the code): the only one that runs `hc` and Herdr and reads what Claude keeps of its sessions. It lists, finds, opens, shows,
   labels, types into and closes a session and reads what was said in it. What a session is *for* (its task, topic, card) stays in `task-session`, as do the
-  locks around typing. Two messages to a session name an `hc` command; those words are there too. `launch` starts Claude and isn't part of it.
+  locks around typing. Two messages to a session name an `hc` command; those words are there too. `launch` starts Claude or Devin and isn't part of it.
+- **Which AI** a new session runs is `session_agent` in the settings: `claude`, the value without it, or `devin`. A session that is reopened keeps its own. The front desk, a
+  task's session, `unattended` and the runs that only read are always Claude's. Devin gets only the first message: model and permissions are what the person set in Devin, and it
+  asks before a command until they allow it there. What is read of its sessions is in `tools/sessions_devin.py`. A Devin session is never written down as guarded, and `launch --private` refuses Devin.
 - **State** is in `~/.local/state/task-session/`. `projects-cache.json` there is safe to delete.
 - **Starting a session** goes through `launch KIND` (`skills/project/bin/launch`), the one list of model, effort and cache
   time per kind of session.
@@ -74,6 +81,32 @@ isn't installed here. `tests/test_sessions_alone.mjs` runs all of it from a copy
 To try things without touching real sessions, use [practice](testing.md#the-lock). `TASK_SESSION_STATE`,
 `TASK_SESSION_ROLE_LABEL` and `TASK_SESSION_NO_FOCUS` do the same for state, labels and the window.
 
+## Areas
+
+A project names one area (`area:` in its note). An area is never finished: it holds a workspace, its repos and shared notes. It can have a note of its
+own, which stands where project notes stand:
+
+```
+---
+type: area
+repo: garden-workspace
+---
+# Garden
+```
+
+The file name is its label, the first heading its name on screen. `repo:` is optional and follows the rules it has in a project's note. An area
+without a note still works. Without any area note, everything is as it was. With one (`core/areas.py`), the areas are those with a note and the other
+words in use by a project or task, by name; `gi view` takes them in `area=` (and the five old words still), and says of a saved view that its area
+isn't there. The five words stay what a task's area can be (`set`, the server's task app).
+
+**Where a project's sessions start**, the first that is there: `repo:` in its note (`repo: none`: the note's own folder), the repo with the name of
+its folder, `repo:` in its area's note, the note's folder. An area's `repo:` that can't be used stops the start and names the area's note. A session
+started by hand in an area's folder is in no project, as several can share it. A session on a project is told where its area's note is
+(`decided PROJECT --start`, the SessionStart hook's line).
+
+`task-session project new "NAME: goal" --area garden` writes `areas/garden/NAME/NAME.md`, and `task-session area new "NAME" --repo FOLDER` writes
+`areas/NAME/NAME.md`. Neither writes over a note or moves one.
+
 ## Messages
 
 `task-session messages` lists what the owner said to a session from a card, and what became of it: where it went, whether it arrived,
@@ -87,9 +120,9 @@ With them come all lines the owner wrote on a topic, a project or a plan (`kind`
 - It is written down in [`gi`'s record](agents.md#what-was-said), on this Mac only: every message, report and reply, and what became of it. A card's
   thread is worked out from that. Transcripts are deleted after a while, so what came back is kept there too. What came back is a `reply`, or the session's first finished turn after the owner's words.
 - What the owner writes on a topic's plan is a `say` line in that topic with the card's `key`: the topic's session or answering run replies once, and `turns` in `core/said.py` shows both on the card too. Such a line never leaves the Mac;
-  the phone has the talk from the topic's picture (`view`), its Messages and search too, so of a private topic it has nothing. A Not right (`on_report`) and what came of it are a thread of its result in the same way.
+  the phone has the talk from the topic's picture (`view`), its Messages and search too, so of a private topic it has nothing. Feedback on a result (`on_report`) and what came of it are a thread of its result in the same way.
   Words with no reply after a day, or that the desk dealt with without one (`over`), say that none came.
-- Discuss needs no words. With none, the record and the card's thread show "(Discuss, no words yet)", and the session is told to say in a
+- Ask needs no words. With none, the record and the card's thread show "(Ask, no words yet)", and the session is told to say in a
   few lines what it is about and what it would recommend, and to decide nothing. Answer and Change still need words.
 - A session has 60 seconds to start before it counts as ended. If it ends without answering, a card (`a:ID`) comes up with
   Send again (`again MESSAGE`) and No answer needed (`enough MESSAGE`).
@@ -121,6 +154,12 @@ What is decided on a project and still counts is in `decisions.md` in its folder
   How it was dealt with is a line in the record (`written` or `nothing`), so a later change of the file doesn't make an answer missing again. The user's own press is never refused.
 - `decided PROJECT --missing` lists the answers with no such line. What is decided only in chat can't be checked.
 - **Private:** an answer on a private card, one kept on this Mac, or from a session that has read private notes is never written there nor printed: `decided` says only how many there are. A session that counts as private can't use `decide`.
+- **On the project's page** each line has **Ask** and **Change** behind its ⋯, and a table **Ask about this table**. Only the user presses them: a session is refused `topic ask --on`, `decide --via screen` and the user's name with "Overview" as the place.
+  Ask is a quick question that carries the line (`on` in the record); the run that only reads gets it, and the reply stands under the line. Change waits 4 seconds with Undo, then puts the new line in the old one's
+  place only if that is still there to the letter; else nothing is written, and the typed words stay in the box. Private words are refused. Under the subjects stand the project's open questions and plans.
+- **A changed line is told**, whoever changed it: the front desk, and every open session on an open topic of that project that hasn't reported yet, but the one that did it, once each, as "Decision changed: … (was: …)", with a line that it
+  is data. An old line that names a private note is left out of it. One stopped at a
+  dialog hears it at a later go of `presses`, for a day. The record keeps one line of who changed what (`decided`), which is in neither Messages nor the phone.
 - The file is written under a lock of this Mac, whole, and read again just before: an edit in Obsidian in between is kept. Two devices in the same seconds give Syncthing's own second file.
 - `session-start-hook` prints one line for a session on a project that has the file; `route` prints the headings.
 
@@ -133,6 +172,8 @@ A topic is one thing being worked on, by the name the owner calls it, however ma
   command: the session's record, its cards, its reports and the owner's answers carry the name.
 - Whose turn it is, what is left and what came out are worked out at each reading, by `core/topics.py`. [The record](agents.md#what-was-said)
   holds only what nothing else knows: a topic's title and words, its tasks and notes, Done, and which session is on it. It is on this Mac only.
+- What waits for the front desk is typed to it once: an answer no session took for 10 minutes, a session that stopped without a report. After a day
+  it is your turn. A wait set with `topic blocked` also covers a session kept open on purpose.
 - A topic is for one task or for none (`topic add NAME t123`; a second one is refused). A task it made for the owner is another link: `--made`. A private session's topic is private:
   its name and words are in `private.jsonl`, and so is every line that carries its name, a session on it included. Another session's `topics` and
   `cards` don't print the name, and it is no `topic=` label in Herdr.
@@ -151,7 +192,8 @@ A topic is one thing being worked on, by the name the owner calls it, however ma
   - The dashboard gives out a mock-up and a kept copy as a site of their own (`APART` in `dashboard-server.py`): their scripts can't read it or press anything on it.
   - Of a private topic or plan the copy is only on this Mac, and the phone gets no word of either. So also a page that names a private note, and a plan whose session
     turned private since; a copy that was on Hermes by then stays there, and nothing leads to it ([words that turned private later](agents.md#words-that-turned-private-later)).
-- **Stopped** is: a session gone without a report, one idle for 30 minutes with nothing asked, or an answer no session has taken. An
+- **With the desk** (`stopped` in the data) is: a session gone without a report, one idle for 30 minutes with nothing asked, or an answer no session has taken. All
+  projects lists it too, but not in the first 10 minutes after an answer, as the front desk may be about to take it. An
   answer on no topic shows there too, on a line of its own, until a session clears it. A result is done after 7 quiet days; a stop never is.
 - `report "TEXT" --result "…" --left "…"`: the two lines are what the topic shows, in plain words. Without them it shows the first line.
 - With Hermes away it uses the last task list read and says how old that is.
@@ -182,13 +224,13 @@ housekeeping. A session that may not read private words gets no `cards` from it.
   look that missed a process for a moment (the same `pid` is back) was no end. Review is done only by a report whose `--left` says that nothing is
   left. A report that leaves something opens Review, and Check too; a Check report without `--left` still counts. Plan is done by a clear yes
   (`is_yes`: with anything behind it, only what the Approve button sends for the plan's `## Choices`) to the last plan filed, never by a report. A plan settled without an answer, or a plan session that reports and files none, leaves Plan as it was.
-- **Where it stands**, the first that fits: Done, Needs you, In progress, Waiting, Stopped, Planned, No plan yet. One that is asked something isn't Done.
+- **Where it stands**, the first that fits: Done, Needs you, Working now, Waiting, With the desk, Planned, No plan yet. One that is asked something isn't Done.
   Without steps, a report whose `--left` is "nothing" makes it Done, if it is of a session that builds or puts live (`BUILDERS`) and no other one is still at it
   or was lost since. No `--left` isn't "nothing". Such a report also ends a topic with steps that was opened again after its last one. A review that leaves
   something opens a finished topic. `topic done` and `topic reopen` hold until something newer happens.
-- **Waiting** (its key and command are still `blocked`: `topic blocked NAME "why" [--on NAME] [--until DATE]`; what it waits for is in the glance as `waiting`: `why`, `on`, `until`) ends when that topic is done, on that day, when a session begins on it, or with
-  `topic unblock`. An end once reached holds: `look` writes it down (`is: over`), so opening that topic again blocks nothing. Waiting for one that is done, or that
-  waits for this one, is refused. It goes before Stopped: said after the last session began, it explains why nobody is on it.
+- **Waiting** (its key and command are still `blocked`: `topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`; what it waits for is in the glance as `waiting`: `why`, `on`, `until`; `on` names the step too) ends when that topic is done, when the step named is ticked, on that day, when a session begins on it, or with
+  `topic unblock`. An end once reached holds: `look` writes it down (`is: over`), so opening that topic or step again blocks nothing. A step that a new plan of that topic dropped leaves a wait for the whole topic. Waiting for one that is done, or that
+  waits for this one, is refused. It goes before With the desk: said after the last session began, it explains why nobody is on it.
 - **Waiting for the owner** (`topic blocked NAME "why" --needs-me [NOTE]`, or `--` and the name in the settings) is Needs you instead, after the cards, a session at a dialog and one at work.
   In Overview it is one line under what needs them, with the topic's title and nothing of the plan or the why, and is counted on Projects. With a NOTE it has
   "Show me the plan", which files the plan's card (`ask --plan …`: it opens on the phone too, also a plan that names people; `--mac-only` keeps a card off
@@ -200,7 +242,7 @@ housekeeping. A session that may not read private words gets no `cards` from it.
   can't read, until `task-session took` (or "I've passed it on" in Overview). `took` refuses an answer whose words the session asking can't read, and
   the line it gets says where the owner reads them.
 - **A step's number** is in what commands print (`Step 2: words`); screens show the words and the count of steps.
-- **Order:** `topic order NAME…` puts these first in their project. A new topic is last. One that was put in the order is Planned in its place, also with no plan yet.
+- **Order:** `topic order NAME…` puts these first in their project. A new topic is last. One that was put in the order is Planned in its place, also with no plan yet. Move, in the queue list on the Mac and the phone, saves the planned topics of all projects in one order (`topic order … --was …`): it says before what it changes, and refuses an order that changed meanwhile.
 - **Whose queue counts:** the index's, until `topic queue PROJECT` says that it was put into the topics. A topic made for an errand never does. Until then the command and
   `route` say so, and `route` prints lanes and statuses as before.
 - **A project comes in when work starts**: `route` says "Not taken in yet" while a story list isn't in the topics. `topic take-in PROJECT` prints the open
@@ -253,10 +295,12 @@ The words are a `say` line with the topic; an older version skips it, and it isn
 
 **From the page**. `topic start NAME` starts the next step with `launch` by its kind (`plan`, `impl`, `review`, `deploy`, else `task`), in
 the usual permission mode, and tells it to say what it will do and wait. `topic ask LABEL "words"` is a quick question: a `say` line with a project
-and no topic, always answered by a run (`answer-run "?LABEL"`), and given to nobody if the words are private. `topic make ID` makes it a topic: a new
+and no topic, always answered by a run (`answer-run "?LABEL"`), and given to nobody if the words are private. `topic ask - "words"` asks with no project, as the box on top of Messages does (`screens.md`): the project is the one its words name, if it is
+one, its line has `box`, and its run reads the notes of all areas. Such a talk counts as new until it is opened once, also before any talk was.
+`topic unfile ID` ("Not this project") takes it off the project, with what went on it (a `passed` line, `noproject`). `topic make ID` makes it a topic: a new
 topic and a `put` line, so the message keeps its words and time. `topic change ID "words"` changes an answer: a new card with the old one's question,
 answered at once, so it goes the way of any answer (to the session that has the topic, else to the one that asked if it is open, else it waits
-under `answers`). An old one nobody had yet is marked over. Neither is a plan's (Discuss it), nor anything where the old answer,
+under `answers`). An old one nobody had yet is marked over. Neither is a plan's (Ask about it), nor anything where the old answer,
 the card, the topic or the new words are private; a new line for one that was private for the phone only stays private.
 
 ### When there is room
@@ -280,7 +324,7 @@ is looked at by itself. `core/room.py` decides, from the record. The state is `r
   topic's notes, at most $5 (`--max-budget-usd`) and 45 minutes. It can go over by one step ($0.035 at a limit of $0.10; at $5 some tens of cents,
   at the very worst about $2: a full 200k context written anew and the longest reply). A private topic, or one on no project, isn't taken.
 - **How it ends:** its last words are a `report` on the topic, `result` and `left` from its lines `RESULT:` and `LEFT:`. `PROPOSE:` becomes a question with "Make a plan" (the
-  front desk gets that answer) and "Leave it" (nobody does). At a limit the topic is Stopped, "Stopped at $5, not finished", and what it had said is the report. It isn't
+  front desk gets that answer) and "Leave it" (nobody does). At a limit the topic is With the desk, "Stopped at $5, not finished", and what it had said is the report. It isn't
   started again by itself, whatever happened. `gi runs` lists each look with its cost.
 - **Off:** `touch ~/.local/state/task-session/room.off`; remove the file to switch it on. A look that runs goes on to its end.
 - **Killed:** when the look's own process is killed, its `claude` reads on to its end or its $5, without the 45 minutes, and its words are lost (seen in a real run). It holds
@@ -299,7 +343,7 @@ a day, one $5. `room_change_run` in `task-session` runs it; what is small, the g
   a copy (`room-copy/` in the state folder) on a branch `room/NAME` from `main`, and the look's one line, not its report. A tenth of the $5 is kept back, as a run can go
   over by a step. Each run has 20 minutes and stops at half the five-hour limit. It holds `room.lock` too.
 - **Code** commits (never if the run made a `.git` of its own: git would run what its settings say), measures against `main`, and runs the tests behind the fence on exactly
-  that commit. Failing tests are handed back twice at most.
+  that commit. Failing tests are handed back twice at most. Tests that didn't finish aren't handed back.
 - **Small** is at most 8 files and 200 lines, text only (no line over 1,000 characters, nothing a screen doesn't show), none of `GUARDS`, and no new file in
   `bin/`, `tools/`, `core/` or at the top (`LOADED`: Python would take `bin/json.py` for its own, in the private guard too). What isn't, or still fails, is a report and the question "Make a plan" or "Leave it".
   **A new file that guards something, or one that moves, goes on `GUARDS`**; `tests/test_room_change.py` looks for the signs of one. `bin/task-session` is on it whole.
@@ -343,11 +387,15 @@ minutes before that is written. `sessions.json` keeps what a session may open, i
 
 The front desk's command (`bin/front-desk`, installed under the name in `tools/at_home.py`) starts the one session the owner talks to. The others report to it.
 
+- **How it talks** is the `soul.md` of its program, `~/.config/NAME/soul.md`, passed on as it is. Without one, or with one that is empty, not text or over 100,000 bytes, the desk is told
+  who it is and gets `task-session personality --print`: your `personality.md` beside the settings (Dry if there is none), then, at the first print only,
+  where to change it, then the fixed rules in `share/personalities/always.md`. It starts also if that fails. These are instructions to Claude, not a lock.
+  A front desk with a program of its own adds what `--print` prints to its system prompt.
 - Tabs stand Overview, front desk, the sessions the owner opened, then the workers. A session opened with `task-session` goes before the first tab that
   shows a worker (one started with `--dispatched`); the `orchestrator` skill adds a worker's tab at the end. It is only the order: Herdr's tab
   bar has no headings, and no tab is closed for it. A tab opened by Herdr's own `+` goes where Herdr puts it.
 - `task-session linked NAME` says what is behind a card's link ([screens.md](screens.md)). It only reads; a session gets no word of a private card.
-- `task-session not-right REPORT "TEXT"` is the owner's "Not right?" on a finished report (the button in Overview; a session is refused it). It is
+- `task-session not-right REPORT "TEXT"` is the owner's Send feedback on a finished report (the button in Overview; a session is refused it). It is
   saved as the owner's own message, then typed into the front desk. With no desk open it waits in `task-session reports`, headed "from the owner", until
   the desk says `--taken`; the desk's Stop hook points it out. An older version keeps the message but doesn't list it there.
 - `task-session report "TEXT"` is how a worker reports. If no front desk takes it, `task-session reports` lists it until the desk says
@@ -439,7 +487,7 @@ There are ways past it, and after most of them the session still counts as ordin
 ## Hooks
 
 - `front-desk-hook` runs after each front-desk reply. It says when the session has grown past 300K of context and at every
-  50K after, when `front-desk.md` disagrees with the live sessions, and when a report was never received. Only the front desk's command
+  50K after, when `front-desk.md` disagrees with the live sessions (a row marked closed counts until it is taken out), and when a report was never received. Only the front desk's command
   passes it on, so a front desk resumed some other way has no such check.
 - `session-start-hook` writes down each new session's project and role, and whether it is guarded or private, and labels its Herdr terminal. It is in
   `~/.claude/settings.json`, as is `task-session main --hook`, which acts only in a front-desk terminal.
@@ -458,12 +506,12 @@ tokens first (free) and refuses a video over about an hour (~12 cents if the key
 
 ## A task in progress, and who has it
 
-The `doing` label is the owner's own press, `doing ID`, and only `doing ID --off` (or closing the task) ends it. A dashboard drag does the same.
+The `doing` label is the owner's own press, `doing ID`, and only `doing ID --off` (or closing the task) ends it.
 `open`, `unattended`, `start`, `pause` and `gi` neither write nor remove it. Work that starts on a backlog task takes it out of the backlog.
 
 A task is **in progress** when it has the label, when a topic **for** it is being worked on (or asks something with its session live), or when
 `gi` runs it. `board` moves such tasks into its `doing` column and gives each a `why`; `cards` does the same for tasks from To do. Hermes's
-own board, and the dashboard, go by the label only.
+own board goes by the label only.
 
 **A session and `gi` never both get a task.**
 

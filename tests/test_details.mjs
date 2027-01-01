@@ -2,7 +2,7 @@
 // goes out once, and a card opens where the setting says, whoever opens it.
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as lib from "../screens/task-list/lib.js";
 import { open, PAGE } from "./mail_harness.mjs";
@@ -33,7 +33,8 @@ async function step(p) {
   p.ids();
   for (let i = 0; i < 6; i++) { for (const t of globalThis.fake.timers ?? []) if (t.ms <= 1) t.fire(); await p.settle(); await new Promise(setImmediate); }
 }
-const fire = async (p, ms = 4000) => { for (const t of globalThis.fake.timers.filter((t) => t.ms === ms)) t.fire(); await p.settle(); };
+const fire = async (p, ...ms) => { for (const t of globalThis.fake.timers.filter((t) => (ms.length ? ms : [4000, 10000]).includes(t.ms))) t.fire(); // 10 s: in a row
+  await p.settle(); };
 const answers = () => globalThis.fake.ran.filter(([, a]) => a[0] === "answer");
 const shared = () => globalThis.fake.shared;
 
@@ -67,17 +68,16 @@ test("a plan's marks and the words at them are one too", async () => {
   const p = await column();
   p.click(`row-${PLANNED}`);
   const d = await p.details();
-  d.click("mark-0-Change");
+  d.click("note-0");
   d.view.plans.box(PLANNED, 0).set_value("smaller");
   d.view.save();
-  d.click("mark-1-OK");
   await step(p);
   globalThis.fake.options = {};
   await step(p);
   p.click(`row-${PLANNED}`);
   await p.settle();
   assert.equal(p.view.plans.box(PLANNED, 0).value(), "smaller");
-  assert.equal(Object.keys(p.view.plans.marks[PLANNED].parts).length, 2);
+  assert.equal(Object.keys(p.view.plans.marks[PLANNED].parts).length, 1);
   p.view.plans.box(PLANNED, 0).set_value("smaller still");
   p.view.save();
   await step(d);
@@ -149,7 +149,7 @@ test("an answer in its 4 seconds is sent once, whichever way it is switched, and
   q.click(q.ids().find((i) => i.startsWith("a-")));
   globalThis.fake.options = { details: "main" };
   await step(q);
-  assert.ok(q.find("undo-answer"), "Undo stays in sight");
+  assert.ok(q.find("row-undo"), "Undo stays in sight");
   await fire(q);
   assert.equal(answers().length, 1);
 });
@@ -210,7 +210,7 @@ test("Details draws the card, then the next one pressed in its place; a tab that
   assert.deepEqual(globalThis.fake.commands.at(-1), ["tab.select", { id: "t5" }]);
   await step(d);
   assert.equal(d.view.pick, PLANNED);
-  assert.ok(d.find("plan-send"));
+  assert.ok(d.find("plan-approve"));
   globalThis.fake.spaces = [SPACES[0], { ...SPACES[1], tabs: [{ id: "t5" }] }];
   p.click(`row-${COLOUR}`);
   assert.deepEqual(globalThis.fake.commands.slice(-2), [["tab.new", { name: "Details", mod: "view-details" }], ["pane.close", { pane: "p5" }]]);
@@ -229,6 +229,17 @@ test("a topic, and a task, are drawn there too, and Back goes to the tab it was 
   await step(d);
   assert.equal(d.view.topics.open, null);
   assert.ok(d.find("a-done"));
+});
+
+test("a fold in Details stays as it was left, also after a reload", async () => {
+  const p = await column(), d = await p.details();
+  d.view.topics.kept.add("paint/talks");
+  d.view.save();
+  const again = await p.details();
+  assert.ok(again.view.topics.kept.has("paint/talks"));
+  again.view.topics.kept.delete("paint/talks");
+  again.view.save();
+  assert.ok(!(await p.details()).view.topics.kept.has("paint/talks"));
 });
 
 test("a link in a chat opens in Details, and the column leaves it alone", async () => {
@@ -348,6 +359,11 @@ test("the panel is Overview's own files", () => {
   assert.equal(readFileSync(`${here}screens/view-details/base.js`, "utf8"), readFileSync(`${here}screens/task-list/main.js`, "utf8"));
 });
 
+test("every file the panel's files load is in the panel's own folder too: an installed copy has no other", () => {
+  const dir = new URL("../screens/view-details/", import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith(".js"));
+  for (const f of files) for (const [, name] of readFileSync(new URL(f, dir), "utf8").matchAll(/^\s*(?:import|export)\b[^"']*["']\.\/([^"']+)["']/gm)) assert.ok(existsSync(new URL(name, dir)), `${f} loads ${name}`);
+});
+
 test("Details has Overview's Refresh at the top, and it reads again", async () => {
   const p = await column();
   p.click(`row-${COLOUR}`);
@@ -369,6 +385,7 @@ test("a talk opened from a topic in Details has Back, to that topic", async () =
   paint.page.read = 1234.5;
   d.view.topics.data = data;
   const went = [], list = d.view.topics.scroll, real = list.scroll_to_item;
+  d.click("fold-talks"); // its line is in there
   d.text();
   list.scroll_to_item = (n) => went.push(n);
   d.view.topics.showTalk("s1", "bandroom", d.cx);
@@ -379,4 +396,37 @@ test("a talk opened from a topic in Details has Back, to that topic", async () =
   assert.equal(d.view.topics.open, "paint");
   list.scroll_to_item = real;
   assert.ok(went.at(-1) > 0, "the talk it was opened from is in sight again, not the top of the topic");
+});
+
+test("an issue's lines are read on the timer too, only while the tab is in front and with no press on its way", async () => {
+  const p = await column();
+  const d = await p.details();
+  const topics = d.view.topics, ref = "github:example/garden#3";
+  p.now["topic-items"] = { items: [], problems: [] };
+  const reads = () => globalThis.fake.ran.filter(([, a]) => a[0] === "topic-items").length;
+  const tick = async () => { d.view.tick(d.cx); await d.settle(); };
+  topics.data = { projects: [{ name: "garden", topics: [{ name: "Beds", items: [] }], cards: [] }], loose: [], lines: [] };
+  topics.open = "Beds";
+  await tick();
+  topics.data.projects[0].topics[0].items = [{ ref }]; // put on the topic while its page is open
+  globalThis.fake.spaces = SPACES;
+  await tick();
+  assert.equal(reads(), 0, "not in front");
+  globalThis.fake.spaces = AT_DETAILS;
+  topics.pressed.set(ref, { busy: "Closing…" });
+  await tick();
+  assert.equal(reads(), 0, "a press is on its way");
+  topics.pressed.delete(ref);
+  await tick();
+  assert.equal(reads(), 1);
+});
+
+test("an opened plan says which one it is, and when it was asked", async () => {
+  cards.items.find((i) => i.kind === "plan").at = "2030-03-04T12:00:00Z"; // the last test of the file
+  const p = await column();
+  p.click(`row-${PLANNED}`);
+  const d = await p.details();
+  await step(d);
+  assert.match(d.text(), /global-inbox:plan-49/);
+  assert.match(d.text(), / · Mar 4, \d{1,2}:00 [AP]M$/m);
 });

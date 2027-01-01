@@ -33,6 +33,8 @@ tests/test_gi.py
 # Overview. Its commands besides `gi` are task-session's. lib-plan.js is a link to core/plan.js and lib-view.js to core/view.js; whoever installs it puts
 # the files themselves there, as Herdr follows no link out of a panel's folder. Its tests aren't here. tests/test_line.py sees to it that Overview uses nothing that isn't here.
 screens/task-list/*
+# "Details", the tab where a card or a topic opens large. All but its own main.js are links to Overview's files, which whoever installs it puts there as files too.
+screens/view-details/*
 # A person's own Claude sessions: the hook that writes down who a session is, the guard on private notes (off unless the settings say
 # `"private": true`) and the skill that tells a session how to ask and report. tools/at_home.py isn't here: it reads what only the owner's Mac has.
 bin/task-session
@@ -40,11 +42,16 @@ bin/session-start-hook
 bin/private-guard
 tools/private_rules.py
 tools/sessions.py
+tools/sessions_devin.py
 tools/room_change.py
 skills/project/bin/launch
 skills/project/bin/stories.py
 share/skills/overview/SKILL.md
 share/install.py
+# How a front desk talks: the four ready ones and the rules that follow any of them (`task-session personality`).
+share/personalities/*
+# What an install brought, in the words of what a person notices.
+docs/whats-new.md
 # Each screen of Overview with a picture. The rest of docs/ is about running all of it.
 docs/overview.md
 docs/pictures/overview-*.png

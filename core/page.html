@@ -9,11 +9,11 @@
 <link rel="stylesheet" href="/page.css">
 </head>
 <body>
-<div id="top"><p id="age"></p><button id="refresh" type="button">Refresh</button></div>
+<div id="top"><p id="age"></p><button id="refresh" type="button">Refresh</button><button id="gear" type="button" aria-label="Settings" hidden>⚙</button></div>
 <div id="find"><input id="search" type="search" placeholder="Search projects, questions, messages" aria-label="Search"></div>
 <nav id="words"></nav>
 <div id="adding" hidden>
-<div class="send"><textarea id="task" rows="1" maxlength="500" placeholder="Message agent" aria-label="Message agent"></textarea><button id="add" class="main" type="button">Send</button></div>
+<div class="send"><textarea id="task" rows="1" maxlength="500" placeholder="Message agent" aria-label="Message agent"></textarea><button id="ask" class="main" type="button" hidden>Ask</button><button id="add" class="main" type="button">Send</button></div>
 <p id="note" role="status"></p>
 </div>
 <div id="chat" hidden></div>

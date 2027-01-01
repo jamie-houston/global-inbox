@@ -7,7 +7,7 @@ import subprocess
 import sys
 import unittest
 
-from paths import ROOT
+from paths import PARTS, ROOT
 import practice_lock
 
 practice_lock.require()
@@ -58,7 +58,7 @@ class ThePage(Scene):
 
     def test_the_table_works_as_it_stands(self):
         folder = f"{self.vault}/areas/home/paint"
-        self.put(f"{folder}/Shed plan.md", "## Chunk 1: Paint it\n")
+        self.put(f"{folder}/Shed plan.md", "## Chunk 1: Paint it\n" + PARTS)
         self.cmd("topic", "new", "Shed: gets a colour", "--project", "paint", by=WORKER)
         rows = [line for line in read(PAGE).split("\n") if line.startswith("| ")]
         commands = [c for row in rows for c, _ in SPAN.findall(row)]

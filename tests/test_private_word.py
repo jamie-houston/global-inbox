@@ -14,14 +14,14 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from paths import ROOT, made_up_settings
+from paths import PARTS, ROOT, made_up_settings
 import practice_lock
 
 practice_lock.require()
 import still_running
 import test_private_sessions as ps
 import test_road
-from core import feed, hub, record, road
+from core import feed, hub, local_page, record, road, settings
 
 NOTE = "private/Diary/a.md"
 PLAIN = ("plaincard", "plainreport", "plaintopic")  # ordinary words: the phone has them, or nothing above was looked at
@@ -42,7 +42,7 @@ PLANTED = ("plantext", "planstep", "topicnotetext")
 # `gi`'s commands, run on the Mac as an ordinary session and on the hub over its copy. Each one there is has to be in one of the two
 GI = {"add": [["Paint a door", "--repo", "nope"]], "answer": [["1", "blue"], ["{card}", "blue"]], "close": [["t1"]], "forget": [["nope"]], "jobs": [["--json"]],
       "look": [[]], "messages": [[], ["--json"]], "mixes": [[], ["--json"]], "phone": [[]], "queue": [[], ["--json"]], "questions": [[], ["--json"]], "runs": [[]], "view": [[], ["--json"]],
-      "save": [["nope", "--mix", "nope"]], "show": [["1"], ["mac-1", "--json"]], "status": [[], ["--json"]], "stop": [[]], "sync": [[], ["--compare"]],
+      "save": [["nope", "--mix", "nope"]], "buttons": [[], ["--json"], ["Overview", "Messages"], ["--reset"]], "show": [["1"], ["mac-1", "--json"]], "status": [[], ["--json"]], "stop": [[]], "sync": [[], ["--compare"]],
       "lines": [["mac"]], "picture": [["nope"]], "old-pictures": [[]]}
 GI_NOT_RUN = {"run": "starts agents", "start": "starts agents", "try": "starts an agent", "fences": "only outside the lock these tests are in; it reads nothing of the record", "page": "serves the page: what it shows is looked at below",
               "take": "the hub's end of `sync`: what it is given is looked at below"}
@@ -76,7 +76,7 @@ class PrivateWord(ps.EveryCommand):
                  "message": {"model": "claude-sonnet-5", "usage": {"input_tokens": 10, "output_tokens": 10}, "content": []}})))
         self.turn("dirty")
         self.put(f"{self.state}/topics.jsonl", json.dumps({"ev": "new", "at": 1, "name": "hall", "title": w("plaintopic"), "about": "Paint it", "project": "paint"}) + "\n")
-        self.put(f"{self.vault}/areas/work/paint/08-{w('plannotename')}.md", f"Paint the shed {w('plantext')}\n\n## Chunk 1: {w('planstep')}\n")
+        self.put(f"{self.vault}/areas/work/paint/08-{w('plannotename')}.md", f"Paint the shed {w('plantext')}\n\n## Chunk 1: {w('planstep')}\n" + PARTS)
         self.board({"id": "t11", "description": f"Continue: mac {ps.IDS['clean']} {self.vault}"}, {"id": "t12"}, {"id": "t13", "title": named("namedtitle")})
         with open(f"{ROOT}/shapes/what-now-board.json") as f:
             self.put(f"{self.home}/board", json.dumps({**json.load(f), **json.loads(self.read(f"{self.home}/board"))}))
@@ -171,6 +171,19 @@ class PrivateWord(ps.EveryCommand):
                 + self.leaks(what, "a file on the hub", "".join(test_road.everything_in(pair.there).values()), everything)
                 + self.leaks(what, "the phone's page", shown, everything), shown)
 
+    def browser_side(self, home):
+        """The same for the page in this Mac's own browsers, as on a Mac without a server. -> (leaks, the page)"""
+        path, folder = f"{home}/.config/gi/settings.json", f"{home}/.local/state/gi/local-page"
+        there = json.loads(self.read(path)) if os.path.exists(path) else {}
+        self.put(path, json.dumps({**{k: v for k, v in there.items() if k not in settings.AWAY}, "local_page": True}))
+        self.execute(home, "task-session", "local-page", "read", CLAUDE_CODE_SESSION_ID="", HC_TERMINAL_ID="")
+        mirror = local_page.Mirror(record.Record(f"{home}/.local/state/gi", "mac"), folder, local_page.Keys(folder).secret())
+        page = local_page.shows(mirror, f"{home}/no-views.json")
+        idents = [c["id"] for c in page["cards"]] + [e["of"] for e in feed.of(mirror.events, "view")]
+        shown = json.dumps([page, [[feed.plan([mirror], ident), feed.linked([], [mirror], ident)] for ident in idents]], ensure_ascii=False)
+        everything = (*KEPT, *NAMING, *ANSWERS, *TITLES)
+        return self.leaks("local-page read", "the page in the browser", shown, everything), shown
+
     def after(self, what, home, args, printed):
         """Every place, after one command of an ordinary session."""
         everything = (*KEPT, *NAMING, *ANSWERS)
@@ -226,6 +239,10 @@ class PrivateWord(ps.EveryCommand):
         self.assertEqual(unmade, [], "these words never got in, so nothing was tried with them")
         found, shown = self.phone_side("the scene", self.copy_home("scene"))
         self.assertEqual([word for word in PLAIN if self.mark(word) not in shown], [], "ordinary words that should be on the phone's page")
+
+        more, shown = self.browser_side(self.copy_home("browser"))
+        self.assertEqual([word for word in PLAIN if self.mark(word) not in shown], [], "ordinary words that should be on the page in the browser")
+        found += more
 
         everything = [[name, *args] for name, ways in commands.items() for args in ways]
 

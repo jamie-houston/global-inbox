@@ -40,17 +40,43 @@ for (const plan of PLANS) {
     const form = list.planForm({ plan: plan.text });
     assert.deepEqual(form && form.parts.map((x) => x.name), plan.parts);
     assert.deepEqual(form && form.choices, plan.choices);
+    const press = () => {
+      for (const [a, b, c] of plan.press) {
+        if (a === "choice") p.click(`choice-${b}-${c}`);
+        else {
+          p.click(`note-${a}`);
+          if (b !== undefined) p.type(a, b);
+        }
+      }
+    };
+    press();
+    if (!plan.parts) assert.equal(p.find("note-0"), undefined);
+    p.click("plan-feedback");
+    await p.settle();
+    if (plan.feedback) {
+      assert.deepEqual(p.sent(), [["talk", "r1", plan.feedback]]);
+      return;
+    }
+    assert.deepEqual(p.sent(), [], "nothing typed: no feedback");
+    assert.match(p.text(), /Type something first/);
+    p.click("plan-approve");
+    for (const t of p.view.holds.values()) t.fire();
+    await p.settle();
+    assert.deepEqual(p.sent(), [["answer", "r1", plan.approve]]);
+  });
+  test(`Approve takes the notes with it: ${plan.name}`, async () => {
+    const p = await tab({ text: plan.text });
     for (const [a, b, c] of plan.press) {
       if (a === "choice") p.click(`choice-${b}-${c}`);
       else {
-        p.click(`mark-${a}-${b}`);
-        if (c !== undefined) p.type(a, c);
+        p.click(`note-${a}`);
+        if (b !== undefined) p.type(a, b);
       }
     }
-    if (!plan.parts) assert.equal(p.find("mark-0-OK"), undefined);
-    p.click("plan-send");
+    p.click("plan-approve");
+    for (const t of p.view.holds.values()) t.fire();
     await p.settle();
-    assert.deepEqual(p.sent(), [["answer", "paint:plan-7", plan.answer]]);
+    assert.deepEqual(p.sent(), [["answer", "r1", plan.approve]]);
   });
 }
 
@@ -64,94 +90,76 @@ test("the rules are one file, which the phone's page loads as a plain script bef
   assert.doesNotMatch(readFileSync(`${here}core/page.js`, "utf8"), /function (inParts|split)\b/);
 });
 
-test("a part opens in its place, the bar says what is marked, and the choices show which one is recommended", async () => {
+test("a part opens in its place, a note opens at it, and the choices show which one is recommended", async () => {
   const p = await tab({ text: PLANS[1].text });
   assert.match(p.text(), /^What is in it$/m);
-  assert.match(p.text(), /^Nothing marked: all parts are OK as written$/m);
-  assert.match(p.text(), /^Approve all$/m);
+  assert.match(p.text(), /^No notes: all parts are OK as written$/m);
+  assert.match(p.text(), /^Approve$/m);
+  assert.match(p.text(), /^Send feedback$/m);
+  assert.match(p.text(), /^A yes\. The build starts\. Notes you typed are built in\.$/m);
+  assert.match(p.text(), /^Not a yes\. Its session changes the plan or answers you, here on this card\.$/m);
   const title = p.view.inPlace.title, shown = () => p.text().split("\n").filter((l) => l === title).length;
   assert.equal(shown(), 2, "the plan's name is on the card and in the bar that approves it");
   assert.match(p.text(), /red · recommended/);
   assert.doesNotMatch(p.text(), /Sand it/);
-  assert.equal(p.find("a-approve"), undefined); // the bar is the one Approve
-  assert.equal(p.find("send"), undefined);
-  assert.ok(p.find("change"));
+  for (const gone of ["a-approve", "send", "change", "feedback", "mark-0-OK"]) assert.equal(p.find(gone), undefined, gone);
   p.click("part-1");
   assert.match(p.text(), /Sand it/);
-  p.click("mark-0-OK");
-  assert.match(p.text(), /^1 of 2 marked OK$/m);
-  p.click("mark-0-OK"); // pressed again: taken off
-  assert.match(p.text(), /^Nothing marked/m);
-  p.click("mark-0-Ask");
-  assert.match(p.text(), /^1 asked\. Approve says yes now/m);
-  assert.match(p.text(), /^Send my questions$/m);
+  assert.equal(p.view.plans.box(ID, 0), undefined);
+  p.click("note-0");
+  p.type(0, "why this wall?");
+  assert.match(p.text(), /^1 of 2 parts have a note\.$/m);
+  p.click("note-0"); // taken off
+  assert.match(p.text(), /^No notes/m);
 });
 
-test("with only questions marked, Approve stays beside Send my questions and takes the questions with it", async () => {
-  const p = await tab({ text: PLANS[1].text });
-  assert.equal(p.find("plan-approve"), undefined); // nothing marked: the one button already approves
-  p.click("mark-0-Ask");
-  assert.match(p.text(), /^1 asked\. Approve says yes now\.$/m); // nothing typed: nothing goes with it
-  p.type(0, "why this wall?");
-  assert.match(p.text(), /^Send my questions$/m);
-  assert.match(p.text(), /^1 asked\. Approve says yes now, and your questions go with it\.$/m);
-  p.click("mark-1-Change");
-  assert.match(p.text(), /^Send answers$/m);
-  assert.match(p.text(), /^Approve with my changes$/m);
-  p.click("mark-1-Change");
-  p.click("plan-approve");
-  await p.settle();
-  assert.deepEqual(p.sent(), [["answer", "paint:plan-7", `Approved. ${PLANS[1].choices[0][0]} red. Questions: part 1, ask: why this wall?`]]);
+test("the box for the plan as a whole goes with either button, and Enter in it is feedback, never a yes", async () => {
+  for (const [press, sends] of [[(p) => p.click("plan-feedback"), ["talk", "r1", "part 1: why?; all of it"]],
+    [(p) => p.view.inputs.get(ID).fire("submit", p.cx), ["talk", "r1", "part 1: why?; all of it"]],
+    [(p) => p.click("plan-approve"), ["answer", "r1", `Approved. ${PLANS[1].choices[0][0]} red. Changes: part 1: why?; all of it`]]]) {
+    const p = await tab({ text: PLANS[1].text });
+    p.click("note-0");
+    p.type(0, "why?");
+    p.view.inputs.get(ID).set_value("all of it");
+    press(p);
+    for (const t of p.view.holds.values()) t.fire();
+    await p.settle();
+    assert.deepEqual(p.sent(), [sends]);
+    assert.equal(p.view.plans.marks[ID], undefined, "taken: the notes are forgotten");
+  }
 });
 
 test("marks, typed words and picked choices are still there after a refresh, another card, and closing and opening the tab", async () => {
   const items = [item(), item({ id: "q:paint:other", key: "paint:other", record: "r2" })];
   const p = await tab({ text: PLANS[1].text, items });
-  p.click("mark-1-Change");
+  p.click("note-1");
   p.type(1, "half a tho");
   p.click("choice-0-1");
-  p.click("mark-0-OK");
   await p.again();
   p.click("row-c:q:paint:other");
   await p.settle();
   p.click(`row-${ID}`);
   await p.settle();
-  const marked = (q) => [q.view.plans.box(ID, 1).value(), /^1 to change\. The rest is OK\. Choices picked: 1 of 1\.$/m.test(q.text()), q.find("choice-0-1").border, q.find("mark-0-OK").border];
-  assert.deepEqual(marked(p), ["half a tho", true, "accent", "accent"]);
+  const marked = (q) => [q.view.plans.box(ID, 1).value(), /^1 of 2 parts have a note\. Choices picked: 1 of 1\.$/m.test(q.text()), q.find("choice-0-1").border];
+  assert.deepEqual(marked(p), ["half a tho", true, "accent"]);
   const next = await tab({ text: PLANS[1].text, items, shared: globalThis.fake.shared });
-  assert.deepEqual([next.view.pick, ...marked(next)], [ID, "half a tho", true, "accent", "accent"]);
-});
-
-test("words in sight are never sent past: the whole plan's box and the parts' boxes hold each other back", async () => {
-  const p = await tab();
-  p.view.inputs.get(ID).set_value("something else");
-  p.click("plan-send");
-  assert.match(p.text(), /You typed something: send it, or clear it first/);
-  p.view.inputs.get(ID).set_value("");
-  p.click("mark-0-Change");
-  p.type(0, "not this");
-  p.view.inputs.get(ID).set_value("all of it");
-  p.click("change");
-  assert.match(p.text(), /You typed something/);
-  assert.deepEqual(p.sent(), []);
-  p.click("mark-0-Change"); // unmarked: its words aren't in sight, so they hold nothing back
-  p.view.inputs.get(ID).fire("submit", p.cx); // Enter in the plan's box is Change
-  for (const t of p.view.holds.values()) t.fire(); // its 4 s
-  await p.settle();
-  assert.deepEqual(p.sent(), [["answer", "paint:plan-7", "Change: all of it"]]);
+  assert.deepEqual([next.view.pick, ...marked(next)], [ID, "half a tho", true, "accent"]);
 });
 
 test("an answer that was taken forgets the marks and the next card opens; one that was refused keeps them", async () => {
   const p = await tab({ items: [item(), item({ id: "q:paint:other", key: "paint:other", record: "r2", at: new Date(Date.now() + 1000).toISOString() })] });
-  p.click("mark-0-Ask");
+  p.click("note-0");
   p.type(0, "why?");
   p.server.answer = "the plan changed after this card was made, so your answer isn't saved";
-  p.click("plan-send");
+  p.click("plan-approve");
+  for (const t of p.view.holds.values()) t.fire();
   await p.settle();
   assert.match(p.text(), /The plan changed after this card/);
   assert.equal(p.view.plans.box(ID, 0).value(), "why?");
   p.server.answer = "";
-  p.click("plan-send");
+  p.view.movedAt = 0;
+  p.click("plan-approve");
+  for (const t of p.view.holds.values()) t.fire();
   p.now.cards = { ...p.now.cards, items: p.now.cards.items.slice(1) };
   await p.settle();
   await p.again();
@@ -159,29 +167,23 @@ test("an answer that was taken forgets the marks and the next card opens; one th
   assert.equal(p.view.plans.marks[ID], undefined);
 });
 
-test("a new version of the plan: unchanged parts say as before and keep their marks; a changed one loses its OK, never its words", async () => {
+test("a new version of the plan: unchanged parts say as before and keep their notes, and a changed one keeps its words", async () => {
   const p = await tab({ text: PLANS[0].text });
-  p.click("mark-0-OK");
-  p.click("mark-1-OK");
+  p.click("note-1");
+  p.type(1, "no tiles");
   assert.doesNotMatch(p.text(), /as before/);
   p.server.text = "## Parts\n### The wall\nStrip it.\n### The floor\nTile it.";
   p.server.before = PLANS[0].text;
   p.now.cards = { ...p.now.cards, items: [item({ record: "r9" })] };
   await p.again();
   assert.equal(p.text().match(/^as before$/gm).length, 1);
-  assert.match(p.text(), /^1 of 2 marked OK$/m);
-  p.click("mark-1-Change");
-  p.type(1, "no tiles");
-  p.server.text = "## Parts\n### The wall\nStrip it.\n### The floor\nCarpet.";
-  p.now.cards = { ...p.now.cards, items: [item({ record: "r10" })] };
-  await p.again();
   assert.equal(p.view.plans.box(ID, 1).value(), "no tiles");
-  assert.match(p.text(), /^1 to change\. The rest is OK\.$/m);
+  assert.match(p.text(), /^1 of 2 parts have a note\.$/m);
 });
 
 test("a card that goes while words are typed at a part stays, with the words", async () => {
   const p = await tab();
-  p.click("mark-1-Change");
+  p.click("note-1");
   p.type(1, "my long remark");
   p.now.cards = { ...p.now.cards, items: [] };
   await p.again();
@@ -197,12 +199,12 @@ test("a plan that can't be read says why and offers to try again; there is no ye
   p.now.cards = { ...p.now.cards, items: [item({ record: "r5" })] };
   await p.again();
   assert.match(p.text(), /Can't read the plan: There is no note '07-x'/);
-  assert.equal(p.find("plan-send"), undefined);
-  assert.ok(p.find("change"));
+  assert.equal(p.find("plan-approve"), undefined);
+  assert.ok(p.find("feedback"));
   p.server.fail = "";
   p.click("plan-retry");
   await p.settle();
-  assert.match(p.text(), /^Approve all$/m);
+  assert.match(p.text(), /^Approve$/m);
 });
 
 test("a plan's text is Markdown with its HTML as letters, fetches no picture, and only an opened part is drawn", async () => {
@@ -238,7 +240,7 @@ test("the same parts in a topic's opened card", async () => {
     topics: [{ name: "paint", title: "Paint", about: "", state: "needs", line: "", steps: [], cards: [{ id: "q:paint:plan-7", needs: true, text: "Plan 7" }], sessions: [], left: [], came: [], notes: [], said: [], tasks: [] }] }] };
   p.view.topics.show("paint", p.cx);
   await p.settle();
-  assert.match(p.text(), /^Approve all$/m);
+  assert.match(p.text(), /^Approve$/m);
 });
 
 test("a web address in a card or its plan can be tapped; anything but https stays words", async () => {
@@ -255,12 +257,13 @@ test("a web address in a card or its plan can be tapped; anything but https stay
   assert.deepEqual([...new Set(opened())].sort(), ["https://example.invalid/page", "https://example.invalid/two", mock]);
 });
 
-// The button also stands inside the card, right after the last choice: the one at the bottom of the side wasn't seen.
+// The buttons also stand inside the card, under its box: the ones at the bottom of the side weren't seen.
 const atEnd = (p) => {
-  const ids = p.ids(), at = ids.indexOf("plan-send-end");
+  const ids = p.ids(), at = ids.indexOf("plan-approve-end");
   assert.ok(at >= 0, `no button at the end of the card: ${ids.join(" ")}`);
-  assert.ok(at > ids.indexOf("choice-0-1") && at < ids.indexOf("change"), "right after the last choice, before the words box");
-  assert.ok(ids.includes("plan-send"), "and at the bottom of the side");
+  assert.ok(ids.indexOf("plan-feedback-end") > at);
+  assert.ok(at > ids.indexOf("choice-0-1"), "after the last choice");
+  assert.ok(ids.includes("plan-approve") && ids.includes("plan-feedback"), "and at the bottom of the side");
 };
 const inTopic = { stands: { needs: "Needs you" }, loose: [], tasks_as_of: null, projects: [{ project: null, queue: false, done: 0, state: "needs", first: "Paint", cards: [], sessions: [],
   topics: [{ name: "paint", title: "Paint", about: "", state: "needs", line: "", steps: [], cards: [{ id: "q:paint:plan-7", needs: true, text: "Plan 7" }], sessions: [], left: [], came: [], notes: [], said: [], tasks: [] }] }] };
@@ -277,38 +280,33 @@ for (const [place, go] of Object.entries(places)) {
     await go(p);
     await p.settle();
     atEnd(p);
-    p.click("plan-send-end");
+    p.click("plan-approve-end");
+    for (const t of p.view.holds.values()) t.fire();
     await p.settle();
-    assert.deepEqual(p.sent(), [["answer", "paint:plan-7", `Approved. ${PLANS[1].choices[0][0]} red`]]);
+    assert.deepEqual(p.sent(), [["answer", "r1", `Approved. ${PLANS[1].choices[0][0]} red`]]);
   });
 }
 
-test("a long plan, and one shown whole, end with the button too", async () => {
+test("a long plan, and one shown whole, end with the buttons too", async () => {
   const long = await tab({ text: big(200) });
-  assert.ok(long.ids().indexOf("plan-send-end") > long.ids().indexOf("part-199"));
+  assert.ok(long.ids().indexOf("plan-approve-end") > long.ids().indexOf("part-199"));
   const whole = await tab({ text: "Do it." });
-  assert.ok(whole.ids().indexOf("plan-send-end") > whole.ids().indexOf("text-r1"));
+  assert.ok(whole.ids().indexOf("plan-approve-end") > whole.ids().indexOf("text-r1"));
 });
 
-test("picking a choice changes the words of both buttons' lines at once, the recommended one too", async () => {
+test("picking a choice changes the words of both bars at once, the recommended one too", async () => {
   const p = await tab({ text: PLANS[2].text });
   const count = (words) => p.text().split("\n").filter((l) => l === words).length;
-  assert.equal(count("Nothing marked: all parts are OK as written"), 2);
+  assert.equal(count("No notes: all parts are OK as written"), 2);
   p.click("choice-0-1");
-  assert.equal(count("Nothing marked: all parts are OK as written. Choices picked: 1 of 2."), 2);
+  assert.equal(count("Choices picked: 1 of 2."), 2);
   p.click("choice-1-0");
-  assert.equal(count("Nothing marked: all parts are OK as written. Choices picked: 2 of 2."), 2);
-  p.click("mark-0-Ask");
-  assert.equal(count("1 asked. Approve says yes now. Choices picked: 2 of 2."), 2);
-  assert.ok(p.find("plan-approve-end"));
-  p.click("mark-1-Change");
-  assert.equal(count("1 to change, 1 asked. The rest is OK. Choices picked: 2 of 2."), 2);
-  assert.ok(p.find("plan-approve-end"));
+  assert.equal(count("Choices picked: 2 of 2."), 2);
 });
 
 test("no button while the plan is read or can't be, and the card says so; none while an answer waits its 4 s", async () => {
   const p = await tab({ text: PLANS[1].text });
-  const none = () => ["plan-send", "plan-send-end"].forEach((id) => assert.equal(p.find(id), undefined, id));
+  const none = () => ["plan-approve", "plan-approve-end", "plan-feedback-end"].forEach((id) => assert.equal(p.find(id), undefined, id));
   p.view.plans.texts.set("r1", {});
   assert.match(p.text(), /Loading the plan… The button to approve it comes with it\./);
   none();
@@ -319,44 +317,9 @@ test("no button while the plan is read or can't be, and the card says so; none w
   p.view.plans.read(p.cx);
   await p.settle();
   globalThis.fake.holding = true;
-  p.click("plan-send-end");
+  p.click("plan-approve-end");
   none();
   assert.ok(p.find("undo-answer"));
   p.click("undo-answer");
   atEnd(p);
-});
-
-// With three parts marked Change, no button to approve or save was seen.
-test("with a change marked there are two buttons, and either sends the words: answers, which is no yes, or a yes with the changes", async () => {
-  const which = PLANS[1].choices[0][0];
-  for (const [button, sends] of [["plan-send", `Change: part 1, ask: why?; part 2, change: smaller. ${which} red`],
-    ["plan-approve", `Approved. ${which} red. Changes: part 2, change: smaller. Questions: part 1, ask: why?`]]) {
-    const p = await tab({ text: PLANS[1].text });
-    assert.match(p.text(), /^What you type is kept until you send it\.$/m);
-    p.click("mark-0-Ask");
-    p.type(0, "why?");
-    p.click("mark-1-Change");
-    p.type(1, "smaller");
-    assert.match(p.text(), /^Send answers sends your marks and notes\. It isn't a yes yet\.$/m);
-    p.click(button);
-    await p.settle();
-    assert.deepEqual(p.sent(), [["answer", "paint:plan-7", sends]]);
-  }
-});
-
-test("a Change with no words goes with neither button, and which part is said", async () => {
-  const p = await tab({ text: PLANS[1].text });
-  p.click("mark-0-Change");
-  p.click("mark-1-Change");
-  p.type(0, "  ");
-  for (const button of ["plan-send", "plan-approve"]) {
-    p.click(button);
-    await p.settle();
-    assert.match(p.text(), /Write what should change in part 1 and part 2 first/);
-  }
-  p.type(0, "smaller");
-  p.click("plan-approve");
-  await p.settle();
-  assert.match(p.text(), /Write what should change in part 2 first/);
-  assert.deepEqual(p.sent(), []);
 });

@@ -11,10 +11,11 @@ SETTINGS["repo"] = "~/src/made-up/global-inbox"
 SETTINGS["unusual_weeks"] = "none"
 
 
-def made_up_settings(home, **more):
-    """Write them into a made-up home that has no settings yet. Only ever when locked, so never into the real home."""
+def made_up_settings(home, over=False, **more):
+    """Write them into a made-up home that has no settings yet, or with `over` in place of those there. Only ever when locked, so never into the real home."""
     path = f"{home}/.config/gi/settings.json"
-    if practice_lock.locked() and not os.path.exists(path):
+    if practice_lock.locked() and (over or not os.path.exists(path)):
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
+        with open(f"{path}.{os.getpid()}", "w") as f:
             json.dump(dict(SETTINGS, **more), f)
+        os.replace(f.name, path)  # in one step: parts of a test run side by side in one home

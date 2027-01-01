@@ -17,9 +17,9 @@ test("every button runs exactly what the live Cards panel runs for the same card
     const c = list.card(both, `c:${i.id}`, null);
     const ours = (action, w) => list.command(action, c, w);
     const theirs = (action, w) => livePanel.command(i, action, w);
-    for (const [action, w] of [["answer", "words"], ["approve"], ["change", "words"], ["discuss", "words"], ["snooze", "day"], ["go"], ["done"], ["backlog"]]) {
+    for (const [action, w] of [["answer", "words"], ["approve"], ["discuss", "words"], ["snooze", "day"], ["go"], ["done"], ["backlog"]]) {
       if (["done", "backlog", "go"].includes(action) && !i.task) continue; // the live panel has no button there
-      if (["answer", "approve", "change"].includes(action) && !i.key) continue; // A task has no question to answer: ours refuses, the panel doesn't offer it
+      if (["answer", "approve"].includes(action) && !i.key) continue; // A task has no question to answer: ours refuses, the panel doesn't offer it
       assert.deepEqual(ours(action, w), theirs(action, w), `${i.id} ${action}`);
     }
   }

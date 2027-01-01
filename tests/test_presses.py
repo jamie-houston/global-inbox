@@ -12,7 +12,7 @@ import unittest
 import unittest.mock
 import uuid
 
-from paths import own, ROOT
+from paths import PARTS, own, ROOT
 import practice_lock
 
 practice_lock.require()
@@ -267,7 +267,7 @@ class Discuss(Presses):
         self.look()
         (to, words), = self.sent
         self.assertEqual(to, "desk")
-        for part in (own("Jordy says: Why red?"), "<question-data>\nRed?\n</question-data>", f'task-session reply {key} "', "do not answer it yourself"):
+        for part in (own("Jordy says: Why red?"), "<question-data>\nRed?\n</question-data>", f'task-session reply {key} "', "never answer yes, for them"):
             self.assertIn(part, words)
         self.assertEqual((self.became(name), self.answers(), list(self.page())), (("taken", None), [], ["Red?"]))
         self.look()
@@ -426,7 +426,7 @@ class NotUsed(Presses):
     def test_settled_or_made_again_with_a_changed_plan(self):
         for ask, words, close, why in ((lambda: self.ask(WORKER), "Red?", ["settle", "moot"], "closed"), (self.plan, "Plan 7", ["answer", "Approved"], "changed")):
             with self.subTest(why):
-                self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n")
+                self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n" + PARTS)
                 key = ask()
                 name = self.press(words, "Approved")
                 self.put(f"{self.vault}/areas/home/paint/07-x.md", "Sell the house\n")
@@ -451,6 +451,17 @@ class NotUsed(Presses):
         self.put(f"{self.vault}/areas/home/paint/07-x.md", "Sell the house\n")
         self.look()
         self.assertEqual((self.became(name), self.answers()), (("taken", None), ["Change: smaller"]))
+
+    def test_what_was_pressed_on_a_plans_card_before_it_was_made_again_counts_if_it_is_no_yes(self):
+        self.plan()
+        names = [self.press("Plan 7", words) for words in ("Approved", "Change: smaller")]
+        note = f"{self.vault}/areas/home/paint/07-x.md"
+        for words in ("Sell the house\n", "Sell the boat\n"):
+            self.put(note, words)
+            os.utime(note, (time.time() - 600,) * 2)
+            self.ts.plans_again()
+        self.look()
+        self.assertEqual(([self.became(n) for n in names], self.answers()), ([("unused", "changed"), ("taken", None)], ["Change: smaller"]))
 
     def test_a_plan_whose_note_is_gone_stays_open(self):
         self.plan()
@@ -661,7 +672,7 @@ class CutOff(Presses):
 
     def test_a_plan_whose_note_changed(self):
         def prepare():
-            self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n")
+            self.put(f"{self.vault}/areas/home/paint/07-x.md", "The plan\n" + PARTS)
             self.plan()
             name = self.press("Plan 7", "Approved")
             self.put(f"{self.vault}/areas/home/paint/07-x.md", "Sell the house\n")

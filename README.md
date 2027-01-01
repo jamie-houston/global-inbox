@@ -7,17 +7,22 @@ your Mac and has no server. What Claude reads goes to Anthropic, as in any Claud
 This repository holds all of the code. This page sets up the part that works on any Mac: the tab, its commands and the agent. What the rest is, and
 how to change the code, is in [docs/code.md](docs/code.md).
 
+There is also [a guide with pictures](https://jamie-houston.github.io/global-inbox/).
+
 ![Overview: the projects, and what needs you in each, with one question open to answer](docs/pictures/overview-projects.png)
 
 ## What it does
 
-- **Projects and topics:** one page says where each stands and which needs you.
-- **Questions on a card:** a session asks, you press an answer or type your own, and it goes on.
+- **Projects and topics:** one page says where each stands and which needs you, what stopped, and what is new since you looked.
+- **Questions on a card:** a session asks, you press an answer or type your own, and it goes on. Or put it off, and it comes back by itself. What a session asks
+  only in its window or its chat becomes a card too.
 - **Plans:** read the plan, or part by part, change or ask about it, and approve before anything bigger is built.
 - **Sessions:** start Claude on a topic's next step, go to its tab, and read what came out.
 - **Messages:** what you said, what came back, and what is still unanswered.
 - **Decisions:** what is decided on a project, in one file, by subject.
+- **A queue:** the planned topics of all projects in one order, and about which day each is done once there is enough to count from. Move one and see what changes.
 - **Search and saved views:** find a word, or keep a filter as a button.
+- **Your own buttons:** put the views you use most in a strip at the left.
 - **Quick questions:** ask about a project or a topic without opening a session.
 - **An agent that works alone:** give it a task, and it works on a branch of its own or looks something up.
 
@@ -45,8 +50,8 @@ You need a Mac with an Apple chip, and a Claude account that includes Claude Cod
 - **Reads:** your notes folder (`areas/` and `resources/` in it, or the folders you [name yourself](#your-own-work)), and what Claude Code itself keeps of every session on this Mac (`~/.claude/sessions` and
   `~/.claude/projects`), also of those you started elsewhere. That is how it knows how a session is doing.
 - **Sends:** Overview itself sends nothing. Claude sends what it reads to Anthropic, under your account.
-- **Costs:** what your sessions use of your Claude plan. No session starts by itself: you press a button, and it waits for your `go`. An answer you press makes
-  the session that asked go on. **Ask** and **Write here** each start a short run that can only read, stopped after two minutes or $0.25 at list price, which
+- **Costs:** what your sessions use of your Claude plan. No session starts by itself: you press a button. An answer you press makes
+  the session that asked go on. **Ask**, on a topic or a project, starts a short run that can only read, stopped after two minutes or $0.25 at list price, which
   your plan covers. Which model each kind of session gets: `~/global-inbox/skills/project/bin/launch --list`.
 - **Changes in Claude's settings:** one line in `~/.claude/settings.json`, under `hooks`, `SessionStart`. It runs whenever a Claude session starts on this Mac,
   yours too, and writes down which session it is, when it began and for which project, in `~/.local/state/task-session`. It gives Claude no permission. Every
@@ -55,7 +60,7 @@ You need a Mac with an Apple chip, and a Claude account that includes Claude Cod
   starts, Claude runs what it judges safe without asking you; Shift-Tab there changes that. A session could answer its own card, though it is told never to.
 - **Runs from this folder:** whoever can change it can run things as you, so don't keep it in a shared folder. `install.sh` takes macOS's "downloaded" mark
   off it: only run it if you trust who gave it to you.
-- **Stop it:** close a session's tab and that session stops. Close the Overview tab and nothing looks any more. [Take it off](#take-it-off) removes the rest.
+- **Stop it:** close a session's tab and that session stops (one with no tab gets it from **Go to session**). Close the Overview tab and nothing looks any more. [Take it off](#take-it-off) removes the rest.
 
 ## Set it up
 
@@ -150,17 +155,18 @@ You should see: a tab named Overview, with **first-project** on the left. Keep t
    Cat poem: four lines about a cat, in poem.txt. Plan it as one chunk, and ask me on a card if the cat is black or orange
    ```
 
-2. Press **Your new topic: Cat poem**, under the box, then **Make a plan**. A new tab opens with Claude in it.
-3. "Trust this folder?" Press the down arrow, then Enter (Yes). It is the folder of this one project, and Yes lets Claude work in it. Claude asks this once
+2. Press **Your new topic: Cat poem**, under the box, then **Make a plan**. That is the go: Claude begins at once, and no tab opens. **Go to session** shows it.
+3. "Trust this folder?" Within a minute Claude gets a tab, as it waits for that. Click the tab, press the down arrow, then Enter (Yes). It is the folder of this one project, and Yes lets Claude work in it. Claude asks this once
    for each project.
-4. Claude says what it will do and waits. Type `go`, press Enter, and go back to the Overview tab. Claude may ask before it runs a command or writes a
-   file, and no card comes while it waits, so look at its tab. For `task-session`, choose the answer that says not to ask again.
+   Go back to the Overview tab.
+4. Claude may ask before it runs a command or writes a file. It gets a tab for that too, within a minute, and the question is also a card under **Needs you**.
+   For `task-session`, answer in the tab and choose the answer that says not to ask again: the card has no such button.
 5. Within a minute you see **Needs you. Is the cat black or orange?** Press one. (In a hurry? Press **Refresh**.)
 6. Next comes the plan. Read it to the end and press **Approve**.
 7. Under **What came out** it says that the poem is there. It is in `~/overview-notes/areas/work/first-project/poem.txt`.
-8. Close Claude's tab: click it, then press Cmd-W. Within two minutes the topic is **Done**. Good? Press **OK**. Not good? Press **Put it back on the list**.
+8. Within five minutes Claude's session is closed and the topic is **Done**. Did you open it with **Go to session**? Then close it: click its tab, press Cmd-W. Good? Press **OK**. Not good? Press **Put it back on the list**.
 
-A plan with more parts stops after step 6. Close its tab, and the topic's page has a button that starts the next part.
+A plan with more parts stops after step 6. The topic's page then has a button that starts the next part.
 
 ## Your own work
 
@@ -171,6 +177,8 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
   Is it somewhere else? Put a link to it in `~/src` and give the name of the link.
 - **Your own skills:** if you have skills that plan, ask or keep lists, give Claude [your-own-skills.md](your-own-skills.md). It says which lines to add so that
   they work together with Overview, and changes nothing before your yes.
+- **The same in your browser:** add `"local_page": true` in `~/.config/gi/settings.json`. Then **Open in the browser** stands at the foot of Projects in Overview. The page is for the
+  browsers on this Mac alone: it shows what waits, and you can answer a card or a plan there, or put one off. Take the line out and the page is gone.
 - **Other folders:** change them in `~/.config/gi/settings.json`. `vault` is your notes folder (projects are under `areas/` in it), `repos_folder` where
   your repos are. Add `"me": "sam"` and sessions call you Sam.
 - **Notes in folders of another name:** add `"project_folders": ["projects", "plans"]` there. Projects and plans are then looked for in those folders of your
@@ -191,12 +199,13 @@ A plan with more parts stops after step 6. Close its tab, and the topic's page h
 | Claude's tab says `command not found: claude` | As the first line here. Then press the button again |
 | A session runs, but its topic doesn't show it | Claude's hooks are off. At work they can be switched off for everybody: ask whoever manages Claude |
 | Claude stops to ask before each `task-session` command | Choose the answer that says not to ask again |
-| A finished session's step isn't ticked | Close its tab, and leave Overview open for two minutes |
+| A finished session's step isn't ticked | Leave Overview open for five minutes. A session you opened yourself you also close yourself |
 | A topic is done and says "Not said yet whether it is live" | Nothing is wrong: its session left out one sentence. What it reported is on the topic's page |
 
 ## The line for Claude's settings
 
-Only where `install.sh` says it can't write `settings.json`. Under `hooks`, `SessionStart`:
+Only where `install.sh` says it can't write `settings.json`. Under `hooks`, `SessionStart` is a list, in square brackets: add this as one entry of it.
+Where there is none, make it, with this inside the brackets:
 
 ```json
 {"hooks": [{"type": "command", "command": "[ -x \"$HOME/.local/bin/session-start-hook\" ] && \"$HOME/.local/bin/session-start-hook\" || true"}]}
@@ -222,9 +231,9 @@ this folder. Delete those yourself if you want.
 ## What isn't here
 
 - Other computers than a Mac with an Apple chip.
-- A task list, mail, a page on your phone, or a session that watches the others: their code is here, for a server of your own, but `install.sh` sets up
+- A task list, mail, a page on your phone, a session that watches the others, or **Jobs** (what runs by itself): their code is here, for a server of your own, but `install.sh` sets up
   none of it ([docs/code.md](docs/code.md)). Some help texts still name them.
-- With an API key and no plan login: the quick replies to **Ask** and **Write here**. They say so and stop. Sessions do work.
+- With an API key and no plan login: the quick replies to **Ask**. It says so and stops. Sessions do work.
 - A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on.
 - Help: nobody promises to answer.
 
@@ -255,5 +264,5 @@ installer puts in `~/.local/bin`, not npm's, or `gi` starts nothing. All command
 ## Licence
 
 [MIT](LICENSE). All code here was written for it, except two screens of the full setup, `screens/questions` and `screens/task-asks`: they are adapted from
-herdr-agent-ask, also MIT, with its notice in each folder's `LICENSE`. Herdr and Claude Code are other people's, with terms of their own, and aren't
+herdr-agent-ask, also MIT, with its notice in each folder's `LICENSE`, and how a dialog is read in `core/prompts.py`, with the notice on top. Herdr and Claude Code are other people's, with terms of their own, and aren't
 included.

@@ -7,38 +7,79 @@ Open it in Herdr: press Cmd-Shift-P, type `Overview`, pick **Overview: projects 
 1. [All projects](#all-projects): what needs you
 2. [A question](#a-question)
 3. [A plan](#a-plan)
-4. [A project](#a-project)
-5. [A topic](#a-topic)
-6. [A topic that is done](#a-topic-that-is-done)
-7. [Messages](#messages)
-8. [Search](#search)
-9. [In a narrow column](#in-a-narrow-column)
-10. [What is behind it](#what-is-behind-it)
+4. [A queue](#a-queue)
+5. [A project](#a-project)
+6. [A topic](#a-topic)
+7. [A topic that is done](#a-topic-that-is-done)
+8. [Messages](#messages)
+9. [Search](#search)
+10. [Jobs: what runs by itself](#jobs-what-runs-by-itself)
+11. [In a narrow column](#in-a-narrow-column)
+12. [In your browser](#in-your-browser)
+13. [What is behind it](#what-is-behind-it)
 
 ## All projects
 
 ![All projects: what needs you, with one question open](pictures/overview-projects.png)
 
-This is where it opens. **Left:** your projects, by where they stand. **Right:** what needs you.
+This is where it opens. **Left:** your projects, by where they stand (with a task list, tasks of no project are under **No project, by area**). **Right:** what needs you.
 
 1. Look at the number beside **Projects**: so many things wait for you.
 2. Press a line at the right. It opens in its place.
-3. Answer it. The next one opens.
+3. Answer it. The next one opens at once, and **Undo** is there for ten seconds. **Skip** leaves one for later, **Previous** goes back to it.
+   **Waiting on me** and **Plans to approve** open their first card by themselves. Private cards, tasks and stopped sessions don't come in such a row.
 
 Under each question stands what it asks of you and how long that takes, as a guess: "yes or no, 10 sec".
 
 Number gone? You are done here. **Finished**, further down, says what came out this week. Lines like that one, with **▸** and a number, are folded: press one to open it.
 
-**Red** needs you, or stopped. **Green** is being worked on, or came out. **Yellow** waits for something else. **Next new** goes to the next topic with news.
+**Red** needs you, or stopped. **Green** is being worked on, or came out. **Yellow** waits for something else.
+
+- **With the desk:** below what needs you stand the topics the front desk has to do something for: a session ended without a report or sits idle with nothing asked, or nobody took your answer. You have to do nothing. With no front desk, or after a day, such a topic stands under **Needs you**. **Reopen session**, where it stands, goes back into that session.
+- **A session that asks in its own window** or at the end of its message, or that stopped on an error, is a card here too. Type your answer on it, or press **No answer needed**. A question in a message comes after two minutes, and not while you have that window in front.
+- **Answers nobody took,** on top: what you answered and no session has read. Press one to see its card.
+- **N with news** and **Next new**, on top at the right: the topics with something you haven't seen.
+- **Put off**, folded further down: what you put off. **Bring it back** takes it up again.
 
 
 **Too much on the page?** Show a part of it:
 
 1. Press **Filter** and pick: what, which project, in which state. This is also how you keep the page to one project.
 2. Want it again tomorrow? Press **Save as a view** and give it a name. It becomes a button on top.
-3. Press that button to see it, press it again for everything. **Edit views** renames, moves and deletes them.
+3. Press that button to see it, press it again for everything. **⚙ Settings** renames, moves and deletes them.
 
-Three are there from the start: **Waiting on me**, **Due today** and **Plans to approve**.
+**⚙ Settings,** one screen for all of it: the buttons at the left, your views, the look, how the front desk talks, this computer and what is new.
+
+**Rather press than open?** **⚙ Settings** (beside **Refresh**, or at the foot of the buttons at the left) has **Show as: Lines or Cards**. A card has the thing's buttons on it. Where you couldn't see all of what you'd say yes to (a plan, a small change, a long question), it has **Read it** instead. Private things stay lines. It is for the Mac you press it on; **Lines** puts everything back.
+
+![Overview with bigger cards: each thing with its buttons on it](pictures/overview-cards.png)
+
+**Which sessions are open?** **⚙ Settings** has **All live sessions: Off or On**. On puts **Sessions** on top, after Projects, with the number that waits for you. Every open session is there once: those that wait for you, those at work, then the idle ones, in each the longest first. Each has its project, its topic and **Go to session**. A private one says no more than on its project's page. **Off** takes it away again.
+
+**One project at a time?** **⚙ Settings** has **Pick a project once: Off or On**. On puts **All projects ▾** under the words: pick one there, or press it in the list, and Projects, Sessions and Messages show only that project until **✕** or **‹ Projects**. A red line says how much waits for you elsewhere; press it to see everything again. Mail belongs to no project, and Search looks everywhere. **Off** takes it away.
+
+![A picked project, its list of projects open, and what waits elsewhere](pictures/overview-pick.png)
+
+**Buttons at the left?** **⚙ Settings** has **Buttons at the left: Off or On**. On puts **Overview, Sessions, Tasks, Messages** and **Mail** in a narrow strip in place of the words on top. **Tasks** is all your tasks, or the picked project's. A red number says how many there need you. Sessions is there only with **All live sessions** on. Without a server there is no **Mail**, and **Tasks** has only those of the agent that works alone (or your own list, if you turned one on). It takes a little room, so drag the column wider if titles break too soon.
+
+**Your own buttons?** Any view can be one. **Edit**, at the foot of the strip, adds a button, moves it with the arrows or takes it off (nothing is deleted; Overview stays), and **Back to the starting buttons** puts the row as it was. Every change has **Undo**. After **Save as a view** there is **Put it at the left**. A view with a button leaves the row over the list, and while you have one pressed that row is gone: **Overview** has it, **Filter** stays. Renaming or deleting a view takes its button along. The same from a terminal: `gi buttons`, `gi buttons --add Work --place 2`, `gi buttons --take-off Messages`, `gi buttons --reset`.
+
+![Buttons at the left, two of them views of your own](pictures/overview-rail.png)
+
+![Every open session in one list, those that wait first](pictures/overview-sessions.png)
+
+**Topics and sessions in one list?** Ask for the view **Work** (`gi view Work what=work`), then press its button. Every open topic is there once, with its sessions under it, and so is every session on no topic. **Needs you** comes first (a session that asks brings its topic there by itself), then what is **With the desk**, then what is **Working now**, then **Sessions on no topic**. **Planned** and **Waiting** are folded: press one to open it. Done isn't in it. Filter narrows it by project or area; a session on no project has no area, and a line says how many that leaves out. It is on the Mac only.
+
+![Topics and their sessions in one list, what needs you first](pictures/overview-work.png)
+
+Six are there from the start:
+
+- **Waiting on me:** what needs an answer from you.
+- **Due today:** tasks for today, and late ones.
+- **Plans to approve:** plans that wait for your yes.
+- **Ready to start:** topics with a next step that you can start.
+- **Needs a plan:** topics that are only an idea so far.
+- **In Progress:** topics that are being worked on or checked, with their last result.
 
 If something waits for you and your pick hides it, one line on top says so. Nothing in it, but a topic fits? Press **Show topics**.
 
@@ -46,12 +87,13 @@ If something waits for you and your pick hides it, one line on top says so. Noth
 
 It is the open card in the picture above. A session that can't go on without you asks one.
 
-1. Press an answer, or type your own and press **Send**.
-2. Pressed the wrong one? **Undo** stands there for 4 seconds.
+1. Press an answer. Or type your own, or a question back, and press **Send feedback**.
+2. Pressed the wrong one? **Undo** stands there for ten seconds. On a card you opened from a link or a search, for 4.
 
-Something to try, and not a question? Press **It works**, or type what is wrong and press **Not right**.
+Something to try, and not a question? Press **It works**, or type what you saw and press **Send feedback**.
 
-- **Discuss:** ask something back first. The question stays open, and the reply comes under your words. Its line in the list then says **replied**.
+- **Send feedback** is never a yes. An answer in your own words, and the session goes on; a question, and the reply comes under your words. Its line in the list then says **replied**.
+- A card from another agent's queue (`gi`) keeps **Send**: `gi` can't take feedback.
 - **Topic: …** on top goes to its topic. **‹** there brings you back to the card.
 - **Put off:** not now. It asks for how long, and comes back by itself.
 
@@ -62,18 +104,23 @@ Something to try, and not a question? Press **It works**, or type what is wrong 
 Before a session builds something bigger, it shows you its plan.
 
 1. Press a part to read it.
-2. Something wrong in it? Press **Change** or **Ask** on that part, and say what.
+2. Something to say about a part? Press **+ note** there.
 3. Pick under **Choices for you**. The recommended one is picked already.
-4. Press **Approve all**.
+4. Press **Approve**. It is a yes, and your notes go with it: they are built in.
 
-If you marked a part **Change**, there are two buttons:
-
-- **Approve with my changes** is a yes. What you typed goes with it, and is built in.
-- **Send answers** sends your marks and notes. It isn't a yes yet: you get a new version to approve.
-
-Write something at each part marked **Change**, or neither button goes: it says which part is empty. What you type is kept until you send it.
+Not a yes yet? Press **Send feedback**: its session changes the plan or answers you, on the same card. What you type is kept until you send it.
 
 Nothing is built before you approve.
+
+A plan whose note changed gets its new text on the card, two minutes after the last change. A yes counts only for the text you saw.
+
+## A queue
+
+Every topic in one list, by where it stands: the planned ones are numbered, in one order over all your projects. A topic's line says how much work is left and about which day it is done, as a guess from what earlier steps took; with too little to count from, it says neither.
+
+It is a view you make once: press **Filter**, pick **What: topics** and **Group: as a queue**, then **Save as a view**. From a terminal: `gi view Queue what=topic group=queue`.
+
+**Another order?** Press **Move** above the list, then **Top**, **▲** or **▼**. It says which days change, and what waits for a topic you moved down. Nothing changes until **Save this order**; **Cancel** leaves it as it was. If the order changed in the meantime, nothing is saved and **Show it with my moves** puts your moves on the new one. **Move** is on the phone's page too, where the days may come only after you save.
 
 ## A project
 
@@ -81,10 +128,10 @@ Nothing is built before you approve.
 
 Press a project at the left.
 
-- **The box on top:** type a question and press **Ask**, or a name and press **New topic**. What you asked stands under the box as a talk, with its reply: press it to read it all. **Make it a topic** there goes on with it.
+- **The box on top:** type a question and press **Ask**, or a name and press **New topic**. With a server, **More** there also has **Add as a task**. What you asked stands under the box as a talk, with its reply: press it to read it all. **Make it a topic** there goes on with it.
 - **The view buttons:** those of All projects that can show one project. Press one, and press it again for everything.
 - **Needs you:** only this project's questions and plans.
-- **Below that:** its topics. A topic is one thing being worked on. What stopped or is in progress is open; **Planned**, **Waiting**, **No plan yet** and **Done** are a line each: press one to open it.
+- **Below that:** its topics. A topic is one thing being worked on. What is with the desk or worked on now is open; **Planned**, **Waiting** and **Done** are a line each: press one to open it.
 - **Go to session** opens the Claude tab that works on it.
 - **Decisions,** beside the project's name: what is decided on it and still counts. See [below](#a-projects-decisions).
 
@@ -94,7 +141,11 @@ The button is there once the project has a `decisions.md` in its folder, which c
 
 1. Press a subject to open or shut it. The first is open.
 2. Looking for one? Type a word in **Search these decisions**. It looks in every subject.
-3. Want to change one? Press **Open in Obsidian**: this page only reads. A change shows here within seconds.
+3. Press **⋯** on a line. **Ask** puts a question about it: an answer comes under the line, usually in half a minute. **Change** gives you the line's words to rewrite; **Send** waits 4 seconds, and **Undo** stops it.
+4. A table has **Ask about this table**. Change a table in Obsidian: **Open in Obsidian** is on top. A change shows here within seconds.
+5. At the foot are the project's **Open questions**: the same cards as on its page. A private one is only the word "Private".
+
+If a line was changed or taken away while you typed, nothing is written and your words stay in the box. Press **Send** again to replace what stands there now.
 
 "Syncthing kept two versions" on top means a second copy of the file lies beside it, under the name shown: compare them and delete one.
 
@@ -104,16 +155,25 @@ The button is there once the project has a `decisions.md` in its folder, which c
 
 Press a topic. From the top:
 
-1. **Where it stands,** what is next, and what it waits for.
-2. **Steps and tasks,** beside **Your answers**. Changed your mind? Press **Change**.
-3. **What you decided on:** the plan you approved, word for word as it was then. Press it to read it.
-4. **What came out:** what the sessions reported. New things are marked.
-5. **Talks:** what was asked about it. Type in the box under them to ask something; the reply comes there.
-6. **Start,** at the bottom, opens a session for the next step. With no plan yet it says **Make a plan**.
+1. **Whose turn it is,** in one strip, and the one next thing. **Needs you** is for you; **With the desk**, **Working now** and **Waiting** ask nothing of you. The page of a task, a session, a message and a result begins with the same strip.
+2. **What is asked of you,** if anything. Something came since you last looked? It says how much is **new since you looked**: press it to go there.
+3. **Next:** the steps that are still to do. Tasks that are yours to do stand there under **For you to do**.
+4. **Done:** the newest three things that came out.
+5. **What you wrote:** your answer, as long as nobody has taken it. Changed your mind? Press **Change my answer**.
+6. The rest is folded, each with its number, and with how much of it is new. Press one to open it; it stays as you leave it:
+   - **What you decided on:** the plan you approved, word for word as it was then.
+   - **Your answers,** each with **Change my answer**.
+   - **What came out, in full:** all that the sessions reported.
+   - **What it is, notes and issues.**
+   - **Who worked on it:** the sessions.
+   - **Talks:** what was asked about it. Type in the box under it to ask something; the reply comes there.
+7. **Start,** at the bottom, hands the next step to the front desk, which runs it in the background. With no plan yet it says **Make a plan**. Without a front
+   desk the press is the go: a session begins at once, without a tab, and asks on cards. **Go to session** shows it.
 
 In the picture the topic waits for an answer, so its buttons are on the question.
 
-You don't see **Start** while a session is open on it, or while its plan waits for your yes. **More** has the rest, such as First, Put off and Done.
+You don't see **Start** while a session is open on it, or while its plan waits for your yes. Handed over, the topic says so. **More** has the rest, such as
+**Start it here, in a tab**, First, Put off and Done.
 
 ## A topic that is done
 
@@ -134,6 +194,8 @@ All of them in one list, as in the picture: press **Filter** on All projects, th
 
 What you said to a session, and what became of it. Look here when you think an answer got lost.
 
+The box on top takes a quick question: **Ask**. With a server it also has **Add as a task**, for something to do: it goes on your task list, and is not taken for a question. **With you** and **Between agents** switch between your own talks and what sessions said to each other.
+
 - **no answer yet:** the session has it. Other words there say where it is, such as **not picked up yet** or **no answer came**.
 - **answered:** press the line to read what came back.
 - What was said back and forth about one thing is one line. A blue dot says there is a reply you haven't read.
@@ -141,11 +203,19 @@ What you said to a session, and what became of it. Look here when you think an a
 - What you asked on a topic, a project or a plan is here too: press it to go there.
 - Did a session end without answering? Then a card comes up with **Send again** and **No answer needed**.
 
+**Do you have a front desk,** one session that you talk to about all the others? It talks Dry unless you pick another: Plain, Warm, Dry or Short. Say "talk like Plain", type `task-session personality` to see all four, or write your own in `~/.config/gi/personality.md`. **⚙ Settings** has the choice too. It counts from the desk's next start.
+
 ## Search
 
 ![Search: everything with the word in it](pictures/overview-search.png)
 
 Type a word at the top right. It looks in topics, questions, plans, messages and finished work. **Esc** ends it.
+
+## Jobs: what runs by itself
+
+At the foot of Projects, under **Runs by itself**, the line **Jobs** says how they are: "all fine", or how many failed. Press it for the list: what failed or is late comes first. Press a job to see what it does, when it runs and how it went. Some of the server's jobs have **Run now**, **Pause** (it asks once more) and **Turn on again**, on the Mac and the phone alike.
+
+It needs jobs to show. They are a server's, timers of this project's own that `install.sh` doesn't set up, and jobs of your own that you name in the settings ([install.md](install.md#settings)). So on a Mac without a server there is no such line until you name one. Yours can have **Run now**, on the Mac only.
 
 ## In a narrow column
 
@@ -153,11 +223,16 @@ Type a word at the top right. It looks in topics, questions, plans, messages and
 
 Make the tab narrow and it shows one thing at a time. Press a line to go in. The **‹** button on top goes back one page at a time, as it does in the wide tab.
 
+## In your browser
+
+For a Mac without a server: what waits for you, on a page in the same Mac's own browser. There you can answer a card or a plan and put one off; everything else you do in Overview. It is off until you turn it on: [the README](../README.md#your-own-work) says how.
+
 ## What is behind it
 
 1. **You press.** Overview runs one command for it, `task-session`.
 2. **It is written down** in the record: a file on your Mac that lines are only ever added to. Every screen is worked out from it.
-3. **The session hears it.** Your answer is typed into its tab. Is that tab closed? Then the answer waits until you reopen it.
-4. **The session reports.** Its step gets a tick once it has reported and its tab is closed.
+3. **The session hears it.** Your answer is typed into it, with a tab or without. Is it closed? Then the answer waits until you reopen it.
+4. **The session reports.** Its step gets a tick once it has reported and is closed. One that Start began without a tab is closed for you, unless you opened it.
+   Is it stuck where no card can come from, such as "Trust this folder?"? Then it gets a tab within a minute.
 
 There is also `gi`: it gives a task to an agent that works alone, in a copy of your code. Its questions come up in Overview too. `gi --help` has the commands.

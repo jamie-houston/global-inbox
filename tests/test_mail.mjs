@@ -8,8 +8,8 @@ import { ITEMS, answer, item } from "./mail_fixture.mjs";
 
 const lib = await import("../screens/task-list/mail-lib.js");
 
-async function tab({ items = ITEMS, post = () => undefined, word, snoozed = {}, down = false } = {}) {
-  const server = { posts: [], gets: 0, items, down, held: null, snoozed, archived: 9, fail: {}, hold: {} };
+async function tab({ items = ITEMS, post = () => undefined, word, snoozed = {}, down = false, talks } = {}) {
+  const server = { posts: [], gets: 0, items, down, held: null, snoozed, talks, archived: 9, fail: {}, hold: {} };
   globalThis.fetch = async (url, options) => {
     if (server.down) throw new Error("No route to host");
     assert.ok(url.startsWith(BASE), url);
@@ -34,7 +34,7 @@ async function tab({ items = ITEMS, post = () => undefined, word, snoozed = {}, 
     if (server.fail[name]) return { code: 1, stdout: "", stderr: `task-session: ${server.fail[name]}` };
     if (name === "snooze") for (const id of ident.slice(2).split(",")) server.snoozed[id] = Date.now() + { hour: 1, day: 24, week: 168, month: 720 }[when] * 3600000;
     if (name === "unsnooze") for (const id of ident.slice(2).split(",")) delete server.snoozed[id];
-    if (name === "mail") return { code: 0, stdout: JSON.stringify({ snoozed: server.snoozed, archived_today: server.archived, unsent: server.unsent }), stderr: "" };
+    if (name === "mail") return { code: 0, stdout: JSON.stringify({ snoozed: server.snoozed, archived_today: server.archived, unsent: server.unsent, talks: server.talks ?? {} }), stderr: "" };
     return { code: 0, stdout: server.words ?? "{}", stderr: "" };
   }, word);
   await p.settle();
@@ -240,22 +240,42 @@ test("Label lists what exists, adds to every email on the card and leaves the ca
   assert.match(p.text(), /tolls\/teapot shop expenses/);
 });
 
-test("Send needs words, Discuss doesn't; the words are one argument, and the card stays, marked", async () => {
+test("an email's card shows its talk: a reply stands open, and what is asked stands there at once", async () => {
+  const p = await tab({ talks: { school: [{ who: "Jordy", text: "Is it paid?", at: 1000 }, { who: "claude", text: "Yes, on Friday.", at: 1060 }] } });
+  pickCard(p, "school");
+  assert.match(p.text(), /Yes, on Friday/);
+  p.click("card-talk");
+  assert.equal(p.find("card-talk") && p.ids().filter((i) => i === "discuss").length, 1); // one box, one Send feedback
+  assert.ok(!p.find("send"));
+  p.type("By whom?");
+  p.enter();
+  await p.settle();
+  assert.match(p.text(), /By whom\?/);
+  assert.match(p.text(), /Being answered/);
+  pickCard(p, "bank");
+  assert.ok(!p.find("card-talk"));
+});
+
+test("Send feedback and Enter need words; they are one argument, and the card stays, marked", async () => {
   const p = await tab();
   pickCard(p, "school");
-  p.click("send");
-  assert.match(p.text(), /Type something first/);
+  assert.match(p.text(), /Send feedback/);
+  assert.match(p.text(), /Not a yes\. Your words go to the main session/);
+  assert.doesNotMatch(p.text(), /\bAsk\b|Snooze|\bLater\b/);
+  for (const press of [() => p.enter(), () => p.click("discuss")]) {
+    press();
+    await p.settle();
+    assert.match(p.text(), /Type something first/);
+    assert.ok(!p.ran().some((a) => a[0] === "discuss"));
+  }
   p.type("-- didn't I cancel $(this)?");
-  p.enter();
+  p.click("discuss");
   await p.settle();
   assert.deepEqual(p.ran().at(-1), ["discuss", "school", "--comment=-- didn't I cancel $(this)?"]);
   assert.equal(p.mail.box.value(), "");
   assert.match(p.text(), /In the main session/);
   assert.ok(p.find("mail-school"));
-  pickCard(p, "bank"); p.click("discuss");
-  await p.settle();
-  assert.deepEqual(p.ran().at(-1), ["discuss", "bank", "--comment="]);
-  assert.equal(p.server.posts.length, 0);
+  assert.equal(p.server.posts.length, 0); // never a yes
 });
 
 test("half-typed words stay with their own email, and stay when sending fails", async () => {
@@ -265,7 +285,7 @@ test("half-typed words stay with their own email, and stay when sending fails", 
   assert.equal(p.mail.box.value(), "");
   p.type("for the bank");
   p.server.fail.discuss = "the main session is open outside Herdr";
-  p.click("send");
+  p.click("discuss");
   await p.settle();
   assert.match(p.text(), /Not sent: the main session is open outside Herdr/);
   assert.equal(p.mail.box.value(), "for the bank");
@@ -278,7 +298,7 @@ test("words typed for the next email while one is being sent are not wiped", asy
   let free;
   p.server.hold.discuss = new Promise((r) => { free = r; });
   pickCard(p, "school"); p.type("same words");
-  p.click("send");
+  p.click("discuss");
   pickCard(p, "bank"); p.type("same words");
   free();
   await p.settle();
@@ -287,7 +307,7 @@ test("words typed for the next email while one is being sent are not wiped", asy
   assert.equal(p.mail.box.value(), "");
 });
 
-test("snooze hides every email of the card in the one store, four lengths; Show brings all back", async () => {
+test("snooze hides every email of the card in the one store, four lengths; Bring it back brings all back", async () => {
   for (const when of ["hour", "day", "week", "month"]) {
     const p = await tab();
     const n = p.mail.cards().length;
@@ -295,13 +315,13 @@ test("snooze hides every email of the card in the one store, four lengths; Show 
     await p.settle();
     assert.deepEqual(p.ran().find((a) => a[0] === "snooze"), ["snooze", "e:dated:form,form", when]);
     assert.equal(p.find("mail-dated:form"), undefined);
-    assert.match(p.text(), /1 hidden by you\./);
+    assert.match(p.text(), /1 put off\./);
     assert.match(p.text(), new RegExp(`^Mail ${n - 1}$`, "m"));
     assert.equal(p.server.posts.length, 0); // nothing on Hermes or in Gmail
     p.click("show-hidden");
     await p.settle();
     assert.ok(p.find("mail-dated:form"));
-    assert.doesNotMatch(p.text(), /hidden by you/);
+    assert.doesNotMatch(p.text(), /\d put off\./);
   }
 });
 
@@ -312,7 +332,7 @@ test("a snooze that fails says so and hides nothing; one that ended shows again;
   p.server.fail.snooze = "disk full";
   pickCard(p, "bank"); p.click("snooze"); p.click("z-day");
   await p.settle();
-  assert.match(p.text(), /Not snoozed: disk full/);
+  assert.match(p.text(), /Not put off: disk full/);
   assert.ok(p.find("mail-bank"));
 });
 
@@ -339,9 +359,9 @@ test("snoozing works while decisions wait to go, and a list read before it can't
   assert.equal(p.find("mail-bank"), undefined);
 });
 
-test("Later moves the card to the end of its level", async () => {
+test("Put off can also move the card to the end of its level only", async () => {
   const p = await tab();
-  pickCard(p, "school"); p.click("later");
+  pickCard(p, "school"); p.click("snooze"); p.click("later");
   const know = p.mail.sections().find((s) => s.level === "know").cards.map((c) => c.items[0].id);
   assert.equal(know.at(-1), "school");
   assert.notEqual(p.mail.pick, "school");
@@ -367,7 +387,7 @@ test("Hermes unreachable: the list stays with its age, nothing can be decided or
   await p.settle();
   assert.match(p.text(), /Can't reach Hermes\. This list is under a minute old/);
   assert.match(p.text(), /^Mail \d+\?$/m);
-  for (const id of ["first", "do-trash", "do-task", "do-keep", "all-receipt-archive", "undo", "send", "discuss", "label", "check"]) assert.equal(p.find(id).click, null, id);
+  for (const id of ["first", "do-trash", "do-task", "do-keep", "all-receipt-archive", "undo", "discuss", "label", "check"]) assert.equal(p.find(id).click, null, id);
   p.enter();
   await p.settle();
   assert.match(p.text(), /nothing was sent\. Your words are kept/);
@@ -428,7 +448,7 @@ test("the shape the server really gives draws, card by card", async () => {
   const saved = JSON.parse(readFileSync(new URL("../shapes/dashboard-review-email.json", import.meta.url), "utf8"));
   const p = await tab({ items: lib.flatten(saved) });
   for (const c of p.mail.cards()) { p.mail.show(c.items[0].id); assert.ok(p.text().includes(c.items[0].title)); }
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(new URL("../shapes/task-session-mail.json", import.meta.url), "utf8"))).sort(), ["archived_today", "snoozed", "unsent"]);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(new URL("../shapes/task-session-mail.json", import.meta.url), "utf8"))).sort(), ["archived_today", "snoozed", "talks", "unsent"]);
 });
 
 test("a very long list draws its first 50 lines, most urgent first, and says how many wait", async () => {

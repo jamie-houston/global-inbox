@@ -88,11 +88,19 @@ class Made:
 # name -> how to get what the writer gives, from a Made
 WRITERS = {
     "what-now-board": lambda m: m.json([sys.executable, f"{m.root}/.hermes/scripts/what-now.py", "board"]),
+    "calendar-ahead": lambda m: made_calendar(m),
     "task-session-board": lambda m: m.json([sys.executable, f"{HERE}/bin/task-session", "board"]),
     "task-session-questions": lambda m: m.json([sys.executable, f"{HERE}/bin/task-session", "questions"]),
     "task-session-projects": lambda m: m.json([sys.executable, f"{HERE}/bin/task-session", "projects"]),
     "task-session-cards": lambda m: cards_of_every_kind(m),
 }
+
+
+def made_calendar(m):
+    with open(f"{m.root}/calendar.json", "w") as f:
+        json.dump([{"id": "e1", "summary": "Pottery", "location": "Clay Hall", "description": "Bring clay.", "start": {"dateTime": "2000-01-05T10:00:00+00:00"},
+                    "end": {"dateTime": "2000-01-05T11:00:00+00:00"}}], f)
+    return m.json([sys.executable, f"{m.root}/.hermes/scripts/calendar-ahead.py"])
 
 
 def plan_cards(m):
@@ -657,6 +665,23 @@ class Shapes(unittest.TestCase):
                 self.assertTrue([x for x in got["messages"] if x.get("read")])
                 shapes.check("task-session-messages", got)
 
+    def test_asking_on_a_thing_doesnt_stop_an_install(self):
+        """As above: words on a result, a job, an area and a decision, and the ones that go on there."""
+        ask = """
+for kind in ("result", "job", "area", "decision"):
+    asked = ts.note_said("say", "How so?", project=%r, private=False, on={"kind": kind, "id": kind + "-1", "said": "It stands."}, **more)
+    ts.note_passed(asked, "came", text="It does.")
+    ts.note_said("say", "And then?", project=%r, private=False, after=asked, **more)
+"""
+        got = messages_of_every_kind(self.made, "more = {}" + ask % ("made-up", "made-up"))
+        self.assertEqual(sum(m["text"] == "How so?" for m in got["messages"]), 4)
+        shapes.check("task-session-messages", got)
+        for on in ('{"topic": "door"}', "{}"):  # on a topic's page, and on the project's
+            with self.subTest(on):
+                got = glance_of_every_turn(self.made, f"more = {on}" + ask % ("demo-label", "demo-label"))
+                self.assertIn('"thing": ', json.dumps(got))
+                shapes.check("task-session-glance", got)
+
     def test_what_the_owner_did_doesnt_stop_an_install(self):
         """As above, each done with the code itself: a report put on a topic, words on a plan with no reply yet, a plan changed, and answers from the guest's page."""
         did = {"put": 'ts.topic_put(ts.note_said("report", "Oiled it.", project="demo-label"), "phone-page")',
@@ -687,7 +712,7 @@ ts.book().add({"ev": "card", "id": "h1", "at": time.time(), "key": "demo-label:a
         shapes.check("task-session-topics", got)
         got = shapes.load("task-session-glance")
         topic = next(t for p in got["projects"] for t in p["topics"] if t["cards"])
-        topic["card_off"] = True
+        topic["card_off"] = topic["quiet"] = topic["taking"] = True
         topic["cards"][0]["until"] = 1782000000
         got["cards"]["items"][0]["done"] = "2026-12-25T15:00:00-06:00"
         del got["cards"]["items"][-1]["buttons"]  # one closed today has none

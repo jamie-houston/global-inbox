@@ -25,6 +25,8 @@ from taskstore import LINK, TODOIST, http, key  # noqa: E402
 HOME = Path("/home/hermes")
 ANSWERS = HOME / ".hermes/answers.jsonl"
 private_settings.require("home_assistant_url")  # the answer is pushed to the phone
+# The run reads notes and tasks, and personal data goes to Anthropic only: named here, as Hermes's default is another maker's
+MODEL = "anthropic/claude-haiku-5.5"
 PREFIX = re.compile(r"^\s*(question\b[\s:,.\-—]*|\?\s*)", re.I)
 PROMPT = """{owner} asked a question about their personal task system (Hermes, Todoist, phone capture, alerts,
 dashboard, Home Assistant, the vault). Their question:
@@ -47,7 +49,7 @@ ANYTHING = " If the question isn't about that system, answer from what you know,
 
 def ask(question, more=""):
     try:
-        r = subprocess.run([str(HOME / ".hermes/hermes-agent/venv/bin/hermes"), "chat", "-Q",
+        r = subprocess.run([str(HOME / ".hermes/hermes-agent/venv/bin/hermes"), "chat", "-Q", "-m", MODEL, "--provider", "openrouter",
                             "--max-turns", "20", "-q", PROMPT.format(q=question, more=more, owner=private_settings.owner())],
                            capture_output=True, text=True, timeout=600, cwd=HOME)
     except subprocess.TimeoutExpired:

@@ -23,7 +23,8 @@
     {
      "words": "The door is red.",
      "src": "Jordy, 12-20, chat.",
-     "was": "blue"
+     "was": "blue",
+     "line": "The door is red. Jordy, 12-20, chat. (was: blue)"
     },
     {
      "head": [

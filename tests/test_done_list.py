@@ -45,6 +45,11 @@ class Base(test_phone_press.Base):
 
 
 class SignsOff(Base):
+    def test_a_result_without_how_to_see_it_says_so(self):
+        ts.topic_done("shed")
+        self.assertIn("--see is missing", ts.topic_result("shed", "It stands."))
+        self.assertNotIn("--see", ts.topic_result("shed", "It stands.", "Look out of the window"))
+
     def test_ok_take_back_and_the_numbers_stay(self):
         before = self.row()
         self.assertFalse({"ended", "signed", "came_out"} & set(before))

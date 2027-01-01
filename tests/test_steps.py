@@ -103,11 +103,15 @@ class Life(Base):
         self.assertEqual(self.stands(), ("works", "The box"))
         self.assertIn("Step 1 is ticked once this session is closed", self.says(B, "Box built", result="The box is there", left="nothing"))
         self.status[2] = "done"
-        self.assertEqual((self.stands()[0], self.ticks()), ("works", "x..."))  # the desk hasn't closed it
+        self.assertEqual((self.stands(), self.ticks()), (("works", "Its session has reported and is being checked"), "x..."))  # the desk hasn't closed it, and one chunk of two isn't built
         self.closed(2)
         self.assertEqual((self.stands(), self.ticks()), (("planned", "The list"), "xx.."))
         self.begins(C, pid=3)
+        self.says(C, unfinished=True)
+        self.status[3] = "done"
+        self.assertEqual((self.stands(), self.ticks()), (("works", "Its session has reported and is being checked"), "xx.."))
         self.says(C)
+        self.assertEqual((self.stands(), self.ticks()), (("works", "Built, waits for the install"), "xx.."))
         self.closed(3)
         self.assertEqual((self.stands(), self.ticks()), (("planned", "Release"), "xxx."))
         fourth = "44444444-4444-4444-4444-444444444444"
@@ -787,7 +791,7 @@ class Started(test_topics.Home):
         self.assertNotIn("## Lanes in flight", shown)
         self.launched("search", "--step", "2")
         shown = self.until(lambda: run("projects-at-a-glance", "proj").stdout, lambda out: "on step 2" in out)
-        self.assertRegex(shown, r"IN PROGRESS\n  - Search +0 of 4 steps\n     Step 2: The list\n")
+        self.assertRegex(shown, r"WORKING NOW\n  - Search +0 of 4 steps\n     Step 2: The list\n")
         r = run("report", "Half of it", "--unfinished", CLAUDE_CODE_SESSION_ID=A)
         self.assertIn("Step 2 stays open", r.stdout, r.stderr)
         self.assertTrue(self.until(lambda: os.path.exists(f"{self.home}/argv"), bool))  # written once the hook is through
@@ -802,12 +806,13 @@ class Glance(Base):
         ts.topic_join("roof", "Fix it", "shed")
         self.begins(A)
         text = ts.glance_text("proj")
-        self.assertRegex(text, r"(?s)^proj: 0 of 1 done\n[^\n]*project's index[^\n]*\nIN PROGRESS\n  - Search +1 of 4 steps\n     Step 1: The box\n     .* works, on step 1 \(impl\)$")
+        self.assertRegex(text, r"(?s)^proj: 0 of 1 done\n[^\n]*project's index[^\n]*\nWORKING NOW\n  - Search +1 of 4 steps\n     Step 1: The box\n     .* works, on step 1 \(impl\)$")
         ts.ask("proj", "Red or blue?")
         self.assertRegex(ts.glance_text("proj"), r"NEEDS YOU\n  Red or blue\?  \(on no topic: ")
-        self.assertRegex(ts.glance_text(), r"^proj +0 of 1 done\n  Needs you: Red or blue\?\nshed +0 of 1 done\n  No plan yet: Roof$")
+        self.assertRegex(ts.glance_text(), r"^proj +0 of 1 done\n  Needs you: Red or blue\?\nshed +0 of 1 done\n  Planned: Roof$")  # the lists' word, also with no plan yet
+        self.assertRegex(ts.glance_text("shed"), r"PLANNED\n  - Roof\n     No plan yet$")
         self.assertRaises(ts.Stop, ts.glance_text, "nowhere")
-        self.assertRegex(ts.topic_text("search"), r"(?s)WHERE IT STANDS\n  In progress · Step 1: The box\n\nSTEPS\n  ✓ Plan\n  ○ Step 1: The box")
+        self.assertRegex(ts.topic_text("search"), r"(?s)WHERE IT STANDS\n  Working now · Step 1: The box\n\nSTEPS\n  ✓ Plan\n  ○ Step 1: The box")
 
     def test_a_project_is_found_by_its_label_note_or_folder_also_with_two_notes_in_the_folder(self):
         self.planned()
@@ -829,8 +834,10 @@ class Glance(Base):
         self.status[1] = "done"
         self.later(29 * MIN)
         self.assertEqual(self.stands(), ("works", "Its session is idle"))
+        self.assertTrue(ts.glance()["projects"][0]["topics"][0]["quiet"])
         self.later(3 * MIN)
         self.assertEqual(self.stands()[0], "stopped")
+        self.assertNotIn("quiet", ts.glance()["projects"][0]["topics"][0])
         self.status[1] = "blocked"
         self.assertEqual(self.stands()[0], "needs")
         self.says(A, left="A colour")
@@ -1062,6 +1069,66 @@ class Reviewed(Base):
         self.says(C, left="nothing")
         self.closed(3)
         self.assertEqual(self.stands("errand")[0], "done")
+
+    def oven(self):
+        """A second topic with two steps, and `search` waiting for its first."""
+        self.planned()
+        self.topic("oven")
+        ts.topic_join("oven", "x", "proj")
+        self.note_says("## Chunk 1: Wire it\n\n## Chunk 2: Heat it\n", "72-oven")
+        ts.topic_steps("oven", "72-oven")
+        self.later(1)
+        ts.topic_blocked("search", "", on="oven", step="1")
+
+    def test_a_wait_for_one_step_ends_when_that_step_is_ticked_and_stays_ended(self):
+        self.oven()
+        self.assertEqual(self.stands(), ("blocked", "waits for Oven, step 1"))
+        self.assertEqual(self.at()["waiting"]["on"], "Oven, step 1")
+        self.later(1)
+        ts.topic_step("oven", "2", "done")  # another step ends nothing
+        self.assertEqual(self.stands()[0], "blocked")
+        self.later(1)
+        ts.topic_step("oven", "2", "open")
+        self.begins(A, topic="oven", step="1")
+        self.says(A)
+        self.closed()
+        self.assertEqual((self.ticks("oven")[1], self.stands()[0]), ("x", "planned"))
+        self.later(1)
+        ts.topic_step("oven", "1", "open")
+        self.assertEqual(self.stands()[0], "planned")
+
+    def test_a_wait_for_one_step_ends_when_the_topic_is_done(self):
+        self.oven()
+        self.later(1)
+        ts.topic_done("oven")
+        self.assertEqual(self.stands()[0], "planned")
+
+    def test_a_step_a_new_plan_dropped_leaves_the_wait_for_the_whole_topic(self):
+        self.oven()
+        self.note_says("## Chunk 1: Plumb it\n\n## Chunk 2: Heat it\n", "72-oven")
+        self.later(1)
+        ts.topic_steps("oven", "72-oven")
+        self.assertEqual(self.stands(), ("blocked", "waits for Oven"))
+        self.later(1)
+        ts.topic_step("oven", "1", "done")
+        self.assertEqual(self.stands()[0], "blocked")
+        self.later(1)
+        ts.topic_done("oven")
+        self.assertEqual(self.stands()[0], "planned")
+
+    def test_a_step_that_is_done_or_not_there_is_not_waited_for(self):
+        self.oven()
+        ts.topic_step("oven", "2", "done")
+        for step, on, words in (("2", "oven", "is done"), ("9", "oven", "no step '9'"), ("1", None, "--on")):
+            with self.assertRaisesRegex(ts.Stop, words):
+                ts.topic_blocked("search", "x", on=on, step=step)
+
+    def test_the_command_takes_the_step_of_a_wait(self):
+        self.oven()
+        ts.topic_unblock("search")
+        self.later(1)
+        ts.main(["topic", "blocked", "search", "--on", "oven", "--step", "2"])
+        self.assertEqual(self.stands(), ("blocked", "waits for Oven, step 2"))
 
     def test_10_an_end_of_blocked_holds(self):
         self.planned()

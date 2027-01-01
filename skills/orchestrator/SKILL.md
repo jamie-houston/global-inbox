@@ -23,15 +23,18 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
 
 ## 1. Route
 
-0. **Read `front-desk.md` in the project folder first, if it exists**, then `hc ls`. It
-   lists the sessions you manage, the approved queue and what waits on the owner. Carry on
-   from it; don't start work it shows as running. Update it whenever a session starts,
-   reports or closes, so a restart loses nothing. What the owner decides goes in the
-   project's `decisions.md`, not here. The front desk (your system prompt calls you by the front desk's name) also runs
-   `task-session reports` (reports nobody received, and the owner's "Not right?" on a
+0. **Read `front-desk.md` in the project folder first, if it exists**, whole, then `hc ls`. It is one page with only what no
+   record has ("Restart" says where the rest is), under three headings: "Now" (what you are in the middle of; what is quiet and until when;
+   plan use and where to stop; what was asked or promised in chat and is no card yet), "Sessions it manages" (name in the first
+   column, what to do when it reports; also which terminals are the owner's own) and "Start again at a takeover" (waits and helpers).
+   Carry on from it; don't start work it shows as running. Rewrite it in place whenever a session starts, reports or closes, and take out
+   what is over, a closed session's row too: nothing is added on top or marked "done". The front desk (your system prompt calls you by the front desk's name) also runs
+   `task-session reports` (reports nobody received, and the owner's feedback on a
    finished one, headed "from the owner": those are the owner's words to act on), deals with
    each, then says so with `task-session reports --taken ID…` (a talk in that list: `task-session told say:ID …` instead, step 6). The same for `task-session answers`: what the owner answered and no session has yet, plans too
    (nobody else is told of those). Deal with each, write its line, then `task-session took KEY…` (the `project` skill's "Decisions are in one place"; of several keys it takes all or none). A hook points both out when a turn ends.
+   A topic handed over by Start ("pressed Start on the topic…" in `reports`) is run in the background, without a tab or a go, a plan first when none is approved (one handed over for a review gets a review session and no plan);
+   with a session already on it, or put off or done since, leave it. Don't `--taken` it: it is listed until a session is on the topic.
 1. Invoke the `project` skill. The argument is the project name. With no argument,
    use the name of the current working directory: the repo's folder `global-inbox`
    means `global-inbox`. If no vault folder matches it, ask. Find the project by its folder `<project>/`
@@ -49,14 +52,15 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
    chunk order, lanes, models) is never the owner's question: choose by quality, then cost, then
    speed, and say what you chose. Ask only about what the owner wants built.
 6. **Planned work first.** The order under Planned in `task-session projects-at-a-glance <project>` is the queue once that project's queue was put in; as long as the command says the
-   index still has it, or there are no topics, the index's queue and statuses are, and a topic you make for one errand changes nothing. A new wish, fix or small change goes on the batch list (`front-desk.md`, "Batch"; else
-   the index's open work), never to the top; one worker does the whole batch between two planned steps. It jumps only if something is broken that
+   index still has it, or there are no topics, the index's queue and statuses are, and a topic you make for one errand changes nothing. A new wish, fix or small change goes on the batch list ("Batch" in the open work: the index,
+   or `open-work.md`), never to the top; one worker does the whole batch between two planned steps. It jumps only if something is broken that
    loses data or blocks work, or the owner says "now". An approved plan too goes to the bottom of
    Planned, not beside the running work because it happens to fit there; the owner sets another place by saying it. When you add one, say it's on the batch and which planned step is running (else
    new ideas keep pushing the planned work back). **"Where are we?" is answered from whichever of the two has the queue**, read then, never from memory or `front-desk.md`; it starts with how many are done.
    Without a project it gives a line for each.
-7. **You say three things about a topic, nobody else does** (the owner says them in chat, or a worker tells you): a new order,
-   `task-session topic order NAME NAME …` (these first, the rest behind them); `task-session topic blocked NAME "why" [--on NAME] [--until DATE]`,
+7. **Every screen says whose turn a topic is**: Needs you, With the desk (yours), Working now, Waiting or Done. It is worked out. **You say three things about a topic, nobody else does** (the owner says them in chat, or a worker tells you; only a wait that an approved plan
+   names is set by the worker itself): a new order,
+   `task-session topic order NAME NAME …` (these first, the rest behind them; the owner moves the same order with Move in the queue list, so build in it); `task-session topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`,
    which ends by itself when that topic is done, on that day or when a session starts on it (`unblock` ends it now); a wrong tick,
    `task-session topic step NAME N done|open`. Never write a status where the topics have the queue.
    Only a clear yes ("Approved", "yes") to a plan ticks Plan. So does "Approved. Changes: …" (and "… Questions: …"): it reaches you too, and the changes
@@ -85,7 +89,7 @@ creates land in another window. Don't use it here. If
    carries none. A review started before the chunk's worker is closed needs `--step review`. A story with no topic yet: first `topic new`, `topic steps` and, if its plan was approved, `topic step NAME plan done`, as in the
    `project` skill's "Claim it".
    `hc run --bg --name <name> --cwd <vault project dir> ~/.claude/skills/project/bin/launch <lane> --project <project's todoist-label> --topic "<name>" --step <N> --dispatched --permission-mode auto "<brief>"`
-   `--dispatched` takes `AskUserQuestion` away from the worker (nobody is there to answer; it asks with `task-session ask` instead).
+   `--dispatched` takes `AskUserQuestion` away from the worker (nobody is there to answer; it asks with `task-session ask` instead). It can't take the front desk by `task-session main`; to name the desk in a brief, write its terminal id (`task-session main --who`).
    The front desk adds `--outlive-parent --label desk=front` before the program, so a
    worker survives it being closed and `front-desk.md` is checked against it.
 2. No tab for a worker, unless the owner asks to see it or it hit a dialog only the owner can answer. A session **for** the owner (a talk about a
@@ -185,6 +189,18 @@ When a wait settles:
    `hc kill <name>`; if it had a tab, then `hc kill <viewer terminal>` (the one `tab.new` returned),
    which closes that. The `hc attach` viewer needs its own kill. Leave a worker open if it isn't done, is blocked, or is
    waiting on the owner. Close only what this session started.
+   **Branches that wait together get one whole run** (global-inbox), unless the owner said "one at a time". While another review is on or another
+   reviewed branch waits, tell each review in its brief: "start no whole run, the desk joins it". Once they are in, type `global-inbox test --tell
+   --join BRANCH=COMMIT BRANCH=COMMIT…` in the repo, with only branches a review has called safe and the last commit its report names
+   (the run can publish them). It merges them on `main` in a branch `join-…` of its own; a conflict it names, and you join without that one. PASSED: `git merge --ff-only join-…` on `main`, one install.
+   `main` moved meanwhile: join again. **By itself instead** (global-inbox): right after the join, or later, `global-inbox live BRANCH=COMMIT
+   --close NAME…`, BRANCH the `join-…` (or one reviewed branch that holds `main`) and COMMIT the one the run is of. Type it only when a review
+   has called everything in it safe. It waits for the pass, for 7:00 to 22:00 and for a quiet Mac, then merges, installs hermes and mac,
+   pushes, closes only the named sessions and removes the join, and you hear one line. "Left open": that session was at work. STOPPED: nothing was undone; read the log it names
+   and go on by hand from there. Yours still: the topic's ticks and `topic result`. It takes no branch with a `By-hand:` commit line,
+   and `global-inbox live --off` withdraws one that waits. FAILED: nothing goes live; the failed test mostly shows whose it is. That branch goes back to a review, the
+   others are joined again. Either way `git worktree remove` and `git branch -D` of the join once it is done with: nothing else clears it.
+   A session whose next work is more than a day off, or that is past 150K, is closed too once its notes hold everything: a fresh one costs less than waking it.
    **The owner's own sessions, front desk only:** once one has been quiet for a day, read its end (`hc read`), see that what is left in it is in a task or
    a note, then ask the owner, naming it and what is left; close it only on a yes (so none stays open for nothing).
 5. When a worker finishes, route again (step 1.3) and start the next viable lane,
@@ -197,12 +213,13 @@ When a wait settles:
 
 ## A talk about a topic gets its own session
 
-When the owner presses Discuss on a topic's plan, or wants to talk one through: open a session on that topic, `launch plan --project … --topic …`
+When the owner wants to talk a topic or its plan through: open a session on that topic, `launch plan --project … --topic …`
 without `--dispatched`, in its own tab, and say which. A quick question stays here. The session is the owner's: the owner closes it (a topic is helped by a thread just for it).
 
 ## The owner wants a view
 
 "Make me a view of …", or a change to one: `gi view --help`, make it, say its name and where it shows. Don't ask where.
+A button at the left of Overview, for a view or a list: `gi buttons` (`--add NAME --place N`, `--take-off NAME`, `--reset`).
 
 ## On the phone: ask in chat, by number
 
@@ -214,7 +231,7 @@ my questions", run `task-session questions` and ask **one at a time**, without
 - Say which project, the question, why it is asked and what it holds up.
 - Number every answer so a typed digit is enough: the choices; `1 Yes, 2 No`;
   or `1 It works, 2 Something is wrong`. A written answer is typed. End each
-  list with **Discuss** and **Later** as numbers too.
+  list with **Say something else** and **Put off** as numbers too.
 - Save with `task-session answer <key> "<the words, not the number>"`, or
   `task-session later <key> tomorrow|week`. Never answer for the owner. It says who was told: "Sent to…" means don't send it on as well.
 - **Never turn a permission dialog into a numbered question.** Say which session
@@ -227,7 +244,7 @@ Front desk only: when the owner says "restart", or by yourself once you are past
 By yourself only at a quiet moment: no install or merge under way, no answer of the owner's half dealt with, and the owner quiet for 10 minutes. First say it in one line, as news and not as a question, then go on without waiting. `/clear`, then
 `/orchestrator global-inbox`, is the way back if a handover fails.
 
-1. Bring `front-desk.md` up to date, with the queue and what the owner was last asked, and commit it.
+1. Rewrite "Now" in `front-desk.md`, with what the owner was last asked if it is no card yet, check its other two parts, and commit it. No new layer.
 2. Stop your own background waits and shells: they count as busy and block the takeover.
 3. Run `task-session handover` and do what it prints. You stay the front desk until the new one takes over.
 4. The new one follows its first message, then what `task-session handover --take` prints. Then it moves its own tab to second, after
@@ -237,6 +254,18 @@ By yourself only at a quiet moment: no install or merge under way, no answer of 
    `hc attach` viewer, so each session shows once (with two, the owner answers in the wrong one).
 5. hc reports a stuck or exited worker only to whoever started it. For each `desk=front` session you did not
    start, run `hc wait <name> --timeout 600` as a background command, one each, and again after a timeout.
+
+**Where the rest is**, so `front-desk.md` doesn't repeat it:
+
+| What | Where |
+|---|---|
+| closed sessions, what happened | `task-session topic NAME`, story logs, `git log` |
+| what is live | `global-inbox versions` (the star), `global-inbox check` |
+| order of work | `task-session projects-at-a-glance PROJECT` |
+| dated looks | `task-session looks` |
+| waiting on the owner | cards (`task-session answers PROJECT`), topics that say they wait |
+| batch | "Batch" in the open work |
+| what the owner decided or wants | `decisions.md` (`task-session decided PROJECT "words"`), or the skill it governs |
 
 ## 4. Self-improvement
 
@@ -260,7 +289,7 @@ in the `project` skill. Edit that file the same way (`skills/project/` in the sa
 ## Session status
 
 Front desk: don't end replies with a list of what waits on the owner (it can just be in the owner's tasks). Everything waiting on the owner must be a Todoist task or a question card, so it shows
-in the panel; `front-desk.md`'s "Waiting on the owner" says which. Mention one only when it is new, due or asked about. Still at
+in the panel, and no note lists it a second time. Mention one only when it is new, due or asked about. Still at
 most one question, last and bold, and never point at it ("below", "see the last line").
 
 End every reply with the session-status line. The format comes from the project

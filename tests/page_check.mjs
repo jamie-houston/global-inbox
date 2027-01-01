@@ -1,7 +1,7 @@
 // The phone's page in a real headless Chrome, at the Fold's two widths: the page's own three files,
 // A small server with made-up cards in place of `gi page`, and Chrome driven over its debugging port. Nothing opens on a screen.
 // Not a test_ file: the locked practice starts no browser, and an install runs every test_ file there. Run it by hand after a change to the page:
-// node --test tests/page_check.mjs
+// node --test tests/page_check.mjs (outside the locked practice: there the browser's page process can't start)
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 
 import { counts } from "../screens/task-list/lib.js";
-import { browser, goesWithMe, myTurn } from "./browser.mjs";
+import { answered, browser, goesWithMe, myTurn } from "./browser.mjs";
 import { heard, sendOne, sendTwo } from "./guest_fixture.mjs";
 import { PLANS } from "./plans_fixture.mjs";
 import { AGENT, CARDS, OFF, P, SAID, TASKS, TOPICS, WANTED, phone } from "./buttons_world.mjs";
@@ -27,6 +27,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // --- the made-up server ------------------------------------------------------
 
 let pressedTasks = [], taskReply = null; // what a button on a task sent, and [ok, words] to answer it with (null: it is done)
+let onMessages = null; // the box on top of Messages, as `ask` of the list
+let tasked = []; // what was said on a task
 let board = null, asked = [], cards, plans, sent, answering, holding, held, adds, addReply, talk, noList, projects, fin, pressed, msgs;
 let views = [], viewsFailed = null, changed = [], refuse = null; // the phone's list, what was sent to change it, and why the next change is refused
 let slow = 0, refused = {}; // An answer takes this long; and of these cards it is refused, with these words
@@ -47,7 +49,7 @@ const lines = () => {
   const given = openSync(GIVEN, "r");
   try { return JSON.parse(execFileSync("python3", ["-c", LINES, new URL("..", CORE).pathname], { stdio: [given, "pipe", "inherit"], maxBuffer: 1 << 28 })); } finally { closeSync(given); }
 };
-const list = () => ({ machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...lines() });
+const list = () => ({ ...(onMessages && { ask: onMessages }), tasked, machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...lines() });
 // what may be in a view is the server's own too
 const CHANGED = "import json,sys; sys.path.insert(0, sys.argv[1]); from core import views as v; was, words = json.load(sys.stdin); print(json.dumps(v.changed(was, words)))";
 const changedView = (was, words) => JSON.parse(execFileSync("python3", ["-c", CHANGED, new URL("..", CORE).pathname], { input: JSON.stringify([was, words]) }));
@@ -107,7 +109,7 @@ const server = createServer((req, res) => {
       const got = JSON.parse(body);
       acted.push(got);
       if (!answering) return;
-      const on = [...projects, ...projects.flatMap((p) => p.topics), ...boxes, ...fin].find((x) => x.id === got.id);
+      const on = [...projects, ...projects.flatMap((p) => p.topics), ...boxes, ...fin, onMessages].find((x) => x?.id === got.id);
       (on.pressed ??= []).push({ id: got.press, do: got.do, text: got.words, at: new Date().toISOString(), state: "waiting", why: null, by: null });
       return reply(200, JSON.stringify({ ok: true, text: "Saved." }));
     }
@@ -136,10 +138,10 @@ let chrome, profile, socket, ids = 0, width = 374;
 const waiting = new Map(), errors = [];
 
 function call(method, params = {}) {
-  return new Promise((resolve, reject) => {
+  return answered(new Promise((resolve, reject) => {
     waiting.set(++ids, { resolve, reject });
     socket.send(JSON.stringify({ id: ids, method, params }));
-  });
+  }), method);
 }
 
 async function js(code) {
@@ -239,7 +241,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
 
   after(async () => {
     socket?.close();
-    if (chrome) {
+    if (chrome && chrome.exitCode === null && chrome.signalCode === null) { // one that died by itself sends no second "exit"
       const gone = new Promise((r) => chrome.once("exit", r));
       chrome.kill();
       await gone;
@@ -256,7 +258,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
   afterEach(async () => { slow = 0; await until("typeof release !== 'function' || (release(), !held.length)").catch(() => {});
     await js("typeof drafts === 'object' && Object.keys(drafts).forEach((k) => delete drafts[k])").catch(() => {}); // nor words typed into a box
   });
-  beforeEach(async () => { await js("localStorage.clear()").catch(() => {}); sent = []; adds = []; addReply = null; answering = true; holding = false; held = null; cards = []; plans = {}; talk = []; noList = false; projects = []; boxes = []; acted = []; machineAt = null; fin = []; pressed = []; msgs = []; board = null; asked = []; views = []; viewsFailed = null; changed = []; refuse = null; slow = 0; refused = {}; jobsShown = null; jobsPressed = []; });
+  beforeEach(async () => { await js("localStorage.clear()").catch(() => {}); sent = []; adds = []; addReply = null; answering = true; holding = false; held = null; cards = []; plans = {}; talk = []; noList = false; projects = []; boxes = []; acted = []; machineAt = null; fin = []; pressed = []; msgs = []; board = null; asked = []; views = []; viewsFailed = null; changed = []; refuse = null; slow = 0; refused = {}; jobsShown = null; jobsPressed = []; onMessages = null; tasked = []; });
 
   test("the jobs: a line at the foot of Projects, what failed on top, the rest folded, and what a job says of itself", async () => {
     const now = Math.floor(Date.now() / 1000);
@@ -283,6 +285,42 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await shot("jobs-open");
     await press("‹ Projects");
     await until("document.getElementById('list').innerText.includes('Runs by itself') && !document.getElementById('list').innerText.includes('What for')");
+  });
+
+  test("Ask on a result, a job and an area: the words go with what they are asked on, and the talks on it stand under", async () => {
+    const at = new Date().toISOString(), now = Math.floor(Date.now() / 1000);
+    const row = (id, kind, on) => ({ id, of: id, box: true, project: null, at, text: `Asked on the ${kind}`, state: "done", reply: `Reply on the ${kind}`, reply_at: at, thing: { kind, id: on, said: on } });
+    onMessages = { id: "box1", on: true, quick: [row("k1", "result", "f1"), row("k2", "job", "Sort new mail"), row("k3", "area", "home")], pressed: [] };
+    onMessages.quick[1].read = new Date(Date.parse(at) - 60000).toISOString(); // its reply came after it was read, the area's before
+    onMessages.quick[2].read = new Date(Date.parse(at) + 60000).toISOString();
+    fin = [{ id: "f1", at, kind: "report", private: false, project: null, title: "Painted", text: "Painted it.", left: null, thread: [], pressed: [], asks: true, buttons: { show: [{ box: "What is wrong?" }, { id: "not-right", label: "Send feedback" }], more: [] } }];
+    jobsShown = { server: { at: now, failed: false, list: [{ id: "Sort new mail", name: "Sort new mail", group: "do", what: "Sorts it.", result: "", link: "", when: "0 8 * * *", last: now, status: "ok", error: "", ai: false, cost: null }] }, macs: [] };
+    await start();
+    const only = async (kind, others) => { const page = await onPage(); assert.match(page, new RegExp(`Asked on the ${kind}[\\s\\S]*Reply on the ${kind}`)); for (const k of others) assert.doesNotMatch(page, new RegExp(`Asked on the ${k}`)); };
+    await js("level(ALL, null, { id: 'f1', type: 'fin' })");
+    await sleep(600);
+    await only("result", ["job", "area"]);
+    onMessages.quick[0].reply = "A newer reply on the result";
+    await js("load()");
+    await until("document.getElementById('list').innerText.includes('A newer reply on the result')");
+    assert.doesNotMatch(await js("document.getElementById('list').innerText"), /^Ask$/m); // its own box has Send feedback; what was asked there before still shows
+    await js("level(null, null, { id: 'jobs', type: 'jobs' })");
+    await sleep(600);
+    await press("● Sort new mail");
+    await only("job", ["result", "area"]);
+    const fresh = (kind, id) => js(`thingFoot("${kind}", "${id}").map((x) => x.make()).filter((x) => x.classList.contains("fresh")).length`);
+    assert.deepEqual([await fresh("job", "Sort new mail"), await fresh("area", "home")], [1, 0]);
+    await sleep(600);
+    await type("on:job:Sort new mail", "How often?");
+    await press("Ask");
+    await until("document.querySelector('[data-k=\"on:job:Sort new mail\"]').value === ''");
+    await until("document.getElementById('list').innerText.includes('You: How often?')"); // the box empties first, the list with the press comes after
+    assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["box1", "box-on", "job Sort new mail | How often?"]]);
+    const area = await js("thingFoot('area', 'home').map((x) => x.make().innerText).join(' ')");
+    assert.match(area, /Asked on the area/);
+    assert.doesNotMatch(area, /Asked on the job/);
+    assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+    onMessages = null;
   });
 
   test("a job's buttons: Run now, Pause asks once more, and a paused one stands under Paused and goes on from there", async () => {
@@ -356,6 +394,34 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
   for (const at of WIDTHS) describe(`at ${at} px`, () => {
     before(() => { width = at; });
 
+    test("Move in the queue: every row and button fits, also with a very long title, and what it changes stands above Save", async (t) => {
+      const long = "A made-up topic with a title that goes on and on, and averyveryverylongwordwithoutanyspaceinitatall";
+      const planned = (n, title) => topic(`${n}`.repeat(16), "planned", { title, place: n, time: { left: "", walk: [0, n, 1, 2] } });
+      projects = [{ project: "Recipe site", queue: true, open: OPEN, done: 0, state: "planned", first: "", sessions: [], cards: [], topics: [planned(1, "Print the labels"), planned(2, long), planned(3, "Sort the spoons"), planned(4, "Paint the shelf"),
+        topic("held", "blocked", { title: "Hang the door", waiting: { why: "", on: "Print the labels", until: null } })] }];
+      t.after(() => js("localStorage.removeItem('gi-view')").catch(() => {}));
+      const own = width;
+      for (width of at < 700 ? [320, at] : [at]) {
+        await start();
+        await js(`localStorage.setItem("gi-view", ${q(JSON.stringify({ on: "", draft: { what: "topic", group: "queue" } }))})`);
+        await start();
+        if (width < 700) await press("All projects");
+        await press("Move");
+        const first = await js("[...document.querySelectorAll('.ed')].map((r) => r.innerText.replace(/\\s+/g, ' '))");
+        assert.equal(first.length, 4);
+        await js("[...document.querySelectorAll('.ed')][3].querySelector('button').click()");
+        assert.match(await js("[...document.querySelectorAll('.save')].find((d) => /Cancel/.test(d.innerText))?.innerText ?? ''"), /Paint the shelf: [\s\S]*, was [\s\S]*Hang the door waits for Print the labels, so it comes later too\.[\s\S]*Save this order[\s\S]*Cancel/);
+        assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+        const out = await js("[...document.querySelectorAll('.ed, .ed *, .save *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 80))");
+        assert.deepEqual(out, []);
+        const small = await js("[...document.querySelectorAll('.ed button, .save button')].map((b) => [b.innerText, Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]).filter(([, w, h]) => w < 36 || h < 40)");
+        assert.deepEqual(small, []);
+        assert.ok(await js("[...document.querySelectorAll('.ed .t')].every((t) => t.getBoundingClientRect().width >= 90)"), "room for the title");
+        if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/move-${width}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
+      }
+      width = own;
+    });
+
     // One card after another
     const PLAIN = "Read me.\n\nThat is all.";
     const seven = () => [card("q1"), card("q2"), card("q3"), card("p1", { kind: "plan", title: "Hall", text: "Plan 1 is ready", choices: [], plan: true }),
@@ -418,7 +484,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     test("row: Undo sends nothing, and the card is as it was, with its marks and words", async () => {
       await row(seven(), "Shed");
       await until("document.querySelector('.part') !== null");
-      await js(`document.querySelectorAll('.part .three button')[1].click()`);
+      await press("+ note");
       await type("v:p2:0", "Not like this");
       await answer();
       assert.match(await strip(), /Shed/);
@@ -426,7 +492,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await undo();
       assert.deepEqual([await here(), await nth()], ["p2", "1 of 7"]);
       assert.equal(await js(`document.querySelector('[data-k="v:p2:0"]').value`), "Not like this");
-      assert.equal(await js(`document.querySelectorAll('.part .three button')[1].className`), "on");
+      assert.ok((await buttons()).includes("− note"));
       await sleep(300);
       assert.deepEqual(gone(), []);
     });
@@ -880,8 +946,9 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await openPlan(`Why.\n\n${PARTS}\n\n${CHOICES}`);
       assert.match(await onPage(), /First part[\s\S]*Which host\?/);
       assert.ok((await buttons()).includes("Arecommended"));
-      await press("Approve all");
+      await press("Approve");
       await until(`${q("x")} && !document.getElementById('list').innerText.includes('First part')`);
+      await until("document.getElementById('said').innerText.startsWith('Saved')"); // it leaves the list before it is sent
       assert.equal(sent[0].words, "Approved. Which host? A");
     });
 
@@ -900,65 +967,44 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         await openPlan(text);
         assert.match(await onPage(), /WARNING/);
         const all = await buttons();
-        assert.ok(all.includes("Approve") && !all.some((b) => b.startsWith("Approve all")), all.join(" | "));
+        assert.ok(all.includes("Approve") && !all.includes("+ note"), all.join(" | "));
         assert.ok(!all.some((b) => b.endsWith("recommended")), all.join(" | "));
       });
     }
 
     // Criterion 6: the same parts, choices and answer as the Mac's tab (test_plan.mjs)
-    test("ten made-up plans give the Mac's parts, choices and answer", async () => {
+    test("ten made-up plans give the Mac's parts, choices and answer, with either button", async () => {
       const tap = (sel, i) => js(`document.querySelectorAll(${q(sel)})[${i}].click()`);
       for (const plan of PLANS) {
-        sent = [];
-        await openPlan(plan.text);
-        const drawn = await js(`[...document.querySelectorAll('#list .part .head span:last-child')].map((e) => e.innerText.replace(/ [▴▾]$/, ""))`);
-        assert.deepEqual(drawn, plan.parts ?? [], plan.name);
-        for (const [a, b, c] of plan.press) {
-          if (a === "choice") await js(`document.querySelectorAll('#list .btns')[${b}].querySelectorAll('button')[${c}].click()`);
-          else {
-            await tap(`#list .part:nth-of-type(n) .three button`, a * 3 + ["OK", "Change", "Ask"].indexOf(b));
-            if (c !== undefined) await type(`v:p:${a}`, c);
+        for (const [button, words, does] of [["Send feedback", plan.feedback, "discuss"], ["Approve", plan.approve, "answer"]]) {
+          sent = [];
+          await openPlan(plan.text);
+          await js("for (const kept of [marks.p, picks.p, drafts]) for (const k of Object.keys(kept ?? {})) delete kept[k]; draw()"); // emptied, not dropped: a card already drawn writes to these
+          const drawn = await js(`[...document.querySelectorAll('#list .part .head span:last-child')].map((e) => e.innerText.replace(/ [▴▾]$/, ""))`);
+          assert.deepEqual(drawn, plan.parts ?? [], plan.name);
+          for (const [a, b, c] of plan.press) {
+            if (a === "choice") await js(`document.querySelectorAll('#list .btns')[${b}].querySelectorAll('button')[${c}].click()`);
+            else {
+              await js(`[...document.querySelectorAll('#list .part')[${a}].querySelectorAll('button')].find((x) => x.innerText.includes('note')).click()`);
+              if (b !== undefined) await type(`v:p:${a}`, b);
+            }
           }
+          await press(button);
+          if (!words) {
+            await until("document.getElementById('said').innerText === 'Type something first.'");
+            assert.deepEqual(sent, [], plan.name);
+            continue;
+          }
+          await until(does === "answer" ? "document.getElementById('said').innerText.startsWith('Saved')" : "true");
+          await sleep(300);
+          assert.deepEqual(sent.map((x) => [x.words, x.do]), [[words, does]], `${plan.name}: ${button}`);
         }
-        if (plan.parts) await tap("#list .bar button", 0);
-        else await press("Approve");
-        await until("document.getElementById('said').innerText.startsWith('Saved')");
-        assert.deepEqual(sent.map((x) => x.words), [plan.answer], plan.name);
       }
     });
 
-    test("with only questions marked, Approve stays beside Send my questions", async () => {
-      sent = [];
-      await openPlan(PARTS);
-      await press("Ask"); // the first part's
-      await type("v:p:0", "why?");
-      assert.ok((await buttons()).includes("Send my questions"));
-      await press("Approve");
-      await until("document.getElementById('said').innerText.startsWith('Saved')");
-      assert.deepEqual(sent.map((x) => x.words), ["Approved. Questions: part 1, ask: why?"]);
-    });
-
-    test("with a change marked the phone has Send answers and Approve with my changes, and a change with no words goes with neither", async () => {
-      sent = [];
-      await openPlan(PARTS);
-      await press("Change"); // the first part's
-      const all = await buttons();
-      assert.ok(all.includes("Send answers") && all.includes("Approve with my changes"), all.join(" | "));
-      assert.match(await onPage(), /Send answers sends your marks and notes\. It isn't a yes yet\.[\s\S]*What you type is kept until you send it\./);
-      for (const label of ["Send answers", "Approve with my changes"]) {
-        await press(label);
-        await until("document.getElementById('said').innerText === 'Write what should change in part 1 first'");
-      }
-      assert.deepEqual(sent, []);
-      await type("v:p:0", "smaller");
-      await press("Approve with my changes");
-      await until("document.getElementById('said').innerText.startsWith('Saved')");
-      assert.deepEqual(sent.map((x) => x.words), ["Approved. Changes: part 1, change: smaller"]);
-    });
-
-    test("on a short screen the plan's buttons stay in sight, at its top and further down, with three Change boxes open", async () => {
+    test("on a short screen the plan's buttons stay in sight, at its top and further down, with three notes open", async () => {
       await openPlan(`## Parts\n${Array.from({ length: 8 }, (_, i) => `### Part ${i + 1}\nMade-up words about it.`).join("\n")}`);
-      for (const i of [0, 1, 2]) await js(`document.querySelectorAll('#list .part .three button')[${i * 3 + 1}].click()`);
+      for (const i of [0, 1, 2]) await js(`[...document.querySelectorAll('#list .part')[${i}].querySelectorAll('button')].find((x) => x.innerText.includes('note')).click()`);
       await call("Emulation.setDeviceMetricsOverride", { width, height: 520, deviceScaleFactor: 1, mobile: width < 600 });
       const seen = () => js("(() => { const all = [...document.querySelectorAll('#list .bar button')]; return all.length === 2 && all.every((b) => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }); })()");
       for (const at of [0, 0.5]) {
@@ -972,17 +1018,47 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     test("what is marked and typed on a plan is still there after the page is loaded again, until it is sent", async () => {
       sent = [];
       await openPlan(PARTS);
-      await press("Change");
+      await press("+ note");
       await type("v:p:0", "half a tho");
       await type("w:p", "and the whole");
       await openPlan(PARTS);
       assert.equal(await js(`document.querySelector('[data-k="v:p:0"]').value`), "half a tho");
       assert.equal(await js(`document.querySelector('[data-k="w:p"]').value`), "and the whole");
-      await type("w:p", "");
-      await press("Send answers");
+      await press("Approve");
       await until("document.getElementById('said').innerText.startsWith('Saved')");
       await openPlan(PARTS); // the same card again, as after an answer that came back unused
       assert.equal(await js(`document.querySelector('[data-k="v:p:0"]')?.value ?? ""`), "");
+    });
+
+    test("a plan whose note changed: what was typed on it is on its new card, and a yes to the old one is not sent to the new", async () => {
+      sent = [];
+      await openPlan(PARTS);
+      const old = cards[0];
+      await press("+ note");
+      await type("v:p:0", "half a tho");
+      await type("w:p", "and the whole");
+      cards = [{ ...old, id: "p2", first: "p" }];
+      plans = { p2: PARTS.replace("the first thing", "another thing") };
+      await js("load()");
+      await until("data.cards[0]?.id === 'p2'");
+      assert.deepEqual(await js("[drafts['w:p2'].split('\\n').sort().join('|'), drafts['w:p'] ?? null, drafts['v:p:0'] ?? null]"), ["and the whole|half a tho", null, null]);
+      assert.deepEqual(sent, []);
+      // sent from the page, and the Mac says the plan had changed by then
+      await js("localStorage.clear()");
+      await openPlan(PARTS);
+      await press("+ note");
+      await type("v:p:0", "too dear");
+      await press("Approve"); // only a yes is refused: feedback follows the card (bin/task-session, a press from the phone)
+      await until("document.getElementById('said').innerText.startsWith('Saved')");
+      const { id: on, do: what, words } = sent.at(-1);
+      assert.equal(on, "p");
+      cards = [{ ...old, id: "p3", first: "p" }];
+      plans = { p3: PARTS };
+      pressed = [{ id: "x", card: "p", do: what, text: words, at: new Date().toISOString(), state: "unused", why: "changed" }];
+      await js("load()");
+      await until("data.cards[0]?.id === 'p3'");
+      assert.equal(await js("drafts['w:p3']"), "too dear");
+      assert.equal(sent.length, 1);
     });
 
     // find 4: words in the box and another button
@@ -998,10 +1074,9 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         assert.equal(await wide(), 0);
         if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/${at}-${c.ask}-${c.text.length}.jpg`, Buffer.from((await call("Page.captureScreenshot", { format: "jpeg", quality: 45 })).data, "base64"));
         await type("w:g", "Send");
-        await press("Change");
-        await until("!document.querySelector('.card')?.innerText.includes('Change')");
-        await sleep(200);
-        assert.deepEqual([sent.at(-1).do, sent.at(-1).words], ["answer", "Change: Send"]);
+        await press("Send feedback"); // even the word Send, typed, sends nothing
+        await until("document.getElementById('said').innerText.startsWith('Saved')");
+        assert.deepEqual([sent.at(-1).do, sent.at(-1).words], ["discuss", "Send"]);
         cards = [row("h", c)];
         await fresh();
         await openCard(head);
@@ -1030,37 +1105,15 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       }
     });
 
-    test("Approve doesn't go while words are in the box", async () => {
-      await openPlan("Just do it.");
-      await type("w:p", "Not before Friday!");
-      await press("Approve");
-      await sleep(200);
-      assert.deepEqual(sent, []);
-      assert.match(await said(), /You typed something/);
-      await press("Change");
-      await until("document.getElementById('said').innerText.startsWith('Saved')");
-      assert.equal(sent[0].words, "Change: Not before Friday!");
-    });
-
-    test("on a plan in parts no button leaves typed words behind", async () => {
+    test("Approve takes the words in the box with it, and the notes", async () => {
+      sent = [];
       await openPlan(PARTS);
       await type("w:p", "Not before Friday!");
-      await press("Approve all");
-      await sleep(200);
-      assert.deepEqual(sent, []);
-      await press("Change"); // the first part's
+      await press("+ note"); // the first part's
       await type("v:p:0", "smaller");
-      await press("Send answers");
-      await sleep(200);
-      assert.deepEqual(sent, []);
-      await js("[...document.querySelectorAll('#list .send button')][0].click()"); // the whole plan's Change would leave the part's words behind
-      await sleep(200);
-      assert.deepEqual(sent, []);
-      assert.match(await said(), /You typed something/);
-      await type("w:p", "");
-      await press("Send answers");
+      await press("Approve");
       await until("document.getElementById('said').innerText.startsWith('Saved')");
-      assert.equal(sent[0].words, "Change: part 1, change: smaller");
+      assert.equal(sent[0].words, "Approved. Changes: part 1: smaller; Not before Friday!");
     });
 
     // find 6: a list asked for before the press arrives after it
@@ -1090,10 +1143,10 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     });
 
     test("each button beside a box is one line and nothing sticks out", async () => {
-      for (const show of [async () => { cards = [card("a")]; await start(); await openCard("Question a?"); }, () => openPlan(PARTS)]) {
+      for (const [show, beside] of [[async () => { cards = [card("a")]; await start(); await openCard("Question a?"); }, [1]], [() => openPlan(PARTS), []]]) { // a plan's two stand under its box
         await show();
         assert.deepEqual(await js(`[...document.querySelectorAll('#list .send button')].map((b) => {
-          const r = document.createRange(); r.selectNodeContents(b); return r.getClientRects().length; })`), [1]);
+          const r = document.createRange(); r.selectNodeContents(b); return r.getClientRects().length; })`), beside);
         assert.equal(await js("document.documentElement.scrollWidth - document.documentElement.clientWidth"), 0);
       }
     });
@@ -1197,11 +1250,11 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     test("a project's page is as before, and Back goes again step by step", async () => {
       await projectsPage();
       await tap("#left .pl", "Recipe site");
-      assert.match(await inside(), /Recipe site\s+1 of 7 done[\s\S]*Needs you · 1[\s\S]*Search[\s\S]*Stopped · 1[\s\S]*In progress · 1[\s\S]*Planned · 1\s+next: Topic next[\s\S]*Waiting · 1\s+first back Jan 5[\s\S]*No plan yet · 1[\s\S]*Done · 1[\s\S]*Sessions on no topic[\s\S]*loose helper/i);
+      assert.match(await inside(), /Recipe site\s+1 of 7 done[\s\S]*Needs you · 1[\s\S]*Search[\s\S]*With the desk · 1[\s\S]*Working now · 1[\s\S]*Planned · 1\s+next: Topic next[\s\S]*Waiting · 1\s+first back Jan 5[\s\S]*No plan yet · 1[\s\S]*Done · 1[\s\S]*Sessions on no topic[\s\S]*loose helper/i);
       assert.match(await inside(), /sat idle for 2 hours, with nothing asked/);
       await tap(`${where} .row`, "Topic works");
-      await tap(`${where} button`, "Steps and tasks"); // folded until pressed
-      assert.match(await inside(), /‹ Recipe site[\s\S]*Topic works[\s\S]*In progress[\s\S]*1 of 2 steps done[\s\S]*Step 1: the first part\s+now[\s\S]*builder\s+works, on step 1 \(impl\)[\s\S]*a private session\s+is idle[\s\S]*1 earlier/i);
+      await tap(`${where} button`, "Who worked on it"); // folded until pressed
+      assert.match(await inside(), /‹ Recipe site[\s\S]*Topic works[\s\S]*1 of 2 steps[\s\S]*Working now[\s\S]*Step 1: the first part\s+now[\s\S]*builder\s+works, on step 1 \(impl\)[\s\S]*a private session\s+is idle[\s\S]*1 earlier/i);
       assert.doesNotMatch(await inside(), /old one/);
       await tap(`${where} button`, "earlier");
       await js("load()"); // the 20-second refresh keeps the open topic and the fold
@@ -1231,7 +1284,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await tap(`${where} .row`, "Search");
       await until(`document.querySelector(${q(where)}).innerText.includes("First part")`);
       await sleep(600);
-      await press("Approve all");
+      await press("Approve");
       await until("document.getElementById('said').innerText.startsWith('Saved')");
       await atDepth(3);
       assert.deepEqual(sent.map((x) => [x.id, x.words]), [["k1", "Approved"]]);
@@ -1429,17 +1482,21 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     }
     const sticks = async () => assert.equal(await sideways(), 0);
 
-    test("a topic's page has what the Mac's has, its two lines folded, and opening it is a press that says what was seen", async () => {
+    test("a topic's page has what the Mac's has, the rest folded with its numbers, and opening it is a press that says what was seen", async () => {
       await openTopic();
-      inOrder(await inside(), ["The long overview", "Where the paperwork goes", "Next: Sand the second coat", "Waits for: your answer.", "3 new since you looked",
-        "Steps and tasks", "Your answers (4)", "What came out", "Note: 73-a-note", "3 more", "Sorted the hall box", "Left: the attic", "Talks", "Are the tax papers", "second sleeve"]);
-      assert.doesNotMatch(await inside(), /The blue one|Ten boards|Report number 0\b/);
+      inOrder(await inside(), ["The long overview", "3 new since you looked", "Next", "Sand the second coat", "Waits for: your answer", "Done", "Sorted the hall box",
+        "Your answers · 4 · 1 new", "What came out, in full · 14 · 1 new", "What it is, notes and issues", "Talks · 1 · 1 new"]);
+      assert.doesNotMatch(await inside(), /The blue one|Ten boards|Report number 0\b|Where the paperwork goes|second sleeve/);
       assert.deepEqual(sent.map((x) => [x.id, x.do, typeof x.words]), [["asks", "seen", "string"]]);
       await sticks();
       await tap(`${where} button`, "Your answers");
       inOrder(await inside(), ["3 older: on the Mac", "The blue one"]);
-      await tap(`${where} button`, "Steps and tasks");
+      await tap(`${where} button`, "What it is");
       assert.match(await inside(), /Where the paperwork goes/);
+      await tap(`${where} button`, "Talks");
+      inOrder(await inside(), ["Are the tax papers", "second sleeve"]);
+      await tap(`${where} button`, "What came out, in full");
+      inOrder(await inside(), ["Note: 73-a-note", "3 more", "Left: the attic"]);
       await tap(`${where} button`, "3 more");
       assert.match(await inside(), /Report number 0\b/);
       await tap(`${where} button`, "Note: 73");
@@ -1475,7 +1532,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       [cards, projects, boxes, plans, fin, msgs, board, machineAt] = [made.cards, made.projects, made.boxes, Object.fromEntries(made.cards.map((c) => [encodeURIComponent(c.id), "A shed.\n\n## Parts\n\n### The walls\nWood.\n\n### The roof\nTin.\n"])), made.fin, [], made.board, null];
       await start();
       // buttons and boxes as they are read: "*" the main one, "[]" a box, "(…)" words in a button's place; less a plan's own parts and folds
-      const read = (at) => js(`[...document.querySelectorAll(${q(at)})].flatMap((n) => [...n.querySelectorAll("button, textarea, .does > p, a")]).map((n) => n.tagName === "TEXTAREA" ? "[]" : n.tagName === "P" ? "(" + n.innerText + ")"
+      const read = (at) => js(`[...document.querySelectorAll(${q(at)})].flatMap((n) => (n.tagName === "TEXTAREA" ? [n] : [...n.querySelectorAll("button, textarea, .does > p, a")])).map((n) => n.tagName === "TEXTAREA" ? "[]" : n.tagName === "P" ? "(" + n.innerText + ")"
         : (n.classList.contains("main") ? "*" : "") + [...n.childNodes].filter((x) => !x.classList?.contains("rec")).map((x) => x.textContent).join(""))`);
       const parts = (all) => { const n = all.findIndex((x) => x === "More" || x === "Less"); return { show: n < 0 ? all : all.slice(0, n), more: n >= 0 && all[n] === "Less" ? all.slice(n + 1).filter((x) => x !== "Copy link") : [] }; }; // "Copy link" is the page's own, not the table's (test_address)
       const to = async (state) => { await js(`(() => { pickedAt = movedAt = 0; ${state}; draw(); })()`); await sleep(30); };
@@ -1489,8 +1546,9 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         if (!cards.some((c) => c.id === id)) continue; // only the Mac has it
         await to(`open.clear(); proj = ${q(P)}; topic = null; leaf = { type: "card", id: ${q(id)} }`);
         if (name.startsWith("Plan")) await until(`!!document.querySelector('${where} .bar')`);
-        const all = (await read(`${where} section.card .btns, ${where} section.card .bar, ${where} section.card .send, ${where} section.card .foot`));
-        assert.deepEqual(all.filter((x) => WANTED[name].phone.show.includes(x) || !["More", "Copy link"].includes(x)), WANTED[name].phone.show, name); // "Copy link" and the More it needs are the page's own
+        const all = (await read(`${where} section.card .btns, ${where} section.card > textarea, ${where} section.card .bar, ${where} section.card .send, ${where} section.card .foot`));
+        assert.deepEqual(all.filter((x) => WANTED[name].phone.show.includes(x) || !["More", "Copy link"].includes(x)),
+          name.startsWith("Plan: Waits") ? ["[]", ...WANTED[name].phone.show.filter((x) => x !== "[]")] : WANTED[name].phone.show, name); // a plan's box stands above its two buttons // "Copy link" and the More it needs are the page's own
         await sticks();
       }
       await to(`open.clear(); proj = ${q(P)}; topic = null; leaf = { type: "fin", id: ${q(SAID[2][2].id)} }`);
@@ -1521,14 +1579,14 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
 
     test("the words and the reply are where they were written: a card, a result, a topic, a project; and the line says replied", async () => {
       const own = await world(), t = own.topics.find((x) => x.title === "t planned"), result = fin[0].id, at = new Date().toISOString();
-      const talking = cards.filter((c) => c.rec && c.buttons.show.some((b) => b.id === "discuss"));
+      const talking = cards.filter((c) => c.rec && c.buttons.show.some((b) => b.id === "feedback") && !c.plan);
       assert.ok(talking.length >= 5);
       await start();
       const both = async (what) => { await js("load()"); await until(`document.querySelector('${where}').innerText.includes(${q(REPLY)})`); assert.ok((await inside()).includes(YOU), what); await sticks(); };
       for (const c of talking) {
         await show(`proj = ${q(P)}; topic = null; leaf = { type: "card", id: ${q(c.id)} }`);
         await type(`w:${c.id}`, YOU);
-        await tap(`${where} button`, "Discuss");
+        await tap(`${where} button`, "Send feedback");
         await until("document.getElementById('said').innerText.startsWith('Saved')");
         assert.deepEqual([sent.at(-1).id, sent.at(-1).do, sent.at(-1).words], [c.id, "discuss", YOU]);
         Object.assign(cards.find((x) => x.id === c.id), { thread: talked(), replied: true });
@@ -1540,7 +1598,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       }
       await show(`proj = ALL; topic = null; leaf = { type: "fin", id: ${q(result)} }`);
       await type(`fin:${result}`, YOU);
-      await tap(`${where} .send button`, "Not right");
+      await tap(`${where} .send button`, "Send feedback");
       await until("document.getElementById('said').innerText.startsWith('Saved')");
       Object.assign(fin[0], { pressed: [], thread: talked(), replied: true });
       await both("a result");
@@ -1550,6 +1608,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       const line = { text: YOU, at, state: "done", why: "", reply: REPLY, reply_at: at, needs: "" };
       t.page.talk = [{ ...line, about: "The plan for the shed", card: talking[0].id }];
       await show(`proj = ${q(P)}; topic = ${q(t.id)}`);
+      await js(`open.add("page:" + ${q(t.id)} + ":talks"), draw()`);
       await both("a topic");
       assert.match(await inside(), /On “The plan for the shed”/);
       boxes[0].quick = [line];
@@ -1594,7 +1653,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       const there = async (find, what) => {
         const depth = await js("history.state?.depth ?? 0");
         await tap(`#list .its`, "Topic: t planned");
-        await until(`topic === ${q(t.id)} && document.querySelector('#list').innerText.includes('Talks')`);
+        await until(`topic === ${q(t.id)} && document.querySelector('#list').innerText.includes('What came out, in full')`);
         assert.equal(await js("history.state.depth"), depth + 1, what);
         await sticks();
         await js("up()");
@@ -1701,6 +1760,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await type(`say:${linked.id}`, "half a thought");
       await sleep(600);
       await snap("walk-2-topic");
+      await tap(`${where} button`, "Talks");
       await tap(`${where} .talk`, "Which paint?");
       await until(`document.querySelector('${where}').innerText.includes('The blue one.')`);
       assert.match(await inside(), /‹ The long overview/);
@@ -1735,7 +1795,6 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await js("load()");
       await sleep(200);
       assert.deepEqual(await labels(), []);
-      assert.match(await inside(), /A session's window opens only on the Mac/);
     });
 
     test("a page still open when Hermes is put back draws a topic, a project and a card without their buttons, and nothing breaks", async () => {
@@ -1745,7 +1804,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         await js("load()");
         await sleep(200);
         assert.ok(!(await labels()).some((l) => l.startsWith("Start")));
-        assert.match(await inside(), /Where the paperwork goes/);
+        assert.match(await inside(), /What it is, notes and issues/);
         for (const place of ["topic = null; leaf = null", "leaf = { type: 'card', id: data.cards[0].id }"]) {
           assert.ok(await js(`${place}; draw(); document.querySelector('${where}').innerText.trim().length > 20`), place);
         }
@@ -1766,6 +1825,8 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       projects[0].topics[0].pressed = [];
       projects[0].topics[0].page.talk.push({ id: "t2", text: "Which paint?", at: AGO(0), state: "done", why: "", reply: "The blue one from the hall.", reply_at: AGO(0), needs: "" });
       await js("load()");
+      await until(`document.querySelector('${where}').innerText.includes('Talks')`);
+      await tap(`${where} button`, "Talks");
       await until(`document.querySelector('${where}').innerText.includes('The blue one from the hall.')`);
       await sticks();
     });
@@ -1950,7 +2011,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await onLeft("You answered: Tin will do");
       assert.match(await inside(), /Which roof\?/);
       await press("Topic: Topic walls ›");
-      await onLeft("Steps and tasks");
+      await onLeft("○"); // an open step: only a topic's page has it
       assert.match(await text("#list"), /‹ Which roof\?[\s\S]*Topic walls/);
       await js("history.back()");
       await onLeft("You answered: Tin will do");
@@ -2007,12 +2068,12 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       const walls = projects[1].topics[0], key = projects[1].project;
       linkedTo = {};
       await follow("#topic/walls");
-      await onLeft("Steps and tasks");
+      await onLeft("○"); // an open step: only a topic's page has it
       await js(`const a = Object.assign(document.createElement("a"), { href: location.origin + "/#card/k9" }); document.body.append(a); a.click(); a.remove()`);
       await until("history.state?.card?.id === 'k9'"); // its words are in the list beside the topic already, on a wide screen
       await onLeft("A new one?");
       await js("history.back()");
-      await onLeft("Steps and tasks");
+      await onLeft("○"); // an open step: only a topic's page has it
       await js("void (window.copied = [], navigator.clipboard.writeText = async (x) => void copied.push(x))");
       await press("More");
       await press("Copy link");
@@ -2036,11 +2097,11 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await follow("#Garden%20shed:which-roof");
       await onLeft("You answered: Tin will do");
       await press("Topic: Topic walls ›");
-      await onLeft("Steps and tasks");
+      await onLeft("○"); // an open step: only a topic's page has it
       await js("void (window.before = true)");
       await call("Page.reload");
       await until("!window.before && document.readyState === 'complete' && document.querySelectorAll('#left > *').length > 0");
-      await onLeft("Steps and tasks");
+      await onLeft("○"); // an open step: only a topic's page has it
       noList = true; // so it can't come with the list, which is asked for every 20 seconds
       try {
         await js("history.back()");
@@ -2108,6 +2169,39 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       msgs = [];
     });
 
+    test("a topic or card named in a message is a link there, a private one is none, and Back comes to the message where it was", async () => {
+      cards = [...madeCards(), card("named", { title: "Which roof do we use", text: "Which roof do we use?" }), card("hush", { private: true, title: "The quiet one here" })];
+      projects = madeUp();
+      Object.assign(projects[1].topics[0], { title: "Lay the new floor" });
+      msgs = [{ id: "n1", at: new Date().toISOString(), kind: "discuss", private: false, project: "Recipe site", card: null, about: null, came: null,
+        text: `${"A long line.\n".repeat(60)}Did we lay the new floor, and Which roof do we use? Not the quiet one here.` }];
+      const links = () => js(`[...document.querySelectorAll('#list .say a, #list .reply a')].map((a) => a.textContent)`);
+      for (const [name, there] of [["lay the new floor", /Lay the new floor/], ["Which roof do we use", /Which roof do we use\?/]]) {
+        await start();
+        await tap("#words button", "Messages");
+        await tap("#left .row", "A long line.");
+        await onLeft("Not the quiet one here.");
+        assert.deepEqual(await links(), ["lay the new floor", "Which roof do we use"]);
+        await js(`document.querySelector('#list .say a').scrollIntoView({ block: "center" })`);
+        const was = await js("[scrollY, document.getElementById('side').scrollTop]");
+        await sleep(800); // A tap right after the layout moved does nothing
+        await tap("#list .say a", name);
+        assert.match(await text("#list"), there, name);
+        assert.match(await text("#list"), /‹ /, name);
+        await js("history.back()");
+        await onLeft("Not the quiet one here.");
+        await until(`String([scrollY, document.getElementById('side').scrollTop]) === ${q(String(was))}`);
+      }
+      const page = () => js(`document.getElementById("list").innerHTML`);
+      assert.match(await page(), /<a[^>]*>lay the new floor/);
+      Object.assign(projects[1].topics[0], { title: "A private topic", private: true });
+      cards = cards.map((c) => (c.id === "named" ? { id: c.id, private: true } : c));
+      await js("load()");
+      await until(`!document.querySelector('#list .say a, #list .reply a')`);
+      assert.match(await page(), /Did we lay the new floor, and Which roof do we use\? Not/); // the words as they were, and no mark that there was a link
+      msgs = [];
+    });
+
     // The tasks. The board is made up, as the dashboard prints it; the server's own code reads it.
     const day = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString("sv-SE");
     const task = (id, state, more = {}) => ({ id, title: `Task ${id}`, under: "shed", area: "home", context: null, minutes: null, priority: 4, due: null, deadline: null, step: false, recurring: false, asleep: null, state, ...more });
@@ -2135,6 +2229,33 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.match(await text("#left"), /All projects\s*2/);
       await tap("#left .pl", "All projects");
       assert.match(await inside(), /Pip asks for tape[\s\S]*Due · 1[\s\S]*Order the roof/);
+    });
+
+    test("Ask on a task: its opened line has its talk and one box, and a press is drawn once", async () => {
+      const at = new Date().toISOString();
+      withTasks([task("t1", "todo", { title: "Order the roof", due: day(0) }), task("t2", "todo", { title: "Pick the lens", due: day(0) })]);
+      cards = [];
+      onMessages = { id: "box1", on: true, quick: [], pressed: [] };
+      tasked = [{ id: "t1", thread: [{ you: true, text: "Which tiles?", at }, { you: false, text: "The red ones.", at }] }];
+      await start();
+      await allTasks();
+      assert.doesNotMatch(await inside(), /Which tiles/); // folded: two lines a task
+      await js("open.add('task:t1'), open.add('task:t2'), draw()");
+      assert.equal((await inside()).split("The red ones.").length, 2); // on its own task alone
+      assert.equal(await js(`document.querySelectorAll('[data-k^="on:task:"]').length`), 2);
+      await type("on:task:t1", "How many?");
+      await js(`[...document.querySelector('[data-k="on:task:t1"]').closest(".task").querySelectorAll("button")].find((b) => b.textContent === "Ask").click()`);
+      await until("document.querySelector('[data-k=\"on:task:t1\"]').value === '' && document.body.innerText.includes('You: How many?')"); // the press is drawn with the list that comes after
+      assert.deepEqual(acted.map((x) => [x.id, x.do, x.words]), [["box1", "box-on", "task t1 | How many?"]]);
+      assert.match(await inside(), /You: How many\?/);
+      tasked[0].thread.push({ you: true, text: "How many?", at: new Date(Date.now() + 1000).toISOString() });
+      await js("load()");
+      await until(`!document.body.innerText.includes("You: How many?")`);
+      assert.equal((await inside()).split("How many?").length, 2);
+      assert.match(await js(`notUsed({ do: "box-on", why: "moved" })`), /that task isn't open any more/);
+      assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+      onMessages = null;
+      tasked = [];
     });
 
     test("due tasks and subtasks are in the number and on top of All projects, a snoozed one is not", async () => {
@@ -2245,13 +2366,14 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.match(await inside(), /Order the roof/);
     });
 
-    // the views: a button each, a filter of drop-downs, and their names in Edit views
+    // the views: a button each, a filter of drop-downs, and their names behind the gear
     const viewButtons = () => texts(`${where} .views button`);
     const lit = () => texts(`${where} .views button.on`);
     const says = () => text(`${where} .says span`);
     const pickView = (key, label) => js(`(() => { const s = document.querySelector('${where} [data-pick="${key}"]'), o = [...s.options].find((o) => o.textContent.replace(/ · \\d+$/, "") === ${q(label)}); if (!o) throw new Error("no " + ${q(label)} + " in " + [...s.options].map((o) => o.textContent)); s.value = o.value; s.onchange(); })()`);
     const settled = () => until("!busy && document.getElementById('said').innerText !== 'Sending…'");
     const lineIds = () => js(`[...document.querySelectorAll('${where} [data-id]')].map((b) => b.dataset.id)`);
+    const gear = async () => { await sleep(600); await js("document.getElementById('gear').click()"); await until(`document.querySelector('${where} .editor')`); };
     const viewsPage = async (list = structuredClone(START)) => {
       [views, cards, projects] = [list, madeCards(), madeUp()];
       withTasks([...someTasks(), task("t10", "todo", { title: "Buy the paint", under: "Garden shed", context: "errands", minutes: 20 })], { notes: { shed: true, "Garden shed": true }, areas: { shed: "home", "Garden shed": "home" } });
@@ -2366,7 +2488,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     test("a project and All projects are folded by state, nothing sticks out folded or unfolded, and what is unfolded outlasts a refresh and a reload", async () => {
       await calmPage();
       await tap("#left .pl", "Recipe site");
-      inOrder(await inside(), ["Needs you · 7", "to try, 4 steps, 3 min", "Due · 5", "1 late", "Stopped · 1", "In progress · 1", "Planned · 1", "next: Topic next", "Waiting · 4", "first back", "1 without a date", "No plan yet · 1", "Tasks · 2", "1 to do · 1 in the backlog", "Done · 2", "1 to sign off"]);
+      inOrder(await inside(), ["Needs you · 7", "to try, 4 steps, 3 min", "Due · 5", "1 late", "With the desk · 1", "Working now · 1", "Planned · 1", "next: Topic next", "Waiting · 4", "first back", "1 without a date", "No plan yet · 1", "Tasks · 2", "1 to do · 1 in the backlog", "Done · 2", "1 to sign off"]);
       await sticks();
       assert.ok(await js(`[...document.querySelectorAll('${where} .short')].every((e) => e.getBoundingClientRect().height <= 2 * parseFloat(getComputedStyle(e).lineHeight) + 1)`), "two rows at most");
       await shot72("calm-project");
@@ -2462,9 +2584,9 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await sticks();
     });
 
-    test("Edit views gives other names, moves and takes away, each with its way back; a refusal is said and nothing is lost", async () => {
+    test("the gear's page gives the views other names, moves and takes away, each with its way back; a refusal is said and nothing is lost", async () => {
       await viewsPage();
-      await tap(`${where} .says button`, "Edit views");
+      await gear();
       await sticks();
       await snap("views-edit");
       const small = (name, what) => js(`document.querySelector('${where} [aria-label=' + JSON.stringify(${q(`${what}: ${name}`)}) + ']').click()`);
@@ -2515,7 +2637,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       assert.deepEqual(await small(), []);
       await tap(`${where} .save button`, "Save as a view");
       assert.deepEqual(await small(), []);
-      await tap(`${where} .says button`, "Edit views");
+      await gear();
       assert.deepEqual(await small(), []);
     });
 
@@ -2566,7 +2688,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         await js(`[...document.querySelectorAll('${where} .views button')].at(-1 - ${i}).click()`);
         assert.equal(await sideways(), 0);
       }
-      await tap(`${where} .says button`, "Edit views");
+      await gear();
       await sticks();
       assert.equal(await js(`[...document.querySelectorAll('${where} .views button, ${where} .ed > *, ${where} .save > *')].every((b) => b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().left >= 0)`), true);
     });
@@ -2693,7 +2815,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     });
 
     // What is done, by the server's own shape of it
-    const SEC = Math.floor(Date.now() / 1000), OKS = [{ id: "ok", label: "OK", main: true }, { id: "not-right", label: "Not right", words: { ask: "What isn't right?", send: "Send to the front desk" } }];
+    const SEC = Math.floor(Date.now() / 1000), OKS = [{ id: "ok", label: "OK", main: true }, { id: "not-right", label: "Send feedback", words: { ask: "What isn't right?", send: "Send to the front desk" } }];
     const over = (id, ago, more = {}) => topic(id, "done", { ended: SEC - ago, signed: 0, came_out: { text: `Topic ${id} is live, and this sentence says in some words what came out of it.`, see: `Open the page of ${id}, then press its name`, at: SEC - ago + 5 }, pressed: [], do: ["say", ...(more.signed ? ["ok-off"] : ["ok", "not-right"])], ...more,
       buttons: { show: more.signed ? [{ id: "ok-off", label: "Take the OK back" }] : OKS, more: [], say: "" } });
     const VIEW = { what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "", agent: null, filters: [] };
@@ -2750,7 +2872,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     test("Not right opens a box, its words go once, and the buttons are the same in a view with another name and on the topic's page", async () => {
       await donePage([over("a", 100), topic("e", "planned")], { name: "Mine", status: "" });
       assert.equal(await js(`[...document.querySelectorAll('${where} .over')].length`), 1);
-      await press77("Not right");
+      await press77("Send feedback");
       await sticks();
       await shot77("done-box");
       await type("wrong:a", "The door sticks");
@@ -2761,7 +2883,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await donePage([over("a", 100)]);
       await tap(`${where} button.row`, "Topic a");
       await sleep(600);
-      assert.deepEqual(await js(`[...document.querySelectorAll('${where} .does button')].map((b) => b.innerText)`), ["OK", "Not right"]);
+      assert.deepEqual(await js(`[...document.querySelectorAll('${where} .does button')].map((b) => b.innerText)`), ["OK", "Send feedback"]);
       assert.match(await inside(), /Topic a is live/);
       await sticks();
       await shot77("done-page");
@@ -2787,12 +2909,23 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await sticks();
       await tap(`${where} button.row`, "Topic a");
       await sleep(600);
+      await tap(`${where} button`, "What you decided on");
       inOrder(await inside(), ["What you decided on", "The plan you approved", "You said: Approved.", "The picture you picked", "The picture wasn't kept: the page wasn't there any more", "The plan you approved", "On the Mac"]);
       assert.deepEqual(await js(`[...document.querySelectorAll('${where} a.web')].map((a) => [a.href, a.target, a.rel])`), [[url, "_blank", "noopener noreferrer"]]);
       await tap(`${where} .entry button`, "The plan you approved");
       await until(`document.querySelector('${where}').innerText.includes('A red door')`);
       await sticks();
       await shot77("decided");
+    });
+
+    test("a topic's issues and pull requests are links on its page, and a long name sticks out of neither width", async () => {
+      await donePage([over("a", 100, { items: ["garden/issues/7", `${"a-long-name-".repeat(12)}/issues/8`].map((x) => ({ ref: `github:example/${x.replace("/issues/", "#")}`, url: `https://github.com/example/${x}` })) })]);
+      await tap(`${where} button.row`, "Topic a");
+      await sleep(600);
+      await tap(`${where} button`, "What it is, notes and issues");
+      assert.deepEqual(await js(`[...document.querySelectorAll('${where} a.web')].map((a) => a.protocol + a.pathname.slice(0, 15))`), ["https:/example/garden", "https:/example/a-long"]);
+      await sticks();
+      await shot77("topic-links");
     });
 
     // batch item 25
@@ -2842,9 +2975,9 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       await start();
       const id = fin[0].id, key = `fin:${id}`;
       await js(`(() => { proj = ALL; leaf = { id: ${q(id)}, type: "fin" }; pickedAt = movedAt = 0; draw(); })()`);
-      assert.equal(await js(`[...document.querySelectorAll('${where} .send button')].find((b) => b.innerText === "Not right").disabled`), true);
+      assert.equal(await js(`[...document.querySelectorAll('${where} .send button')].find((b) => b.innerText === "Send feedback").disabled`), true);
       await type(key, "The roof leaks");
-      await tap(`${where} .send button`, "Not right");
+      await tap(`${where} .send button`, "Send feedback");
       await until(`document.querySelector('${where}').innerText.includes('The Mac takes it within a minute')`);
       assert.deepEqual(acted.map((x) => [x.id, x.do, x.words, /^[0-9a-f]{24}$/.test(x.press)]), [[id, "not-right", "The roof leaks", true]]);
       assert.equal(await js(`document.querySelector('[data-k=${q(key)}]').value`), "");

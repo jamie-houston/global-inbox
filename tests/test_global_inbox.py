@@ -1,5 +1,6 @@
 """`global-inbox` against a throwaway HOME and a made-up repo. Nothing real is linked or run."""
 import fcntl, json, os
+import re
 import shutil
 import subprocess
 import sys
@@ -38,7 +39,7 @@ class Install(unittest.TestCase):
         os.makedirs(vault := f"{self.home}/{self.VAULT}")  # `check` calls a vault that isn't there broken
         self.allow = f"{vault}/{os.path.dirname(at_home.INBOX)}/hermes/skills.allow"
         os.makedirs(f"{self.repo}/tools")
-        for name in ("practice_lock.py", "shapes.py", "practice_hermes.py", "vault_labels.py", "one_run.py", "rehearse.py", "at_home.py"):
+        for name in ("practice_lock.py", "shapes.py", "practice_hermes.py", "vault_labels.py", "one_run.py", "github_run.py", "rehearse.py", "at_home.py"):
             shutil.copy(f"{ROOT}/tools/{name}", f"{self.repo}/tools/{name}")
         if os.path.exists(f"{ROOT}/tools/at_home.json"):  # a clone's made-up values, which the made repo's loader reads too
             shutil.copy(f"{ROOT}/tools/at_home.json", f"{self.repo}/tools/at_home.json")
@@ -740,6 +741,34 @@ class Install(unittest.TestCase):
         self.change("two\n")
         self.assertIn("uncommitted", self.run_tool("install", "mac", code=1))
         self.untouched()
+
+    def test_behind_a_fence_that_hides_the_owners_values_only_test_goes_on_with_made_up_ones(self):
+        """`gi` runs this repo's tests behind such a fence (a file that may not be read stands for it here: locks don't nest)."""
+        hidden, beside = f"{self.home}/hidden/at-home.json", f"{self.repo}/tools/at_home.json"
+        with open(f"{ROOT}/tools/at_home.py", encoding="utf-8") as f:
+            code, found = re.subn(r"(?m)^OUTSIDE = .*$", lambda _: f"OUTSIDE = {hidden!r}", f.read())
+        self.assertEqual(found, 1)
+        self.write(f"{self.repo}/tools/at_home.py", code)
+        self.write(hidden, "{}", 0)
+        if os.path.exists(beside):
+            os.remove(beside)
+        self.write(f"{self.repo}/tests/test_says.py", "import sys, unittest\nsys.path.insert(0, 'tools')\nimport at_home\n\n\n"
+                   "class Says(unittest.TestCase):\n    def test_whose(self):\n        self.assertEqual(at_home.ME, 'robin')\n\n\nunittest.main()\n")
+
+        def run(*args, code):
+            r = subprocess.run([sys.executable, f"{self.repo}/bin/global-inbox", *args], cwd=self.repo, capture_output=True, text=True,
+                               env={"HOME": self.home, "PATH": os.environ["PATH"], "TMPDIR": os.environ["TMPDIR"], practice_lock.MARK: "1"})
+            self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+            return r.stdout + r.stderr
+
+        for command in (("versions",), ("install", "mac"), ("test", "--tell")):  # anything else still stops, and writes nothing
+            self.assertIn("(PermissionError)", run(*command, code=1))
+        self.assertFalse(os.path.exists(beside))
+        os.chmod(hidden, 0o644)  # there to be read and wrong: that stops `test` too
+        self.assertIn("lacks me", run("test", code=1))
+        self.assertFalse(os.path.exists(beside))
+        os.chmod(hidden, 0)
+        self.assertIn("All tests passed.", run("test", code=0))
 
     def test_tests_get_a_throwaway_home_and_stand_ins(self):
         self.write(f"{self.repo}/tests/test_env.py",

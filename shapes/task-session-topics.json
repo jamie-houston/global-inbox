@@ -5,9 +5,8 @@
    "title": "Phone page",
    "about": "What it is",
    "project": "demo-label",
-   "state": "yours",
+   "state": "needs",
    "line": "Try it on the phone.",
-   "word": "",
    "at": "2026-12-21T15:28:03-06:00",
    "cards": [
     {
@@ -51,7 +50,9 @@
      "at": "2026-12-21T15:28:03-06:00",
      "waits": false
     }
-   ]
+   ],
+   "turn": "you",
+   "act": "answer it"
   },
   {
    "name": "broken-one",
@@ -60,7 +61,6 @@
    "project": "demo-label",
    "state": "stopped",
    "line": "Its session ended without a report, a moment ago.",
-   "word": "",
    "at": "2026-12-21T15:28:03-06:00",
    "cards": [],
    "left": [],
@@ -75,16 +75,17 @@
     }
    ],
    "came": [],
-   "said": []
+   "said": [],
+   "turn": "desk",
+   "act": "see why its session ended without a report"
   },
   {
    "name": "worker-repairs",
    "title": "Worker repairs",
    "about": "What it is",
    "project": "demo-label",
-   "state": "theirs",
+   "state": "works",
    "line": "What it is",
-   "word": "working",
    "at": "2026-12-21T15:28:03-06:00",
    "cards": [],
    "left": [],
@@ -99,16 +100,17 @@
     }
    ],
    "came": [],
-   "said": []
+   "said": [],
+   "turn": "runs",
+   "act": "What it is"
   },
   {
    "name": "video-review",
    "title": "Video review",
    "about": "What it is",
    "project": "demo-label",
-   "state": "result",
+   "state": "planned",
    "line": "The page is on.",
-   "word": "",
    "at": "2026-12-21T15:28:03-06:00",
    "cards": [],
    "left": [
@@ -131,16 +133,17 @@
      "by": ""
     }
    ],
-   "said": []
+   "said": [],
+   "turn": "waits",
+   "act": "The page is on."
   },
   {
    "name": "old-dashboard",
    "title": "Old dashboard",
    "about": "What it is",
    "project": "demo-label",
-   "state": "new",
+   "state": "planned",
    "line": "What it is",
-   "word": "",
    "at": null,
    "cards": [],
    "left": [],
@@ -148,7 +151,9 @@
    "tasks": [],
    "sessions": [],
    "came": [],
-   "said": []
+   "said": [],
+   "turn": "waits",
+   "act": "What it is"
   }
  ],
  "loose": [

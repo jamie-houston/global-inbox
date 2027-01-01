@@ -37,17 +37,22 @@ skills/project/bin/launch | mattpocock-skills@claude-plugins-official | a public
 skills/project/bin/launch | commit-commands@anthropic-plugin-directory | a public plugin of Claude Code
 share/fine.txt | https://github.com/jamie-houston/global-inbox.git | the line above, in this list
 share/install.py | ~/src | the same
-docs/pictures/overview-column.png | fd1e9bac89f1 | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-done.png | d2045735894c | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-messages.png | a634320de59b | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-plan.png | 0578f226cb56 | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-project.png | 6ba5d6fef187 | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-projects.png | 6672dfe81c99 | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-search.png | b549d28724ac | looked at: Overview with made-up projects (tests/pictures.mjs)
-docs/pictures/overview-topic.png | 6874715e58db | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-cards.png | b9828dd95053 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-column.png | 34aa3a2b5d6e | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-done.png | 9b21aa63a918 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-messages.png | 8d07f2a899b1 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-pick.png | 3080aa1a36c4 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-plan.png | 1af298d44137 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-project.png | 021e972199fd | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-projects.png | 853fd5a8455b | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-rail.png | 171a500abe26 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-sessions.png | 71ab05269d84 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-search.png | f74f67418b1d | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-topic.png | d80eb9867c0c | looked at: Overview with made-up projects (tests/pictures.mjs)
 tools/check-private.py | 1::2 | every second one of a list, in Python
 hermes/answer-question.py | Home Assistant | a home automation program
 hermes/answer-question.py | Telegram | a chat service
+hermes/answer-question.py | openrouter | a model service Hermes calls
 hermes/capture-fast.py | OpenRouter | a model service Hermes calls
 hermes/capture-fast.py | openrouter | a model service Hermes calls
 hermes/capture-fast.py | https://openrouter.ai/api/alpha/decisions | OpenRouter's public address
@@ -139,20 +144,19 @@ docs/room.md | https://platform.claude.com/docs/en/api/ip-addresses | Anthropic'
 docs/screens.md | https://github.com/sachin-philip/herdr-agent-ask | the public project two screens are adapted from
 docs/pictures/how-it-fits.svg | http://www.w3.org/2000/svg | the name of the picture format
 skills/project/bin/test_launch.py | ~/Documents/{launch.vault_name( | the folder of the rule, in a test
-docs/pictures/home-dashboard.png | 974ae01bdfae | looked at: made-up projects, tasks and mail
-docs/pictures/home-mail.png | 4f736d72df63 | looked at: made-up projects, tasks and mail
-docs/pictures/home-one-person.png | ee4a4d7e73c6 | looked at: made-up projects, tasks and mail
-docs/pictures/home-projects.png | b1dda69c74a8 | looked at: made-up projects, tasks and mail
-docs/pictures/home-tasks.png | 7e3aa97123af | looked at: made-up projects, tasks and mail
-docs/pictures/home-views.png | 6835da1d9c82 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-all.png | 8b4e266b61d4 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-messages.png | d64c27ed1935 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-plan.png | 242786c76b51 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-project.png | fbb5538d8095 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-projects.png | e96fed4f2956 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-question.png | d0cce0a40212 | looked at: made-up projects, tasks and mail
-docs/pictures/phone-tasks.png | da6cacc0361b | looked at: made-up projects, tasks and mail
-docs/pictures/phone-topic.png | 3058c05da5ee | looked at: made-up projects, tasks and mail
+docs/pictures/home-mail.png | 0950635b6f98 | looked at: made-up projects, tasks and mail
+docs/pictures/home-one-person.png | 8d5e62092191 | looked at: made-up projects, tasks and mail
+docs/pictures/home-projects.png | bf518a63f46e | looked at: made-up projects, tasks and mail
+docs/pictures/home-tasks.png | 3a1d102a429d | looked at: made-up projects, tasks and mail
+docs/pictures/home-views.png | 0135ed36512f | looked at: made-up projects, tasks and mail
+docs/pictures/phone-all.png | a094e7260302 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-messages.png | d18c0079fbb5 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-plan.png | 00226cffec65 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-project.png | 711a8faa830a | looked at: made-up projects, tasks and mail
+docs/pictures/phone-projects.png | 10236b68ee84 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-question.png | 07735f28ee40 | looked at: made-up projects, tasks and mail
+docs/pictures/phone-tasks.png | e2d401a5d28c | looked at: made-up projects, tasks and mail
+docs/pictures/phone-topic.png | 6e6e1aac3a04 | looked at: made-up projects, tasks and mail
 bin/ask-video | https://generativelanguage.googleapis.com/v1beta/models/{MODEL} | the service's public address, which the code calls or reads
 bin/ask-video | https://www.youtube.com/watch?v=… | the service's public address, which the code calls or reads
 bin/ask-video | https://youtu.be/… | the service's public address, which the code calls or reads
@@ -469,6 +473,9 @@ tools/check-private.py | git@github | how GitHub's own public address begins, to
 tools/check-private.py | https://github | the same
 tests/test_private_check.py | git@github.com | GitHub's own public address, before a made-up repo
 tests/test_private_check.py | https://github.com/{account}/made-up.git | an address of a made-up repo
+tests/test_github_run.py | https://github.com/made-up/repo.git | an address of a made-up repo
+tests/test_one_run.py | https://github.com/made-up/repo.git | the same
+share/fine.txt | https://github.com/made-up/repo.git | the two lines above, in this list
 tests/test_task_session.py | e@x.co | a made-up or public address
 tests/hermes/test_reaching.py | a@b.com | a made-up or public address
 # Addresses the locks must refuse or let through
@@ -649,3 +656,63 @@ tests/test_project_repo.py | ~/code/src/green-things | a made-up path
 tests/test_project_repo.py | ~/elsewhere | a made-up path
 sources/local | abcdefghjkmnpqrstuvwxyz23456789 | the letters and digits a task's id is drawn from
 tests/test_local.py | 4539578763621486 | a made-up card number that is known as an example, to see it refused
+tests/test_card_words.mjs | http://LOCALHOST:3000/a?b=1 | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://shop.localhost:3000/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://127.1/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://127.1/a | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | 2130706433 | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://0.0.0.0/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | 0.0.0.0 | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://127.0.0.2/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | 127.0.0.2 | an address of the computer itself, or made up to look like one: only the first may be pressed
+tests/test_card_words.mjs | http://notlocalhost.invalid/ | an address of the computer itself, or made up to look like one: only the first may be pressed
+adapters/local_page_mac.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+tests/test_local_page.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+share/install.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+tests/test_share_install.py | com.overview.local | the start of a launchd name (com.overview.local-page), not a network
+tests/test_own_tasks.py | /home/garden | made up: a project's folder in the area home, inside the test's own notes
+tests/test_own_tasks.py | /home/garden/garden.md | made up: a project's folder in the area home, inside the test's own notes
+core/page.js | https://github.com/${found[1]}/issues/${found[2]} | the shape of an address, filled in from an id; only in an older commit
+tests/test_calmer_phone.mjs | https://github.com/example/garden/issues/7 | an address of a made-up repo
+tests/test_calmer_phone.mjs | https://github.com/example/${ | the same
+tests/test_topic_items.mjs | https://name:word@example.com/x | a made-up address with a made-up name in it, which isn't opened
+tests/test_topic_items.mjs | https://name@example.com/x | the same
+tests/page_check.mjs | https://github.com/example/${x} | an address of a made-up repo
+tests/test_links_and_reviews.py | https://github.com/owner/open/issues/1 | the same
+docs/pictures/overview-work.png | b09e3456e1c7 | looked at: Overview with made-up projects (tests/pictures.mjs)
+tests/test_areas.py | ~/elsewhere | a made-up folder in a test
+tests/made_up_devin.py | ~/devin.log, | a made-up folder in a test
+docs/pictures/home-tasks.png | d508963d42c6 | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/overview-plan.png | 01fde37e3c85 | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/overview-project.png | 0e342983ce0c | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/overview-projects.png | 24ab59ba3115 | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/overview-topic.png | 53fa712f1d7d | looked at: made-up projects only (an earlier version, in the history)
+docs/pictures/phone-projects.png | 3215d2253b1a | looked at: made-up projects only (an earlier version, in the history)
+README.md | https://jamie-houston.github.io/global-inbox/ | this repository's own public address
+share/fine.txt | https://jamie-houston.github.io/global-inbox/ | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/docs/at-home.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/docs/at-home.md | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/docs/phone.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/docs/phone.md | the line above, in this list
+docs/index.html | https://herdr.dev | Herdr, the program it runs in
+docs/index.html | https://github.com/jamie-houston/global-inbox#what-it-touches-on-your-mac | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox#what-it-touches-on-your-mac | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/core/sources.py | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/core/sources.py | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox#set-it-up | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox#set-it-up | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox#your-first-session | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox#your-first-session | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox#readme | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox#readme | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/docs/overview.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/docs/overview.md | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/docs/code.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/docs/code.md | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/your-own-skills.md | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/your-own-skills.md | the line above, in this list
+docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/LICENSE | this repository's own public address
+share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/LICENSE | the line above, in this list
+docs/index.html | 1.12;letter-spacing:-.02em;margin:0;text-wrap:balance | a line height in the page's own style

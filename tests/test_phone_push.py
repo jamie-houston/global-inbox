@@ -51,6 +51,34 @@ class Push(projects.Base):
         self.link.sync()
         self.assertIsNone(self.listed()["touched"])
 
+    def test_a_plans_card_that_was_made_again_is_told_once(self):
+        path = f"{ts.VAULT}/areas/x/proj/stories/70-shed.md"
+        ids = []
+        for words in ("Paint the hall", "Paint the stairs", "Paint the roof"):
+            ts.write(path, f"# Shed\n\n{words}\n")
+            os.utime(path, (time.time() - 600,) * 2)
+            ts.plans_again() if ids else ts.ask_plan("proj", "Plan is ready", ["one"], "70-shed")
+            ids.append(ts.open_questions()[0]["card"]["id"])
+            self.carry()
+            shown, = self.listed()["cards"]
+            ids[-1] = (ids[-1], shown[0])
+        self.assertEqual((len({a for a, _ in ids}), len({b for _, b in ids})), (3, 1))
+
+    def test_what_was_said_on_a_plans_card_is_still_there_once_it_was_made_again(self):
+        path = f"{ts.VAULT}/areas/x/proj/stories/70-shed.md"
+        for words in ("Paint the hall", "Paint the stairs", "Paint the roof"):
+            ts.write(path, f"# Shed\n\n{words}\n")
+            os.utime(path, (time.time() - 600,) * 2)
+            if words == "Paint the hall":
+                ts.ask_plan("proj", "Plan is ready", ["one"], "70-shed")
+                card = ts.open_questions()[0]["card"]
+                ts.book().add(ts.said_line("discuss", "Why the hall?", key=card["key"], project="proj", private=False))
+            else:
+                ts.plans_again()
+            self.carry()
+            shown, = self.phone()["cards"]
+            self.assertEqual([m["text"] for m in shown["thread"]], ["Why the hall?"], words)
+
     def test_the_mac_s_own_jobs_travel_beside_the_record(self):
         rows = [{"id": "mac-check", "name": "Nightly check"}]
         self.link.jobs = lambda: rows

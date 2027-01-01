@@ -153,7 +153,7 @@ class Numbers(unittest.TestCase):
     def test_a_card_says_it_waits_when_the_person_spoke_last_within_a_day(self):
         now = time.time()
         said = lambda kind, ago: [{"kind": kind, "text": "x", "at": now - ago}]
-        card = {"id": "a", "at": now, "until": 0}
+        card = {"id": "a", "at": now - 2 * feed.DAY, "until": 0}
         waits = lambda thread: feed.card_row(card, "mac", thread, now)["waiting"]
         self.assertEqual([waits(said("discuss", 60)), waits(said("discuss", feed.DAY + 60)), waits(said("reply", 60)), waits([])], [True, False, False, False])
 

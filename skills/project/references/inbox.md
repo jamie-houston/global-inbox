@@ -66,16 +66,19 @@ opens that card.
 - **A plan awaiting review is a `plan` card**: the plan lane files it with
   `task-session ask <project> "Plan NN is ready" --plan --summary "…" [--summary …] --file <story note name>`
   (one to three summary lines; the project is its label, note name or folder). The card offers
-  Approve / Change / Discuss / Later. `Approved` means go; `Approved. Changes: …` means go, with those changes written into the note first; `Change: …` is what to change, and no yes. If the note changed after the card was made (its
+  Approve / Send feedback / Put off. `Approved` means go; `Approved. Changes: …` means go, with those changes written into the note first. Feedback comes as a message
+  to the session that filed it and is never a yes: change the note and file it again (after feedback it takes the open card's place), or `task-session reply`. `Change: …`, from the
+  command line or an older page, is what to change, and no yes. If the note changed after the card was made (its
   session log aside), a yes isn't saved and the card comes up again with the new text.
   **Its steps** come from the note's headings, `## Chunk N: words` and `## Release`; the command says how many it found. Filed again, a step
   whose words are the same keeps its tick, so don't reword one that is done.
   **For the phone to mark it part by part,** write the note with `## Parts` (a `### one plain line` and its text for each) and, if the owner has to pick,
-  `## Choices` (a `### question?` and two or more `-` answers, the recommended one first). Without `## Parts` it is shown whole.
+  `## Choices` (a `### question?` and two or more `-` answers, the recommended one first). A note without `## Parts` is refused when it is first filed.
 - **No full card, account or tax number, password or key** in a question, plan, report or answer: "Not saved: line 3 looks like …". Nothing was done; write the
   last four digits or where it is kept, and run it again. Don't send it another way.
 - **"put off until …"** beside a card means the owner put it off: don't raise it before that day.
-- **Discussing from a card:** when a message asks you to discuss a question,
+- **Feedback from a card:** when a message says the owner sent feedback on a question,
+  and it is one back to you,
   answer with `task-session reply <key> "…"`; the question stays open.
 - **The owner can answer in either place, the card or your chat.** An answer given in the chat leaves the card open, so before going
   on run `task-session answer <key> "<the owner's words>"` (`ask` printed the key; `route` shows it), then `took` as below. A plan:

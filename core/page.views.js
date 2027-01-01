@@ -1,11 +1,13 @@
-// The views of the phone's page: the buttons on All projects, Filter, Edit views, and what a pressed one shows. The list of them is the server's own
+// The views of the phone's page: the buttons on All projects, Filter, the views on the Settings page, and what a pressed one shows. The list of them is the server's own
 // (`gi view` there; POST /view changes it); what fits one, its order and its words are view.js's, loaded before this. Here: what the page has, turned
 // into view.js's things, and the drawing. A view only shows. Loaded before page.js, whose helpers it uses once that is there.
+const LOCAL = globalThis.giLocal ?? null, ON_MAC = LOCAL ? "in Overview" : "on the Mac"; // LOCAL: the page for this Mac's own browsers, where only a card's buttons send (page.local.js)
 const phoneViews = (() => {
   "use strict";
   const rules = globalThis.viewRules;
-  const KEPT = "gi-view", MORE = "view", NOTHING = "Nothing came out yet", ON_MAC = "Only the Mac can say.";
+  const KEPT = "gi-view", MORE = "view", NOTHING = "Nothing came out yet", UNSURE = "Only the Mac can say.";
   const MARK = { plan: "≡", question: "?", try: "▷", topic: "◆", project: "▣", message: "✉", result: "✓" }, KIND = { plan: "Plan", question: "Question", try: "To try" };
+  const deskReads = (t) => t.wait === "took" && t.turn === "desk"; // a change to a plan that the front desk is to read: no more in the number, as on the Mac, until it is the person's turn
   const STATE = { doing: "works", waiting: "blocked", backlog: "idea", todo: "planned" };
   let on = "", draft = null; // the pressed view's name, and what is picked and kept by nobody: both outlast a reload
   let what = "", said = null; // what is open: "filter", "name" or "edit"; and what the last change did, with the way back
@@ -47,12 +49,12 @@ const phoneViews = (() => {
     const topics = [], waits = [], lastOf = new Map(), newest = new Map();
     for (const p of d.projects ?? []) for (const t of p.topics) {
       const where = t.private ? HIDDEN : place(p.project), last = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply").at(-1);
-      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", ...rules.doneOf(t), owner: p });
+      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { time: t.time, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", ...rules.doneOf(t), owner: p });
       topics.push(it);
       for (const c of t.cards) lastOf.set(c, it.last);
       if (it.came && !(Date.parse(newest.get(p.project)?.came) >= Date.parse(it.came))) newest.set(p.project, it);
       // a plan, or a change to one, that waits without a card: its words are on the Mac
-      if (t.wait) waits.push(thing(`wait:${t.id}`, t.wait === "took" ? "question" : "plan", t, "topic", where, { status: "needs", step: t.wait === "took" ? "" : "plan", last: it.last, line: "Read this one on the Mac" }));
+      if (t.wait && !deskReads(t)) waits.push(thing(`wait:${t.id}`, t.wait === "took" ? "question" : "plan", t, "topic", where, { status: "needs", step: t.wait === "took" ? "" : "plan", last: it.last, line: `Read this one ${ON_MAC}` }));
     }
     const list = d.tasks?.list ?? [], byId = new Map(list.map((t) => [t.id, t])), asked = new Set();
     const cards = d.cards.filter((c) => !c.waiting && !(typeof isHeld === "function" && isHeld(c.id)) && !(c.rec && c.until * 1000 > now)).map((c) => {
@@ -89,7 +91,7 @@ const phoneViews = (() => {
 
   // --- what is shown ------------------------------------------------------------
 
-  const views = () => data.views ?? [];
+  const views = () => (data.views ?? []).filter((v) => v.what !== "work"); // the Mac's own browser page reads the Mac's list
   const pressed = () => views().find((v) => v.name === on) ?? null;
   const same = (a, b) => JSON.stringify(rules.tidy(a)) === JSON.stringify(rules.tidy(b));
   /** The picks that aren't kept, else the pressed view; null: everything. */
@@ -105,13 +107,13 @@ const phoneViews = (() => {
   /** With two sides a kept view shows before any level is open. Once something is pressed there, All projects is open: else a card would take its place. */
   const redraw = () => (proj === null ? level(ALL, null, null, true) : draw());
   function show(name, picks = null) {
-    [on, draft, showAll] = [name, picks && rules.tidy(picks), false];
+    [on, draft, showAll, moving] = [name, picks && rules.tidy(picks), false, null];
     most.clear();
     open.delete("outside");
     keep();
     redraw();
   }
-  const clear = () => { [on, draft, what, there] = ["", null, "", null]; keep(); };
+  const clear = () => { [on, draft, what, there, moving] = ["", null, "", null, null]; keep(); };
 
   let there = null; // {project, name}: the view pressed on a project's own page, kept by nobody; All projects' own stays as it was
   /** A project's page: the row of the views that can show one project, and what the pressed one shows of it, or null. `here`: {project, area, active}. */
@@ -129,7 +131,7 @@ const phoneViews = (() => {
 
   // the private line is no project to pick: what is in it would be told by what is not
   const named = (d = data) => (d.lines ?? []).filter((l) => l.project && l.project !== "Private").map((l) => ({ project: l.project, name: l.name }));
-  const picksOf = (v, d = data) => rules.picks(v, named(d), { steps: true });
+  const picksOf = (v, d = data) => rules.picks(v, named(d), { steps: true }).map((r) => (r.key === "what" ? { ...r, options: r.options.filter((o) => o.set.what !== "work") } : r)); // the Mac's own
 
   /** The Filter's rows as they are offered: {key, name, some, more}, by the same rules as on the Mac. A number is what picking it shows. None is said
    *  where the tasks it goes by weren't read, nor of everything with no view pressed: that list has none. */
@@ -180,6 +182,7 @@ const phoneViews = (() => {
     keep();
     draw();
     await load();
+    return !why;
   }
 
   function save() {
@@ -194,14 +197,13 @@ const phoneViews = (() => {
   }
 
   const typedKey = (name) => `view:n:${name}`;
-  /** Every name that was typed over, and Edit views closes. */
+  /** Every name that was typed over, at Done on the Settings page. True once all of them are saved. */
   function rename() {
     const to = (from, name) => () => { if (on === from) on = name; delete drafts[typedKey(from)]; };
     const steps = views().map((v) => [v.name, rules.nameOf(drafts[typedKey(v.name)] ?? "")]).filter(([from, name]) => name && name !== from)
       .map(([from, name]) => ({ body: { name: from, rename: name }, after: to(from, name), undo: { name, rename: from }, undone: to(name, from) }));
-    if (!steps.length) return edit(false);
-    steps.at(-1).after = ((f) => () => { f(); what = ""; })(steps.at(-1).after);
-    run(steps, steps.length === 1 ? "The view has its new name." : `${steps.length} views have their new names.`);
+    if (!steps.length) return true;
+    return run(steps, steps.length === 1 ? "The view has its new name." : `${steps.length} views have their new names.`);
   }
 
   const move = (v, at, by) => run([{ body: { name: v.name, place: at + by + 1 }, undo: { name: v.name, place: at + 1 } }], `“${v.name}” is moved.`);
@@ -214,11 +216,6 @@ const phoneViews = (() => {
   // --- drawing --------------------------------------------------------------------
 
   const div = (className, ...inside) => put(el("div", undefined, className), ...inside);
-  function edit(shown) {
-    what = shown ? "edit" : "";
-    for (const k of Object.keys(drafts)) if (k.startsWith("view:n:")) delete drafts[k];
-    redraw();
-  }
   const filter = () => { [what, showAll] = [what === "filter" ? "" : "filter", false]; redraw(); };
 
   function field(key, value, label, enter) {
@@ -238,17 +235,16 @@ const phoneViews = (() => {
     const out = [], names = views().map((x) => x.name);
     if (names.length) {
       out.push(fixed("views", [names, on], () => div("views", ...names.map((name) => {
-        const b = button(name, () => { what = what === "edit" ? what : ""; said = null; show(on === name && !draft ? "" : name); }, on === name ? "on" : "");
+        const b = button(name, () => { what = ""; said = null; show(on === name && !draft ? "" : name); }, on === name ? "on" : "");
         b.setAttribute("aria-pressed", on === name);
         return b;
       }))));
     }
     if (data.views_failed) out.push(fixed("views-failed", data.views_failed, () => el("p", `Can't read your views, so everything shows. ${data.views_failed}`, "st no note")));
-    out.push(fixed("says", [words, what], () => div("says", el("span", words), link(what === "filter" ? "Close filter" : "Filter", filter), link("Edit views", () => (what === "edit" ? rename() : edit(true))))));
+    out.push(fixed("says", [words, what], () => div("says", el("span", words), link(what === "filter" ? "Close filter" : "Filter", filter))));
     if (what === "filter") out.push(drops(v));
-    if (what === "edit") out.push(editor());
     if (draft) out.push(saver(v));
-    if (said) out.push(fixed("view-said", said.words, () => div("save", el("b", said.words), button("Undo", () => run(said.back, "", said)), button("OK", () => { said = null; draw(); }))));
+    if (said) out.push(fixed("view-said", said.words, undone));
     return out;
   }
 
@@ -277,12 +273,14 @@ const phoneViews = (() => {
     });
   }
 
-  const editor = () => fixed("editor", views().map((v) => v), () => div("editor", el("b", "Views on this phone"), ...views().map((v, at, all) => {
+  /** On the Settings page: names, places and Delete, and under them what the last change did, with its Undo. */
+  const settings = () => [fixed("editor", views().map((v) => v), () => div("editor", el("b", "Views on this phone"), views().length ? null : el("p", "None yet. Filter, on All projects, makes one.", "st"), ...views().map((v, at, all) => {
     const small = (words, press, label, off) => { const b = button(words, press); b.setAttribute("aria-label", `${label}: ${v.name}`); b.disabled = !!off; return b; };
     return div("ed", field(typedKey(v.name), v.name, "Name", rename), small("↑", () => move(v, at, -1), "Move up", !at), small("↓", () => move(v, at, 1), "Move down", at === all.length - 1), small("✕", () => remove(v, at), "Delete"));
-  }), button("Done", rename, "main")));
+  }), button("Done", async () => { if ((await rename()) && leaf?.type === "settings") up(); }, "main"))), ...(said ? [fixed("view-said", said.words, undone)] : [])];
+  const undone = () => div("save", el("b", said.words), button("Undo", () => run(said.back, "", said)), button("OK", () => { said = null; draw(); }));
 
-  const titleOf = (x) => (x.type === "card" ? cardName(x.raw) : x.type === "project" ? x.raw.name : x.private && x.type !== "topic" ? `A private ${x.type === "fin" ? "report" : "message"}. Read it on the Mac.`
+  const titleOf = (x) => (x.type === "card" ? cardName(x.raw) : x.type === "project" ? x.raw.name : x.private && x.type !== "topic" ? `A private ${x.type === "fin" ? "report" : "message"}. Read it ${ON_MAC}.`
     : x.type === "msgs" ? headline(x.raw.text) : x.raw.title);
   // a topic or card opens one level under All projects, so Back comes here; a project is a level of the list itself
   const go = (x) => (whereAsked(x.raw) ? null : x.type === "project" ? level(x.raw.project) : x.type === "topic" ? level(ALL, x.raw.id) : x.type === "card" ? openCard(ALL, null, x.raw.id) : level(ALL, null, { id: x.raw.id, type: x.type }));
@@ -300,25 +298,61 @@ const phoneViews = (() => {
   /** "OK to all", beside the name of a group: it signs those of it that are on the screen. A project needs an id for it, which an older server doesn't send. */
   function allOf(some, got) {
     const ok = rules.allOk(some, got.all);
-    if (!ok) return null;
+    if (!ok || LOCAL) return null;
     const of = ok.of.map(({ project, until, ids }) => [some.find((x) => x.project === project).owner, [until, ...ids].join(" ")]), key = `all:${ok.of.map((p) => p.project).join()}`;
     return of.every(([p]) => p.id) ? put(el("span", undefined, "all"), signButton(key, ok.label, of.map(([p, until]) => [p.id, until]), false, of.flatMap(([p]) => p.pressed ?? [])), signs.get(key)?.why ? el("span", signs.get(key).why, "st no") : null) : null;
   }
 
-  function line(x, v) {
+  function line(x, v, nr) {
     if (x.what === "task") return taskItem(x.raw, v.group === "project");
     if (x.out) return over(x, v);
     const topic = x.what === "topic", whole = x.what === "project", title = titleOf(x);
     const where = v.group === "project" || whole ? "" : x.projectName || (x.area && x.area[0].toUpperCase() + x.area.slice(1));
-    const sub = v.show === "last" ? x.last || NOTHING : topic ? (x.status === "done" ? "" : lineOf(x.raw)) : x.type === "msgs" && !x.private ? who(x.raw) : x.line;
+    const time = v.group === "queue" && x.time ? rules.timeWords(x.time, x.status, Date.now()) : null, grouped = v.group === "status" || v.group === "queue";
+    const sub = v.show === "last" ? x.last || NOTHING : topic ? (x.status === "done" ? "" : time?.sub || lineOf(x.raw)) : x.type === "msgs" && !x.private ? who(x.raw) : x.line;
     const card = x.type === "card" && !x.private; // its size and since when it waits stand under its line, as in the other lists
-    const side = card ? "" : [topic || whole ? v.group !== "status" && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], x.at && when(x.at)].filter(Boolean).join(" · ");
+    const side = card ? "" : [topic || whole ? !grouped && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], time?.side || x.at && when(x.at)].filter(Boolean).join(" · ");
     const note = card ? [x.raw.size ? "" : KIND[x.what], cardNote(x.raw)].filter((w, i, all) => w && all.indexOf(w) === i).join(" · ") : rules.lineWords("", { replied: x.raw.replied, result: x.type === "fin" && x.raw.thread?.length });
-    return fixed(`view:${x.id}`, [x.raw.id, title, where, sub, side, note, x.what], () => {
-      const b = button(undefined, () => go(x), "row"), t = put(el("span", undefined, "t"), el("span", title, card ? "short" : ""), note ? el("span", note, "sub") : null, sub ? el("span", sub, "sub") : null, where ? el("span", where, "sub") : null);
+    return fixed(`view:${x.id}`, [x.raw.id, title, where, sub, side, note, x.what, nr, time?.long], () => {
+      const b = button(undefined, () => go(x), "row"), t = put(el("span", undefined, "t"), el("span", title, card ? "short" : ""), note ? el("span", note, "sub") : null, sub ? el("span", sub, time?.long && v.show !== "last" ? "sub long" : "sub") : null, where ? el("span", where, "sub") : null);
       b.dataset.id = x.id;
-      return put(b, el("span", x.private ? "●" : MARK[x.what], topic ? `mark ${x.status}` : "st"), t, el("span", side, "s"));
+      return put(b, nr ? el("span", nr, "st") : el("span", x.private ? "●" : MARK[x.what], topic ? `mark ${x.status}` : "st"), t, el("span", side, "s"));
     });
+  }
+
+  // --- Move, in the queue: one order for all projects, what it changes before Save, and Save as one press -----------
+
+  let moving = null; // {was, ops, shown, saved: {order, had} once it was sent}: kept by nobody, so it ends with the page
+  const refusals = () => (data.projects ?? []).flatMap((p) => p.topics.flatMap((t) => (t.pressed ?? []).filter((x) => x.do === "order" && x.state === "unused").map((x) => x.id)));
+  const topicsOf = () => (data.projects ?? []).flatMap((p) => p.topics.map((t) => ({ id: t.id, title: t.title, state: t.state, place: t.place, walk: t.time?.walk, waiting: t.waiting, hidden: !!t.private, project: data.lines?.find((l) => l.project === p.project)?.name ?? p.project })));
+  function moveList() {
+    const topics = topicsOf(), of = new Map(topics.filter((t) => !t.hidden).map((t) => [t.id, t]));
+    moving.was ??= topics.filter((t) => t.state === "planned" && !t.hidden).sort((a, b) => a.place - b.place).map((t) => t.id);
+    const got = rules.moving(topics, moving, Date.now());
+    if (moving.saved?.order === got.was.join()) moving = null; // the Mac has saved it
+    if (!moving) return null;
+    if (moving.saved && refusals().some((id) => !moving.saved.had.includes(id))) moving.saved = null; // why stands on top of the page
+    const press = (id, how) => () => { moving.ops.push([id, how]); moving.saved = null; draw(); };
+    const save = async () => {
+      const mine = moving, presses = mine.ops.length, had = refusals();
+      if (!(await act(got.order[0], "order", `${got.order.join(" ")} / ${got.order.map((id) => got.was.indexOf(id)).join(" ")}`)) || moving !== mine || mine.ops.length !== presses) return;
+      mine.saved = { order: got.order.join(), had };
+      draw();
+    };
+    const words = [got.note, ...got.says, moving.saved && !got.note ? "Sent. The Mac takes it within a minute." : ""].filter(Boolean);
+    const out = [fixed("move:bar", [words, got.changed, !!moving.saved], () => div("save", ...words.map((w) => el("p", w, "words")),
+      got.note ? button("Show it with my moves", () => { moving.was = got.was; moving.saved = null; draw(); }, "main") : got.changed && !moving.saved ? button("Save this order", save, "main") : null,
+      button(moving.saved ? "Close" : "Cancel", () => { moving = null; draw(); })))];
+    const shown = moving.shown ?? TASKS_SHOWN;
+    for (const r of got.rows.slice(0, shown)) {
+      const under = [of.get(r.id).project, r.day && (r.day === r.was ? r.day : `${r.day}, was ${r.was}`)].filter(Boolean).join(" · ");
+      out.push(fixed(`move:${r.id}`, [r.nr, r.title, under, r.moved], () => {
+        const small = (words, how, label) => { const b = button(words, press(r.id, how)); b.setAttribute("aria-label", `${label}: ${r.title}`); return b; };
+        return div("ed", el("span", r.nr, "st"), put(el("span", undefined, "t"), el("span", r.title), el("span", under, "sub")), small("Top", "top", "To the top"), small("▲", "up", "Move up"), small("▼", "down", "Move down"));
+      }));
+    }
+    if (got.rows.length > shown) out.push(fixed("move:more", got.rows.length - shown, () => put(el("div", undefined, "more"), link(`${got.rows.length - shown} more`, () => { moving.shown = shown + TASKS_SHOWN; draw(); }))));
+    return out;
   }
 
   /** Which lists this view needs that weren't read. */
@@ -327,21 +361,35 @@ const phoneViews = (() => {
 
   function view(v, got, page = false) { // `page`: a project's own, where nothing is shaped and nothing of All projects belongs
     const out = [], lost = draft && !page ? outside(got) : [];
+    if (v.group === "queue" && !page && !LOCAL) {
+      const list = moving && moveList();
+      if (list) return list;
+      out.push(fixed("move", "move", () => div("btns", button("Move", () => { moving = { was: null, ops: [] }; draw(); }))));
+    }
     if (lost.length) out.push(...folded("outside", "Waits for you or is due, and isn't in this", lost, (x) => line(x, rules.PLAIN)));
     if (missing(v)) out.push(empty(`${noTasks()} So this list may be short.`));
     const missed = () => got.missed.map((x) => line(x, { ...v, group: "none" })), late = "Due, whatever fits";
     if (got.missed.length > rules.DUE_SHOWN) out.push(...foldLine("missed", late, got.missed.length, "", missed));
     else if (got.missed.length) out.push(sect("due", late, 0), ...missed());
     let room = most.get(MORE) ?? TASKS_SHOWN;
+    const why = v.group === "queue" && got.found.map((x) => x.time?.why).find(Boolean);
+    let tucked = 0; // in folded groups: they take no room from the others
+    if (why) out.push(empty(why));
     for (const g of rules.arrange(v, got.found, got.today)) {
+      if (g.folded) {
+        const key = `queue:${g.name}`;
+        tucked += g.things.length;
+        out.push(...foldLine(key, g.name, g.things.length, "", () => capped(key, g.things, (x) => line(x, v))));
+        continue;
+      }
       const some = g.things.slice(0, room);
-      if (!some.length) break;
+      if (!some.length) { if (v.group === "queue") continue; break; }
       if (g.name) out.push(sect(`view:${g.name}`, g.name, g.things.length, allOf(some, got)));
-      out.push(...some.map((x) => line(x, v)));
+      out.push(...some.map((x, i) => line(x, v, g.numbered ? i + 1 : 0)));
       room -= some.length;
     }
     const shown = most.get(MORE) ?? TASKS_SHOWN;
-    if (got.found.length > shown) out.push(fixed("more:view", got.found.length - shown, () => put(el("div", undefined, "more"), link(`${got.found.length - shown} more`, () => { most.set(MORE, shown + TASKS_SHOWN); draw(); }))));
+    if (got.found.length - tucked > shown) out.push(fixed("more:view", got.found.length - tucked - shown, () => put(el("div", undefined, "more"), link(`${got.found.length - tucked - shown} more`, () => { most.set(MORE, shown + TASKS_SHOWN); draw(); }))));
     if (!got.found.length) {
       if (page) out.push(empty("Nothing here now."));
       else out.push(empty("Nothing here now. The line above says what this view looks for."),
@@ -356,7 +404,7 @@ const phoneViews = (() => {
       const one = got.unplaced === 1, none = [v.place && "place", v.minutes && "time"].filter(Boolean).join(" or ");
       out.push(empty(`${got.unplaced} task${one ? " has" : "s have"} no ${none}, so ${one ? "it isn't" : "they aren't"} listed.`));
     }
-    if (got.untold) out.push(empty(`${got.untold} private one${got.untold === 1 ? "" : "s"} may belong here too. ${ON_MAC}`));
+    if (got.untold) out.push(empty(`${got.untold} private one${got.untold === 1 ? "" : "s"} may belong here too. ${UNSURE}`));
     return out;
   }
 
@@ -364,12 +412,14 @@ const phoneViews = (() => {
   function everything() {
     const things = thingsOf(data), waits = things.filter((x) => x.id.startsWith("wait:")), row = (t) => taskItem(t, false);
     const once = new Set(things.filter((x) => x.what === "task").map((x) => x.raw.id)), rest = tasks().filter((t) => !t.needs && !putOff(t) && once.has(t.id)); // a question stands for its task
-    const mine = rest.filter((t) => t.state !== "backlog"), back = rest.filter((t) => t.state === "backlog"), { asks, due } = needsMe(waits.length > 0);
+    const stopped = projects().flatMap((p) => p.topics.filter((t) => (viewRules.noCard(t) || deskReads(t)) && !(t.private && t.state === "needs"))); // whether a card says a private one isn't known here
+    const stalled = [["needs", "Needs you"], ["stopped", "With the desk"]].flatMap(([list, name]) => { const of = stopped.filter((t) => (viewRules.listed(t) === "needs") === (list === "needs")); return of.length ? [sect(list, `${name} · ${of.length}`, 0), ...of.map((t) => topicLine(t))] : []; });
+    const mine = rest.filter((t) => t.state !== "backlog"), back = rest.filter((t) => t.state === "backlog"), { asks, due } = needsMe(waits.length + stopped.length > 0);
     // by where they stand, as on the Mac: fifty at first, over all of them
     const states = Object.keys(rules.TASK_STATES), inOrder = [...mine].sort((a, b) => states.indexOf(a.state) - states.indexOf(b.state)), by = (s) => inOrder.filter((t) => t.state === s);
     const todo = () => capped("rest", inOrder, (t) => [...(by(t.state)[0] === t ? [sect(`rest:${t.state}`, `${rules.TASK_STATES[t.state]} · ${by(t.state).length}`, 0)] : []), row(t)]).flat();
-    return [...asks, ...(waits.length ? [sect("waits", "Waits for you on the Mac", waits.length), ...waits.map((x) => line(x, { ...rules.PLAIN, group: "none" }))] : []),
-      ...due, ...(noTasks() ? [empty(noTasks())] : []), ...taskFold("rest", "All other tasks", inOrder, back, row, todo)];
+    return [...asks, ...(waits.length ? [sect("waits", `Waits for you ${ON_MAC}`, waits.length), ...waits.map((x) => line(x, { ...rules.PLAIN, group: "none" }))] : []),
+      ...due, ...stalled, ...(noTasks() ? [empty(noTasks())] : []), ...taskFold("rest", "All other tasks", inOrder, back, row, todo)];
   }
 
   /** All of All projects under its name: what wasn't used is on top whatever is pressed, and what is folded is under it. */
@@ -378,5 +428,5 @@ const phoneViews = (() => {
     return [...head(got?.found.length), ...unusedAnswers(), ...(v ? view(v, got) : everything()), ...foldedAway(v)];
   }
 
-  return { all, choices, clear, fresh, onProject, shape, thingsOf, worked, outside };
+  return { all, choices, clear, fresh, onProject, settings, shape, thingsOf, worked, outside };
 })();

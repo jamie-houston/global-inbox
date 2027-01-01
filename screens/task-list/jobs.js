@@ -45,7 +45,7 @@ export class Jobs {
     [this.busy, this.sure, this.said[id]] = [id, null, ["Asking…", false]];
     cx.spawn(async (cx) => {
       try {
-        const r = await this.view.gi(["jobs", "--json", "--server", this.url, "--press", id, what], 45000);
+        const r = await this.view.gi(["jobs", "--json", ...(this.url ? ["--server", this.url] : []), "--press", id, what], 45000);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         const got = JSON.parse(r.stdout);
         this.said[id] = [got.said, !got.ok];
@@ -75,7 +75,22 @@ export class Jobs {
     return out;
   }
 
+  /** The jobs that are pressed open, by id. */
+  opened() { return [...this.unfolded].filter((k) => k.startsWith("job:")).map((k) => k.slice(4)); }
+
+  /** What the screen says of the job that is asked on: its name, how it stands and its facts. Nothing for another thing. */
+  about(name) {
+    const rules = globalThis.viewRules, j = name.startsWith(lib.onThing("job", "")) && this.list()?.parts.flatMap((p) => p.rows).find((j) => lib.onThing("job", j.id) === name);
+    return j ? [`${j.name}: ${rules.jobState(j)}`, ...rules.jobFacts(j, Date.now() / 1000).map(([k, said]) => `${k}: ${said}`)].join(" · ") : undefined;
+  }
+
   list() { return this.got && globalThis.viewRules.jobs(this.got, Date.now() / 1000); }
+
+  asks(j) {
+    const box = v_flex().w_full().pb(8).pl(lib.COLS.mark + 8);
+    this.view.topics.thingFoot(box, lib.onThing("job", j.id));
+    return box;
+  }
 
   /** The foot of the left side. */
   line(box, picked) {
@@ -106,6 +121,7 @@ export class Jobs {
     if (id) delete this.said[id];
     if (this.sure === id) this.sure = null;
     if (!this.unfolded.delete(key)) this.unfolded.add(key);
+    if (this.view.data) this.view.makeBoxes(); // its Ask: never made while drawing
     cx.notify();
   }
 
@@ -126,6 +142,6 @@ export class Jobs {
         .child(div().w(NAMES).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).text_color(t.foreground).child(said)));
     }
     if (j.link.startsWith("https://")) facts.child(h_flex().child(this.view.button(`open-${j.id}`, "Open the result", (cx) => this.view.mail.openUrl(lib.openable(j.link), cx))));
-    return v_flex().w_full().bg(t.surface).child(head).child(facts).child(this.actions(j));
+    return v_flex().w_full().bg(t.surface).child(head).child(facts).child(this.actions(j)).child(this.asks(j));
   }
 }

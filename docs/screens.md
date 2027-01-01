@@ -14,7 +14,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 | `task-list` | "Overview" (first called "Needs me"): the projects with what needs the owner and every task, messages, and mail to decide under "Mail" | `gi`, `task-session`; the dashboard server for mail |
 | `email-review` | the email Review; also the header with the tabs above the Tasks column | the dashboard server |
 | `questions` | questions waiting, recorded ones and live ones | `task-session`, `hc` |
-| `task-asks` | the Asks pane, with the recorded questions added | `hc`, `task-session` |
+| `task-asks` | the old Asks pane. No longer in the layout, as Overview has a session's questions; installed until it is taken out | `hc`, `task-session` |
 | `view-details` | "Details": one question, plan, topic or task, large, in the main pane | what Overview runs for it, less `presses` and `room` |
 
 - **Where a question, plan, topic or task opens** is the layout's option `details` (Settings, Look; "Overview settings" in the palette): `column`, or `main`
@@ -51,7 +51,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   need the Mac. `of(kind, thing)` gives them, `task-session` and `gi` put them on each topic, card, message, result and project as `buttons`, and both screens draw that list and
   add none. It isn't told in which view or pane a card is open, so a card has the same ones everywhere. `tests/test_buttons.mjs` (the Mac) and `tests/page_check.mjs` (the phone) hold
   the screens to the table, `tests/test_topic_presses.py` presses every button of a topic in every state. Of a task the phone gets which of a few lists it has (`tasks.buttons`), as hundreds share them. A word the other side is too old to take isn't offered (`road.VERSION`).
-- **A topic that is done** shows what came out, whole, and how to see it, with **OK** and **Not right**, or "Take the OK back" once it is signed off; without a sentence it says "Not said yet whether it is live".
+- **A topic that is done** shows what came out, whole, and how to see it, with **OK** and **Send feedback**, or "Take the OK back" once it is signed off; without a sentence it says "Not said yet whether it is live".
   It is the same in every view and on its page, as it goes by the topic (`doneOf` in `core/view.js`). OK waits 4 seconds for Undo. "OK to all N" stands beside a group with more than one to sign, and signs those on the
   screen by their ids (`allOk`; "OK to these N" if the list goes on): it leaves one without a sentence, a private one, and one that finished or got its sentence after what is shown. Signed ones have the status `signed`; under a view of what is done they are
   folded as "Signed off". These lines are tall, so the Mac draws 30 and a press shows the next 30 in their place (`DONE_SHOWN`). `done-*` in `tests/screens_check.mjs` draws 200.
@@ -65,14 +65,29 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - A task's card has the buttons of that table too, wherever it is opened; `task-session` adds what only this Mac knows (`task_buttons`: is a session on it, can it be paused).
   "Wait until", "Date" and "Place" under "More" ask first, and so does "Put off". "Bring it back" is there on a task that waits, is in the backlog or is put off. Under "More" is also the
   task's note or folder. Where a task with a session was left stands on the card while nobody is on it.
-- A session stopped at a question in its own window, a worker's too, is a line under Needs you, "Session “NAME” waits for you", with Go to
-  session. It comes from Herdr's live list (`terminals()`, `status: blocked`), looked at every 5 s; nothing is recorded, so it is gone once
-  answered, and the phone doesn't have it.
+- A session stopped at a question in its own window, a worker's too, is a card under Needs you with its real answers. Which are stopped comes from Herdr's
+  live list (`terminals()`, `status: blocked`), looked at every 5 s; what stands in the window is read by `task-session prompt ADDRESS` (`core/prompts.py`), and
+  the same command presses: `--is FINGERPRINT` with `--pick N` or `--text WORDS`. It first waits until nobody types there (hc would hold the key back
+  and press it seconds later), then reads the window again and presses nothing if anything changed. Only Overview may run it: its parent has to be Herdr
+  itself. Words after No are sent only once the session rests, else it says that they weren't sent. A choice has its answers and a line to type. A permission has the whole command, "Yes, this once" and "No", is
+  orange, and shows its answers only after a press on "Show the answers" if it wasn't opened by hand. "Don't ask again", several questions in one dialog, a cut-off command,
+  more than nine answers and agents other than Claude Code have only Go to session. The words stay in memory: not in the record, a log or anything sent; the phone doesn't have them.
+  Overview's tab has the number of what needs you in its name.
+- A question a session only wrote in its chat is a card too (`core/chats.py`, the same command). Two minutes after a turn ended, the last message is read from
+  Claude's own transcript, once a turn, and only its last 256 KB; no hook. By rule: a "?" in its last two lines, without the "Session: done" line under them, and not one
+  it only shows (a quote, code, another session's words). An error (`status: error`) is a card at once, with "Continue". None for a worker, for a session with an open card,
+  or while its window is in the tab in front; a new turn takes it away. A session that repeats the question makes no second card, also after a word of yours: you have seen it
+  by then. Only a short one ("Shall I go on?") is new after your word. "No answer needed" keeps only a mark of the message, a hash (`needs-me.chats`).
+  Words go only if it is still that session, turn and message, looked at once more right before, and only into an empty input line: a half-typed line would go along with them,
+  and a menu would take their Enter. `input_free` sees that with `hc attach --observe`, which types and resizes nothing; what is grey there is Claude's own suggestion.
+  hc's own check (`--if`) knows only `idle` and `working`: for one that is `done`, a turn that another session begins in the instant between the last look and the sending
+  can't be ruled out. A person who types there holds the words back, and after two seconds they are dropped.
 - "Projects" (`topics.js`) has at the left (a third, 280 to 480 px) "All projects", then every project by where it stands, then what has
   no project, by area (`leftSide` in `lib.js`, from the `lines` of [the one reading](sessions.md#steps-and-where-a-topic-stands)). More than six in a
   state shows five and "N more". One whose topics all wait has at its right the day the first is back, or "no date". A project with nothing has a line under "Nothing open", and its page says so. At the right is what is picked: All projects, a project, or a topic. The column's width is on a box
   round the scrolled list, and each line takes all of it (on the list itself, the lines filled only part).
-  All projects has a button for each [view](agents.md#views) (`list-views.js`), and under them "Filter" and "Edit views" (below). The word is `topics` in the
+  All projects has a button for each [view](agents.md#views) (`list-views.js`), and under them "Filter" (below). While a view's button at the left is pressed the row of
+  views is gone, on a project's page too (`alone`); the line with Filter and what it hides stays. The word is `topics` in the
   code; `mode` in the kept state is "need" (everything, or the pressed view, kept as `view`) or "tasks" (the table). A tab
   kept on `needs` or `tasks` opens that. A card opens in its place in the list, and
   a plan's "Approve all" or "Send answers" also stands apart, at the bottom of the right side. The number on the word counts every card that needs
@@ -82,11 +97,23 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   pressed, answers nobody took stay on top and the rest is folded below. One narrowed by place or minutes has "Due, whatever fits" first, one line if it is more than three. An empty one says what it looks for, and if topics fit its other picks (they are only in a view of topics, so nothing stands twice) "1 topic is in progress. Show topics", in Any view too (`instead` in `lines.js`).
   A view of tasks is the table with its filters set. The line under the buttons says in words what is shown, with its number. `core/view.js` says what fits and `lines.js` makes the things; both are worked out before the
   draw (`prepare`: after a reading, a press and "N more", narrow too), as Herdr stops a draw that takes about 50 ms. `views-*` in `tests/screens_check.mjs` draws them with 200 and 400 tasks.
+- A view of `what=work` is topics and sessions in one list, grouped one way (`WORK` in `core/view.js`): the open topics, each with its sessions, and the sessions of `sessionList` on no topic. A session that waits puts its topic under Needs you. Herdr's live list is read while such a view is shown, also with "All live sessions" off, and the 5 s look works it out again. Mac only: the phone's list of sessions runs minutes behind, so `gi` refuses the view for the phone and the Mac's page in a browser leaves it out.
 - "Filter" opens a drop-down for each pick that means something (`picks` in `core/view.js`; a pick that no longer does is dropped). What is picked shows at once
   and is kept by nobody (`draft` in `list-views.js`; it comes back with the page, and another view or a word on top drops it) until "Save as a view", or "Change NAME" on
   a pressed one; "Put back" or "Clear" drops it. While it isn't kept, what waits for the owner or is due and isn't in it is one line on top, "Waits for you or is due, and isn't in
-  this (N)": with what is in it, that is the number on Projects. "Edit views" renames (Enter or Done), moves and deletes. Every change is a `gi view` command
+  this (N)": with what is in it, that is the number on Projects. The Settings screen renames (Enter or Done), moves and deletes them. Every change is a `gi view` command
   (`list-shaping.js` draws and runs them, `list-shape.js` words them) and leaves an "Undo". `shape-*` in `tests/screens_check.mjs` draws it all.
+- Settings (`settings.js`): the gear, at the foot of the buttons at the left or, with those off, beside Refresh. One page that scrolls, in this order: Buttons at the left, Views on this Mac, Look (the switches, and the four ready ways the front desk talks), This computer (read only: its version, server or not, its sources' names) and What's new (`docs/whats-new.md`, eight at a time). "Edit" under the buttons at the left opens it, and so does nothing else; Done, the gear again or any button or word, or a search, closes it, and names typed over are saved. What it only reads is `task-session this-computer` (`core/computer.py`), at its opening and at Refresh.
+- Bigger cards: "Show as: Lines or Cards" on the Settings screen, kept as `cards` in `needs-me.view`, only when on. What needs the owner, tasks and topics are then cards with
+  the buttons in sight of the opened thing (`cardThing`, `cardButtons` in `lib.js`, from `core/buttons.py`); a press runs what the opened thing runs, and isn't taken
+  in the half second after anything on the page moved (`placed`). A plan, a small change and words that aren't whole on the card (`wholeWords`: 64 letters in the column, 100
+  wide, with what they are about, no line break) get "Read it" and Put off only. Private (a private topic's tasks too, and everything while the topics aren't read), done and
+  folded things, messages and search results stay lines, and the table of tasks has no column names over its cards (the view's order sorts them); sessions, issues and pull requests only get a border. At most 20 cards on a page (`CARDS_MOST`), the rest
+  are lines, as Herdr stops a draw that takes about 50 ms; a page of more than 150 lines has
+  none, and one that was stopped is drawn again at once, as lines. `cards-*` in `tests/screens_check.mjs` draws the heaviest pages so.
+- All live sessions: a switch on the Settings screen, kept as `sessions` in `needs-me.view`, only when on. Off, nothing of it is read. On, the word "Sessions" (`sessionList` in `lib.js`, `drawSessions` in `topics.js`) joins the glance's `running` (every open session of the record, named as on its project's page) with `terminals()` by window; Herdr's state wins, and the 5 s look moves the list. They stand under whose turn it is (`turn` and `kept`, from `why_kept` in `core/topics.py`), with "Yours, on no topic" apart and "Finished, kept until live" folded. One the record hasn't read yet is "a session with no name yet", as it may be a private one. An agent's own `projects-at-a-glance --json` has no `running`. A press in the half second after the list moved does nothing.
+- Pick a project once: a switch on the Settings screen, kept as `pickOne` in `needs-me.view`, only when on (`pick.js`). The pick is the open project page (`topics.proj`), nothing beside it; a page of an area or of no project is no pick, and Details narrows nothing. Sessions keeps the rows of that project (a private one only if it stands on the project's page), Messages goes through `whose` (a project chosen in its Filter is the pick; a question from the box on no project still shows), Projects shows the page. Mail and Search stay whole and say so. The second line under the words keeps its room whatever it says, so no list moves when its number changes, and there a project that is gone or renamed is named, after a whole reading only. The red line's press shows everything: an area in Messages' Filter and a view under Projects go too. A pick under another word doesn't count as having looked at the project's page. After two draws in a row that Herdr broke off, the open list of projects closes. With the switch on, "Whose" is always a row, never the popup, which is another copy and can't set the pick.
+- Buttons at the left: a switch on the Settings screen, kept as `rail` in `needs-me.view`, only when on (`rail.js`). A strip of 58 px in Overview's own panel stands in place of the words. Which buttons, in what order, is `buttons.json` beside `views.json` (`core/strip.py`): each entry a fixed list's key or a view's name, never a copy of a view; no file, the starting row, and the starting row is kept as no file. `gi buttons` is the one way to change it, on screen and in a terminal, and the screen reads it with the other lists, so a change made elsewhere shows within 10 s. Undo takes back its own change only. A rename or delete of a view changes it in the same go; a file that doesn't read is said and not written over (`--reset` keeps it as `buttons.json.before`). A list's button does what its word does (`choose()`), a view's button what its button over the list does, without the second press for everything; under a pick it is narrowed as on that project's page, and says so where it means nothing there. Tasks is the table of tasks, or under a pick that project's page with its tasks only (not kept over a restart, nor is a view's page: Overview then); another pick, or none, stays where it was. A list's number is what waits or is due in it, a view's what is red among the things it shows, worked out once for a reading; Messages and Mail have the word's own. A list that was taken off and is opened by a link stands at the foot until you leave. With "details" on main, what was last open under each button is kept there as an id (`under`) and opened in Details again, if it is still there; one that is gone, answered or private isn't kept. A press just after the row moved does nothing. The names take two lines of about nine letters; only the buttons scroll, and "Edit" and the gear stay. Not in Details, not on the phone.
 - A project's own page has the same buttons, for the views that can show one project (`inProject` in `core/view.js`, both screens): not a view of
   projects, nor one of another project or area. What is pressed there is kept nowhere; All projects' own stays. Its tasks are lines, on the Mac too (no table).
 - A view of tasks has a drop-down for priority and for label too (`picks` in `list-shape.js`), kept in its `filters`. Each filter there stands beside the words with a ✕, also one that has no
@@ -100,16 +127,18 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   a plan its parts and choices), 30 s for each numbered step of a thing to try, at least 10 s. The opened card has all of it, and a button to its topic.
 - **What a page folds comes from the state**: `OPEN` in `core/topics.py` (needs, stopped, works), given with the glance as `open`. Every other state is one line with its number and what helps most: "Planned · 3, next: Done list",
   "Waiting · 12, first back <month day> · 4 without a date", "Done · 7, 2 to sign off". Opened, it shows 25 topics, and 25 more at a press. If a press would put more than some 150 lines on a page (`ROWS_MOST`), what else is unfolded there folds, never a question; and after two draws in a row that Herdr broke off, everything unfolded folds (`cut` in `main.js`), or the page would be cut off each time. What is unfolded is kept with the view (`unfolded`). `calm-*` in `tests/screens_check.mjs` draws it folded and unfolded, with 90 topics that wait. The words beside a number and the groups of what waits are in `core/view.js`, as the phone's page has the same; `tests/test_calmer_phone.mjs` holds the two together.
-- A project's page: "Needs you" with its questions and plans, then a topic in that state with no card here, then due tasks; stopped topics and those in progress, each with its open sessions
-  under it (name, state, Go to session); then a line each for Planned, Waiting (pressed: by date, after another topic, without a date; `waitsOf` in `core/view.js`), No plan yet, Tasks (in rank order, fifty at first, then the backlog; a press opens the task's card there) and Done;
+- **Times and the queue** (`core/pace.py`, `timeWords` in `core/view.js`): a topic's line, in a queue and on its project's page, says how much work is left and about which day it is done, never an hour or a date; its page says it step by step and what was counted. Nothing is stored: `glance` counts it from the last days of the record each time, and says nothing where there is too little to count. A view with `group=queue` shows topics by where they stand, "Planned, in this order" numbered over all projects, with "Needs you", "Waiting" and "Done" folded to a line each, 25 topics at a press; any other view says what it said without times. A private topic's time counts in the walk and isn't sent to the phone, nor is since when a private session works.
+- A project's page: "Needs you" with its questions and plans, then a topic in that state with no card here, then due tasks; the topics With the desk and those Working now, each with its open sessions
+  under it (name, state, Go to session); then a line each for Planned, Waiting (pressed: by date, after another topic, without a date; `waitsOf` in `core/view.js`), Tasks (in rank order, fifty at first, then the backlog; a press opens the task's card there) and Done, with a topic without a plan under Planned;
   answers and reports on no topic, folded, each with "Put it in a topic"; tasks worked on with no topic; sessions on no topic, each with "Put in a
   project" (`task-session file SESSION LABEL`, or `none`). Under the name of a project (not of an area) a box: "Ask" or Enter (`topic ask`, a quick
   question) and "New topic" (`NAME: what it is`, or one line that is both); under More "Add as a task" (the capture line, then `task-session captured ID LABEL`; Hermes picks the project and
-  the label can be lost, which it says) and "When there is room" (`topic room`: the same, and handed over; the name of a topic that is there hands that one over). Under it the talks of the project, a line each: what it began with, the newest words, a dot if new; the newest ten, then "N older". A line opens the talk's own page (`talk:ID`): the chat, the box, "Make it a topic" (`topic make`), and Back to where it was opened from. A topic's page shows its talks as one chat, each with "Reply to this". A card and a message are drawn the same way (`talks.js`): yours right, replies left.
-- A topic's page (`topicView` in `lib.js`), from the top: where it stands, "Next" and "Waits for", how much is new since you looked (a press
-  goes to it); its cards with the usual buttons; "Steps and tasks" beside "Your answers" (under each other when narrow); "What came out", with the talk on
-  its cards, oldest first and a line "New since you looked"; of both lists the newest ten and "N more"; "Who worked on it"; its buttons by where it stands (`core/buttons.py`). Start is the next step, or
-  "Make a plan" (`topic start`): not while a session is open there (then Go to session), on a private topic, or while the plan waits for your yes (its card has the buttons, and the page says so). Under More, as far
+  the label can be lost, which it says) and "When there is room" (`topic room`: the same, and handed over; the name of a topic that is there hands that one over). Under it the talks of the project, a line each: what it began with, the newest words, a dot if new; the newest ten, then "N older". A line opens the talk's own page (`talk:ID`): the chat, the box, "Make it a topic" (`topic make`), and Back to where it was opened from. A topic's page shows its talks as one chat, each with "Reply to this". A card and a message are drawn the same way (`talks.js`): yours right, replies left. On top of Messages on the Mac is a box, Ask (Enter) and Add as a task (`ask-box.js`; a Mac without a server has only Ask). Under a question from it stands what became of it, and the reply in up to six lines, until the talk is opened once; the number beside Messages counts the replies not opened (`boxUnder`, `boxNew` in `core/view.js`). The talk's page has "Not this project" where the words named one. The phone has the same box and lines ([phone.md](phone.md#messages)).
+- A topic's page (`topicView` in `lib.js`; `topicView` in `core/page.js` on the phone), in one order for both screens (`PAGE_ORDER` in `core/view.js`): the strip; what needs you, with how much is new since you looked
+  (a press opens the folds it is in and goes to it) and its cards; Next; Done, the newest three; what you wrote, until somebody took it; and the rest folded, each with its number and how much of it is new. The strip says whose turn it is in one of five:
+  Needs you, With the desk, Working now, Waiting, Done (or Planned, with nothing begun). `stands` in `core/topics.py` works it out, once; `strip` in `core/view.js` words it, and no screen works it out again. The phone gets `turn` and `act` with the topic, of a private one only
+  its `list`. With the Mac shut or Hermes away the phone's strip says "as of 14:05" and nothing is green. `tests/test_phone_strip.mjs` holds the two together. Then its buttons by where it stands (`core/buttons.py`). Start is the next step, or
+  "Make a plan" (`topic start`), which hands the topic to the front desk; the topic says "Handed over" until a session is on it, and More has "Start it here, in a tab" (`topic start-here`). Without a front desk Start opens the tab itself. Not while a session is open there (then Go to session), on a private topic, or while the plan waits for your yes (its card has the buttons, and the page says so). Under More, as far
   as the state has them: "When there is room" ([sessions.md](sessions.md#when-there-is-room)), First (`topic order`), Put off, which asks how long (`topic blocked … --until`), and Done. A blocked one has "Bring it back"
   (`topic unblock`), one that was handed over "Start it now" and "Not any more" in place of Start. Each old answer has "Change"
   (`topic change`), which says that it undoes no work. One whose task is still
@@ -132,15 +161,16 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   where it was written, with the reply there (`askedAt` in `core/view.js` for both screens, `askedOn` in `lib.js`, `toAsked` in `topics.js`), and Back comes to the list with its search. One its page no longer shows opens as a message.
 - An answer pressed on a card (a choice, Approve, typed words, Change) is held back 4 seconds with "Undo", as Done on a task is; so is a changed one.
   A part of a plan that changed since the last card shows "What it said before", folded. What comes of a press is where it was pressed: what you said last on a card, a result
-  ("Not right"), a topic or a project and its reply stand open under it, what came before is folded, and while there is no reply it says that it comes here, or why
+  ("Send feedback"), a topic or a project and its reply stand open under it, what came before is folded, and while there is no reply it says that it comes here, or why
   none does, with "Send again". Its line in a list begins with "replied" until you answer or write again. What you write on a topic's plan is answered in that topic (a `say` line with the card's key) and
   shows on both. What goes elsewhere leaves a line: "Your new topic: NAME ›", "The front desk has it.", "A session has it.", and an added task with "Your tasks ›", kept with the view until it is pressed.
   `tests/places.json` has a row for every button of `core/buttons.py`; a button without one fails the tests. A card, a result, a message and a task on a topic have "Topic: NAME ›" on top, and Back
   there is one step, to the same card in the list it was opened in (`fromCard` in `topics.js`, `toTopic` in `page.js`).
-- A finished report of the last week has a box "What is wrong?" with "Not right": `task-session not-right` sends the words and which report to the front desk.
+- A finished report of the last week has a box "What isn't right? Or a question" with "Send feedback", and no Ask beside it: `task-session not-right` sends the words and which report to the front desk, told they may be a question (on a Mac without one, to the session that made the report, reopened if it is closed). Under it the talks on that result; an opened job and an area's page have a foot with talks and Ask (`thingFoot`, on the Mac and the phone). `task-session topic --kind=result|job|area -- ask ID words` saves the question: with the result's topic or project, else as one from Messages. An older phone page still sends `ask` on a result; the phone sends `box-on` on the box ("area home | words"), both since road 9. A task's opened line on the phone has its talk and the same box ("task ID | words"): the words go where those of Send feedback on the Mac's task go, its session or the front desk, saved first and told after, so they wait while neither can be reached (`save_task_talk`, `tell`). What is said on a task that names something private, or whose topic is private, stays on the Mac, and is taken off the phone if it turns so later (`task_private`, `turned_since`). On the Mac Enter in that box sends.
+- What was said on a card (a question, a plan, a task, a result that wasn't right) is one talk, a line under it (`cardTalk`): open while a reply has the last word, a press folds or opens it. No answer yet, or none came: that and "Send again" stand in sight. A task's card has a box, with its Send feedback beside it and not under More. Under a line of the decisions stand its talks as lines, which open the talk's page.
 - A card's words are laid out line by line (`planRules.cardLines`, core/plan.js): steps and bullets as a list, **bold** tinted on the Mac (Herdr's
   font has one weight) and bold on the phone, an old one-paragraph card cut before its bold labels and numbered steps. An address is pressed where
-  it stands: https only, and on the Mac a `file://` that only shows something (html, pdf, picture, md, txt; never a program, Downloads or
+  it stands: https only, and on the Mac plain http to the Mac itself (`localhost`, `*.localhost`, 127.0.0.1, `[::1]`: a dev server) and a `file://` that only shows something (html, pdf, picture, md, txt; never a program, Downloads or
   private/, also not by a link on this Mac: `realpath` is asked first). A link in a plan is shown as its words and where it goes (`lib.planText`), and
   only what shows can be pressed. After 60 lines a card's words are plain (`lib.LINES`): Herdr breaks off a draw that takes too long. The phone says such a file opens on the Mac only. The words of the person outside are never pressable. `ask` keeps a card's lines.
 - A card's link in a chat (`task-session ask` and `answers` print it, `route` with them) is the phone page's address with the card's name after
@@ -150,6 +180,11 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   brings the rule; `undo mac` leaves that name there, where it does nothing without the rule. Elsewhere than in Herdr the link opens the page, on that card ([agents.md](agents.md#the-phones-page)).
 - With nothing picked the first line at the right opens, and an answered card gives way to the next one (`settle` in `main.js`); for half a second after,
   its buttons don't press. A card with words in its box stays. A list not read yet never counts as a card gone.
+- Cards one after another (`row.js`, `cardRow` in both panels): **Waiting on me**, **Plans to approve** or a card pressed in a list begins a row, and an answer,
+  Put off or feedback brings the next card at once. The order and the words are `viewRules.row` in `core/view.js`, the same rules as the phone's page.
+  What was pressed is held for ten seconds with the name and words of its own card, and goes out sooner when the next one is pressed or the panel closes. **Undo** brings
+  that card back with its words. A card answered elsewhere gives way too, unless words are typed in it. Private cards, tasks, topic pages and stopped
+  sessions are in no row, and a card opened from a link or a search stands alone. `row` in `needs-me.view` keeps the place, by card id only.
 - Whose (all, an area or a project) is behind "Filter" on Messages and narrows Messages only. Projects has one "Filter", the views', with its Project pick. The button
   is lit and names what hides while something does. The worker's line is over the table of tasks only.
 - A plan's card shows the plan itself, marked part by part as [on the phone's page](agents.md#a-plan-the-page-can-mark-part-by-part)
@@ -168,32 +203,71 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - A card the owner discussed waits under the others, uncounted, until `task-session reply` answers it or a day passes. `task-session
   cards` says so (`waits_for_reply`); the front-desk cards show it under Running.
 - `email-review` keeps mail in memory only. Its grouping and button words are copies of the Review page's; a test compares them.
+- An email's card has a box with Send feedback, and its talk (`talks` of `task-session mail`): the front desk gets sender, subject and link, and reads the email itself. The question and the reply are for this Mac only.
 - Mail in `task-list` is `mail.js`. Hermes has the list and does every action; only a click or Enter starts one. `mail-lib.js` has
   the groups and words; `email-review/groups.js` is a link to it until the old panel goes. Snoozed mail
   is kept with the other snoozes (`task-session snooze e:ID,ID WHEN`). It draws 50 lines at most: Herdr stops a slow draw.
 - `task-list` also runs `task-session presses` once a minute, shown or not: it takes in what was pressed on the phone's page ([agents.md](agents.md#what-was-pressed-there)).
 - "Messages" in `task-list` draws what `gi messages --json` and `task-session messages` work out; what the states mean is in
   [sessions.md](sessions.md#messages). It has no number. A list that can't be read is named there and nowhere else. It shows 50 a page.
+- A question from the box on Messages sees, besides the notes, the open tasks and the main calendar from 14 days back to 60 days ahead (`core/at_hand.py`, and `calendar-ahead.py` on the server), on the Mac and
+  the phone alike. They are read for each question, as two files in a folder of its own in the state folder, gone when the run ends; a crash's folder goes at the next question. Claude Code keeps no transcript of such a run, as that would hold what it opened:
+  asking on is a new run that is told what was said. Never in them: descriptions, links, guests, comments, what was declined, a task that names a private note or is on a private topic, and its steps; an entry marked private, or that names a private note, is only "Busy". Code writes under the
+  reply when they were read, or which couldn't be read within 15 seconds. A title can be a stranger's, so a reply that used them, or goes on one that did, never goes to the front desk by itself: **Send to the front desk** does it.
 - The word is `topics` in the code and in the kept view; a view kept on `needs` opens All projects, and `gi mixes` still says `needs`
   of a view of what needs the owner. What is picked (`proj`, `topic`, `pick`) is kept with the view. Filter narrows the projects too. Search finds a topic by its
   name and words. A Todoist label is `topic` in commands and views but "label" on screen, so the two can't be mixed up.
 - A task's deadline is beside its date and can be filtered, grouped and sorted by, but not changed: `task-session set` has no word for it.
 - On a Mac with no server Overview leaves out what needs one: Mail, the add boxes, and the task list, so All tasks is the agents' own.
+  With `"tasks": "local"` in the settings the task list and the box for a task are there, from `sources/local` through `adapters/own_tasks.py`. No session is started from
+  such a task yet, so it has no buttons for that.
   That is a settings file that reads and names no `server`, `dashboard`, `page`, `hub` or `store` (`alone` in `lib.js` and `core/settings.py`: one
   rule, held together by `test_alone.mjs`). A file that is gone, doesn't read or names part of it is a broken setup, and says so. Except a lost `hub` or `store`
   beside the rest: `gi status` says "No hub.", Overview doesn't yet.
 - "Jobs", the line at the foot of Projects, is what runs by itself: Hermes's jobs from `/api/jobs`, asked through `gi jobs --json
   --server`, and each Mac's own from launchd. Some of Hermes's jobs have buttons, the same on the Mac and the phone: Run now, Pause (asks once
   more) and Turn on again. Which job has which is the `press` word in `hermes/jobs.about.json`; the server decides, whatever a screen sends, and says
-  what Hermes said. A paused job stands under Paused. An agent's session is refused a press by `gi`. A Mac's own jobs have none. Failed, undelivered and late ones come first, and "all went well" is only said when each job that is on is known to have; "Keep it running" and "On the Mac" are folded.
+  what Hermes said. A paused job stands under Paused. An agent's session is refused a press by `gi`. A Mac's own jobs have none, except Run now on those that the settings name under `jobs` with `"run": true`: it is in the Mac's own list only (what a Mac
+  sends the server has no button), and `gi jobs --press mac-LABEL run` starts it there, without a server. Failed, undelivered and late ones come first, and "all went well" is only said when each job that is on is known to have; "Keep it running" and "On the Mac" are folded.
   The rows and words are one set of rules in `core/view.js`, for Overview, Details and the phone. Hermes not reached: the Mac says so and shows its
   own, the phone too. A Mac away for five minutes: its part says as of when. No server in the settings: the Mac's own only. The words for a job are
-  `hermes/jobs.about.json`, for a Mac's `adapters/jobs_mac.py`: a new job gets a line there, or the Sunday report says so.
+  `hermes/jobs.about.json`, for a Mac's `adapters/jobs_mac.py`: a new job gets a line there, or the Sunday report says so. A job of your own has its words in the settings.
 - `questions` needs a second, 0 px block with `"engine": true`, which notices questions while the tab is closed.
 - In `task-list`, a new attribute of a task shows by itself; making it changeable takes a line in the panel and in `task-session set`.
   `preview.js` there is empty when live; `tests/screens_check.mjs` writes made-up states into a throwaway copy.
 - `questions` and `task-asks` are adapted from [herdr-agent-ask](https://github.com/sachin-philip/herdr-agent-ask) 0.3.5
-  (MIT; the notice is in each folder's `LICENSE`). Its updates are not followed.
+  (MIT; the notice is in each folder's `LICENSE`). How a dialog is read in `core/prompts.py` was
+  taken from it too, with the notice on top of that file. Its updates are not followed.
+
+## The page in this Mac's own browsers
+
+For a Mac without a server, once its settings have `"local_page": true`: what waits, in a browser on the same Mac, where you can answer it. The phone's own files draw it
+(`core/page.js`), with `core/page.local.js` before them; where that is loaded, `LOCAL` in them leaves out all that sends but a card's buttons. The phone's page and its lock aren't touched by it.
+
+- **Three presses, and no other:** an answer to a card, a plan's answers and notes, and Put off. Everything else says to do it in Overview: starting a session, changing a topic, a
+  message, a card to or from somebody outside, a change to code, and a private card, which has no button at all.
+- **A press is yours,** saved by `task-session local-page press` as `task-session answer` saves one. It is refused if the card was answered or turned private since it was shown, or
+  its plan changed. One that is sent twice counts once, also after the page was started again. What is typed gets the same check for passwords and card numbers.
+- **Notes in Documents:** macOS keeps the page's program out of them. It can't compare a plan with its note then, so such a plan has no buttons here and is answered in Overview.
+- **The ten seconds of Undo run in the browser.** Leaving the tab or closing it sends what waits at once.
+
+- **Overview has two buttons for it** at the foot of Projects: **Open in the browser** and **Forget all browsers** (`in-browser.js`). They run `task-session local-page open` and
+  `forget`, which refuse a session. `task-session local-page off` takes all of it away, as does `install.sh --remove`.
+- **launchd holds the port,** 8737 on `127.0.0.1` and `::1` (`adapters/local_page_mac.py`), and starts the page when a browser asks; it ends after ten minutes in which none did. So no other
+  program can stand in its place. macOS says once that something was added that runs in the background.
+- **Who gets in** is at the top of `core/local_page.py`. A browser gets its key for a code that is good once and for a minute; on disk (`~/.local/state/gi/local-page`) are hashes. It keeps out web pages and
+  other people's computers.
+- **What isn't shut out:** an add-on in your browser, or a program that runs as you, can press in your name. It can read the page's key or your files, and it can run
+  `task-session` itself. An answer from this page is no more proof of who gave it than one typed in a terminal. While nothing holds the port, such a program could also show a page of
+  its own there.
+- **What it shows** went through the filter of what may leave this Mac, as for a phone, and nothing is written in the record for it. A private card is there without a word. The topics are read anew at most every
+  20 seconds while a browser asks (`task-session local-page read`); if that fails the page says from when they are.
+- **It goes by itself.** At every request it looks whether the settings still ask for it. Once they don't, launchd starts it for that change and it takes away its keys, its agent and the port.
+- **An agent's tests can't reach it** (`others` in `adapters/fence_mac.py`), nor take its port, whether it is on or not.
+- A card's link in a chat still opens Overview.
+- **Before going back to an older version, take `local_page` out** and wait a few seconds. An older version doesn't know the page, so its launchd entry would stay.
+- `tests/test_local_page.py` and `.mjs` try all but launchd and a real browser. Those by hand: with the setting on, press Open in the browser, answer a made-up card and a made-up plan and see both in Overview, press Undo on one, reload, press Forget all browsers and reload again; then take the setting out, and
+  `nc -z localhost 8737` finds nobody.
 
 ## How Herdr loads a panel
 

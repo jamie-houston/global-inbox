@@ -3,6 +3,7 @@ dashboard on this machine."""
 import http.server
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ import unittest
 import unittest.mock
 
 from paths import BIN
+import shapes
 from adapters import jobs_dashboard
 
 AGENT = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB")
@@ -144,6 +146,52 @@ class Jobs(unittest.TestCase):
             got = self.asked("--server", self.url, "--press", "made-up", "run", env={name: "1"})
             self.assertEqual(got, {"ok": False, "said": "Only you can press this, on the screen or the phone."}, name)
         self.assertEqual(len(Server.pressed), 1)
+
+    def test_a_press_on_one_of_the_mac_s_own_needs_no_server_and_never_a_session(self):
+        label = "com.example.weekly-summary"
+        with tempfile.TemporaryDirectory() as home:
+            agents, config, tools = f"{home}/Library/LaunchAgents", f"{home}/config", f"{home}/tools"
+            for folder in (agents, config, tools):
+                os.makedirs(folder)
+            with open(f"{agents}/{label}.plist", "wb") as f:
+                plistlib.dump({"Label": label, "StartInterval": 60}, f)
+            with open(f"{config}/settings.json", "w") as f:
+                json.dump({"jobs": {label: {"name": "Weekly summary", "run": True}}}, f)
+            with open(f"{tools}/launchctl", "w") as f:  # a stand-in: it writes down what it was asked
+                f.write(f'#!/bin/sh\necho "$1" >> "{home}/asked"\n')
+            os.chmod(f"{tools}/launchctl", 0o755)
+            env = {"HOME": home, "GI_CONFIG": config, "PATH": f"{tools}:{os.environ['PATH']}"}
+            got = self.asked("--press", f"mac-{label}", "run", env={**env, "CLAUDECODE": "1"})
+            self.assertEqual(got["ok"], False)
+            self.assertFalse(os.path.exists(f"{home}/asked"))
+            self.assertEqual(self.asked("--press", f"mac-{label}", "run", env=env), {"ok": True, "said": "Started"})
+            with open(f"{home}/asked") as f:
+                self.assertEqual(f.read().split(), ["print", "print", "kickstart"])
+            self.assertEqual([(j["id"], j["press"]) for j in self.asked(env=env)["macs"][0]["list"]], [(f"mac-{label}", ["run"])])
+
+    def test_the_saved_shape(self):
+        """`shapes/gi-jobs.json`: the list as the Mac's screen gets it, with the server's jobs, one of ours, and named ones that are right and wrong."""
+        label = "com.example.weekly-summary"
+        Server.body = {"at": 2000, "jobs": [JOB, {**JOB, "id": "other", "name": "Other", "status": "failed", "error": "no answer", "last": None, "ai": False, "cost": None, "press": []}]}
+        with tempfile.TemporaryDirectory() as home:
+            agents, config, tools = f"{home}/Library/LaunchAgents", f"{home}/config", f"{home}/tools"
+            for folder in (agents, config, tools):
+                os.makedirs(folder)
+            open(f"{home}/log", "w").close()
+            os.utime(f"{home}/log", (1000, 1000))
+            for name in (label, "com.global-inbox.check"):
+                with open(f"{agents}/{name}.plist", "wb") as f:
+                    plistlib.dump({"Label": name, "StartCalendarInterval": {"Hour": 8, "Minute": 0}, "StandardOutPath": f"{home}/log"}, f)
+            with open(f"{config}/settings.json", "w") as f:
+                json.dump({"machine": "mac", "jobs": {label: {"name": "Weekly summary", "what": "What was done this week.", "result": "A note", "run": True},
+                                                      "com.example.gone": {"name": "Gone"}}}, f)
+            with open(f"{tools}/launchctl", "w") as f:
+                f.write("#!/bin/sh\necho 'last exit code = 0'\n")
+            os.chmod(f"{tools}/launchctl", 0o755)
+            got = self.asked("--server", self.url, env={"HOME": home, "GI_CONFIG": config, "PATH": f"{tools}:{os.environ['PATH']}"})
+        shapes.check("gi-jobs", got)
+        got["macs"][0]["at"] = 2000
+        self.assertEqual(got, shapes.load("gi-jobs"))  # all of it is made up, so the words are the same too
 
 
 if __name__ == "__main__":

@@ -10,16 +10,22 @@ import platform
 import re
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import threading
 import time
 
 import practice_lock
 
-SIDE = 4  # files at a time
-# one at a time, with nothing beside them: they start many programs of their own, or their limits are in seconds
+# for tests where the owner's values (at_home.py) can't be had: a clone's, and a run behind the tests' fence
+MADE_UP = {"me": "robin", "desk": "deskbot", "work_label": "made-up-label", "vault": "Documents/ownnotes", "older": "old-private",
+           "code_folder": "areas/work/code", "inbox": "areas/work/work inbox.md", "folders": ["areas/work/code", "areas/work"]}
+SIDE = 6 if (os.cpu_count() or 1) >= 10 and not os.environ.get("GITHUB_ACTIONS") else 4  # files at a time: six was tried on ten cores
+ALONE_SIDE = 1  # how many of `ALONE` at a time. Two were tried: on a busy Mac two files then failed on their time limits alone
+# after the others, with none of those beside them: they start many programs of their own, or their limits are in seconds
 ALONE = ("test_gi.py", "test_gi_hub.py", "test_gi_page.py", "test_private_guard.py", "test_road.py", "test_said.py")
 # the slowest go first, so none of them is what the others end up waiting for. Only speed depends on this list
 SLOW = ("test_global_inbox.py", "test_compare.py", "test_hermes_apply.py", "test_private_sessions.py", "test_private_word.py", "test_gi_store.py", "test_shapes.py",
@@ -27,7 +33,7 @@ SLOW = ("test_global_inbox.py", "test_compare.py", "test_hermes_apply.py", "test
 LIMIT = 600  # seconds for one file
 COUNTS = 24 * 3600  # how long a passed whole run counts for the same files
 # what decides how a run runs: a pass counts only for an install whose own are the same
-RUNNER = ("bin/global-inbox", "tools/one_run.py", "tools/practice_lock.py")
+RUNNER = ("bin/global-inbox", "tools/github_run.py", "tools/one_run.py", "tools/practice_lock.py")
 
 # Started by git itself (a hook, an alias, `rebase --exec`), a run is told which repo it is in, and that outranks `git -C`: in a
 # worktree `give_git` then took `origin` out of the real repo. Every git call here and in `global-inbox` names its folder instead.
@@ -41,6 +47,19 @@ def _take(f, how=fcntl.LOCK_EX):
     except BlockingIOError:
         return False
     return True
+
+
+@contextlib.contextmanager
+def one_install():
+    """One install at a time, from its start to its end. It is not a run's turn: an install whose tests need no run waits for no run.
+    Taken before the turn, never while holding it."""
+    folder = f"{os.path.expanduser('~')}/.local/state/global-inbox"
+    os.makedirs(folder, exist_ok=True)
+    with open(f"{folder}/test-one-install", "a") as f:
+        if not _take(f):
+            print("waiting: another install has its turn. This one starts by itself.", flush=True)
+            fcntl.flock(f, fcntl.LOCK_EX)
+        yield
 
 
 @contextlib.contextmanager
@@ -121,13 +140,13 @@ def forget(key):
         os.remove(_record(key))
 
 
-def write_passed(key, runner, root, count, seconds):
+def write_passed(key, runner, root, count, seconds, where=None):
     """A whole run passed: `runner` is the folder of the command that ran it, `root` the one it tested."""
     os.makedirs(os.path.dirname(_record(key)), exist_ok=True)
     for old in os.scandir(os.path.dirname(_record(key))):
         if time.time() - old.stat().st_mtime > COUNTS:
             os.remove(old.path)
-    record = {"at": time.time(), "key": key, "runner": _runner(runner), "root": root, "files": count, "seconds": round(seconds)}
+    record = {"at": time.time(), "key": key, "runner": _runner(runner), "root": root, "files": count, "seconds": round(seconds), **({"where": where} if where else {})}
     with open(_record(key) + ".new", "w") as f:
         json.dump({**record, "seal": _seal(record)}, f)
     os.replace(_record(key) + ".new", _record(key))
@@ -152,9 +171,35 @@ def trusted(key, runner):
     return record, ""
 
 
+def keep_seconds(took, seconds):
+    """A whole run passed: a line with each file's seconds stays, as the run's own output doesn't. Only for counting
+    (where the building time goes); nothing decides by it."""
+    path = f"{os.path.expanduser('~')}/.local/state/global-inbox/whole-runs.jsonl"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a") as f:
+        f.write(json.dumps({"at": round(time.time()), "seconds": round(seconds), "sid": os.environ.get("CLAUDE_CODE_SESSION_ID"), "files": took}) + "\n")
+
+
 def files(copy, folder, only=None):
     there = os.listdir(f"{copy}/{folder}") if os.path.isdir(f"{copy}/{folder}") else []
     return sorted(f for f in there if f.startswith("test_") and f.endswith((".py", ".mjs")) and (not only or f in only))
+
+
+def part(names, seconds, i, n):
+    """Part i (from 1) of these files, for a run split over n machines: the longest first, each to the part that has least to do.
+    `seconds`: {file: how long it took}; one not in it counts as a middle one. Files of `ALONE` share their machine `ALONE_SIDE` at a
+    time, the others `SIDE` at a time. Every machine works this out for itself, so it must come out alike on each."""
+    middle = statistics.median(seconds.values()) if seconds else 1
+    load, parts = [0] * n, [[] for _ in range(n)]
+
+    def takes(name):
+        return seconds.get(name, middle) / (ALONE_SIDE if name in ALONE else SIDE)
+
+    for name in sorted(names, key=lambda f: (-takes(f), f)):
+        least = load.index(min(load))
+        load[least] += takes(name)
+        parts[least].append(name)
+    return sorted(parts[i - 1])
 
 
 def copy_of(root, target):
@@ -213,8 +258,25 @@ def ran_none(name, out):
     return total <= skipped(name, out)
 
 
-def run(copy, folder, names, node, said, stand_ins):
-    """Run these test files of `copy`; `stand_ins`: the commands that fail in their homes. A line each as it ends. -> ({file: what `said(file, output)` gives} of those that failed, how many tests were skipped)."""
+@contextlib.contextmanager
+def compiled_library():
+    """Python's own library compiled once for the whole run, as environment for its test files. Apple's Python keeps what it compiled
+    under HOME, so in every test's new home each program it started compiled the library again, three times as long. The tests' lock
+    lets them read this folder, not write into it, so no test leaves anything there for another. A Python that keeps it beside its
+    library instead (`pycache_prefix` unset) needs none."""
+    there = practice_lock.locked() and os.environ.get("PYTHONPYCACHEPREFIX")  # a run that a test of a run started: the outer run's
+    if there or not sys.pycache_prefix:
+        yield {"PYTHONPYCACHEPREFIX": there} if there else {}
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        folder = os.path.realpath(folder)
+        subprocess.run([sys.executable, "-I", "-X", f"pycache_prefix={folder}", "-m", "compileall", "-q", "-x", r"/(test|tests|idlelib|lib2to3|site-packages)/", sysconfig.get_paths()["stdlib"]],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # -I: nothing from the folder it was started in, or of the owner's. What isn't there is compiled as before
+        yield {"PYTHONPYCACHEPREFIX": folder}
+
+
+def run(copy, folder, names, node, said, stand_ins, took):
+    """Run these test files of `copy`; `stand_ins`: the commands that fail in their homes. `took` is filled: {file: its seconds}. A line each as it ends. -> ({file: what `said(file, output)` gives} of those that failed, how many tests were skipped)."""
     going, failed, stopping, missed = set(), {}, threading.Event(), []
 
     def one(name):
@@ -229,7 +291,7 @@ def run(copy, folder, names, node, said, stand_ins):
                     f.write("#!/bin/sh\necho 'stand-in: not available in tests' >&2\nexit 1\n")
                 os.chmod(f.name, 0o755)
             env = {"HOME": home, "PATH": f"{home}/.local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
-                   "LANG": os.environ.get("LANG", "en_US.UTF-8"), "TMPDIR": f"{home}/tmp", practice_lock.MARK: "1"}
+                   "LANG": os.environ.get("LANG", "en_US.UTF-8"), "TMPDIR": f"{home}/tmp", practice_lock.MARK: "1", **compiled}
             command = [sys.executable, file] if name.endswith(".py") else [node, "--test", file]
             if not practice_lock.locked():  # a test of `install` is locked already, and locks don't nest
                 command = practice_lock.command(command, [home])
@@ -256,7 +318,8 @@ def run(copy, folder, names, node, said, stand_ins):
                 failed[name] = (f"{file} {why}.\n" if why else "") + said(file, out)
             left_out = skipped(name, out)
             missed.append(left_out)
-            print(f"{'FAIL' if name in failed else 'ok  '} {time.monotonic() - began:6.1f}s  {file}"
+            took[name] = round(time.monotonic() - began, 1)
+            print(f"{'FAIL' if name in failed else 'ok  '} {took[name]:6.1f}s  {file}"
                   + (f"  ({left_out} skipped)" if left_out else ""), flush=True)
 
     def stop(signum, _):
@@ -264,21 +327,23 @@ def run(copy, folder, names, node, said, stand_ins):
 
     before = {s: signal.signal(s, stop) for s in (signal.SIGTERM, signal.SIGHUP)}
     order = sorted(names, key=lambda n: (n not in SLOW, SLOW.index(n) if n in SLOW else 0, n))
-    pool = concurrent.futures.ThreadPoolExecutor(SIDE)
-    try:
-        for future in concurrent.futures.as_completed([pool.submit(one, n) for n in order if n not in ALONE]):
-            future.result()
-        for name in (n for n in order if n in ALONE):
-            pool.submit(one, name).result()
-    except BaseException:
-        stopping.set()
-        for p in list(going):  # each is in a session of its own, so Ctrl-C doesn't reach it by itself
-            _kill(p)
-        raise
-    finally:
-        pool.shutdown(cancel_futures=True)
-        for s, handler in before.items():
-            signal.signal(s, handler)
+    with compiled_library() as compiled:
+        pool = concurrent.futures.ThreadPoolExecutor(SIDE)
+        try:
+            for alone, side in ((False, SIDE), (True, ALONE_SIDE)):
+                pool.shutdown()
+                pool = concurrent.futures.ThreadPoolExecutor(side)
+                for future in concurrent.futures.as_completed([pool.submit(one, n) for n in order if (n in ALONE) == alone]):
+                    future.result()
+        except BaseException:
+            stopping.set()
+            for p in list(going):  # each is in a session of its own, so Ctrl-C doesn't reach it by itself
+                _kill(p)
+            raise
+        finally:
+            pool.shutdown(cancel_futures=True)
+            for s, handler in before.items():
+                signal.signal(s, handler)
     return failed, sum(missed)
 
 

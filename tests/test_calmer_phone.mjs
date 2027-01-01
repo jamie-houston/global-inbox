@@ -15,7 +15,7 @@ const copy = (x) => JSON.parse(JSON.stringify(x)), core = (name) => readFileSync
 
 // --- the phone's page, with as much of a document as it asks for ---
 class Node {
-  constructor(tag) { Object.assign(this, { tagName: tag.toUpperCase(), children: [], dataset: {}, style: {}, attrs: {}, className: "", hidden: false, value: "", own: "" }); this.classList = { toggle() {}, contains: (c) => this.className.split(" ").includes(c) }; }
+  constructor(tag) { Object.assign(this, { tagName: tag.toUpperCase(), children: [], dataset: {}, style: {}, attrs: {}, className: "", hidden: false, value: "", own: "" }); this.classList = { toggle() {}, add: (c) => { this.className += ` ${c}`; }, contains: (c) => this.className.split(" ").includes(c) }; }
   append(...more) { for (const x of more) { const n = typeof x === "object" ? x : Object.assign(new Node("#text"), { own: String(x) }); n.up = this; this.children.push(n); } }
   get textContent() { return this.own + this.children.map((c) => c.textContent).join(""); }
   set textContent(t) { [this.own, this.children] = [String(t), []]; }
@@ -23,6 +23,7 @@ class Node {
   replaceChildren(...more) { this.children = []; this.append(...more); }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   find(cls) { return this.all().filter((n) => n.classList.contains(cls)); }
+  contains(n) { return n === this || this.all().includes(n); }
   querySelector(sel) { return this.find(sel.slice(1))[0] ?? null; }
   after(n) { this.up.children.splice(this.up.children.indexOf(this) + 1, 0, n); n.up = this.up; }
 }
@@ -62,7 +63,7 @@ async function mac() {
   p.view.pick = null;
   return p;
 }
-const GROUP = /^([▸▾] .+ · \d+|(Needs you|Stopped|In progress|Planned|Waiting|No plan yet|Done|Doing|To do|Backlog|Due|Back on a date|After another topic|Without a date) · \d+$)/;
+const GROUP = /^([▸▾] .+ · \d+|(Needs you|With the desk|Working now|Planned|Waiting|No plan yet|Done|Doing|To do|Backlog|Due|Back on a date|After another topic|Without a date) · \d+$)/;
 const grouped = (text) => text.split("\n").filter((l) => GROUP.test(l));
 const sizes = (text) => text.split("\n").flatMap((l, i, all) => (/^(yes or no|pick one|in your words|to try|plan)\b.*\b(sec|min)( ·|$)/.test(l) ? [[all[i - 1], l.split(" · ")[0]]] : [])).sort();
 const KEYS = ["state:planned:proj", "state:blocked:proj", "state:idea:proj", "state:done:proj", "tasks:proj", "due:proj"];
@@ -131,7 +132,7 @@ test("with many tasks due on a project, a step and a family request stay in sigh
 
 test("from an older Mac, which says nothing of what is open or waited for, every state is open with its lines as they were", () => {
   const old = copy(made.phone);
-  for (const p of old.projects) { delete p.open; for (const t of p.topics) delete t.waiting; }
+  for (const p of old.projects) { delete p.open; for (const t of p.topics) { delete t.waiting; delete t.list; } }
   const nodes = phone(old).page("proj"), text = nodes.map((n) => n.textContent).join("\n");
   const mine = heads(nodes);
   for (const h of ["Planned · ", "Waiting · 5", "No plan yet · ", "Done · "]) assert.ok(mine.some((x) => x.startsWith(h)), h);
@@ -176,4 +177,111 @@ test("what was unfolded outlasts a reload, what was open in a card doesn't, and 
   again.press(again.page("proj"), "Waiting · 5");
   assert.deepEqual(JSON.parse(again.stored["gi-folds"]), []);
   assert.ok(heads(phone(undefined, { "gi-folds": "{oops" }).page("proj")).some((h) => h.startsWith("▸ Waiting · 5")));
+});
+
+const boxRow = (more) => ({ id: `m-${more.talk}`, at: new Date().toISOString(), kind: "discuss", private: false, project: null, came: more.reply ?? null, card: null, box: true, state: "done", reply: "", needs: "", why: "", asked: { card: null, topic: null, talk: more.talk }, ...more });
+
+test("a question from the box has its reply under it in Messages until opened, and a waiting one is on top", () => {
+  const it = phone(), now = new Date().toISOString();
+  it.of("draw = () => {}");
+  it.of(`data.msgs = ${JSON.stringify([boxRow({ talk: "t1", text: "How many cups?", reply: "About four.", reply_at: now, read: "1970-01-01T00:00:00Z" })])};
+    data.ask = ${JSON.stringify({ id: "box1", quick: [], pressed: [{ id: "p1", card: "box1", do: "box", text: "Where is the hose?", state: "waiting", why: "", at: now }] })}`);
+  const drawn = () => flat(it.of("msgs().map((i) => i.make())"));
+  assert.ok(drawn().some((n) => n.className === "under" && n.textContent === "About four."));
+  assert.ok(drawn().some((n) => n.textContent.includes("Where is the hose?")));
+  it.of(`data.msgs[0].read = ${JSON.stringify(new Date(Date.now() + 60000).toISOString())}`);
+  assert.ok(!drawn().some((n) => n.className === "under"));
+});
+
+test("the box on top asks and adds a task once a Mac has written it, and sends to the agent without", () => {
+  const it = phone(), at = (id) => it.of(`at(${JSON.stringify(id)})`);
+  it.of("draw = () => {}");
+  it.of("task.words = 'x'; taskBox()");
+  it.of("data.ask = { id: 'box1', quick: [], pressed: [] }; taskBox()");
+  assert.deepEqual([at("ask").hidden, at("add").textContent, at("task").placeholder], [false, "Add as a task", "Ask anything"]);
+  it.of("delete data.ask; taskBox()");
+  assert.deepEqual([at("ask").hidden, at("add").textContent, at("task").placeholder], [true, "Send", "Message agent"]);
+});
+
+test("a topic's page has its issues and pull requests as links: https ones, as the Mac sends them", () => {
+  const d = copy(made.phone), t = d.projects.flatMap((p) => p.topics).find((x) => !x.private);
+  const long = `github:example/${"r".repeat(150)}#9`;
+  t.items = [{ ref: "github:example/garden#7", url: "https://github.com/example/garden/issues/7" }, { ref: long, url: `https://github.com/example/${"r".repeat(150)}/issues/9` }, { ref: "local:12", url: "" },
+    { ref: "github:example/older#1" }, { ref: "github:example/odd#1", url: "javascript:alert(1)" }];
+  const it = phone(d), nodes = flat(it.of(`draw = () => {}; open.add(${JSON.stringify(`page:${t.id}:about`)}); topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`));
+  const text = nodes.map((n) => n.textContent).join("\n"), links = nodes.filter((n) => n.tagName === "A");
+  assert.ok(text.includes("What it is, notes and issues"));
+  assert.deepEqual(links.map((a) => a.href), ["https://github.com/example/garden/issues/7", `https://github.com/example/${"r".repeat(150)}/issues/9`]);
+  assert.ok(links.every((a) => a.textContent.length <= 80), "a long address is cut");
+  for (const id of ["local:12", "github:example/older#1", "github:example/odd#1"]) assert.ok(text.includes(id), "what has no address to open is named by its id");
+  delete t.items;
+  const none = flat(phone(d).of(`draw = () => {}; open.add(${JSON.stringify(`page:${t.id}:about`)}); topicView(projects().flatMap((p) => p.topics).find((x) => x.id === ${JSON.stringify(t.id)})).map((i) => i.make())`));
+  assert.ok(!none.some((n) => n.tagName === "A" || n.textContent.includes("github:example")));
+});
+
+test("an opened plan says which one it is: its key, with its project, and when it was asked", () => {
+  const plan = { id: "garden:plan-7", rec: true, kind: "plan", private: false, project: "garden", title: "Plan 7", text: "Plan 7 is ready", summary: ["A shed."], plan: null, at: "2030-03-04T12:00:00Z", thread: [] };
+  const it = phone({ ...copy(made.phone), cards: [plan] });
+  it.page(it.of("all")); // stubs the draw
+  const said = flat(it.of("opened('garden:plan-7')").all()).map((n) => n.textContent).join("\n");
+  assert.match(said, /garden:plan-7/);
+  assert.match(said, /Mar 4, \d{1,2}:00 [AP]M/);
+});
+
+test("All projects: only a stopped topic is there, so it doesn't say that nothing waits; one whose answer is about to be taken isn't there", () => {
+  const list = { ...copy(made.phone), cards: [], tasks: { ...copy(made.phone.tasks), list: [] } }, page = (d) => { const it = phone(d); return it.page(it.of("all")).map((n) => n.textContent).join("\n"); };
+  const stopped = list.projects.flatMap((p) => p.topics).filter((t) => t.state === "stopped");
+  assert.ok(stopped.length);
+  const nothing = /Nothing (needs|waits)/i;
+  assert.match(page(list), /With the desk · /);
+  assert.doesNotMatch(page(list), nothing);
+  stopped.forEach((t) => { t.taking = true; });
+  assert.doesNotMatch(page(list), /With the desk · /);
+  assert.match(page(list), nothing);
+});
+
+test("All projects: a topic that is the user's or the desk's and has no card stands there, once", () => {
+  const list = { ...copy(made.phone), cards: [], tasks: { ...copy(made.phone.tasks), list: [] } }, one = (title, state, of, more = {}) => ({ id: title, kind: "topic", title, state, list: of, line: "", place: 1, cards: [], sessions: [], steps: [], ...more });
+  list.projects = [{ ...list.projects[0], cards: [], topics: [one("Built", "works", "stopped"), one("A day old", "works", "needs"), one("At a question", "needs", "needs"), one("Has a card", "needs", "needs", { cards: ["k1"] }), one("Runs", "works", "works"),
+    { id: "p", kind: "topic", private: true, state: "needs", list: "needs", place: 2, title: "A private topic", line: "", steps: [], cards: [], sessions: [] }]}];
+  const it = phone(list), text = it.page(it.of("all")).map((n) => n.textContent).join("\n");
+  assert.match(text, /Needs you · 2\n[\s\S]*A day old[\s\S]*At a question[\s\S]*With the desk · 1\n[\s\S]*Built/);
+  assert.doesNotMatch(text, /Has a card|Runs|A private topic/);
+});
+
+test("Move in the queue: what another order changes, then one press with the whole order; a private topic is neither shown nor sent", () => {
+  const list = copy(made.phone), planned = (id, title, place) => ({ id, title, state: "planned", place, cards: [], steps: [], time: { words: "", walk: [0, 1, 3, 2] } });
+  list.projects = [{ ...list.projects[0], topics: [planned("a".repeat(16), "Shed", 1), { kind: "topic", private: true, state: "planned", place: 2, title: "A private topic", line: "", steps: [], cards: [], sessions: [] }, planned("b".repeat(16), "Fence", 3)] }];
+  const p = phone(list, { "gi-view": JSON.stringify({ on: "", draft: { what: "topic", group: "queue" } }) }), draw = () => p.page(p.of("all"));
+  p.press(draw(), "Move");
+  p.press(flat(draw()).filter((n) => n.className === "ed" && n.textContent.includes("Fence")), "Top");
+  const sent = [];
+  p.of("globalThis").fetch = async (url, how) => { sent.push(JSON.parse(how.body)); throw new Error("no server"); };
+  assert.ok(flat(draw()).some((n) => n.textContent === "The order changes. The days come after Save."));
+  p.press(draw(), "Save this order");
+  assert.deepEqual([sent[0].id, sent[0].do, sent[0].words], ["b".repeat(16), "order", `${"b".repeat(16)} ${"a".repeat(16)} / 1 0`]);
+});
+
+test("Move in the queue: \"Sent\" is said only once it was, a refused Save says why, and the button is there again", async () => {
+  const list = copy(made.phone), planned = (id, title, place) => ({ id, title, state: "planned", place, cards: [], steps: [], sessions: [], time: { words: "", walk: [0, 1, 3, 2] } });
+  const [shed, fence] = ["a".repeat(16), "b".repeat(16)];
+  list.projects = [{ ...list.projects[0], topics: [planned(shed, "Shed", 1), planned(fence, "Fence", 2)] }];
+  const p = phone(list, { "gi-view": JSON.stringify({ on: "", draft: { what: "topic", group: "queue" } }) }), draw = () => p.page(p.of("all"));
+  const has = (words) => flat(draw()).some((n) => n.textContent.includes(words)), done = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  p.of("load = async () => {}");
+  p.press(draw(), "Move");
+  p.press(flat(draw()).filter((n) => n.className === "ed" && n.textContent.includes("Fence")), "Top");
+  p.press(draw(), "Save this order"); // no server
+  await done();
+  assert.ok(!has("Sent."));
+  assert.ok(has("Save this order"));
+  p.of("globalThis").fetch = async () => ({ json: async () => ({ ok: true }) });
+  p.press(draw(), "Save this order");
+  await done();
+  assert.ok(has("Sent. The Mac takes it within a minute."));
+  assert.ok(!has("Save this order"));
+  p.of("data").projects[0].topics[1].pressed = [{ id: "p1", do: "order", text: `${fence} ${shed} / 1 0`, at: new Date(Date.now() + 1000).toISOString(), state: "unused", why: "moved" }];
+  assert.ok(!has("Sent."));
+  assert.ok(has("Save this order"));
+  assert.match(p.of("notUsed({ do: 'order', why: 'moved' })"), /the order had changed by then/);
 });

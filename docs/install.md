@@ -7,16 +7,16 @@
 `global-inbox install mac`:
 
 1. refuses if anything is uncommitted or untracked;
-2. waits for its turn (one whole test run at a time on this Mac, an install first), then runs every `tests/test_*` file on a copy
-   of the commit, locked, in throwaway home folders ([testing.md](testing.md#running-tests)). Exactly these files passed a whole run in
-   the last 24 hours: it says which one and skips this step;
+2. waits for any other install, then runs every `tests/test_*` file on a copy of the commit, locked, in throwaway home folders
+   ([testing.md](testing.md#running-tests)), in its turn (one whole test run at a time on this Mac, an install first). Exactly these
+   files passed a whole run in the last 24 hours: it says which one and skips this step, and waits for no run;
 3. tries the new copy on a copy of today's data (the rehearsal, below), and the fences round agents and tests for real ([`gi fences`](agents.md#trying-the-fences));
 4. copies the commit to `~/.local/share/global-inbox/versions/N/`, read-only, and tags it `mac-N`. Each number's `.saved/commit.json`
    keeps its commit and a sum of each file, so `check` and `undo` also work in a repo that was started anew and has neither;
 5. points the live paths at it, asks Herdr whether a panel broke, and runs `check`.
 
 The installed command hands over to `bin/global-inbox` of the commit, once nothing is uncommitted, so a panel or command that the commit adds goes live with it.
-If a commit comes in while it waits for its turn, it begins again with that one. A commit whose installer doesn't run stops there and changes nothing: mend it, commit, and install again.
+If a commit comes in while it waits, it begins again with that one. A commit whose installer doesn't run stops there and changes nothing: mend it, commit, and install again.
 In a script use `global-inbox install hermes mac` (or `mac hermes`): it stops at the first that refuses, exit code 1, and the last line says which one and what was done. Two commands one after
 the other go on after a refusal unless each exit code is read.
 
@@ -99,9 +99,32 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
   `items try NAME` tries it. Without it nothing is asked anywhere. Not on the server.
 - `sources/local` is one of them: your own tasks in a file on this computer, for whoever has no task app. The top of that file has the lines for the settings, and
   `items --help` the commands. It needs no `keep`, as its file is on this disk already.
+- `sources/github` is another: issues and pull requests, through your own `gh`. An issue can be closed and opened again, on its topic's page or with
+  `items done` and `items reopen`; a pull request can't be changed, and nothing there is merged, approved or commented on. `"read_only": true` on the
+  source in the settings turns closing and reopening off.
+- `"tasks": "local"`: Overview's task list is that file, on a Mac without a server. For this the source needs `"keep": true`, as Overview keeps a copy of the list for when
+  it can't be read (readable by you alone; `items forget` takes the task out of it too), and level `personal` or `open`. With a server or a `store` the setting isn't followed, and `task-session board` says so. Way back: take the line out;
+  the tasks stay in their file.
+- `jobs`: your own launchd jobs for the list of jobs, by launchd's label (its plist is `~/Library/LaunchAgents/LABEL.plist`). Only what is named shows:
+  `"jobs": {"com.example.weekly-summary": {"name": "Weekly summary", "what": "What was done this week.", "result": "A note", "run": true}}`.
+  `"run": true` gives it **Run now** on this Mac's own screen; `"ai": true` says that it uses AI. With a server, what you write there shows on the phone too, without the button. There is no command in the settings: Run now is
+  `launchctl kickstart` of that label, which leaves a run that is going alone. Only you can press it. "Last run" is when the file in the plist's
+  `StandardOutPath` was last written, so write there only on a real run. A job of launchd may not read Documents and other guarded folders, though
+  a run by hand can: try it through launchd.
 - `project_folders`: a list of folders in `vault` where projects and plans are looked for, in place of `areas/` and `resources/`. Only for a Mac without a server:
   the server's scripts, `route` and the check of the inbox notes look in `areas/` whatever it says. One that can't be used stops every command that needs it.
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.
+- `local_page`: `true` for the page in this Mac's own browsers. Only on a Mac without a server ([screens.md](screens.md#the-page-in-this-macs-own-browsers) has how it is kept shut,
+  and how to try it). Without it, or with a server, nothing listens.
+- `project_servers`: `{"LABEL": "NAME"}`. A session started for that project also gets your MCP server NAME (one you added for yourself, `~/.claude.json`): a lane leaves
+  your own settings out, and its servers didn't come with it. The server's address goes into a file only you can read. A run
+  that only reads, or that nobody watches (`unattended`), doesn't get it.
+- `front_desk`: what your front desk is called, a session that you talk to about what to work on. Only for a Mac without a server, where nothing starts one for you. With it, what
+  takes work is typed to the Claude session whose terminal has the label `role=boss` (`hc label ADDRESS role=boss`), and "Send to the front desk" works
+  ([how](sessions.md)). Way back: take the line out.
+- **How your front desk talks** is no setting but one file beside this one, `personality.md`; with none it is Dry. `task-session personality` shows the
+  four ready ones (Plain, Warm, Dry, Short), `task-session personality plain` picks one, and you can put your own words in the file. Picking keeps a
+  text of yours beside it. It counts from the desk's next start. Way back: remove the file.
 - `unusual_weeks`, for `cost-facts`: `"FROM..TO"` (two days, YYYY-MM-DD) for weeks that are never a yardstick, or `"none"`.
 - `page_title`, on the server only: what the browser calls the phone's page.
 - `ask`: the one person outside who may be asked, `{"name", "from", "note", "page"}` ([what it does](ask.md#asking-and-answers)). Without it, or without `hub`, nobody can be.

@@ -242,7 +242,7 @@ test("the rows of 'where each thing goes' that nothing else names: an answer nob
   assert.match(text, /^(No session to go back to|Session.*)$/m);
   p.click("fold-finished");
   p.click("row-m:s:done-one");
-  assert.match(p.text(), /What is wrong\?|Not right/);
+  assert.match(p.text(), /What isn't right\?|Send feedback/);
   p.view.open(`b:${task.id}`, p.cx);
   await p.settle();
   assert.match(p.text(), /Its tick waits/);

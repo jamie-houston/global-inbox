@@ -40,6 +40,7 @@ cleanup-propose:cleanup-propose.py:/home/hermes/.hermes/scripts/cleanup-propose.
 rank-mirror:rank-mirror.py:/home/hermes/.hermes/scripts/rank-mirror.py:755
 reviewlib:reviewlib.py:/home/hermes/.hermes/scripts/reviewlib.py:755
 calendar-enrich:calendar-enrich.py:/home/hermes/.hermes/scripts/calendar-enrich.py:755
+calendar-ahead:calendar-ahead.py:/home/hermes/.hermes/scripts/calendar-ahead.py:755
 hermes-asks:hermes-asks.py:/home/hermes/.hermes/scripts/hermes-asks.py:755
 meals:meals.py:/home/hermes/.hermes/scripts/meals.py:755
 sunday-dinners:sunday-dinners.sh:/home/hermes/.hermes/scripts/sunday-dinners.sh:755
@@ -84,7 +85,11 @@ gi-tasks-dashboard:../adapters/tasks_dashboard.py:/home/hermes/.local/share/gi/a
 gi-jobs-dashboard:../adapters/jobs_dashboard.py:/home/hermes/.local/share/gi/adapters/jobs_dashboard.py:644
 gi-jobs-mac:../adapters/jobs_mac.py:/home/hermes/.local/share/gi/adapters/jobs_mac.py:644
 gi-answers:../core/answers.py:/home/hermes/.local/share/gi/core/answers.py:644
+gi-areas:../core/areas.py:/home/hermes/.local/share/gi/core/areas.py:644
+gi-strip:../core/strip.py:/home/hermes/.local/share/gi/core/strip.py:644
 gi-core:../core/__init__.py:/home/hermes/.local/share/gi/core/__init__.py:644
+gi-computer:../core/computer.py:/home/hermes/.local/share/gi/core/computer.py:644
+gi-whats-new:../docs/whats-new.md:/home/hermes/.local/share/gi/docs/whats-new.md:644
 gi-compare:../core/compare.py:/home/hermes/.local/share/gi/core/compare.py:644
 gi-buttons:../core/buttons.py:/home/hermes/.local/share/gi/core/buttons.py:644
 gi-cards:../core/cards.py:/home/hermes/.local/share/gi/core/cards.py:644
@@ -107,6 +112,7 @@ gi-page-css:../core/page.css:/home/hermes/.local/share/gi/core/page.css:644
 gi-page-service:gi-page.service:/home/hermes/.config/systemd/user/gi-page.service:644
 gi-record:../core/record.py:/home/hermes/.local/share/gi/core/record.py:644
 gi-road:../core/road.py:/home/hermes/.local/share/gi/core/road.py:644
+gi-pace:../core/pace.py:/home/hermes/.local/share/gi/core/pace.py:644
 gi-room:../core/room.py:/home/hermes/.local/share/gi/core/room.py:644
 gi-routes:../core/routes.py:/home/hermes/.local/share/gi/core/routes.py:644
 gi-said:../core/said.py:/home/hermes/.local/share/gi/core/said.py:644

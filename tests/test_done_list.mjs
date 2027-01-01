@@ -139,6 +139,7 @@ async function shedPage(decided, exec, more) {
   globalThis.fake.exec = async (cmd, args, o) => exec?.(cmd, args) ?? was(cmd, args, o);
   p.view.topics.show("Shed", p.cx, P);
   await p.settle();
+  if (p.find("fold-decided")) p.click("fold-decided");
   return p;
 }
 

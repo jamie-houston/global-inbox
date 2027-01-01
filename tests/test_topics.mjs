@@ -80,7 +80,7 @@ test("the number on Projects is the cards in Needs me and the sum over the left 
 test("the picked project: by where its topics stand; none of its own, none shown", () => {
   const v = lib.projectView(topics, "bandroom");
   assert.equal(v.name, "bandroom");
-  assert.deepEqual(v.groups.map((g) => [g.name, g.rows.map((r) => r.name)]), [["Needs you", ["paint"]], ["Stopped", ["broken-one"]], ["In progress", ["worker-repairs"]],
+  assert.deepEqual(v.groups.map((g) => [g.name, g.rows.map((r) => r.name)]), [["Needs you", ["paint"]], ["With the desk", ["broken-one"]], ["Working now", ["worker-repairs"]],
     ["Planned", ["next-one", "wordy"]], ["Waiting", ["held"]], ["No plan yet", ["bare"]]]);
   assert.deepEqual(v.groups.map((g) => [g.open, g.tail]), [[true, ""], [true, ""], [true, ""], [false, "next: next one"], [false, "first back Dec 30"], [false, ""]]);
   assert.deepEqual([v.done.rows.map((r) => r.name), v.groups[3].rows.map((r) => r.nr), v.groups[3].rows[0].side], [["shipped"], [1, 2], "1 of 2 steps"]);
@@ -95,7 +95,7 @@ test("one topic: its steps ticked or not, and of each session a button or the wo
   assert.deepEqual(v.sessions.live.map((e) => [e.words, e.button, e.note]), [["working on “fix it” (impl)", "Go to session", ""], ["idle (impl)", null, "open in the Claude app"]]);
   assert.deepEqual(v.sessions.earlier.map((e) => [e.button, e.note]), [["Reopen session", ""], [null, "no longer saved"], [null, "its folder is gone"]]);
   assert.deepEqual(lib.topicView(topics, "broken-one").steps, []);
-  assert.deepEqual(lib.topicView(filled(topics)[0], "shipped").show.map((b) => b.label), ["OK", "Not right"]);
+  assert.deepEqual(lib.topicView(filled(topics)[0], "shipped").show.map((b) => b.label), ["OK", "Send feedback"]);
   assert.equal(lib.topicView(topics, "no-such"), null);
 });
 
@@ -142,6 +142,7 @@ test("Go to session and Reopen run what the list says, once; a session without t
   const p = await tab("topics");
   p.click("project-bandroom");
   p.click("topic-worker-repairs");
+  p.click("fold-sessions");
   assert.match(p.text(), /open in the Claude app/);
   p.click("session-s-work");
   p.view.topics.run(["resume", "s-work"], p.cx); // A second press that got through all the same
@@ -152,6 +153,29 @@ test("Go to session and Reopen run what the list says, once; a session without t
   p.click("session-s-old");
   await p.settle();
   assert.deepEqual(p.asked("resume"), [["resume", "s-old"]]);
+});
+
+test("a press on a session's name opens its page, with why it is still there; its button runs once and nothing else", async () => {
+  const p = await tab("topics");
+  p.click("project-bandroom");
+  p.click("topic-worker-repairs");
+  p.click("fold-sessions");
+  const t = p.view.topics.data.projects.flatMap((x) => x.topics).find((x) => x.name === "worker-repairs");
+  Object.assign(t.sessions.find((e) => e.id === "s-work"), { kept: "Finished, the desk closes it", turn: "desk" });
+  p.text(); // drawn with the fold open
+  p.view.shiftedAt = 0; // the fold just moved the list
+  p.click("page-s-work");
+  await p.settle();
+  assert.equal(p.view.topics.open, "session:s-work");
+  assert.match(p.text(), /With the desk: finished, the desk closes it\nYou: nothing\./);
+  assert.match(p.text(), /Its topic/);
+  assert.deepEqual([p.asked("continue"), p.asked("resume")], [[], []]); // opening the page opens no session
+  p.click("session-s-work");
+  p.view.topics.run(["resume", "s-work"], p.cx);
+  await p.settle();
+  assert.deepEqual([p.asked("continue"), p.asked("resume")], [[["continue", "t9"]], []]);
+  p.click("session-topic");
+  assert.equal(p.view.topics.open, "worker-repairs");
 });
 
 test("an answer on no topic that nobody took is on top of what needs you, and opens", async () => {
@@ -183,6 +207,7 @@ test("Search finds a topic by its name and its words, and opens it beside the re
   p.view.look(p.cx);
   assert.deepEqual(p.view.hits.chips.find(([n]) => n === "Topics"), ["Topics", 2]);
   p.view.open("p:next-one", p.cx);
+  p.click("fold-about");
   assert.match(p.text(), /What next-one is/);
   assert.equal(p.find("topics-back"), undefined);
 });
@@ -332,6 +357,7 @@ test("narrow: a session's name keeps some width, and long words give way", async
   const p = await tab("topics");
   p.click("project-bandroom");
   p.click("topic-worker-repairs");
+  p.click("fold-sessions");
   const [, name, words] = p.find("session-s-work") ? rowOf(p, "session-s-work") : [];
   assert.ok(name.min_w_ >= 80, "the name has a least width");
   assert.ok(!("flex_none_" in words));
@@ -362,5 +388,6 @@ test("the project's page lists each topic's open sessions under it, with a way t
   assert.deepEqual(p.asked("continue"), [["continue", "t9"]]);
   assert.equal(p.view.topics.open, null);
   p.click("topic-worker-repairs"); // and the topic itself is as it was
+  p.click("fold-sessions");
   assert.ok(p.find("session-s-work"));
 });

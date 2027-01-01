@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""global-inbox install mac|hermes|mac hermes|hermes mac | undo mac|hermes | versions | practice run COMMAND
+"""global-inbox install mac|hermes|mac hermes|hermes mac | live BRANCH=COMMIT | undo mac|hermes | versions | practice run COMMAND
 
 What runs on the Mac is a numbered copy of a commit, so saving a file here changes nothing live.
   install mac   test the current commit, try it on a copy of today's data, try the fences for real (`gi fences`), copy it to ~/.local/share/global-inbox/versions/N, point the links at it
                 With the owner's values beside it (tools/at_home.py). `--new-values`: they differ from the live number's, and that is meant
                 Typed as the installed command it hands over to the commit's own `bin/global-inbox`, which knows what that commit adds
   install mac hermes   (or `hermes mac`) both, in that order: it stops at the first that refuses, and its last line says which. For a script
+  live BRANCH=COMMIT [--close NAME]…
+                   for the front desk, with a commit a review called safe: by itself, once its whole run has passed, in the daytime and while no
+                   install or run is at work, it takes main there, installs hermes and mac, pushes, closes the named sessions and removes a join.
+                   Stops at the first thing that is off, undoes nothing, says one line. Only from the front desk's own session. A commit message line `By-hand: what` keeps a branch out.
+                   `live --off` withdraws one that still waits.
   undo mac      point the links back at the number that was live before this one
   versions      list the numbers; * is live
   check         a read-only look at the live Mac side: files match their number, links point at it, and what
@@ -14,8 +19,14 @@ What runs on the Mac is a numbered copy of a commit, so saving a file here chang
   test             run every tests/test_* and tests/hermes/test_* file of the worktree it is typed in (else of the copy it is in), as the
                    installs do: on a copy, side by side, one whole run at a time on this Mac, an install first in line. A run that passed counts for
                    `install mac` of exactly the same files for 24 hours (docs/testing.md)
+  test --part I/N  only the I-th of N parts of those files, split by time: for a run over N machines (.github/workflows/check.yml). Counts for no install
   test --tell      the same run by itself, for a review that ends its turn: the front desk hears how it ended, and only a failure
-                   is typed into the session that started it
+                   is typed into the session that started it. In the public clone it runs on GitHub's Macs, on a branch `check/…`
+                   that is deleted again, and here if that doesn't pass (off: git config globalinbox.githubchecks false)
+  test --tell --join BRANCH=COMMIT…
+                   one such run for reviewed branches that wait together: merged on top of `main` in a new branch `join-…` and a worktree
+                   of its own (a conflict is named and nothing is kept). COMMIT: the one its review ended with; a branch that is past it is refused.
+                   `main` and the branches joined don't change
                 Both forms of `check` also compare the Mac with Hermes and the phone's page: differences are notes, never broken
   check --report   the same, and leaves the result on Hermes for its nightly `system-check` alert
   timer on|off     the Mac's nightly `check --report` at 03:00, Sunday 17:00's `cost-facts` and each minute's `task-session look` and `gi sync --only` (launchd; a missed one runs on waking); off removes all three
@@ -34,17 +45,26 @@ Hermes numbers are copies on the server (see `tools/hermes-apply`); the vault co
                    Its `hermes/` is Hermes's code with live addresses swapped for made-up ones, and `ssh` runs there. Start the
                    made-up Todoist with `practice run python3 tools/practice_hermes.py serve` (stop it with Ctrl-C).
                    Deleting that folder resets it (first: practice run hc server stop)."""
-import contextlib, time, datetime, fcntl, filecmp, glob, plistlib, hashlib, io, json, os, re, runpy, shlex, shutil, subprocess, sys, tarfile, tempfile, traceback
+import contextlib, time, datetime, fcntl, filecmp, glob, plistlib, hashlib, io, json, os, re, runpy, shlex, shutil, signal, subprocess, sys, tarfile, tempfile, traceback
 
 sys.dont_write_bytecode = True  # no __pycache__ in an installed number
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # the repo, or the number this copy is
 sys.path[1:1] = [f"{ROOT}/tools", f"{ROOT}/core"]  # `settings` by itself: `core` as a package is the live number's, for the nightly comparison
-import practice_hermes
 import practice_lock
+import github_run
+import one_run
+try:  # before `rehearse`, which reads it too
+    import at_home  # this command is only on the owner's Mac
+except SystemExit as e:
+    # `gi` tests an agent's change to this repo behind the tests' fence, which hides the owner's values: that copy gets made-up ones
+    if sys.argv[1:] != ["test"] or "(PermissionError)" not in str(e) or not practice_lock.locked():
+        raise
+    with open(f"{ROOT}/tools/at_home.json", "w", encoding="utf-8") as f:
+        json.dump(one_run.MADE_UP, f)
+    import at_home
+import practice_hermes
 import rehearse
 import settings
-import one_run
-import at_home  # this command is only on the owner's Mac
 
 HOME = os.path.expanduser("~")
 # Where the repo is: the `repo` setting. Missing, whatever needs it stops and names it
@@ -77,6 +97,10 @@ RULES = f"{os.path.dirname(at_home.INBOX)}/hermes"  # rules, prompts and skills 
 HERMES = (settings.get("server.hosts") or [settings.Unset("server.hosts")])[0]
 GI_USER = settings.Unset("server.hosts") if isinstance(HERMES, settings.Unset) else f"gi@{HERMES.split('@')[-1]}"  # who has `gi` there once `tools/gi-user` ran; until then it is HERMES's
 APPLY = ".hermes/releases/apply"
+
+
+class Again(Exception):
+    """A commit came in while an install waited for a run's turn; nothing live has changed yet."""
 
 
 class Stop(Exception):
@@ -299,35 +323,54 @@ def said_of(file, out):
     return f"--- {file}\n" + "\n".join(blocks[:60] or lines[-60:])
 
 
-def run_tests(copy, only=None, folder="tests", also=()):
+def run_tests(copy, only=None, folder="tests", also=(), part=None):
     """Each file locked, in a throwaway HOME with stand-ins, so no test can reach a real session, front desk or Hermes; side by side
-    (tools/one_run.py). Every file runs, also after one failed. `only`: just these test files. `also`: folders in `folder` whose files run too."""
+    (tools/one_run.py). Every file runs, also after one failed. `only`: just these test files. `also`: folders in `folder` whose files run too.
+    `part`: (i, n), only the i-th of n parts of them, split by the seconds in tools/test_seconds.json."""
     names, node = one_run.files(copy, folder, only), shutil.which("node")
     names += [f"{sub}/{name}" for sub in also for name in one_run.files(copy, f"{folder}/{sub}", only)]
+    if part:
+        with open(f"{copy}/tools/test_seconds.json", encoding="utf-8") if os.path.exists(f"{copy}/tools/test_seconds.json") else io.StringIO("{}") as f:
+            names = one_run.part(names, json.load(f), *part)
+        print(f"part {part[0]} of {part[1]}: {len(names)} test file(s).", flush=True)
     if not node and any(n.endswith(".mjs") for n in names):
         raise Stop("node isn't on PATH, so the tests can't run")
-    began = time.monotonic()
-    failed, missed = one_run.run(copy, folder, names, node, said_of, stand_ins=("hc", at_home.DESK, "ssh", "claude", "herdr", "herdr-app"))
+    began, took = time.monotonic(), {}
+    failed, missed = one_run.run(copy, folder, names, node, said_of, ("hc", at_home.DESK, "ssh", "claude", "herdr", "herdr-app"), took)
     print(f"{len(names)} test file(s) in {time.monotonic() - began:.0f} seconds, {len(failed)} failed.", flush=True)
     if failed:  # the person reads the end: what failed, then the names
         raise Stop("\n\n".join(failed[n] for n in sorted(failed))
                    + f"\n\nA test failed: {', '.join(f'{folder}/{n}' for n in sorted(failed))}. Nothing live changed.")
+    if folder == "tests" and not only and not part:
+        one_run.keep_seconds(took, time.monotonic() - began)
     return len(names), missed
 
 
+def said_skipped(run, head):
+    there = run.get("where") == "github"  # with GitHub's own Python and node
+    print(f"TESTS SKIPPED at the install of {head[:7]}: these exact files{'' if there else ', with this Python and node,'} passed a whole run of "
+          f"{run['files']} test files{' on GitHub' + chr(39) + 's Macs' if there else ''} at {datetime.datetime.fromtimestamp(run['at']):%Y-%m-%d %H:%M} in {run['root']} "
+          f"({run['seconds']} seconds).", flush=True)
+
+
 def tests_of_an_install(tried, head):
-    """Run them, unless exactly these files passed a whole run in the last 24 hours (`global-inbox test` writes that down)."""
+    """Run them, unless exactly these files passed a whole run in the last 24 hours (`global-inbox test` writes that down).
+    Only running them takes a run's turn."""
     key = one_run.fingerprint(tried, shutil.which("node"))
     run, why = one_run.trusted(key, ROOT)
     if run:
-        print(f"TESTS SKIPPED at the install of {head[:7]}: these exact files, with this Python and node, passed a whole run of "
-              f"{run['files']} test files at {datetime.datetime.fromtimestamp(run['at']):%Y-%m-%d %H:%M} in {run['root']} "
-              f"({run['seconds']} seconds).", flush=True)
-        return
-    if why:
-        print(f"the tests run: {why}", flush=True)
-    one_run.forget(key)
-    run_tests(tried)
+        return said_skipped(run, head)
+    with one_run.queue("`install mac`", install=True):
+        if git("rev-parse", "HEAD") != head:
+            raise Again
+        run, why = one_run.trusted(key, ROOT)  # the run that had the turn may have been of these files
+        if not run:
+            if why:
+                print(f"the tests run: {why}", flush=True)
+            one_run.forget(key)
+            run_tests(tried)
+            return
+    said_skipped(run, head)
 
 
 def worktree():
@@ -340,9 +383,11 @@ def worktree():
     return here
 
 
-def test(at=None):
+def test(at=None, part=None):
     """Every test of the worktree this was typed in (how `gi` tests an agent's changes to this repo), on the same kind of
     copy an install makes."""
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:  # `nohup … &` leaves Ctrl-C ignored in every child, and a test sends one
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     root = worktree()
     with one_run.queue(f"the tests of {root}"), tempfile.TemporaryDirectory() as work:
         word = one_run.copy_of(root, f"{work}/copy")
@@ -352,13 +397,34 @@ def test(at=None):
         key = one_run.fingerprint(f"{work}/copy", shutil.which("node"))
         one_run.forget(key)
         began = time.monotonic()
-        count, missed = run_tests(f"{work}/copy", also=("hermes",))  # Hermes's tests too, which only `install hermes` ran otherwise
+        count, missed = run_tests(f"{work}/copy", also=("hermes",), part=part)  # Hermes's tests too, which only `install hermes` ran otherwise
         # skipped for want of a git or a browser, or behind a fence: that isn't a whole run
-        if missed or not os.path.isdir(f"{work}/copy/.git"):
+        if part:
+            print(f"one part of {part[1]}, with {missed} test(s) skipped: no whole run, so it doesn't count for an install.")
+        elif missed or not os.path.isdir(f"{work}/copy/.git"):
             print(f"{missed} test(s) were skipped, or there is no git here, so this run doesn't count for an install.")
         else:
             one_run.write_passed(key, ROOT, root, count, time.monotonic() - began)
-    print("All tests passed.")
+        if part and (missed or not os.path.isdir(f"{work}/copy/.git")):  # five such parts must not add up to a pass on GitHub's Macs
+            raise Stop("a part in which a test was skipped doesn't pass.")
+    print("All tests of this part passed." if part else "All tests passed.")
+
+
+def on_github(root, head):
+    """The whole run of the commit `head` of `root` on GitHub's Macs (tools/github_run.py). A pass is written down as a run here
+    is, for these files. -> (how many files, the seconds, "") or (0, 0, why it has to run here)."""
+    with tempfile.TemporaryDirectory() as work:
+        word = one_run.copy_of(root, f"{work}/copy")
+        if word != "as committed" or git("rev-parse", "HEAD", repo=root) != head:
+            return 0, 0, "the folder changed since the run was asked for"
+        key = one_run.fingerprint(f"{work}/copy", shutil.which("node"))
+        files = len(one_run.files(f"{work}/copy", "tests")) + len(one_run.files(f"{work}/copy", "tests/hermes"))
+    one_run.forget(key)
+    seconds, why = github_run.run(root, head)
+    if why:
+        return 0, 0, why
+    one_run.write_passed(key, root, root, files, seconds, where="github")  # GitHub ran the commit's own runner, not this command's
+    return files, round(seconds), ""
 
 
 def tell(text, sid=None):
@@ -369,13 +435,53 @@ def tell(text, sid=None):
         return False
 
 
-def test_and_tell():
-    """The whole run of a review that nobody waits for: a process of its own runs it and says how it ended. A pass wakes no session."""
+def join_and_tell(branches):
+    """One whole run for reviewed branches that wait together: they are merged on top of `main`, in a branch and a worktree of their
+    own, so no other branch or folder changes and `main` stays. Then `test --tell` of that; its pass holds exactly these commits."""
+    repo = worktree()
+    base = git("rev-parse", "refs/heads/main", repo=repo)
+    heads = {}
+    for said in branches:
+        branch, _, commit = said.partition("=")
+        r = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}"], capture_output=True, text=True)
+        if r.returncode:
+            raise Stop(f"there is no branch {branch}. Nothing was made or run.")
+        heads[branch] = r.stdout.strip()
+        if not re.fullmatch("[0-9a-f]{7,40}", commit) or not heads[branch].startswith(commit):  # the run can publish it
+            raise Stop(f"{branch} is on {heads[branch][:7]}, and what was typed is {said}. Type {branch}= and the commit its review ended with; "
+                       "a later one isn't reviewed. Nothing was made or run.")
+        if not subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", heads[branch], base]).returncode:
+            raise Stop(f"{branch} holds nothing that main hasn't. Nothing was made or run.")
+    name = time.strftime("join-%m%d-%H%M%S")
+    at = f"{os.path.dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir', repo=repo))}-wt/{name}"
+    git("worktree", "add", "-q", "-b", name, at, base, repo=repo)
+    try:
+        for branch, head in heads.items():
+            r = subprocess.run(["git", "-C", at, "merge", "-q", "--no-edit", "-m", f"Join {branch} for one whole run", head], capture_output=True, text=True)
+            if not r.returncode:
+                continue
+            clash = git("diff", "--name-only", "--diff-filter=U", repo=at).split()
+            why = f"in {', '.join(clash)}" if clash else (r.stdout + r.stderr).strip()
+            before = list(heads)[:list(heads).index(branch)]
+            raise Stop(f"{branch} doesn't merge onto main{''.join(f' + {b}' for b in before)}, {why}. Nothing was run or kept: join without it.")
+    except BaseException:  # Ctrl-C too
+        git("worktree", "remove", "--force", at, repo=repo)  # both made just now, by this command
+        git("branch", "-q", "-D", name, repo=repo)
+        raise
+    for branch, head in heads.items():
+        print(f"{branch} ({head[:7]}): {git('rev-list', '--count', f'{base}..{head}', repo=repo)} commit(s) that main hasn't", flush=True)
+    os.chdir(at)
+    test_and_tell(f", holding {' and '.join(f'{b} ({h[:7]})' for b, h in heads.items())},")
+
+
+def test_and_tell(holds=""):
+    """The whole run of a review that nobody waits for: a process of its own runs it and says how it ended. A pass wakes no session.
+    `holds`: the branches joined in the commit, said with every line about the run."""
     root = worktree()
     if git("status", "--porcelain", repo=root):
         raise Stop("uncommitted changes. Commit them first: the run says how a commit did.")
     head = git("rev-parse", "HEAD", repo=root)
-    about = f"{git('rev-parse', '--abbrev-ref', 'HEAD', repo=root)} ({head[:7]}) in {root}"
+    about = f"{git('rev-parse', '--abbrev-ref', 'HEAD', repo=root)} ({head[:7]}) in {root}{holds}"
     os.makedirs(WAITS, exist_ok=True)
     for old in os.scandir(WAITS):
         if old.name.endswith(".log") and time.time() - old.stat().st_mtime > 7 * 24 * 3600:
@@ -389,7 +495,8 @@ def test_and_tell():
         json.dump({**note, "watcher": p.pid}, held)
         held.flush()
         os.rename(f"{name}.new", f"{name}.json")
-    print(f"The whole run of {about} goes on by itself. Report \"safe if the whole run passes\" and end your turn: the desk hears how it\n"
+    there = "on GitHub's Macs, or here if that doesn't work" if github_run.on(root) else "here"
+    print(f"The whole run of {about} goes on by itself, {there}. Report \"safe if the whole run passes\" and end your turn: the desk hears how it\n"
           f"ends, and only a failure comes back here. Its output: {note['log']}")
 
 
@@ -410,20 +517,39 @@ def watch(path, fd):
             json.dump(note, f)
 
     began, awake = time.time(), time.monotonic()
-    run = subprocess.Popen([sys.executable, os.path.realpath(__file__), "test-at", note["head"]], cwd=note["root"])
-    keep(run=run.pid)
-    code = run.wait()
+    tried = github_run.on(note["root"])
+    files, seconds, why = 0, 0, ""
+    if tried:
+        try:
+            files, seconds, why = on_github(note["root"], note["head"])
+        except Exception as e:  # the run here is still owed
+            why = f"the try on GitHub broke ({type(e).__name__})"
+        if why:
+            print(f"not on GitHub's Macs: {why}. The run goes on here.", flush=True)
+    there = tried and not why
+    code = 0
+    if not there:
+        began, awake = time.time(), time.monotonic()  # only the run here has timing that a sleep can spoil
+        run = subprocess.Popen([sys.executable, os.path.realpath(__file__), "test-at", note["head"]], cwd=note["root"])
+        keep(run=run.pid)
+        code = run.wait()
     # the clock runs on while the Mac sleeps, the other one doesn't
     slept = " The Mac slept during it, so a failure may be only its timing." if (time.time() - began) - (time.monotonic() - awake) > 60 else ""
     with open(note["log"], errors="replace") as f:
         out = f.read()
     failed = re.search(r"^A test failed: (.*)\. Nothing live changed\.$", out, re.M)
-    if code == 0:
+    ran = f" It ran here{f', not on GitHub: {why}' if why else ''}."
+    if tried:
+        github_run.count(note["head"], code == 0, why, seconds or time.time() - began)
+    if there:
+        say = (f"The whole run of {note['about']} PASSED: {files} files in {seconds} seconds, on GitHub's Macs."
+               " A review that said \"safe if the whole run passes\" is now safe.")
+    elif code == 0:
         count = re.findall(r"^(\d+) test file\(s\) in (\d+) seconds", out, re.M)
         say = (f"The whole run of {note['about']} PASSED" + (f": {count[-1][0]} files in {count[-1][1]} seconds" if count else "")
-               + f". A review that said \"safe if the whole run passes\" is now safe.{slept}")
+               + f".{ran} A review that said \"safe if the whole run passes\" is now safe.{slept}")
     elif failed:
-        say = f"The whole run of {note['about']} FAILED: {failed[1]}. It is not safe.{slept}"
+        say = f"The whole run of {note['about']} FAILED: {failed[1]}. It is not safe.{ran}{slept}"
         blocks = re.split(r"^(?=--- )", out[:failed.start()].replace("global-inbox: --- ", "--- "), flags=re.M)[1:]
         ends = "\n".join("\n".join(b.rstrip().splitlines()[:1] + b.rstrip().splitlines()[1:][-8:]) for b in blocks)
         short = f"{say}\nAll of it: {note['log']}"  # if `tell` refuses the output (a number in it): without it
@@ -433,6 +559,8 @@ def watch(path, fd):
         last = " / ".join(out.strip().splitlines()[-3:])[:500]
         say = (f"The whole run of {note['about']} died or didn't run (code {code}), so it did not pass: {last or 'it said nothing'}."
                f"{slept} All of it: {note['log']}")
+    for branch in github_run.LEFT:
+        say += f" The branch {branch} may still be on GitHub: git push origin :{branch}"
     keep(say=say)  # if it can't be told now, `task-session look` does
     if tell(say):
         os.remove(path)
@@ -618,7 +746,7 @@ def check_terminals():
     """Every live Herdr terminal running `claude` has `project` and `role` labels. One without is a note, never a break
     (a session started before the hook, or by a start path that doesn't pass its project, shows under Not filed): named so it is found."""
     try:
-        live = json.loads(subprocess.run(["hc", "ls", "--json"], capture_output=True, text=True, timeout=15).stdout)["terminals"]
+        live = terminals(15)
         bare = []
         for t in live:
             if t.get("state") != "live":
@@ -897,9 +1025,10 @@ def install(new_values=False):
     # Nothing is uncommitted, so the repo's own file is the commit's.
     own, head = f"{REPO}/bin/global-inbox", git("rev-parse", "HEAD")
     if os.path.realpath(own) == os.path.realpath(__file__) or not os.path.exists(own) or git("status", "--porcelain"):
-        with one_run.queue("`install mac`", install=True):  # from the start: the number to give is read once the turn is this one's
+        with one_run.one_install():  # from the start: the number to give is read once the turn is this one's
             if git("rev-parse", "HEAD") == head:
-                return install_in_turn(new_values)
+                with contextlib.suppress(Again):
+                    return install_in_turn(new_values)
         print("a commit came in while this waited for its turn, so it begins again, with that one's own installer.")
     sys.stdout.flush()
     os.execv(sys.executable, [sys.executable, own, "install", "mac"] + ["--new-values"] * new_values)
@@ -1251,7 +1380,7 @@ def release(rows, copy, commit):
     return out.getvalue()
 
 
-GI = ("bin/gi", "core", "adapters", "bin/ask-video")  # the Mac's `gi` and `ask-video`: what Hermes gets as the rows `../` in `targets`
+GI = ("bin/gi", "core", "adapters", "bin/ask-video", "docs/whats-new.md")  # the Mac's `gi` and `ask-video`: what Hermes gets as the rows `../` in `targets`
 HERMES_TESTS = "tests/hermes"
 HOME_LIST, HOME_JOBS = "targets.home", "jobs.about.home.json"  # the vault's part of `targets` and of `jobs.about.json`
 HERMES_CHECK = ".hermes/alerts/modules/system-check.py"
@@ -1275,7 +1404,7 @@ def check_hermes():
 
 
 def install_hermes():
-    with one_run.queue("`install hermes`", install=True):
+    with one_run.one_install(), one_run.queue("`install hermes`", install=True):
         install_hermes_in_turn()
 
 
@@ -1437,14 +1566,344 @@ def practice(argv):
     os.execve(locked[0], locked, env)
 
 
+# `live`: what the desk did by hand after a pass, by itself. It stops at the first thing that is off and undoes nothing
+DAY = range(7, 23)  # the hours in which a step is taken; it begins only before the last of them, so it doesn't end half done at night
+LOOK = 2  # seconds between two looks while it waits
+WAIT_LIMIT = 45 * 60  # seconds it waits for a quiet Mac once `main` has the commit
+STEP_LIMIT = 45 * 60  # seconds for one command; an install that has to run every test takes about 20 minutes
+STEPS = ("main merged", "Hermes installed", "the Mac installed", "pushed")
+
+
+def hour():
+    return time.localtime().tm_hour
+
+
+def held(path):
+    """Is the lock on this file taken? Looking takes it for no time."""
+    try:
+        with open(path) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def runs_going():
+    """The commits whose whole run by itself (`test --tell`) is still at it."""
+    heads = []
+    for path in glob.glob(f"{WAITS}/*.json"):
+        if held(path):
+            with contextlib.suppress(OSError, ValueError), open(path) as f:
+                note = json.load(f)
+                if not note.get("live"):
+                    heads.append(note.get("head"))
+    return heads
+
+
+def busy():
+    """Is an install or a whole run at work on this Mac?"""
+    folder = f"{HOME}/.local/state/global-inbox"
+    return held(f"{folder}/test-one-install") or held(f"{folder}/test-turn") or bool(runs_going())
+
+
+def passed(head):
+    """Is there a whole run of exactly the files of `head` that an install would trust? -> (yes, why not)"""
+    with tempfile.TemporaryDirectory() as tried:
+        archive = subprocess.run(["git", "-C", REPO, "archive", head], capture_output=True, check=True).stdout
+        subprocess.run(["tar", "-x", "-C", tried], input=archive, check=True)
+        one_run.give_git(REPO, tried, head)
+        run, why = one_run.trusted(one_run.fingerprint(tried, shutil.which("node")), tried)
+    return bool(run), why
+
+
+def not_ready(branch, head):
+    """What speaks against putting `head` live, from the repo alone; "" if nothing."""
+    if git("rev-parse", "--abbrev-ref", "HEAD") != "main":
+        return f"{REPO} isn't on main"
+    if git("status", "--porcelain"):
+        return f"uncommitted changes in {REPO}"
+    r = subprocess.run(["git", "-C", REPO, "rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}"], capture_output=True, text=True)
+    if r.returncode or r.stdout.strip() != head:
+        return f"{branch} is no longer on {head[:7]}" if not r.returncode else f"there is no branch {branch}"
+    if subprocess.run(["git", "-C", REPO, "merge-base", "--is-ancestor", "main", head]).returncode:
+        return f"main has moved and {head[:7]} doesn't hold it: join again"
+    if head == git("rev-parse", "main"):
+        return f"{branch} holds nothing that main hasn't"
+    by_hand = re.findall(r"(?im)^[^\w\n]*by[- ]hand[^\w\n]*:[^\w\n]*(.*)$", git("log", "--format=%B", f"main..{head}"))
+    if by_hand:
+        return f"it needs a step by hand, so it is never put live by itself ({'; '.join(by_hand)[:200]})"
+    return "" if push_guarded() else "the private check at push is off"
+
+
+def push_guarded():
+    hooks = subprocess.run(["git", "-C", REPO, "config", "--get", "core.hookspath"], capture_output=True, text=True).stdout.strip()
+    return bool(hooks) and os.access(os.path.join(REPO, hooks, "pre-push"), os.X_OK)
+
+
+def desk():
+    """(the front desk's terminal or "", was this typed there?)"""
+    r = subprocess.run([sys.executable, f"{ROOT}/bin/task-session", "main", "--who"], capture_output=True, text=True, timeout=60)
+    found = re.search(r"^the front desk is (\S+)( \(this session\))?$", r.stdout, re.M)
+    return (found[1], bool(found[2])) if found else ("", False)
+
+
+def terminals(wait=60):
+    return json.loads(subprocess.run(["hc", "ls", "--json"], capture_output=True, text=True, timeout=wait).stdout)["terminals"]
+
+
+def to_close(names, front):
+    """The terminals of these names now: a name can be another's by the time everything is live. Never the desk's, or one that no session started."""
+    found, there = [], terminals() if names else []
+    for name in names:
+        those = [t for t in there if name in (t["address"], t.get("name"))]
+        if len(those) != 1:
+            raise Stop(f"{len(those)} open terminals are called {name}. Nothing was done.")
+        if those[0]["address"] == front or not those[0].get("parent"):
+            raise Stop(f"{name} is the front desk, or the owner started it, so this doesn't close it. Nothing was done.")
+        found.append({"name": name, "address": those[0]["address"]})
+    return found
+
+
+def go_live(said, close):
+    """`live BRANCH=COMMIT`: checked now, then a process of its own waits and does it. -> at once; the desk hears one line."""
+    front, here = desk()
+    if not here:
+        raise Stop("only the front desk puts something live by itself, and this isn't its session. Nothing was done.")
+    close = to_close(list(dict.fromkeys(close)), front)
+    branch, _, commit = said.partition("=")
+    r = subprocess.run(["git", "-C", REPO, "rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}"], capture_output=True, text=True)
+    head = r.stdout.strip()
+    if not re.fullmatch("[0-9a-f]{7,40}", commit) or (head and not head.startswith(commit)):
+        raise Stop(f"type the branch and the commit a review called safe: {branch}= and its number"
+                   + (f"; {branch} is on {head[:7]}, not on what was typed" if head else "") + ". Nothing was done.")
+    why = not_ready(branch, head)
+    if not why and head not in runs_going():
+        there, old = passed(head)
+        if not there and head not in runs_going():
+            why = f"no whole run of {head[:7]} has passed" + (f" ({old})" if old else "")
+    if why:
+        raise Stop(f"{why}. Nothing was done.")
+    os.makedirs(WAITS, exist_ok=True)
+    what = f"{branch} ({head[:7]})"
+    with open(f"{WAITS}/go-live.lock", "a+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # the process that goes on keeps it
+        except BlockingIOError:
+            lock.seek(0)
+            raise Stop(f"one at a time: {lock.read().strip() or 'another'} is already waiting or going live. "
+                       "To withdraw one that waits: `global-inbox live --off`. Nothing was done.") from None
+        lock.truncate(0)
+        lock.write(what)
+        lock.flush()
+        name = f"{WAITS}/live-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
+        note = {"live": True, "what": what, "branch": branch, "head": head, "close": close, "log": f"{name}.log",
+                "say": f"Putting {what} live: its process is gone while it waited (the Mac restarted?). Nothing was done: start it again."}
+        with open(f"{name}.new", "w") as f, open(note["log"], "w") as log:
+            fcntl.flock(f, fcntl.LOCK_EX)  # free means it died, and `task-session look` says `say`
+            json.dump(note, f)
+            f.flush()
+            os.rename(f"{name}.new", f"{name}.json")
+            subprocess.Popen([sys.executable, os.path.realpath(__file__), "live-run", f"{name}.json", str(f.fileno()), str(lock.fileno())],
+                             cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+                             pass_fds=(f.fileno(), lock.fileno()))
+    print(f"{what} goes live by itself once its whole run has passed, between {DAY.start}:00 and {DAY[-1]}:00, when no install or run is at work. "
+          f"The desk hears one line. Withdraw it before then: `global-inbox live --off`. Its output: {note['log']}")
+
+
+def live_off():
+    for path in glob.glob(f"{WAITS}/going-*.json"):
+        if held(path):
+            with open(path) as f:
+                raise Stop(f"{json.load(f)['what']} is going live now; it can't be withdrawn.")
+    for path in glob.glob(f"{WAITS}/live-*.json"):
+        if not held(path):
+            continue
+        with open(path) as f:
+            what = json.load(f)["what"]
+        try:
+            os.remove(path)  # its process renames it to begin: only one of the two can
+        except FileNotFoundError:
+            raise Stop(f"{what} is going live now; it can't be withdrawn.") from None
+        print(f"withdrawn: {what} isn't put live. Nothing was done.")
+        return
+    print("nothing waits to go live.")
+
+
+class Stopped(Exception):
+    """A step of `live` that didn't end well: (where, why, had it switched to the new number?)."""
+
+
+def step(name, command, log, good=""):
+    """One command of `live`. It has to end well, say `good` and name nothing broken: an exit code alone was 0 once with a check that failed."""
+    print(f"$ {' '.join(command)}", flush=True)
+    start = os.path.getsize(log)
+    p = subprocess.Popen(command, cwd=REPO, stdin=subprocess.DEVNULL)  # writes into the log itself, so it can go on if this ends
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        p.wait(timeout=STEP_LIMIT)
+    with open(log, "rb") as f:
+        f.seek(start)
+        out = f.read().decode(errors="replace")
+    lines = [l.strip() for l in out.splitlines() if l.strip()]
+    switched = bool(re.search(r"^(mac-)?\d+ is live", out, re.M))
+    if p.returncode is None:  # not killed: that could leave it half switched
+        raise Stopped(name, f"it hasn't ended in {STEP_LIMIT // 60} minutes and still runs (process {p.pid}), so it may yet go live", switched)
+    bad = [l for l in lines if "BROKEN" in l or "problem(s)" in l]
+    if p.returncode or bad or good not in lines + [""]:
+        why = (bad or [l for l in lines if "couldn't look" in l] or lines[-1:] or [f"code {p.returncode}"])[0]
+        raise Stopped(name, why[:300], switched)
+
+
+def in_turn(name, head):
+    """Before each step after the merge: a quiet Mac, the daytime, and `main` as this left it."""
+    end = time.monotonic() + WAIT_LIMIT
+    while busy():
+        if time.monotonic() > end:
+            raise Stopped(f"the wait before {name}", f"an install or a whole run was at work for {WAIT_LIMIT // 60} minutes")
+        time.sleep(LOOK)
+    if hour() not in DAY:
+        raise Stopped(f"the look before {name}", "it is night")
+    if (git("rev-parse", "--abbrev-ref", "HEAD"), git("rev-parse", "HEAD"), git("status", "--porcelain")) != ("main", head, ""):
+        raise Stopped(f"the look before {name}", f"{REPO} isn't as this left it: another commit or branch, or uncommitted changes")
+
+
+def close_one(one, log):
+    """-> what became of it. One that is at work, or the desk by now, stays."""
+    now = next((t for t in terminals() if t["address"] == one["address"]), None)
+    if not now:
+        return f"{one['name']} was closed already"
+    if now.get("status") == "working" or now["address"] == desk()[0]:
+        return f"{one['name']} left open, as it is at work or the front desk"
+    step(f"closing {one['name']}", ["hc", "kill", one["address"]], log)
+    return f"{one['name']} closed"
+
+
+def put_live(note, keep):
+    """The steps, in the order the desk had. -> what to say"""
+    what, branch, head, log, done = note["what"], note["branch"], note["head"], note["log"], []
+    left = [*STEPS, *(f"{one['name']} closed" for one in note["close"])]
+
+    def begins(name):
+        keep(say=f"Putting {what} live broke off at {name} (the Mac restarted?), which may be half done. Done before it: {', '.join(done) or 'nothing'}. Look before anything else.")
+
+    def did(word):
+        done.append(word)
+        left[:] = left[1:]
+
+    try:
+        begins("the merge")
+        r = github_run.git(REPO, "fetch", "-q", "origin", "main", timeout=180)
+        if r.returncode or subprocess.run(["git", "-C", REPO, "merge-base", "--is-ancestor", "FETCH_HEAD", head]).returncode:
+            raise Stopped("the look at the public main", "it couldn't be fetched" if r.returncode else "it holds commits that this one hasn't", False)
+        why = not_ready(branch, head)  # the fetch can take minutes
+        if why:
+            raise Stopped("the look before the merge", why, False)
+        step("the merge", ["git", "-C", REPO, "merge", "-q", "--ff-only", head], log)
+        did(STEPS[0])
+        for name, good in (("hermes", "check: Hermes ok."), ("mac", "check: ok.")):
+            begins(f"install {name}")
+            in_turn(f"install {name}", head)
+            step(f"install {name}", [SELF, "install", name], log, good)
+            did(left[0])
+        begins("the push")
+        in_turn("the push", head)
+        if not push_guarded():
+            raise Stopped("the push", "the private check at push is off", False)
+        try:
+            r = github_run.git(REPO, "push", "--no-follow-tags", "origin", f"{head}:refs/heads/main", timeout=180)  # through the push guard, as ever
+        except subprocess.TimeoutExpired:
+            raise Stopped("the push", "no answer in 3 minutes, so it may have arrived: look", False) from None
+        print(r.stderr, end="", flush=True)
+        if r.returncode:
+            lines = [l for l in r.stderr.splitlines() if l.strip()]
+            raise Stopped("the push", (lines[0] if lines else "git refused it")[:300], False)
+        did(STEPS[3])
+        for one in note["close"]:
+            begins(f"closing {one['name']}")
+            did(close_one(one, log))
+        if branch.startswith("join-"):  # the join's own branch and folder; no other
+            begins("removing the join")
+            for block in git("worktree", "list", "--porcelain").split("\n\n"):
+                if f"branch refs/heads/{branch}" in block.splitlines():
+                    step("removing the join's folder", ["git", "-C", REPO, "worktree", "remove", block.splitlines()[0].removeprefix("worktree ")], log)
+            step("removing the join's branch", ["git", "-C", REPO, "branch", "-q", "-d", branch], log)
+            done.append("the join removed")
+    except Exception as e:
+        where, why, switched = (*e.args, False)[:3] if isinstance(e, Stopped) else ("an unexpected fault", f"{type(e).__name__}: {e}"[:300], False)
+        if switched:
+            did(f"{left[0]} but not all right")
+        return (f"Putting {what} live STOPPED at {where}. Done: {', '.join(done) or 'nothing'}. Not done: {', '.join(left) or 'only the clearing'}.", why)
+    return (f"{what} is LIVE: {', '.join(done)}. By hand: the topic's ticks and results.", "")
+
+
+def watch_live(path, fd):
+    """The other end of `go_live`: waits, then does it, and says one line. `fd`: the note's lock."""
+    with open(path) as f:
+        note = json.load(f)
+
+    def keep(**more):
+        note.update(more)
+        with open(path, "r+") as f:  # in place: a new file wouldn't have the lock. Gone: withdrawn
+            f.truncate(0)
+            json.dump(note, f)
+
+    began = time.time()
+    try:
+        while True:
+            if not os.path.exists(path):
+                return
+            why = not_ready(note["branch"], note["head"])
+            if not why and time.time() - began > one_run.COUNTS:
+                why = "it waited a day"
+            if not why and note["head"] not in runs_going() and hour() in DAY[:-1] and not busy():
+                there, old = passed(note["head"])
+                if there:
+                    break
+                if note["head"] not in runs_going():
+                    why = f"its whole run didn't pass{f' ({old})' if old else ''}"
+            if why:
+                say, more = f"{note['what']} is NOT put live: {why}. Nothing was done.", ""
+                break
+            time.sleep(LOOK)
+        if not why:
+            going = f"{WAITS}/going-{os.path.basename(path)}"
+            os.rename(path, going)  # withdrawn in this moment: it is gone, and nothing begins
+            path = going
+            say, more = put_live(note, keep)
+    except FileNotFoundError:
+        if not os.path.exists(path):
+            return
+        raise
+    except Exception as e:
+        say, more = f"{note['what']} is NOT put live: the look before it broke. Nothing was done.", f"{type(e).__name__}: {e}"[:300]
+    full = f"{say} {more} All of it: {note['log']}" if more else say
+    print(full, flush=True)
+    keep(say=full)
+    if tell(full) or (more and tell(f"{say} Why is in {note['log']}")):  # `tell` refuses some words: without them
+        os.remove(path)
+    os.close(fd)
+
+
 def main(argv):
     command = {("install", "mac"): install, ("install", "mac", "--new-values"): lambda: install(True), ("undo", "mac"): undo, ("install", "hermes"): install_hermes,
                ("undo", "hermes"): undo_hermes, ("versions",): versions, ("check",): lambda: check(compare=True), ("test",): test,
                ("test", "--tell"): test_and_tell,
                ("check", "--report"): lambda: check(report=True, compare=True),
                ("timer", "on"): lambda: timer(True), ("timer", "off"): lambda: timer(False)}.get(tuple(argv))
+    found = re.fullmatch(r"test --part ([1-9]\d?)/([1-9]\d?)", " ".join(argv))
+    if found and int(found[1]) <= int(found[2]):
+        command = lambda: test(part=(int(found[1]), int(found[2])))
     if argv[:1] == ["install"] and sorted(argv[1:]) == ["hermes", "mac"]:
         command = lambda: install_both(*argv[1:])
+    if argv[:3] == ["test", "--tell", "--join"] and argv[3:]:
+        command = lambda: join_and_tell(list(dict.fromkeys(argv[3:])))
+    if argv == ["live", "--off"]:
+        command = live_off
+    elif argv[:1] == ["live"] and len(argv) % 2 == 0 and "=" in argv[1] and all(argv[i] == "--close" for i in range(2, len(argv), 2)):
+        command = lambda: go_live(argv[1], [argv[i] for i in range(3, len(argv), 2)])
+    if argv[:1] == ["live-run"] and len(argv) == 4:  # how `live` starts its own process; the third lock is only held
+        command = lambda: watch_live(argv[1], int(argv[2]))
     if argv[:1] == ["test-watch"] and len(argv) == 3:  # these two are how `test --tell` starts its own run
         command = lambda: watch(argv[1], int(argv[2]))
     if argv[:1] == ["test-at"] and len(argv) == 2:

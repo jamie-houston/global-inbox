@@ -5,6 +5,7 @@ import datetime
 import glob
 import json
 import os
+import re
 import time
 
 DECK = os.path.expanduser("~/deck")
@@ -81,6 +82,30 @@ def send(address, text):
     turn(terminal(address)["sid"], "person", text)
 
 
+def screen(address):
+    return ""  # nothing to read: no dialog
+
+
+def quiet(address):
+    pass
+
+
+def input_free(address):
+    return True
+
+
+def send_if(state, address, text, timeout=20):
+    send(address, text)
+
+
+def press(address, key):
+    raise Stop("the deck has no keys")
+
+
+def send_to_dialog(address, text):
+    raise Stop("the deck has no dialogs")
+
+
 def send_and_wait(address, text):
     send(address, text)
 
@@ -100,6 +125,8 @@ def to_watch(names):
 # --- its window
 
 def show(address):
+    if begun(terminal(address)):
+        label(address, "tab=yes", "opened=1")
     _put(f"{DECK}/shown", address, "a")
 
 
@@ -111,6 +138,28 @@ def new_tab(name, folder, argv, focus=True):
     for w in words:
         turn(sid, "person", w, folder)
     return address
+
+
+def start_hidden(name, folder, argv):
+    address = new_tab(name, folder, argv)
+    label(address, f"begun={name}", "tab=no")
+    return address
+
+
+def begun(t):
+    return t["sid"] if "begun" in t["labels"] else None
+
+
+def opened(t):
+    return "opened" in t["labels"]
+
+
+def tab_of(address):
+    return None if terminal(address)["labels"].get("tab") == "no" else {"id": address, "active": False}
+
+
+def in_sight(address):
+    label(address, "tab=yes")
 
 
 def close_tab(address):
@@ -141,7 +190,7 @@ def running_now():
 
 
 def open_now():
-    return {t["sid"]: {"open": True, "elsewhere": None, "status": t["mood"]} for t in terminals()}
+    return {t["sid"]: {"open": True, "elsewhere": None, "status": t["mood"], "at": [t["address"]]} for t in terminals()}
 
 
 def folder_of(sid):
@@ -153,6 +202,26 @@ def firing_claude():
 
 
 # --- what was said in one
+
+def is_id(text):
+    return bool(re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", text))
+
+
+def mine():
+    return None
+
+
+def trouble():
+    return None
+
+
+def stamp(path):
+    return os.stat(path).st_mtime_ns
+
+
+def changed(path):
+    return os.path.getmtime(path)
+
 
 def history(sid):
     path = f"{DECK}/said/{sid}.txt"
@@ -212,6 +281,11 @@ def heard(path, start, mark):
     at = next((i for i, t in enumerate(turns) if t["who"] == "person" and mark in " ".join(t["words"].split())), None)
     said = next((t for t in turns[at + 1:] if t["who"] == "agent"), None) if at is not None else None
     return at is not None, said and said["words"], said and said["at"]
+
+
+def ending(t):
+    turns = _turns(history(t["sid"]), 0) if history(t["sid"]) else []
+    return t["sid"], [{"who": {"agent": "ai", "person": "own"}.get(x["who"], "hc"), "id": str(n), "text": x["words"], "ends": True, "error": False} for n, x in enumerate(turns)]
 
 
 def edits(path, words):

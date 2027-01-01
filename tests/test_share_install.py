@@ -2,6 +2,7 @@
 `--remove` leaves the person's settings, notes and record."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -88,6 +89,14 @@ class Install(unittest.TestCase):
         for name in ("task-session", "gi", "job", "session-start-hook", "private-guard"):
             self.assertTrue(os.access(f"{self.home}/.local/bin/{name}", os.X_OK), name)
         self.assertFalse(os.path.islink(f"{self.home}/{self.panel}/lib-plan.js"))  # Herdr follows no link out of the folder
+        details = f"{self.home}/.config/herdr-app/mods/view-details"
+        self.assertEqual([n for n in os.listdir(details) if os.path.islink(f"{details}/{n}")], [])
+        self.assertIn("main.js", os.listdir(details))
+        for folder in (details, f"{self.home}/{self.panel}"):  # all that a panel loads came with it
+            for name in [n for n in os.listdir(folder) if n.endswith(".js")]:
+                for file in re.findall(r'from "(\.\.?/[^"]+)"', self.read(os.path.relpath(f"{folder}/{name}", self.home))):
+                    self.assertTrue(os.path.isfile(f"{folder}/{file}"), f"{folder}/{name}: {file}")
+        self.assertTrue(os.path.isfile(f"{details}/row.js"))
         self.assertIn("name: overview", self.read(".claude/skills/overview/SKILL.md"))
         self.run_it()
         self.assertEqual(self.tree(), first)
@@ -101,6 +110,12 @@ class Install(unittest.TestCase):
         self.assertIn("overview-notes/areas/work/first-project/first-project.md", left)
         self.assertEqual([k for k in before if k not in self.tree()], [])
         self.assertIn("Nothing to remove", self.run_it("--remove"))
+
+    def test_a_link_that_leads_out_of_the_folder_brings_nothing_in(self):
+        self.put("secret.txt", "not for a panel")
+        os.symlink(f"{self.home}/secret.txt", f"{self.home}/overview/screens/view-details/more.js")
+        self.assertIn("more.js leads out of this folder", self.run_it(code=1))
+        self.assertFalse(os.path.lexists(f"{self.home}/.config/herdr-app/mods/view-details/more.js"))
 
     def test_the_installed_commands_know_the_first_project(self):
         self.run_it()
@@ -183,6 +198,21 @@ class Install(unittest.TestCase):
         self.assertIn("Left alone, it isn't as we made it: ~/.config/herdr-app/mods/task-list/preview.js", self.run_it("--remove"))
         self.assertEqual(self.read(f"{self.panel}/preview.js"), "// mine\n")
         self.assertEqual(os.listdir(f"{self.home}/{self.panel}"), ["preview.js"])
+
+    def test_remove_takes_the_page_in_the_browser_away_or_says_how(self):
+        """What launchd starts it by (adapters/local_page_mac.py). The lock has no launchd, so a stand-in for the command takes it away, or can't."""
+        entry = "Library/LaunchAgents/com.overview.local-page.plist"
+        for works in (True, False):
+            with self.subTest(works):
+                self.run_it()
+                self.put(entry, "")
+                self.put("overview/bin/task-session", f"import os, sys\nwith open({self.home + '/asked'!r}, 'w') as f:\n    f.write(' '.join(sys.argv[1:]))\n"
+                         + (f"os.remove({f'{self.home}/{entry}'!r})\n" if works else "sys.exit('it went wrong')\n"))
+                said = self.run_it("--remove")
+                self.assertTrue(os.path.exists(f"{self.home}/asked"), "the page was left there")
+                self.assertEqual(self.read("asked"), "local-page off")
+                self.assertEqual("launchctl bootout" in said, not works)
+                self.assertIn("Overview is removed", said)
 
     def test_a_newer_folder_and_a_moved_one(self):
         self.run_it()

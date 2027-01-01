@@ -49,10 +49,16 @@ def blank(ref, level):
     return items.take({"ref": ref, "kind": "issue", "state": "gone"}, ref.split(":")[0], level)
 
 
+def unnamed(wrong):
+    """The level of a source that isn't among the good ones: no source at all is open, but one that is set up wrong may be a private one."""
+    return "private" if wrong else "open"
+
+
 def known(held, place):
     """Those of these whose id this place may have, by their line in the record and by how strict their source is in the settings now."""
-    levels = {s.name: s.level for s in sources.configured()[0]}
-    return [h for h in held if items.may(blank(h["ref"], "private" if h.get("private") else levels.get(h["ref"].split(":")[0], "open")), place)]
+    found, wrong = sources.configured()
+    levels, other = {s.name: s.level for s in found}, unnamed(wrong)
+    return [h for h in held if items.may(blank(h["ref"], "private" if h.get("private") else levels.get(h["ref"].split(":")[0], other)), place)]
 
 
 def read(held, place, now=None, fresh=False, turned=None):
@@ -60,7 +66,8 @@ def read(held, place, now=None, fresh=False, turned=None):
     "problems": [{"source", "why"}], "hidden": how many aren't shown}. `held`: [{"ref", "private"}], as the topic has them.
     `fresh`: no copy will do. `turned`: is called with each id that isn't private in the record and turns out to be."""
     now = now or time.time()
-    by = {s.name: s for s in sources.configured()[0]}
+    found, wrong = sources.configured()
+    by, other = {s.name: s for s in found}, unnamed(wrong)
     asked = {}
     for h in held:
         if h["ref"].split(":")[0] in by:
@@ -70,12 +77,12 @@ def read(held, place, now=None, fresh=False, turned=None):
     out, hidden, problems = [], 0, []
     for h in held:
         name = h["ref"].split(":")[0]
-        level, _, some = got.get(name, ("open", None, {}))  # no source: its id is all there is, and as private as its line in the record
+        level, _, some = got.get(name, (other, None, {}))  # no source: its id is all there is, and as private as its line in the record
         item, at = some.get(h["ref"], (None, None))
         item = item or blank(h["ref"], level)
         if h.get("private"):
             item.level = "private"
-        elif item.level == "private" and turned:
+        elif item.level == "private" and turned and name in got:
             turned(h["ref"])
         said = item.out(place)
         if not said:
@@ -83,6 +90,8 @@ def read(held, place, now=None, fresh=False, turned=None):
         elif at is None:
             out.append({"ref": h["ref"], "url": address(h["ref"])})
         else:
+            if name in by and by[name].read_only and "can" in said:
+                said["can"] = {}  # also what a copy from before the setting says
             out.append({**said, "ref": h["ref"], "seen": at})  # after a repo is renamed still the id that the topic has
     for name, (level, why, _) in got.items():
         if why and items.may(blank(f"{name}:1", level), place) == "words":

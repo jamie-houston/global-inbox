@@ -16,7 +16,7 @@ const tab = async (herdr = {}) => {
 const DAY = new Date(Date.now() + 864e5).toLocaleDateString("en-CA");
 const words = (n) => (typeof n === "string" ? n : (n?.kids ?? []).map(words).join(" ")).trim();
 // what is on a card or page and isn't one of its buttons: the lines of other things, a plan's parts and folds, the way back
-const NOT = /^(row-|at-|before$|topics-back$|part-|mark-|pick-|rest-|session-|live-|file-|earlier-|topic-t|card-q|project-|new-here|news|back-|plan-fold|w-|m-|card-topic$|copy-link$|card-link$|card-of-)/; // "Copy link" and a card's "More", which has only that, are no buttons of the table (test_address.mjs)
+const NOT = /^(row-|at-|before$|topics-back$|part-|mark-|pick-|rest-|session-|live-|file-|earlier-|topic-t|card-q|project-|new-here|news|back-|plan-fold|fold-|w-|m-|card-topic$|copy-link$|card-link$|card-of-)/; // "Copy link" and a card's "More", which has only that, are no buttons of the table (test_address.mjs)
 const walk = (n, out = []) => {
   if (n?.click && n.id_ && !NOT.test(n.id_)) out.push((n.border === "accent" ? "*" : "") + words(n));
   if (n?.value && !n.kids) out.push("[]");
@@ -71,10 +71,11 @@ const ofCard = (p, pick) => {
   assert.ok(c, pick);
   p.view.pick = pick;
   p.view.fillCard(box, c);
-  const all = walk(box).filter((x) => !/^(OK|Ask|\*?Change ▾|Read the rest of the plan)$/.test(x)), bar = p.view.planBar(c);
-  if (!bar) return { show: all, more: [] };
-  // each part of a plan has a Change of its own: the last one is the card's
-  return { show: [...walk(bar), ...all.slice(all.indexOf("[]"))], more: [] };
+  const drawn = walk(box), bar = p.view.planBar(c);
+  if (!bar) return { show: drawn, more: [] };
+  // the plan's two buttons stand under its box; the table names the yes first, as the phone's page is sent them
+  const [words, yes, ...rest] = drawn.slice(drawn.indexOf("[]"));
+  return { show: [yes, words, ...rest], more: [] };
 };
 const LINES = [...CARDS.map(([kind, state, c]) => [`${kind}: ${state}`, `c:${c.id}`]), ["Question: From an agent of the queue", `q:${AGENT.id}`], ...SAID.map(([kind, state, m]) => [`${kind}: ${state}`, `m:s:${m.id}`])];
 
@@ -87,10 +88,28 @@ test("every plan, question, thing to try, message and result is as in the table"
   }
 });
 
+const STAMP = /[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d\d [AP]M/;
+
+test("every opened card that was asked says when, date and time, and so do a topic's results", async () => {
+  const p = await tab();
+  for (const [name, pick] of [...LINES, ["a result", "m:s:f1"]]) {
+    p.view.open(pick, p.cx);
+    await p.settle();
+    const box = el();
+    p.view.fillCard(box, lib.card(p.view.data, pick, null));
+    assert.match(words(box), STAMP, name);
+  }
+  const t = lib.topicOf(p.view.topics.data, TOPICS[0][1].name), was = t.page.came;
+  t.page.came = [{ id: "x1", kind: "report", text: "The walls stand.", at: new Date().toISOString() }];
+  assert.match(lib.topicView(p.view.topics.data, t.name).came.list.at(-1).when, STAMP);
+  t.page.came = was;
+});
+
 /** A task's, closed and with More open. */
 const ofTask = (p, pick) => {
   const c = lib.card(p.view.data, pick, null), draw = () => { const box = el(); p.view.pick = pick; p.view.fillCard(box, c); return walk(box); };
   assert.ok(c, pick);
+  p.view.inputs.delete(lib.askBox(pick)); // with its box, Ask stands beside that (the test below)
   p.view.moreCard = pick;
   const out = cut(draw(), true);
   p.view.moreCard = null;
@@ -103,6 +122,58 @@ test("every task is as in the table, and the same from today's cards, All tasks 
   for (const [state, column, t] of TASKS) {
     assert.deepEqual(ofTask(p, `b:${t.id}`), WANTED[`Task: ${state}`].mac, `${state}, in All tasks`);
     if (["todo", "doing"].includes(column) && !t.asleep) assert.deepEqual(ofTask(p, `c:t:${t.id}`), WANTED[`Task: ${state}`].mac, `${state}, today's card`);
+  }
+});
+
+test("a result has Send feedback and no Ask beside it: Enter sends it once, and the words stay if they weren't taken", async () => {
+  const p = await tab(), pick = "m:s:f1", said = () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "topic" || a[0] === "not-right");
+  p.view.open(pick, p.cx);
+  await p.settle();
+  assert.doesNotMatch(p.text(), /^Ask$/m);
+  const input = p.view.inputs.get(pick), run = p.view.session;
+  p.view.movedAt = 0;
+  globalThis.fake.ran.length = 0;
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.deepEqual(said(), [], "an empty box sends nothing");
+  input.set_value("how high?");
+  p.view.session = async (args) => { await run.call(p.view, args); return { code: 1, stdout: "", stderr: "not now" }; };
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.equal(input.value(), "how high?", "not taken: the words stay");
+  p.view.session = run;
+  p.view.refresh(p.cx); // the failed send read the list again through the same failure
+  await p.settle();
+  globalThis.fake.ran.length = 0;
+  p.view.movedAt = 0;
+  input.fire("submit", p.cx);
+  input.fire("submit", p.cx);
+  await p.settle();
+  assert.deepEqual(said(), [["not-right", "--", "f1", "how high?"]], "a double press sends once");
+});
+
+test("a task has one box to ask in, on its card, and what is typed there goes to its session", async () => {
+  const p = await tab(), said = () => globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "talk-task");
+  for (const pick of ["b:tdo", "c:t:tdo"]) {
+    globalThis.fake.ran.length = 0;
+    p.view.open(pick, p.cx);
+    p.view.moreCard = pick;
+    await p.settle();
+    const c = lib.card(p.view.data, pick, null), draw = () => { const box = el(); p.view.fillCard(box, c); return walk(box); };
+    assert.equal(draw().filter((x) => x === "Send feedback").length, 1, "one button, not in More too");
+    const input = p.view.inputs.get(lib.askBox(pick));
+    input.fire("submit", p.cx);
+    assert.deepEqual(said(), [], "Enter on an empty box");
+    p.view.movedAt = 0;
+    input.set_value("-- which shelf?");
+    p.click("s-discuss");
+    await p.settle();
+    assert.deepEqual(said(), [["talk-task", "tdo", "-- which shelf?"]]);
+    assert.equal(input.value(), "", "taken: the box is empty");
+    p.view.movedAt = 0;
+    p.click("s-discuss");
+    await p.settle();
+    assert.equal(said().length, 1, "with no words nothing is sent");
   }
 });
 

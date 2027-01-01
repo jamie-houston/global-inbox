@@ -9,13 +9,38 @@
   const ACTIVE = "*active"; // a view's `project`: any whose note is active; a label never has a `*`
   const PLAIN = { what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "" };
   const ASKS = ["plan", "question", "try"];
-  const KINDS = { "": [...ASKS, "task"], asks: ASKS }; // topics, projects, messages and results are picked by name, so nothing stands twice in a view
+  const KINDS = { "": [...ASKS, "task"], asks: ASKS, work: ["topic", "session"] }; // topics, projects, messages and results are picked by name, so nothing stands twice in a view
   const kinds = (what) => KINDS[what] ?? [what];
 
   const WHATS = [["", "everything to do"], ["project", "projects"], ["topic", "topics"], ["asks", "questions, plans, to try"], ["plan", "plans"], ["question", "questions"],
-    ["try", "things to try"], ["task", "tasks"], ["message", "messages"], ["result", "results"]];
+    ["try", "things to try"], ["task", "tasks"], ["message", "messages"], ["result", "results"], ["work", "topics and sessions"]];
+  // the groups of "work", in order: [name, the states in it, folded]. What is on no topic and doesn't wait is a group of its own
+  // a topic's `status` is its `list` from core/topics.py: "stopped" is what is with the desk
+  const LOOSE = 3, WORK = [["Needs you", ["needs"]], ["With the desk", ["stopped"]], ["Working now", ["works"]], ["Sessions on no topic", []], ["Planned", ["planned", "idea"], true], ["Waiting", ["blocked"], true]];
+  const workGroup = (t) => { if (t.what === "session") return t.status === "needs" ? 0 : LOOSE; const n = WORK.findIndex(([, has]) => has.includes(t.status)); return n < 0 ? 1 : n; };
   // in the order the left side of Projects has them (`core/one_view.py`)
-  const STATUS = { needs: "Needs me", stopped: "Stopped", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", tasks: "Only tasks", nothing: "Nothing open", done: "Done", signed: "Signed off" };
+  const STATUS = { needs: "Needs me", stopped: "With the desk", works: "In progress", planned: "Planned", blocked: "Waiting", idea: "No plan yet", tasks: "Only tasks", nothing: "Nothing open", done: "Done", signed: "Signed off" };
+  // whose turn a thing is (`turn` in core/topics.py), in the words of every page and list, and in the lists' order
+  const TURNS = { you: "Needs you", desk: "With the desk", runs: "Working now", planned: "Planned", waits: "Waiting", done: "Done" };
+  const LISTED = { needs: TURNS.you, stopped: TURNS.desk, works: TURNS.runs, planned: TURNS.planned, blocked: TURNS.waits, done: TURNS.done };
+  /** Where a thing stands, in its kind's words: a topic and a project say whose turn it is. */
+  const statusWord = (what, status) => ((what === "topic" || what === "project") && LISTED[status]) || STATUS[status] || "";
+  const listed = (t) => t.list ?? t.state; // from an older Mac a topic has no `list`
+  /** All projects has the cards. A topic that is the user's or the desk's and that no card and no line there says stands in it by itself. */
+  const noCard = (t) => !t.taking && !t.wait && ["needs", "stopped"].includes(listed(t)) && (t.state !== "needs" || t.cards.every((c) => c.waits_for_reply));
+  const PAGE_ORDER = ["strip", "needs", "next", "done", "folded"]; // every page in Details
+  const DONE_SHOWN = 3; // of what is done, the newest; the rest is folded
+  /** The strip on top of a page, from what `stands` said of the thing ({turn, act, line, since}); null where that wasn't said. Nothing is worked out
+   *  here: {turn, head, sub}. `since`: how long, in words. */
+  function strip({ turn, list, act, line, out }, since = "") {
+    if (list === "planned") turn = list; // it waits for nothing but its turn to be built: the lists' word
+    if (!TURNS[turn]) return null;
+    if (turn === "waits") line = line?.replace(/^waits for /i, "for "); // the strip's own word says "Waiting"
+    const words = turn === "done" ? out || line : ["runs", "waits", "planned"].includes(turn) ? line || act : act || line;
+    const also = turn === "you" || turn === "desk" ? (line && line !== words ? line : "") : turn === "waits" && act && act !== words ? `for ${act}` : "";
+    const sub = [turn === "desk" && "You: nothing.", also, since && since !== "now" && (turn === "runs" ? `for ${since}` : `since ${since}`)].filter(Boolean).join(" · ");
+    return { turn, head: words ? `${TURNS[turn]}: ${words}` : TURNS[turn], sub };
+  }
   const HAS = { plan: ["needs"], question: ["needs"], try: ["needs"], task: ["needs", "works", "blocked", "planned", "idea", "done"],
     topic: ["needs", "stopped", "works", "blocked", "planned", "idea", "done", "signed"], project: Object.keys(STATUS).filter((s) => s !== "signed") };
   const STEPS = { plan: "Plan", build: "Build", review: "Review", release: "Release", check: "Check" };
@@ -24,12 +49,15 @@
   const DUE = { today: "today or late", week: "this week or late" };
   const MINUTES = [0, 2, 5, 10, 15, 30, 60];
   const NOT_DUE = ["done", "blocked", "idea"]; // a task that is done, waits or is in the backlog
-  const GROUPS = { project: "by project", status: "by state", date: "by due date", none: "no groups" };
+  const GROUPS = { project: "by project", status: "by state", queue: "as a queue", date: "by due date", none: "no groups" };
+  // the groups of a queue, in their order: the name, the states in it, and whether it is folded or numbered
+  const QUEUE = [["Needs you", ["needs"], "folded"], ["With the desk", ["stopped"]], ["Working now", ["works"]], ["Planned, in this order", ["planned", "idea"], "numbered"], ["Waiting", ["blocked"], "folded"], ["Done", ["done", "signed"], "folded"]];
+  const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const ORDERS = { "": "the usual", new: "newest first", old: "oldest first", due: "by due date" };
   const DATES = ["Late", "Today", "Next 7 days", "Later", "No date"];
   const cap = (s) => s && s[0].toUpperCase() + s.slice(1);
 
-  const statuses = (what) => { const has = kinds(what).flatMap((k) => HAS[k] ?? []); return Object.keys(STATUS).filter((s) => has.includes(s)); };
+  const statuses = (what) => { if (what === "work") return []; const has = kinds(what).flatMap((k) => HAS[k] ?? []); return Object.keys(STATUS).filter((s) => has.includes(s)); };
 
   /** The step a topic is at: its first open one, any chunk being "build". A topic that is done or has no steps is at none. */
   function stepOf({ steps, state }) {
@@ -50,6 +78,8 @@
   /** What each field may be in a view of this kind; a field with one value has nothing to pick. Any project and area may be named. A task has no
    *  step, one that is done no date, and one that waits or has no plan yet isn't due: with those picked, the view would be empty for ever. */
   function allowed(what, { status = "", step = "", minutes = 0 } = {}) {
+    // topics and sessions together: picked by project and area only, grouped one way
+    if (what === "work") return { what: WHATS.map(([k]) => k), status: [""], step: [""], due: [""], place: [""], minutes: [0], show: [""], group: ["work"], order: [""] };
     const has = (...k) => kinds(what).some((x) => k.includes(x)), some = (yes, values, none) => (yes ? values : [none]);
     const tasks = has("task") && !step, dated = tasks && status !== "done";
     return {
@@ -60,7 +90,7 @@
       place: some(tasks, ["", ...Object.keys(PLACES)], ""),
       minutes: some(has("task", ...ASKS), MINUTES.includes(minutes) || !(Number.isInteger(minutes) && minutes > 0) ? MINUTES : [...MINUTES, minutes].sort((a, b) => a - b), 0),
       show: some(has("topic", "project") || has(...ASKS) && !has("task"), ["", "last"], ""),
-      group: what === "project" ? ["status", "none"] : ["project", ...(statuses(what).length > 1 ? ["status"] : []), ...(dated ? ["date"] : []), "none"],
+      group: what === "project" ? ["status", "none"] : ["project", ...(statuses(what).length > 1 ? ["status"] : []), ...(what === "topic" ? ["queue"] : []), ...(dated ? ["date"] : []), "none"],
       order: ["", ...(what === "task" ? [] : ["new", "old"]), ...(dated ? ["due"] : [])],
     };
   }
@@ -85,6 +115,7 @@
   function fits(view, t, today) {
     return kinds(view.what).includes(t.what)
       && (view.status ? t.status === view.status : !(t.what === "task" && t.status === "done"))
+      && !(view.what === "work" && OVER.includes(t.status))
       && (!view.step || t.step === view.step)
       && (!view.project || (view.project === ACTIVE ? !!t.active : t.project === view.project))
       && (!view.area || t.area === view.area)
@@ -116,29 +147,111 @@
       const usual = t.what === "topic" || t.what === "project" ? states.indexOf(t.status) : t.what === "message" || t.what === "result" ? -time(t)
         : t.what === "task" ? (isDue(t, today) ? 3 : t.status === "idea" ? 5 : 4) : ASKS.indexOf(t.what);
       const by = view.order === "new" ? -time(t) : view.order === "old" ? time(t) || Infinity : view.order === "due" ? firstDate(t) || "9999" : 0;
-      key.set(t, [by, usual, OVER.includes(t.status) ? -time(t) : 0]);
+      const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(t.status)) + (t.status === "idea" ? 0.5 : 0) : -1; // no plan yet: after the planned, whose numbers are Move's
+      const part = view.group === "work" ? workGroup(t) : -1;
+      key.set(t, part >= 0 ? [part, t.what === "session" ? states.length : usual, t.rank ?? 0] : step < 0 ? [by, usual, OVER.includes(t.status) ? -time(t) : 0] : [step, by, OVER.includes(t.status) ? -time(t) : t.rank ?? 0]);
     }
     const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // dates and numbers alike: localeCompare is slow in Herdr
     const sorted = [...things].sort((a, b) => { const x = key.get(a), y = key.get(b); return cmp(x[0], y[0]) || cmp(x[1], y[1]) || cmp(x[2], y[2]); });
-    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => STATUS[t.status] ?? "", date: (t) => dateGroup(t, today), none: () => "" }[view.group];
+    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => statusWord(t.what, t.status), date: (t) => dateGroup(t, today), queue: (t) => QUEUE.find(([, has]) => has.includes(t.status))?.[0] ?? "", work: (t) => WORK[workGroup(t)][0], none: () => "" }[view.group];
     const groups = new Map();
     for (const t of sorted) { const n = name(t); if (!groups.has(n)) groups.set(n, []); groups.get(n).push(t); }
-    const out = [...groups].map(([n, list]) => ({ name: n, things: list }));
-    const fixed = { status: Object.values(STATUS), date: DATES }[view.group];
+    const out = [...groups].map(([n, list]) => {
+      const how = view.group === "queue" ? QUEUE.find(([name]) => name === n)?.[2] : view.group === "work" && WORK.find(([name]) => name === n)?.[2] && "folded";
+      return { name: n, things: list, ...(how && { [how]: true }) };
+    });
+    const fixed = { status: Object.keys(STATUS).map((s) => statusWord(view.what, s)), date: DATES }[view.group];
     return fixed ? out.sort((a, b) => fixed.indexOf(a.name) - fixed.indexOf(b.name)) : out;
+  }
+
+  /** The day of a guess, never a date or an hour. `at` in seconds. */
+  function dayOfGuess(at, now) {
+    const from = new Date(now), to = new Date(at * 1000), day = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()), n = Math.round((day(to) - day(from)) / 86400000);
+    return n <= 0 ? "today" : n === 1 ? "tomorrow" : n < 7 ? DAYS[to.getDay()] : n < 9 ? "in a week" : n < 13 ? "in 1½ weeks" : n < 17 ? "in 2 weeks" : `in ${Math.round(n / 7)} weeks`;
+  }
+
+  /** What a topic's line says of its time, on both screens: {sub, side, long}. `time`: as `times` in core/pace.py gives it; "" where the line
+   *  keeps its own words. `long`: the step in work has taken longer than three of four did. */
+  function timeWords(time, state, now) {
+    const { left = "", side = "", at, now: live } = time ?? {};
+    const min = live ? Math.max(0, Math.round((now / 1000 - live.since) / 60)) : 0, long = !!live?.long && min > live.long;
+    const doing = live && `${live.role}, ${min} min so far${long ? ", longer than usual" : live.usual ? `, usually ${live.usual}` : ""}`;
+    return { sub: state === "needs" ? "" : [doing, left].filter(Boolean).join(" · "), side: side || (at ? dayOfGuess(at, now) : ""), long };
+  }
+
+  /** The walk of `run` in core/pace.py, for an order that isn't saved yet: {id: the moment it is likely done}. */
+  function walkOf({ pace, side }, rows, now) {
+    const queue = rows.filter((r) => !r[1]), active = rows.filter((r) => r[1]).map(([id, due, left]) => [id, left, due < 0 ? now - due : Math.max(now + 1200, due)]), out = {}; // 1200: LEAST there
+    let t = now;
+    while (active.length || queue.length) {
+      while (queue.length && active.length < side) { const [id, , left] = queue.shift(); active.push([id, left, t]); }
+      const rate = pace / active.length / 86400, ends = active.map(([, left, start]) => Math.max(t, start) + left / rate), end = Math.min(...ends), first = ends.indexOf(end);
+      for (const a of active) a[1] = Math.max(0, a[1] - Math.max(0, end - Math.max(t, a[2])) * rate);
+      out[active[first][0]] = end;
+      active.splice(first, 1);
+      t = end;
+    }
+    return out;
+  }
+
+  /** `ids` after the presses of `ops` [[id, "top" | "up" | "down"]]; one for a topic that isn't there is passed over. */
+  function moved(ids, ops) {
+    const out = [...ids];
+    for (const [id, how] of ops) {
+      const k = out.indexOf(id);
+      if (k < 0) continue;
+      out.splice(k, 1);
+      out.splice(how === "top" ? 0 : how === "up" ? Math.max(0, k - 1) : k + 1, 0, id);
+    }
+    return out;
+  }
+
+  const AT_MOST = 8; // changes, and topics that wait, named before "and N more"
+
+  /** Moving in the queue. `topics`: every topic, {id, title, state, place, walk?, waiting?, hidden?}; `walk` is [due, steps, pace, side] as
+   *  `times` in core/pace.py gives it, null when it isn't told. `hidden`: the screen doesn't have it (a private one on the phone). With one of
+   *  those in progress or planned no day is said: it would be another one after Save. `draft`: {was: the planned ids when Move was pressed, ops}.
+   *  Now in ms. -> {order, was, changed, note: what became of the order meanwhile or "", rows: [{id, nr, title, day, was, moved}], changes: the
+   *   rows whose day changes, says: the sentences about what it changes and what waits for one moved down}. */
+  function moving(topics, draft, now) {
+    const planned = topics.filter((t) => t.state === "planned" && !t.hidden).sort((a, b) => a.place - b.place), of = new Map(topics.map((t) => [t.id, t]));
+    const ids = planned.map((t) => t.id), order = moved(ids, draft.ops), changed = order.join() !== ids.join();
+    const [, , pace, side] = topics.find((t) => t.walk)?.walk ?? [];
+    const untold = topics.some((t) => (t.state === "works" || t.state === "planned") && (t.hidden || t.walk === null));
+    const row = (t) => (t.walk ? [[t.id, t.walk[0], t.walk[1]]] : []);
+    const running = topics.filter((t) => t.state === "works").flatMap(row);
+    const days = (list) => {
+      const done = pace && !untold ? walkOf({ pace, side }, [...running, ...list.map((id) => of.get(id)).flatMap(row)], now / 1000) : {};
+      return (id) => (done[id] ? dayOfGuess(done[id], now) : "");
+    };
+    const is = days(order), was = days(ids);
+    const rows = order.map((id, i) => ({ id, nr: i + 1, title: of.get(id).title, day: is(id), was: was(id), moved: ids[i] !== id })), changes = rows.filter((r) => r.day !== r.was);
+    const waits = order.filter((id, i) => i > ids.indexOf(id)).flatMap((id) => {
+      const title = of.get(id).title;
+      return topics.filter((t) => t.state === "blocked" && !t.hidden && (t.waiting?.on === title || t.waiting?.on?.startsWith(`${title}, `)))
+        .map((t) => `${t.title} waits for ${title}, so it comes later too.`);
+    });
+    const some = (all, rest) => [...all.slice(0, AT_MOST), ...(all.length > AT_MOST ? [`and ${all.length - AT_MOST} ${rest}`] : [])];
+    const says = !changed ? [`Move a topic. ${untold ? "The days come after Save." : "Here you see what it changes."}`]
+      : [...(!pace ? ["The order changes."] : untold ? ["The order changes. The days come after Save."] : changes.length ? some(changes.map((c) => `${c.title}: ${c.day}, was ${c.was}`), "more") : ["The order changes; every day stays the same."]),
+        ...some(waits, "more wait")];
+    const gone = draft.was.filter((id) => !ids.includes(id)).map((id) => of.get(id)?.title ?? "a topic"), fresh = ids.filter((id) => !draft.was.includes(id)).map((id) => of.get(id).title);
+    const how = [gone.length && `${gone.join(", ")} ${gone.length === 1 ? "isn't" : "aren't"} planned any more`, fresh.length && `${fresh.join(", ")} ${fresh.length === 1 ? "is" : "are"} new`].filter(Boolean).join("; ")
+      || (draft.was.join() !== ids.join() && "somebody moved topics");
+    return { order, was: ids, changed, note: how ? `The order changed meanwhile: ${how}.` : "", rows, changes, says };
   }
 
   /** The topics that wait, in three groups: {date, after, open}. One that waits for another topic and for a date is there for the topic: it is
    *  over at the first of the two. `waiting`: as `glance` in core/topics.py gives it. */
   function waitsOf(topics) {
-    const all = topics.filter((t) => t.state === "blocked"), of = (t) => t.waiting ?? {};
+    const all = topics.filter((t) => listed(t) === "blocked"), of = (t) => t.waiting ?? {};
     return { date: all.filter((t) => !of(t).on && of(t).until).sort((a, b) => (of(a).until < of(b).until ? -1 : of(a).until > of(b).until ? 1 : 0)),
       after: all.filter((t) => of(t).on), open: all.filter((t) => !of(t).on && !of(t).until) };
   }
   const WAITS = [["date", "Back on a date"], ["after", "After another topic"], ["open", "Without a date"]];
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const dayOf = (date) => `${MONTHS[date.slice(5, 7) - 1]} ${+date.slice(8, 10)}`; // toLocaleDateString for each line is more than Herdr lets a draw take
-  const firstBack = (topics) => topics.filter((t) => t.state === "blocked").map((t) => t.waiting?.until).filter(Boolean).sort()[0];
+  const firstBack = (topics) => topics.filter((t) => listed(t) === "blocked").map((t) => t.waiting?.until).filter(Boolean).sort()[0];
   /** "first back <day> · 4 without a date", or "" if there is nothing to say. One that came without `waiting` (a private one on the phone) isn't counted as without. */
   function waitWords(topics) {
     const first = firstBack(topics), open = waitsOf(topics).open.filter((t) => t.waiting).length;
@@ -195,6 +308,21 @@
     const at = x.reply_at || (x.kind === "reply" ? x.at : x.came?.at), after = x.read ?? since;
     return !!at && !!after && Date.parse(at) > Date.parse(after);
   };
+  // --- a question from the box on top of Messages (`box`, `task-session topic ask - "words"`), for every screen ---
+  const ASK_WAY = "On its way… usually about half a minute, 2 minutes at most.";
+  /** What stands under the user's words in the list until the talk is opened once, or null: {words} and, of a reply, {reply}; `again`: it
+   *  failed, so Send again goes under it. `m`: a line of Messages, or a row of a page. */
+  const boxUnder = (m) => {
+    if (!m.box) return null;
+    if (m.state === "way") return { words: ASK_WAY };
+    if (m.state === "slow") return { words: sayWords(m) };
+    if (m.state === "none") return m.read && Date.parse(m.read) > Date.parse(m.at) ? null : { words: sayWords(m), again: true };
+    return unread(m) ? { reply: m.reply ?? m.came?.text ?? m.came ?? "", words: needsWords(m) } : null;
+  };
+  /** The time of the newest question from the box in this talk that got no answer, if nobody has opened the talk since, or "": opening it is reading that. */
+  const toRead = (rows) => rows.filter((x) => boxUnder(x)?.again).map((x) => x.at).sort().at(-1) ?? "";
+  /** The number beside Messages: the talks from that box with a reply that wasn't opened. */
+  const boxNew = (rows) => new Set((rows ?? []).filter((m) => m.box && unread(m)).map((m) => m.talk ?? m.of ?? m.id)).size;
   /** Messages' lines, newest first, as talks: of the lines of one talk (`talk`, core/talks.py) only the newest, with what the talk began with (`began`),
    *  the newest words (`newest`) and `fresh` for the blue dot. A talk of one line stays that line. */
   function talkHeads(rows) {
@@ -236,7 +364,7 @@
   const UNSAID = "Not said yet whether it is live"; // of one that is done, until the front desk wrote what came out
   /** A topic as a thing of its own once it is done: signed off or not, since when, and what came out. `t`: as `glance` in core/topics.py gives it. */
   function doneOf(t) {
-    if (t.state !== "done" || !("signed" in t)) return { status: t.state }; // without it: private on the phone, or from a Mac that is older than this
+    if (t.state !== "done" || !("signed" in t)) return { status: t.state === "idea" ? "idea" : listed(t) }; // "idea" stays a view's filter, listed with the planned. Without it: private on the phone, or from a Mac that is older than this
     const { text, see } = t.came_out ?? {};
     return { status: t.signed ? "signed" : "done", at: new Date((t.signed || t.ended) * 1000).toISOString(), out: text ?? UNSAID, see: see ?? "",
       raw_id: t.id, said: t.came_out ? Math.max(t.ended, t.came_out.at) : 0, hidden: !!t.private, kept: keptOf(t) };
@@ -278,10 +406,13 @@
   }
 
   const NOUN = { "": "Everything to do", project: "Projects", topic: "Topics", asks: "Questions, plans and things to try", plan: "Plans", question: "Questions", try: "Things to try", task: "Tasks",
-    message: "Messages", result: "What came out in the last week" };
+    message: "Messages", result: "What came out in the last week", work: "Topics and sessions" };
   const THAT = { needs: "that need you", stopped: "that stopped", works: "in progress", blocked: "that wait", planned: "that are planned", idea: "with no plan yet", tasks: "with only tasks", nothing: "with nothing open", done: "that are done", signed: "that you signed off" };
+  /** {label: name} of the five old areas: what `areas` is where no screen hands in a list of its own (`core.areas.known`). */
+  const FIVE = Object.fromEntries(AREAS.map((a) => [a, a[0].toUpperCase() + a.slice(1)]));
+
   /** The view as a sentence. `names`: {label: a project's name}. */
-  function words(view, names = {}) {
+  function words(view, names = {}, areas = FIVE) {
     const one = statuses(view.what).length < 2, approve = view.what === "plan" || view.status === "needs" && view.step === "plan";
     const w = [NOUN[view.what]];
     if (approve) w.push("waiting for your approval");
@@ -290,18 +421,18 @@
       if (view.step) w.push(`at ${STEPS[view.step]}`);
     }
     if (view.project) w.push(view.project !== ACTIVE ? (view.what === "project" ? `called ${names[view.project] ?? view.project}` : `in ${names[view.project] ?? view.project}`) : view.what === "project" ? "with an active note" : "in active projects");
-    if (view.area) w.push(`in ${cap(view.area)}`);
+    if (view.area) w.push(areas[view.area] ? `in ${areas[view.area]}` : `in ${cap(view.area)} (that area isn't there)`);
     if (view.due) w.push(`due ${DUE[view.due]}`);
     if (view.place) w.push(PLACES[view.place]);
     if (view.minutes) w.push(`of ${view.minutes} minutes or less`);
-    const how = [view.show && "with the last result", view.order && ORDERS[view.order], view.group !== "none" && `grouped ${GROUPS[view.group]}`].filter(Boolean);
+    const how = [view.show && "with the last result", view.order && ORDERS[view.order], !["none", "work"].includes(view.group) && `grouped ${GROUPS[view.group]}`].filter(Boolean);
     return [w.join(" "), ...how].join(", ");
   }
 
   /** The picks that mean something for this view: [{key, name, now, options: [{label, set, on}]}]. `set` is what a press changes; pass
    *  `tidy({...view, ...set})`. A row with one answer isn't there. `projects`: [{project, name}], those that can be named. `steps`: the step is a
    *  row of its own, for a screen that shapes views; else it is one of the states, "Waiting for approval". */
-  function picks(view, projects = [], { steps = false } = {}) {
+  function picks(view, projects = [], { steps = false, areas = FIVE } = {}) {
     const may = allowed(view.what, view), out = [];
     const row = (key, name, options) => {
       if (options.length < 2) return;
@@ -311,11 +442,11 @@
     const each = (key, names) => may[key].map((v) => [names(v), { [key]: v }]);
     row("what", "What", WHATS.map(([k, label]) => [label, { what: k }]));
     const known = projects.some((p) => p.project === view.project) || !view.project || view.project === ACTIVE ? projects : [...projects, { project: view.project, name: view.project }];
-    row("project", "Project", [["all", { project: "", area: "" }], ["active ones", { project: ACTIVE, area: "" }], ...AREAS.map((a) => [`${cap(a)} (area)`, { project: "", area: a }]), ...known.map((p) => [p.name, { project: p.project, area: "" }])]);
+    row("project", "Project", [["all", { project: "", area: "" }], ["active ones", { project: ACTIVE, area: "" }], ...Object.entries(areas).map(([a, name]) => [`${name} (area)`, { project: "", area: a }]), ...known.map((p) => [p.name, { project: p.project, area: "" }])]);
     // a plan has one state and a question too: nothing to pick
     const alone = steps ? {} : { step: "" };
     if (statuses(view.what).length > 1) row("status", "State", [["any", { status: "", ...alone }], ...(!steps && may.step.includes("plan") ? [["Waiting for approval", { status: "needs", step: "plan" }]] : []),
-      ...statuses(view.what).map((s) => [STATUS[s], { status: s, ...alone }])]);
+      ...statuses(view.what).map((s) => [statusWord(view.what, s), { status: s, ...alone }])]);
     // of what isn't a topic only a plan has a step, and that is Plan
     if (steps && view.what !== "plan") row("step", "Step", may.step.filter((s) => !s || s === "plan" || s === view.step || kinds(view.what).includes("topic")).map((s) => [STEPS[s] ?? "any", { step: s }]));
     row("due", "Due", each("due", (v) => DUE[v] ?? "any time"));
@@ -428,5 +559,121 @@
     };
   }
 
-  globalThis.viewRules = { jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  // --- a topic, plan or card named in a message is a link to it, the same on the Mac and the phone ---
+  /** [[name in small letters, where it leads]] of what has a name; `topics`: [{title, name, private, to}], `cards`: [{title, short, private, to}].
+   *  A private one is left out whole, so nothing says it is there. A topic goes before a card; of two topics, or two cards, with one name
+   *  neither is a link: it could be the wrong one. */
+  function linkNames(topics, cards) {
+    const [first, second] = [topics, cards].map((list) => {
+      const all = new Map();
+      for (const x of list) {
+        if (x.private) continue;
+        for (const words of [x.title, x.name, x.short]) {
+          const name = String(words ?? "").replace(/^plan:\s*/i, "").trim().toLowerCase();
+          if (name.length > 2) all.set(name, all.has(name) && all.get(name) !== x.to ? null : x.to);
+        }
+      }
+      return all;
+    });
+    return [...new Map([...second, ...first])].filter(([, to]) => to !== null);
+  }
+  const byWord = new WeakMap(), WORDS = /[^\s!"#$%&'()*+,.:;<=>?@[\\\]^`{|}~“”‘’«»…—–]+/g;
+  /** `text` in pieces, [[words, where they lead or null]]. A name of one word is often an ordinary word ("Retro", "Locks"): it leads
+   *  only when quoted or called a topic or a plan. `names`: what `linkNames` gave. */
+  function namesIn(text, names) {
+    const low = text.toLowerCase(), found = [], JOINED = /[\p{L}\p{N}_/-]/u;
+    if (low.length !== text.length) return [[text, null]]; // a letter that grows when made small: the places wouldn't fit
+    const shut = !low.includes("`") && !low.includes("://") ? [] : [...low.matchAll(/`[^`\n]+`|[a-z][a-z0-9+.-]*:\/\/\S+/g)].map((m) => [m.index, m.index + m[0].length]); // code and addresses
+    // Hundreds of names and lines on a page, and Herdr breaks off a slow draw: at each word only names that begin with it are looked up, by their lengths
+    if (!byWord.has(names)) {
+      const starts = new Map();
+      for (const [name] of names) {
+        const first = name.match(WORDS)?.[0];
+        if (first === undefined) continue;
+        if (!starts.has(first)) starts.set(first, new Map());
+        const skip = name.indexOf(first);
+        starts.get(first).set(`${skip} ${name.length}`, [skip, name.length]);
+      }
+      byWord.set(names, { starts, all: new Map(names) });
+    }
+    const { starts, all } = byWord.get(names);
+    let from = 0;
+    for (const word of low.match(WORDS) ?? []) {
+      const here = low.indexOf(word, from);
+      from = here + word.length;
+      for (const [skip, length] of starts.get(word)?.values() ?? []) {
+        const at = here - skip, end = at + length, name = low.slice(Math.max(0, at), end), to = all.get(name);
+        if (at < 0 || to === undefined) continue;
+        const before = low.slice(Math.max(0, at - 7), at), after = low.slice(end, end + 7);
+        if (JOINED.test(before.slice(-1)) || JOINED.test(after.slice(0, 1)) || /^\.[\p{L}\p{N}]/u.test(after) || shut.some(([a, b]) => at < b && end > a)) continue;
+        if (!/\s/.test(name) && !(/["“'‘«]$/.test(before) && /^["”'’»]/.test(after)) && !/\b(topic|plan) $/.test(before) && !/^ (topic|plan)\b/.test(after)) continue;
+        found.push([at, end, to]);
+      }
+    }
+    const out = [];
+    let done = 0;
+    for (const [at, end, to] of found.sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+      if (at < done) continue;
+      if (at > done) out.push([text.slice(done, at), null]);
+      out.push([text.slice(at, end), to]);
+      done = end;
+    }
+    if (done < text.length || !out.length) out.push([text.slice(done), null]);
+    return out;
+  }
+
+  // --- one card after another: the row, on the phone and on the Mac ---
+  // {from: the list it was started in, ids: its cards in that order, done: id -> what was done, skipped: ids}. What a screen knows of a card it says in
+  // `at`: {held(id): pressed, and not known to have come over; card(id); open(c): may it be in a row; off(c): is it put off; lost(id): its press wasn't saved}.
+  const DID = { snooze: "put off", discuss: "asked about" };
+  const row = {
+    MS: 10000, // how long an answer waits for Undo: the person is at another card by then
+    SKIP: "Skip", PREVIOUS: "Previous", NEXT: "Next", LEAVE: "Back to the list", GONE: "That one is gone from the list.", HELD: "That one is on its way.",
+    /** It goes on from the card that was opened, and those above it come last. One card alone has none. */
+    of(from, ids, id) {
+      const i = ids.indexOf(id);
+      return i < 0 || ids.length < 2 ? null : { from, ids: [...ids.slice(i), ...ids.slice(0, i)], done: {}, skipped: [] };
+    },
+    /** "done", "open", "skipped", or "gone": answered or changed elsewhere. Worked out from the list, so a press that failed is open again. */
+    standing(r, id, at) {
+      if (at.held(id)) return "done";
+      const c = at.card(id), did = r.done[id];
+      if (did && !at.lost(id) && !(did === "answered" && c) && !(did === "put off" && c && !at.off(c))) return "done";
+      if (!c || !at.open(c)) return "gone";
+      return r.skipped.includes(id) ? "skipped" : "open";
+    },
+    /** A new list: what was answered elsewhere leaves the row, what is new joins at the end. The open one stays. true: the row is another now. */
+    catchUp(r, cur, scope, at) {
+      const before = r.ids.join();
+      r.ids = r.ids.filter((id) => id === cur || row.standing(r, id, at) !== "gone");
+      for (const id of scope) if (!r.ids.includes(id) && row.standing(r, id, at) === "open") r.ids.push(id);
+      return r.ids.join() !== before;
+    },
+    /** The next one nobody has dealt with, from here on and then from the top; "end" when there is none. */
+    next(r, cur, at) {
+      const i = r.ids.indexOf(cur), order = [...r.ids.slice(i + 1), ...r.ids.slice(0, Math.max(i, 0))];
+      return order.find((id) => row.standing(r, id, at) === "open") ?? "end";
+    },
+    did(r, id, what) {
+      r.done[id] = DID[what] ?? "answered";
+      r.skipped = r.skipped.filter((x) => x !== id);
+    },
+    skip(r, cur) { r.skipped = [...r.skipped.filter((id) => id !== cur), cur]; },
+    /** The last one that was skipped and is still there. */
+    previous: (r, cur, at) => r.skipped.filter((id) => id !== cur && row.standing(r, id, at) === "skipped").at(-1),
+    place(r, cur) { const n = r.ids.indexOf(cur) + 1; return n ? `${n} of ${r.ids.length}` : "The end"; },
+    /** The end: how many of what, the cards that are left, and the button that goes through them. */
+    ended(r, at) {
+      const left = r.ids.filter((id) => ["open", "skipped"].includes(row.standing(r, id, at))), failed = left.filter((id) => at.lost(id)), fresh = left.filter((id) => !failed.includes(id) && !r.skipped.includes(id));
+      const did = (what) => r.ids.filter((id) => r.done[id] === what && row.standing(r, id, at) === "done").length;
+      const counts = [[did("answered"), "answered"], [did("put off"), "put off"], [did("asked about"), "asked about"], [left.length - failed.length - fresh.length, "skipped"], [fresh.length, "new"], [failed.length, "not saved"]];
+      return { left, counts, head: counts.filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ") || "Nothing left here",
+        again: left.length ? `Go through the ${left.length} ${fresh.length === left.length ? "new" : failed.length || fresh.length ? "left" : "skipped"}` : "" };
+    },
+    /** What can be taken back. `words`: what was answered or typed, or until when. */
+    said: (what, words) => (what === "snooze" ? `You put it off: ${words}` : what === "discuss" ? `You wrote “${words}”` : `You answered “${words}”`),
+    lost: (name, why) => `Not saved: ${name}. ${why}`,
+  };
+
+  globalThis.viewRules = { row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
 })();

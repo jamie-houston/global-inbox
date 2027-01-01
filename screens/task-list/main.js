@@ -8,10 +8,17 @@ import { Mail, TODOIST } from "./mail.js";
 import { TASKS, keeps } from "./list-shape.js";
 import { Views } from "./list-views.js";
 import { kidsOf, Topics } from "./topics.js";
-import { bubble, note } from "./talks.js";
+import { bubble, messageLine, note } from "./talks.js";
+import * as ask from "./ask-box.js";
+import * as pick from "./pick.js";
+import * as rail from "./rail.js";
+import * as settingsPage from "./settings.js";
+import { detailsPage, fold } from "./page.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
+import { Row } from "./row.js";
+import { InBrowser } from "./in-browser.js";
 
 const MOD = "task-list"; // the folder name this mod is installed under
 const WHOSE = "needs-me.whose"; // shared: the picked "whose", so the popup (a second copy of this mod) can set it
@@ -20,7 +27,9 @@ const BOARD = "needs-me.board"; // shared: the last task list read, so a tab ope
 /** The live copies by their mod: Overview, and Details beside it (view-details). Herdr runs all panels in one place, so each sees what the other has read
  *  and is sending; it ends with the window. What is typed and marked is kept apart, under `lib.TYPED`. */
 const copies = () => (globalThis.overviewCopies ??= new Map());
-const BESIDE = { send: "answer", change: "change", "not-right": "not-right" }; // what the button beside a card's box does
+const AWAY = "needs-me.chats"; // shared: marks of the chat questions that were put away or replied to. No word of them is in a mark
+const BESIDE = { send: "answer", feedback: "discuss", "not-right": "not-right" }; // what the button beside a card's box does
+const ORANGE = "#e8833a"; // a session asks leave for something
 const DOT = { green: "ansi2", red: "ansi1", yellow: "ansi3", grey: "dim" };
 
 export default class NeedsMe extends View {
@@ -29,6 +38,7 @@ export default class NeedsMe extends View {
   get hands() { return true; } // may it hand a card on to Details?
 
   init(_props, cx) {
+    this.placed = []; // what stands where, in the order it was drawn
     this.menu = checking() ? preview?.menu ?? null : props()?.menu ?? null;
     if (this.menu) return; // a popup (the "whose" choices): it draws them and sets one, and runs nothing else
     this.column = !!props()?.column; // the block at the left of the layout; false: a tab
@@ -39,6 +49,7 @@ export default class NeedsMe extends View {
     this.listScroll = ScrollHandle.new(); // Messages' lines and the search's results: kept while a card takes their place
     this.foundScroll = ScrollHandle.new();
     this.cardScroll = ScrollHandle.new(); // of a topic the search found
+    this.settingsScroll = ScrollHandle.new();
     this.lookedAt = 0;
     this.word = "topics";
     this.pick = null;
@@ -46,13 +57,18 @@ export default class NeedsMe extends View {
     this.mail = new Mail(this); // the Mail word: its own list, card and buttons
     this.topics = new Topics(this); // the Projects word, its two sides
     this.jobs = new Jobs(this); // what runs by itself, at the foot of Projects
+    this.inBrowser = new InBrowser(this); // under them: the page for this Mac's own browsers
     this.views = new Views(this); // All projects' buttons, and the list of a pressed one
     this.inPlace = null; // the card drawn in its place in a list, for the plan's button under it
     this.lead = null; // the card a link opened, {id}: it stands on top, as its own line may be far down
     this.reveal = null; // the card just opened, until the list has been scrolled to it
     this.plans = new Plans(this); // a plan's card, part by part
     this.sessions = null; // Herdr's live list: {stopped, labelled}
+    this.prompts = new Map(); // what each stopped session asks, by its address: {turn, msg, got}. Only here: never in the view, the kept words or a log
+    this.asked = null; // the prompt the owner opened: {pick, is}. A permission shows its buttons for that very one only
+    this.keptOpen = {}; // with buttons at the left: button -> what was open under it, {pick} or {topic, key}
     this.moreCard = null; // the task card whose "More" is open
+    this.rowMore = new Set(); // the cards in the list whose "More" is unfolded
     this.thread = null; // `gi show` for the picked task
     this.error = null; // why the last refresh failed, in gi's words
     this.notice = null; // why the last button failed
@@ -60,13 +76,14 @@ export default class NeedsMe extends View {
     this.reads = 0; // reads of the lists started, and the newest one shown: a slow older one never replaces a newer
     this.shown = 0;
     this.snoozing = false; // the picked card's snooze choices are showing
-    this.past = false; // "What came before" is unfolded
     this.talk = lib.TALK; // Messages: with people or between agents, from or to whom, which page
     this.heard = null; // the last messages read: {mine, agents, failed}
     this.changing = null; // the picked task's attribute whose choices are showing
     this.unfolded = new Map(); // Projects: what is opened up -> how many lines it shows. Kept with the view
     this.order = []; // the lines as they were when the picked one was last among them: the next one comes from here
     this.movedAt = 0; // when a card last opened by itself
+    this.linesDrawn = 0; // by the last draw that ended
+    this.shiftedAt = 0; // when what stands where last changed: a press on a card just after it isn't taken
     this.sought = ""; // what is searched for now; "": no search
     this.kind = ""; // search: the one group shown, or all
     this.back = null; // search: {pick} as it was before, for when the box is cleared
@@ -88,10 +105,12 @@ export default class NeedsMe extends View {
     this.last = null; // the last good task list: {board, at}
     this.checkedAt = 0;
     this.alone = false; // no server in this Mac's settings: read before each reading of the lists
+    this.own = false; // or does it have a task list of its own (`"tasks": "local"`)
     this.page = null; // the phone page's address, which a copied link is made of: read with `alone`; none, no Copy link
     this.linkAt = 0; // the last clicked link taken from link.js, by its time
     this.wanted = null; // the linked card waiting for a read that has it: {id, after}
     this.linked = null; // what is said of a linked card that can't just be opened: {words, off?}
+    this.cardRow = new Row(this);
     const was = shared(VIEW) ?? {}; // what the list looked like when the user left it, kept by Herdr
     const { words, plans, ...bare } = was, older = words || plans; // before Details they were in the view: a version from then ran last, also after an undo
     const typed = older || !shared(lib.TYPED) ? { n: (shared(lib.TYPED)?.n ?? 0) + 1, words: words ?? {}, plans: plans ?? {} } : shared(lib.TYPED);
@@ -102,9 +121,15 @@ export default class NeedsMe extends View {
     this.savedView = JSON.stringify(was);
     this.last = shared(BOARD) ?? null;
     if (!checking()) {
-      this.word = lib.wordOf(was.word);
+      this.listSessions = !!was.sessions;
+      this.pickOne = !!was.pickOne;
+      this.rail = !!was.rail;
+      this.keptOpen = (was.rail && was.under) || {};
+      this.word = lib.wordOf(was.word, this.listSessions);
       this.pick = was.pick ?? null;
+      this.cardRow.kept = was.row ?? null;
       if (was.talk) this.talk = { ...lib.TALK, ...was.talk };
+      if (was.kept) this.topics.kept = new Set(was.kept);
       if (!["needs", "questions", "tasks"].includes(was.word)) { // a view kept on Needs you or Tasks opens All projects, whatever was picked before
         this.topics.open = was.topic ?? null;
         this.topics.proj = was.proj ?? null;
@@ -113,6 +138,7 @@ export default class NeedsMe extends View {
       if (was.lent && lib.sameWhose(this.whose, was.lent.to)) setShared(WHOSE, was.lent.from); // a saved filter of before narrowed the whole page
       this.unfolded = new Map(was.unfolded ?? []);
       this.added = was.added ?? [];
+      this.asCards = !!was.cards;
       this.views.on = was.view ?? "";
       this.views.draft = was.draft ?? (!was.view && (was.word === "tasks" || was.mode === "tasks") ? TASKS : null);
       this.views.sync();
@@ -148,7 +174,13 @@ export default class NeedsMe extends View {
     cx.timer.every(60000, () => this.session(["presses"], 180000).catch(() => {}).then(() => this.session(["room"], 60000)).catch(() => {}));
   }
 
-  async close() { if (copies().get(this.mod) === this) copies().delete(this.mod); }
+  /** The panel was closed: what still waits for Undo goes out now. */
+  async close(cx) {
+    const held = cx ? [...this.holds.values(), ...this.closing.values()] : [];
+    for (const x of held) { x.cancel(); x.send(cx); }
+    if (held.length) await new Promise((go) => cx.timer.after(1, go)); // the commands have begun, and run on
+    if (copies().get(this.mod) === this) copies().delete(this.mod);
+  }
 
   /** The other copy, if it runs. */
   get other() { for (const [mod, copy] of copies()) if (mod !== this.mod) return copy; return null; }
@@ -166,7 +198,34 @@ export default class NeedsMe extends View {
     const { key, value, commands } = lib.opens({ layout: layout(), options: layoutOptions(), panes: panes(), spaces: spaces() }, what);
     setShared(key, value);
     for (const [command, args] of commands) run(command, args);
+    this.keepOpen(what);
   }
+
+  get railed() { return this.rail && this.mod !== lib.DETAILS; }
+
+  /** With buttons at the left, each keeps what was last opened under it, by its id alone. */
+  keepOpen({ pick: id, topic, key }) {
+    if (!this.railed) return;
+    this.keptOpen[rail.lit(this)] = id ? { pick: id } : { topic, key };
+    rail.forget(this);
+    this.save();
+  }
+
+  /** The switch "Buttons at the left", on the Settings screen. */
+  showRail(on, cx) {
+    this.rail = on;
+    this.views.turn++; // a reading that began before this has no row
+    if (on) cx.spawn(async (cx) => { await this.views.readStrip(); this.settle(cx); cx.notify(); });
+    if (!on) {
+      this.keptOpen = {};
+      if (this.views.there?.work) this.views.there = null;
+    }
+    this.save();
+    cx.notify();
+  }
+
+  /** "Edit", under the buttons at the left: the Settings screen, which begins with them. */
+  editButtons(cx) { settingsPage.show(this, cx); }
 
   /** The setting was switched. A card that is open here goes back to its line, unless its answer is still on its way. */
   turned(cx) {
@@ -213,7 +272,7 @@ export default class NeedsMe extends View {
     if (p.startsWith("p:") || p.startsWith("a:")) return false;
     if (this.word === "messages" && !this.messages().some((l) => l.id === p)) return false;
     const c = lib.card(this.data, p, null);
-    return c ? this.shows(c.project) : !!(this.inputs.get(p)?.value() || this.plans.typed(p));
+    return c ? this.word === "messages" || this.shows(c.project) : !!(this.inputs.get(p)?.value() || this.plans.typed(p));
   }
 
   /** A button pressed here counts as having looked (the 08:00 summary stays away), at most once a minute. */
@@ -237,14 +296,112 @@ export default class NeedsMe extends View {
   /** Which sessions are stopped at a question, and which tasks have a live one. */
   liveSessions() {
     const list = checking() ? this.herdrView?.terminals ?? [] : terminals();
-    return { stopped: lib.stoppedSessions(list), labelled: lib.labelledTasks(list) };
+    const read = (s) => { const p = this.promptOf(s); return p ? { ...s, prompt: p } : s; }, resting = lib.restingSessions(list).map(read);
+    const front = resting.some((s) => s.prompt) ? this.inSight() : [], away = shared(AWAY) ?? [];
+    return { stopped: [...lib.stoppedSessions(list).map(read), ...resting.filter((s) => lib.showsChat(s, away, front))], labelled: lib.labelledTasks(list), ...(this.readsLive && { live: lib.liveAgents(list) }) };
   }
+
+  /** The terminals in the tab that is in front. */
+  inSight() {
+    const tab = spaces().find((s) => s.active)?.tabs.find((t) => t.active)?.id;
+    return panes().filter((p) => tab && p.tab === tab && p.terminal).map((p) => p.terminal);
+  }
+
+  /** This question isn't shown again, in this copy or the other. */
+  putAway(c) {
+    if (c.marks?.length) setShared(AWAY, [...new Set([...(shared(AWAY) ?? []), c.marks[c.marks.length - 1]])].slice(-300));
+  }
+
+  /** What was read off its window, here or by the other copy, as long as Herdr says the same of it. */
+  promptOf(s) {
+    const read = (copy) => { const p = copy?.prompts.get(s.address); return p && p.turn === s.turn && p.msg === s.msg ? p.got : null; };
+    return read(this) ?? read(this.other);
+  }
+
+  /** Read the windows of stopped sessions: one that is new or changed, and the open one each time, as the same words may be a new prompt. The chat of one that
+   *  rests is read once a turn: again only when it hasn't rested long enough, or couldn't be read. */
+  readPrompts(cx) {
+    const stopped = [...(this.data?.stopped ?? []).filter((s) => !s.rests), ...lib.restingSessions(checking() ? [] : terminals())];
+    for (const address of this.prompts.keys()) if (!stopped.some((s) => s.address === address)) this.prompts.delete(address);
+    for (const s of stopped) {
+      const id = `w:${s.address}`, was = this.prompts.get(s.address), same = was && was.turn === s.turn && was.msg === s.msg;
+      if (was?.reads || (same && was.got && (s.rests || this.pick !== id)) || (same && was.until > Date.now()) || (s.rests && this.promptOf(s)) || this.holds.has(id) || this.busy.has(id)) continue;
+      if (s.rests && [...this.prompts.values()].filter((p) => p.reads).length > 2) continue; // many sessions at the start: a few at a time
+      const now = { turn: s.turn, msg: s.msg, got: same ? was.got : null, reads: true };
+      this.prompts.set(s.address, now);
+      cx.spawn(async (cx) => {
+        let got = null, read = false;
+        try {
+          const r = await this.session(["prompt", s.address]);
+          if (r.code === 0) { got = JSON.parse(r.stdout); read = true; }
+        } catch (e) { /* stays the line with Go to session */ }
+        now.reads = false;
+        if (this.prompts.get(s.address) !== now || this.holds.has(id) || this.busy.has(id)) return; // what was pressed is still the one that was seen
+        const old = now.got?.is;
+        if (s.rests) {
+          if (got?.kind === "later" || !read) { now.until = Date.now() + (got?.in ?? 60) * 1000; return; }
+          got ??= { kind: "none" };
+        }
+        now.got = got ?? { kind: "unread" };
+        if (now.got.is === old && old) return;
+        if (this.pick === id) this.movedAt = Date.now(); // other buttons under the pointer: the second half of a click presses none
+        if (this.asked?.pick === id && !this.asked.is && !old) this.asked.is = now.got.is; // opened before it was read
+        this.inputs.delete(id); // words for another prompt don't go to this one
+        this.watchSessions(cx);
+      });
+    }
+  }
+
+  /** Overview as a tab has the number in its name. A name given by hand stays, with the number after it. */
+  numberTab() {
+    if (this.column || this.main || !this.data) return;
+    const n = lib.counts(this.data, this.whose).needs, mine = new Set(panes().filter((p) => p.mod === this.mod).map((p) => p.tab));
+    for (const s of spaces()) for (const t of s.tabs) {
+      if (!mine.has(t.id)) continue;
+      const bare = String(t.name ?? "").replace(/ \(\d+\)$/, "").replace(/^Needs me$/, "") || this.title, name = n ? `${bare} (${n})` : bare;
+      if (name !== t.name && (n || t.name)) run("tab.rename", { id: t.id, name });
+    }
+  }
+
+  /** Is Herdr's live list of agents read: for the list of all sessions, or a view of topics and sessions that is shown. */
+  get readsLive() { return this.listSessions || !!this.views?.wantsLive; }
+
+  /** The switch of the list of all sessions, on the Settings screen. Off, nothing of it is read, unless a view shows sessions. */
+  showSessions(on, cx) {
+    this.listSessions = on;
+    if (this.data) {
+      const { live, ...rest } = this.data;
+      this.data = { ...rest, ...this.liveSessions() };
+    }
+    if (!on && this.word === "sessions") this.word = "topics";
+    this.save();
+    cx.notify();
+  }
+
+  /** The switch "Pick a project once", on the Settings screen. Off, nothing but the open page looks at the pick. */
+  showPick(on, cx) {
+    const was = this.picked;
+    this.pickOne = on;
+    this.choosingPick = false;
+    if (!on && was) { this.topics.proj = this.topics.open = null; this.topics.inside = false; }
+    if (on && shared(WHOSE)?.kind === "project") return this.setWhose(shared(WHOSE), cx); // one chosen before is the pick now
+    this.save();
+    cx.notify();
+  }
+
+  get picked() { return pick.picked(this); }
+
+  /** The list of all sessions, worked out once in a draw: the word on top counts in it. */
+  get allSessions() { return lib.perDraw("sessions.all", () => lib.sessionList(this.topics.data, this.data?.live)); }
 
   watchSessions(cx) {
     if (!window()?.visible || !this.data) return;
+    this.readPrompts(cx);
     const now = this.liveSessions();
-    if (JSON.stringify(now) === JSON.stringify({ stopped: this.data.stopped, labelled: this.data.labelled })) return;
+    const { stopped, labelled, live } = this.data;
+    if (JSON.stringify(now) === JSON.stringify({ stopped, labelled, ...(this.readsLive && { live }) })) return;
     this.data = { ...this.data, ...now };
+    if (this.views.wantsLive) this.views.prepare(); // worked out here, not in the draw, and only when a state changed
     this.makeBoxes();
     this.settle(cx);
     this.lookSoon(cx);
@@ -258,17 +415,25 @@ export default class NeedsMe extends View {
   }
 
   apply(s) {
-    this.word = lib.wordOf(s.word);
+    this.listSessions = !!s.sessions;
+    this.pickOne = !!s.pickOne;
+    this.rail = !!s.rail;
+    this.choosingPick = !!s.choosingPick;
+    this.word = lib.wordOf(s.word, this.listSessions);
     this.alone = s.alone ?? false;
+    lib.nameList(this.own = s.own ?? false);
     if (this.alone && this.word === "mail") this.word = "topics";
     this.column = s.column ?? false;
     this.narrow = s.narrow ?? this.column;
     this.main = s.main ?? false;
+    this.inBrowser.on = s.inBrowser ?? false;
     if (s.jobs) Object.assign(this.jobs, s.jobs, s.jobs.unfolded && { unfolded: new Set(s.jobs.unfolded) });
     this.there = s.there ?? null;
     this.data = s.data ?? null;
     this.moreCard = s.moreCard ?? null;
     this.herdrView = s.herdr ?? null;
+    for (const [address, got] of Object.entries(s.prompts ?? {})) this.prompts.set(address, got); // made up, for a check
+    this.asked = s.asked ?? null;
     if (this.data && this.herdrView?.terminals) this.data = { ...this.data, ...this.liveSessions() };
     this.status = s.status ?? null;
     this.error = s.error ?? null;
@@ -277,7 +442,6 @@ export default class NeedsMe extends View {
     this.pick = s.pick ?? null;
     this.snoozing = s.snoozing ?? false;
     this.changing = s.changing ?? null;
-    this.past = s.past ?? false;
     this.talk = { ...lib.TALK, ...s.talk };
     if (this.data) this.data.status = this.status;
     this.previewWhose = s.whose ?? null;
@@ -286,9 +450,12 @@ export default class NeedsMe extends View {
     this.picking = s.picking ?? false;
     this.menu2 = s.menu2 ?? null;
     this.busy = new Map(Object.entries(s.busy ?? {}));
+    this.asCards = !!s.cards;
     const { shaping, ...views } = s.views ?? {};
-    Object.assign(this.views, { list: null, error: null, on: "", draft: s.word === "tasks" && !views.on ? TASKS : null, ...views });
+    Object.assign(this.views, { list: null, error: null, strip: null, reds: null, on: "", draft: s.word === "tasks" && !views.on ? TASKS : null, ...views });
     Object.assign(this.views.shaping, shaping);
+    this.computer = s.computer ?? null;
+    this.notes = s.notes;
     this.views.sync();
     this.choosingAgent = s.choosingAgent ?? false;
     this.said = s.said ?? false;
@@ -300,6 +467,7 @@ export default class NeedsMe extends View {
     if (s.mail) this.mail.apply(s.mail);
     if (s.topics) { this.topics.apply(s.topics); if (this.topics.open) this.sayBox(this.topics.open); this.projectBox(this.topics.proj); if (this.topics.changing) this.box(`change:${this.topics.changing}`, "Your answer now"); }
     this.views.prepare(); // as after a reading, which has the projects by then
+    if (s.row) { this.cardRow.kept = { ...s.row, place: this.cardRow.place }; this.cardRow.sent = new Map(s.row.sent); this.pick = s.pick ?? null; }
     for (const [record, got] of Object.entries(s.plans ?? {})) this.plans.put(record, got);
     this.plans.marks = s.marks ?? {};
     this.plans.folds = new Set(s.folds ?? []);
@@ -321,6 +489,7 @@ export default class NeedsMe extends View {
       this.waitBox.on("submit", (_e, cx) => this.press("wait", cx));
       this.dueBox = InputState.new({ placeholder: "Due YYYY-MM-DD" });
       this.dueBox.on("submit", (_e, cx) => this.setDue(cx));
+      this.box(ask.ID, "Ask anything", (cx) => ask.askPress(this, "ask", cx));
     }
     if (!this.searchBox) {
       this.searchBox = InputState.new({ placeholder: "Search" });
@@ -331,6 +500,8 @@ export default class NeedsMe extends View {
     if (this.pick) this.boxFor(this.pick);
     if (this.topics.open) this.sayBox(this.topics.open);
     this.projectBox(this.topics.proj);
+    if (this.topics.proj?.startsWith("area:")) this.sayBox(lib.onThing("area", this.topics.proj.slice(5)));
+    for (const id of this.jobs.opened()) this.sayBox(lib.onThing("job", id));
     if (this.pick?.startsWith("p:")) this.sayBox(this.pick.slice(2)); // a topic the search found
   }
 
@@ -338,8 +509,8 @@ export default class NeedsMe extends View {
   sayBox(name) {
     const id = `say:${name}`;
     if (name.startsWith(lib.DEC)) return this.findBox(name);
-    if (name.startsWith("card:") || this.inputs.has(id)) return;
-    const input = InputState.new({ placeholder: "Write here, then Enter. The reply comes here." });
+    if (name.startsWith("card:") || name.startsWith(lib.SESSIONPAGE) || this.inputs.has(id)) return;
+    const input = InputState.new({ placeholder: "Ask, then Enter. The reply comes here." });
     if (this.savedWords[id]) input.set_value(this.savedWords[id]);
     input.on("submit", (_e, cx) => this.topics.say(name, cx));
     input.on("change", () => this.save());
@@ -368,34 +539,38 @@ export default class NeedsMe extends View {
 
   /** The box on a project's page. An area's line and the topics without a project have none. */
   projectBox(key) {
-    if (key && !key.startsWith("area:")) this.box(`box:${key}`, this.alone ? "A question or a new topic" : "A question, a task or a new topic", (cx) => this.topics.boxPress(key, "ask", cx));
+    if (key && !key.startsWith("area:")) this.box(`box:${key}`, this.alone && !this.own ? "A question or a new topic" : "A question, a task or a new topic", (cx) => this.topics.boxPress(key, "ask", cx));
   }
 
-  /** A timer that also knows what it will do: closing the Details tab does it at once. */
+  /** A timer that also knows what it will do: closing the panel does it at once. */
   later(cx, ms, send) { return Object.assign(cx.timer.after(ms, send), { send }); }
 
   /** Send in 4 seconds, unless Undo is pressed. */
-  hold(key, cx, send) {
+  hold(key, cx, send, ms = 4000) {
     if (this.holds.has(key)) return;
-    this.holds.set(key, this.later(cx, 4000, send));
+    this.holds.set(key, this.later(cx, ms, send));
     cx.notify();
   }
 
   unhold(key, cx) {
     this.holds.get(key)?.cancel();
     this.holds.delete(key);
+    for (const [id, x] of this.cardRow.held) if (x.key === key) this.cardRow.taken(id);
     cx.notify();
   }
 
   /** The words box of one card, if it takes words. */
   boxFor(id) {
     if (this.inputs.has(id)) return;
-    const c = lib.card(this.data, id, null);
+    const c = lib.card(this.data, id, null), ask = lib.askBox(id);
+    if (lib.asksHere(c)) return this.box(ask, "A change or a question about this task", (cx) => { if (this.inputs.get(ask).value().trim()) this.press("discuss", cx); });
+    if (c?.asked && !c.words) return this.sayBox(c.asked);
     if (!c?.words) return;
     const input = InputState.new({ placeholder: c.words.placeholder });
     if (this.savedWords[id]) input.set_value(this.savedWords[id]); // what was half typed when the user left
-    // Enter on an empty box sends nothing: Discuss without words takes its button
+    // Enter on an empty box sends nothing
     input.on("submit", (_e, cx) => {
+      if (this.pick !== id) return; // Enter held down: the next card is open already
       if (c.words.id === "send" || input.value().trim()) this.press(BESIDE[c.words.id], cx); // as the button beside it
     });
     input.on("change", () => this.save()); // kept as it is typed, so closing the tab loses none of it
@@ -415,6 +590,7 @@ export default class NeedsMe extends View {
     this.searchTimer?.cancel();
     const q = this.searchBox.value().trim().toLowerCase();
     if (!q) return this.endSearch(cx);
+    if (settingsPage.open(this)) this.views.shaping.shut(cx); // else what is opened from the results is under it
     if (!this.sought) this.back = { pick: this.pick };
     if (q !== this.sought) {
       this.kind = "";
@@ -501,7 +677,9 @@ export default class NeedsMe extends View {
   async lookAlone() {
     const text = await readTextFile(`${home()}/${lib.SETTINGS}`).catch(() => null);
     this.alone = lib.alone(text); // one that can't be read is trouble too: the lists go on
+    lib.nameList(this.own = lib.ownTasks(text));
     this.page = lib.setting(text, "page");
+    this.inBrowser.on = lib.localPage(text);
     if (this.alone && this.word === "mail") this.word = "topics"; // a view kept from before
     return this.alone;
   }
@@ -541,11 +719,14 @@ export default class NeedsMe extends View {
         const on = set.cards !== false;
         this.popup = set.whosePopup === true;
         const names = ["questions", "queue", "status", "cards"], { turn } = this.views;
-        const got = await Promise.allSettled([this.json(["questions"]), this.json(["queue"]), this.json(["status"]), this.glance(), this.json(["view"])]);
+        const got = await Promise.allSettled([this.json(["questions"]), this.json(["queue"]), this.json(["status"]), this.glance(), this.json(["view"]), this.rail ? this.json(["buttons"]) : null]);
         if (read < this.shown) return;
         this.shown = read;
-        const views = got.pop(); // on its own: without it the lists are still whole
-        if (turn === this.views.turn) this.views.take(views);
+        const strip = got.pop(), views = got.pop(); // on their own: without them the lists are still whole
+        if (turn === this.views.turn) {
+          this.views.take(views);
+          this.views.takeStrip(strip);
+        }
         const data = { questions: null, queue: null, cards: null, board: null, failed: {} };
         got.forEach((r, n) => {
           if (names[n] === "status" && r.status !== "fulfilled") this.status = null; // no Start or Stop on what may be old
@@ -621,7 +802,7 @@ export default class NeedsMe extends View {
   refreshBoard(cx) {
     this.boardTried = Date.now();
     cx.spawn(async (cx) => {
-      if (await this.lookAlone()) { this.last = this.boardError = null; return; } // no list to read: All tasks is the agents'
+      if (await this.lookAlone() && !this.own) { this.last = this.boardError = null; return; } // no list to read: All tasks is the agents'
       try {
         const board = await this.board();
         this.last = { board, at: Date.now() };
@@ -656,19 +837,27 @@ export default class NeedsMe extends View {
     return [spaces(), panes().find((p) => p.mod === this.mod)?.tab ?? null, ];
   }
 
-  get whose() { return this.word === "topics" ? lib.ALL : this.previewWhose ?? shared(WHOSE) ?? lib.ALL; } // Projects goes by the views' Filter
+  get whose() { // Projects goes by the views' Filter
+    if (this.word === "topics") return lib.ALL;
+    const p = this.word === "messages" && this.picked;
+    return this.previewWhose ?? (p ? pick.whoseOf(this, p) : shared(WHOSE) ?? lib.ALL);
+  }
 
   /** Keep what the list looks like, so it comes back as it was: what, whose (already shared), the picked line, the words half typed. */
   save() {
     this.saveTyped();
-    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.topics.inside && { inside: true }), ...(this.added.length && { added: this.added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
+    const added = this.added.filter((a) => !this.own || a.bad || !a.done); // on its own list by now: no second copy of the words, as `forget` doesn't reach it
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.rail && { rail: true }), ...(this.rail && Object.keys(this.keptOpen).length && { under: this.keptOpen }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.cardRow.kept && { row: this.cardRow.saved }), ...(this.topics.inside && { inside: true }), ...(this.topics.kept.size && { kept: [...this.topics.kept] }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
     if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
   }
 
   /** Only what changed here is put into the kept words and marks: the rest may have been changed by the other copy since. */
   saveTyped() {
     const words = { ...this.savedWords }; // a card whose list isn't read yet has no box, and keeps its words
-    for (const [id, input] of this.inputs) { const v = input.value(); if (v) words[id] = v; else delete words[id]; }
+    for (const [id, input] of this.inputs) {
+      if (id.startsWith("w:")) continue; // to a prompt: only as long as it stands there
+      const v = input.value(); if (v) words[id] = v; else delete words[id];
+    }
     const marks = Object.fromEntries(Object.entries(this.plans.kept()).map(([line, m]) => [line, JSON.stringify(m)]));
     const changed = (was, now) => [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => was[k] !== now[k]);
     const mine = changed(this.savedWords, words), marked = changed(this.savedMarks, marks);
@@ -717,7 +906,7 @@ export default class NeedsMe extends View {
     const here = this.topics.mark(), was = [...this.topics.trail]; // where the link was pressed, for Back
     const own = opened && panes().find((p) => p.mod === this.mod);
     if (own) run("tab.move", { id: own.tab, index: 1 });
-    this.topics.proj = null; // All projects, where every card that needs the user is
+    if (!this.picked || topic !== undefined) this.topics.proj = null; // All projects, where every card that needs the user is; a pick stays
     this.choose("topics", cx);
     this.topics.inside = true;
     if (topic !== undefined) {
@@ -776,7 +965,7 @@ export default class NeedsMe extends View {
     const c = lib.card(this.data, w.id, null);
     if (c) {
       if (!this.shows(c.project)) setShared(WHOSE, lib.ALL);
-      this.open(w.id, cx);
+      this.open(w.id, cx, true);
       this.lead = { id: w.id };
     } else if (read > w.after && (this.heard || !w.id.startsWith("m:")) && (this.last || this.boardError || !w.id.startsWith("b:"))) { // what was said is read on its own, and so are the tasks
       this.wanted = null;
@@ -813,17 +1002,20 @@ export default class NeedsMe extends View {
   choose(word, cx, view = "") {
     this.views.on = view;
     this.views.draft = word === "tasks" && !view ? TASKS : null;
-    this.views.shaping.shut();
+    this.views.shaping.shut(cx);
     this.endSearch(cx, false);
-    this.notice = this.linked = this.wanted = null;
+    this.notice = this.linked = this.wanted = this.pickGone = null;
+    if (word === "tasks" && this.picked) word = "topics"; // the project's page has its tasks
     const tasks = word === "tasks", next = tasks ? "topics" : word;
     if (next !== this.word) { this.talk = lib.TALK; this.menu2 = null; }
     this.topics.look(this.topics.open, cx); // left: what came while it was open was in sight
-    if (!this.topics.open) this.topics.lookOn(this.topics.proj, cx);
+    if (!this.topics.open && (!this.picked || this.word === "topics")) this.topics.lookOn(this.topics.proj, cx); // a pick under another word: its page wasn't in sight
+    if (this.views.there?.work) this.views.there = null;
     this.word = next; this.pick = null; this.topics.open = null; this.topics.trail = [];
     this.views.sync();
     if (tasks) this.topics.proj = null;
-    this.topics.inside = tasks; // narrow: a word on top shows its list
+    this.projectBox(this.topics.proj); // one picked under another word has none yet
+    this.topics.inside = tasks || (next === "topics" && !!this.picked); // narrow: a word on top shows its list, or the picked page
     this.topics.scroll.scroll_to_item(0); // everything and the table of tasks are one list to Herdr, which would keep the other's place
     this.settle(cx); this.save(); cx.notify();
   }
@@ -842,7 +1034,7 @@ export default class NeedsMe extends View {
   /** Done on a Todoist task; Close on an agent's, which `gi` also ticks in Todoist (that tick can wait, so an old list doesn't stop it). */
   finish(c, cx, action = "done", value = "-") {
     if (Date.now() - this.movedAt < 500) return; // the second half of a click on the card before
-    if (c.board && !this.fresh) { this.notice = "Todoist can't be reached, so nothing is written to it. Refresh first."; return cx.notify(); }
+    if (c.board && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
     if (this.closing.has(c.closes) || this.sentThere(c)) return;
     const go = (cx) => {
       if (this.busy.has(this.keyOf(c))) return void this.closing.set(c.closes, this.later(cx, 500, go)); // another button of this card is still running
@@ -851,13 +1043,16 @@ export default class NeedsMe extends View {
       if (ref) this.closed.add(ref);
       this.press(action, cx, value, c);
     };
-    this.closing.set(c.closes, this.later(cx, 4000, go));
+    const inRow = this.cardRow.has(c), timer = this.later(cx, inRow ? globalThis.viewRules.row.MS : 4000, go);
+    this.closing.set(c.closes, timer);
+    if (inRow) this.cardRow.onwards(c, "answer", "Close", { undo: (cx) => this.undoDone(c, cx), go: (cx) => { timer.cancel(); go(cx); } }, cx);
     cx.notify();
   }
 
   undoDone(c, cx) {
     this.closing.get(c.closes)?.cancel();
     this.closing.delete(c.closes);
+    this.cardRow.taken(c.pick);
     cx.notify();
   }
 
@@ -894,6 +1089,7 @@ export default class NeedsMe extends View {
     this.added = [item, ...this.added].slice(0, lib.ADDED_SHOWN);
     box.set_value("");
     cx.notify();
+    if (this.own) return void this.addOwn(cx, item, project, box);
     cx.spawn(async (cx) => {
       let out = { said: lib.MAYBE, bad: true, done: true }; // unreachable or too slow: the post may still have landed
       let base = null;
@@ -912,6 +1108,17 @@ export default class NeedsMe extends View {
         if (r.code !== 0) Object.assign(item, { said: `Saved. Hermes picks the project: ${lib.plain((r.stderr || r.stdout).trim(), false)}`, bad: true });
       }
       this.save();
+      cx.notify();
+    });
+  }
+
+  /** The same on this Mac's own list, which `items` writes. */
+  addOwn(cx, item, project, box) {
+    cx.spawn(async (cx) => {
+      Object.assign(item, lib.ownOutcome(await exec(`${home()}/.local/bin/items`, lib.ownAdd(item.text, project), { timeout: 60000 }).catch((e) => ({ stderr: String(e?.message ?? e) }))));
+      if (item.bad && !box.value()) box.set_value(item.text);
+      this.save();
+      this.refresh(cx, true);
       cx.notify();
     });
   }
@@ -945,7 +1152,7 @@ export default class NeedsMe extends View {
   /** The Whose button (Filter on Messages): its choices under the words, or shut again. */
   toggleFilter(cx) {
     this.picking = !this.picking;
-    if (this.picking && this.popup) this.pickWhose(cx);
+    if (this.picking && this.popup && !this.pickOne) this.pickWhose(cx);
     cx.notify();
   }
 
@@ -957,7 +1164,7 @@ export default class NeedsMe extends View {
   }
 
   setWhose(w, cx) {
-    setShared(WHOSE, w);
+    setShared(WHOSE, this.pickOne ? pick.fromWhose(this, w) : w);
     this.settle(cx); // an open card that this hides gives way
     this.save();
     cx.notify();
@@ -976,6 +1183,11 @@ export default class NeedsMe extends View {
   /** Projects with nothing picked opens the first line at the right; a card that was answered or closed gives way to the next one. A card that
    *  is open stays open. One with words in its box stays too, so they are seen. */
   settle(cx) {
+    pick.check(this);
+    this.views.countReds();
+    this.numberTab();
+    rail.forget(this);
+    const led = this.cardRow.settle(cx);
     if (this.data && this.handsOver(this.pick)) { // it is read in Details: only one whose answer is on its way stays, with its Undo
       const c = lib.card(this.data, this.pick, null);
       if (!c || !this.sends(c)) this.pick = null;
@@ -984,15 +1196,16 @@ export default class NeedsMe extends View {
     if (this.topics.allTasks) return this.views.prepare();
     if ((this.topics.proj !== null || this.topics.open) && !this.topics.data) return; // not read yet: what was picked stays
     this.views.prepare();
+    if (led) return void (this.order = this.topics.ids());
     if (this.narrow || this.main) { // nothing opens by itself: a card that is gone gives the list back
       if (this.pick && lib.wasRead(this.data, this.pick) && !this.cardOpen()) this.pick = null;
       return;
     }
-    const ids = this.topics.ids();
+    const all = this.topics.ids(), ids = all.filter((i) => i === this.pick || lib.opensItself(this.data, i));
     if (this.pick) {
       if (!lib.wasRead(this.data, this.pick)) return;
       const c = lib.card(this.data, this.pick, null);
-      if (c && this.shows(c.project)) { if (ids.includes(this.pick)) this.order = ids; return; }
+      if (c && this.shows(c.project)) { if (all.includes(this.pick)) this.order = all; return; }
       if (!c && (this.inputs.get(this.pick)?.value() || this.plans.typed(this.pick))) return;
     }
     const at = this.order.indexOf(this.pick), asks = ids.filter((i) => !/^[ma]:/.test(i)); // what came out or was said comes only where nothing asks
@@ -1002,7 +1215,7 @@ export default class NeedsMe extends View {
     if (next !== this.pick) this.show(next, cx);
     this.notice = notice;
     if (moved) { this.movedAt = Date.now(); this.reveal = next; } // after an answer the next one may be out of sight
-    this.order = ids;
+    this.order = all;
   }
 
   /** `flat`: as under a view. */
@@ -1010,7 +1223,9 @@ export default class NeedsMe extends View {
     return lib.oneList(this.data, { flat, whose: this.whose, open: this.unfolded, pick: this.pick, gone: (l) => this.gone(l) });
   }
 
-  open(id, cx) {
+  /** `alone`: by a link or Undo, and not from the list that is shown. */
+  open(id, cx, alone = false) {
+    const row = alone ? null : this.cardRow.from; // the list this is opened from
     const asked = lib.askedOn(this.data, this.topics.data, id);
     if (asked) {
       if (asked.key && !this.shows(asked.key)) setShared(WHOSE, lib.ALL); // the search looks past Filter
@@ -1018,18 +1233,32 @@ export default class NeedsMe extends View {
       return this.topics.toAsked(asked, cx);
     }
     if (this.handsOver(id)) {
-      if (!id.startsWith("p:")) return this.toDetails({ pick: id, order: this.sought || this.word !== "topics" ? [] : this.topics.ids() });
+      if (!id.startsWith("p:")) return this.toDetails({ pick: id, order: this.sought || this.word !== "topics" ? [] : this.topics.ids(), ...(row && { row }) });
       return this.toDetails({ topic: id.slice(2), key: lib.topicOf(this.topics.data, id.slice(2))?.project ?? "" });
     }
-    this.movedAt = 0;
+    const prompt = id?.startsWith("w:");
+    this.movedAt = prompt ? Date.now() : 0; // the second half of a double-click never lands on a Yes
+    this.asked = prompt ? { pick: id, is: (this.data && lib.card(this.data, id, null)?.is) ?? null } : null;
     this.linked = this.wanted = null;
     // a topic the search found, or one an answer of it is in, is looked at as one opened from the list
     const found = id?.startsWith("p:") ? id.slice(2) : id?.startsWith("a:") ? this.topics.data?.answers?.find((a) => a.id === id.slice(2))?.topic : null;
     if (found) this.topics.look(found, cx);
+    if (found && id.startsWith("a:")) this.topics.kept.add(`${found}/answers`); // the found answer is not left folded away
     this.show(id, cx);
     this.reveal = this.narrow ? null : id; // a long card above it closes, which can leave it out of sight
     if (this.word === "topics" && !this.sought) this.order = this.topics.ids();
+    this.cardRow.begin(row, id);
+    this.save();
   }
+
+  /** The next card of a row begins at its top. */
+  toTop(id) {
+    this.reveal = this.narrow || id === "end" ? null : id;
+    this.cardScroll.scroll_to_item(0);
+  }
+
+  /** "‹ List": the row is over. */
+  leaveRow(cx) { this.show(null, cx); }
 
   show(id, cx) {
     this.pick = id;
@@ -1038,7 +1267,6 @@ export default class NeedsMe extends View {
     this.thread = null;
     this.threadTask = null;
     this.snoozing = false;
-    this.past = false;
     this.waitBox?.set_value("");
     this.dueBox?.set_value("");
     this.changing = null;
@@ -1052,6 +1280,7 @@ export default class NeedsMe extends View {
 
   /** `t`: the draw's theme, where many are made: asking Herdr for it at every button took half of a long plan's draw. */
   button(id, label, onClick, strong, t = theme()) {
+    this.placed.push(`${id} ${label}`);
     return div().id(id).px(10).py(3).rounded(6).border(1).border_color(strong ? t.accent : t.border)
       .text_size(12).text_color(t.foreground).cursor_pointer().hover((s) => s.bg(t.raised)).child(label)
       .on_click((e, cx) => {
@@ -1067,22 +1296,30 @@ export default class NeedsMe extends View {
   keyOf(c) { return c.key ?? c.ref ?? c.task ?? c.pick; }
 
   /** Run one command for the picked card, on the program it came from; both lists come back as they are afterwards. */
-  press(action, cx, value, given) {
+  press(action, cx, value, given, waited = !!given) {
     if (!given && Date.now() - this.movedAt < 500) return; // the second half of a click on the card before
     const c = given ?? lib.card(this.data, this.pick, null);
     if (!c) return;
     const key = this.keyOf(c), here = () => this.pick === c.pick; // the user may be on another card when this one's command ends
     if (this.busy.has(key) || this.holds.has(key) || this.sentThere(c)) return;
     this.looked(cx); // Enter in a box too
-    if (c.board && action !== "done" && !this.fresh) { this.notice = "Todoist can't be reached, so nothing is written to it. Refresh first."; return cx.notify(); }
-    const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(c.pick);
-    const words = value ?? input?.value();
+    if (c.tool === "window" && action === "enough") { this.putAway(c); this.inputs.delete(c.pick); return this.watchSessions(cx); }
+    if (c.board && action !== "done" && !this.fresh) { this.notice = `${lib.listAway()}, so nothing is written to it. Refresh first.`; return cx.notify(); }
+    const input = action === "set" ? this.dueBox : action === "wait" ? this.waitBox : this.inputs.get(action === "discuss" && c.taskCard ? lib.askBox(c.pick) : c.pick);
+    const words = value ?? (action === "discuss" && !c.taskCard ? this.plans.feedback(c) : undefined) ?? input?.value(); // a plan's notes go with its box
     const args = lib.command(action, c, words);
     if (!args) { this.notice = action === "wait" ? lib.WAIT_BAD : "Type something first."; cx.notify(); return; }
-    if (action === "change" && c.record && this.plans.typed(c.pick)) { this.notice = lib.SEND_FIRST; cx.notify(); return; } // the parts' words would be left behind
     const typed = input?.value();
     const bad = (why) => { this.notice = here() ? lib.plain(why) : `“${lib.clip(c.title, 60)}”: ${lib.plain(why, false)}`; };
+    const inRow = !waited && ["answer", "approve", "discuss", "snooze"].includes(action) && this.cardRow.has(c);
+    const pressed = Date.now();
     const send = (cx) => {
+    this.cardRow.out(c.pick);
+    if (c.tool === "window" && Date.now() - pressed > 20000) { // the Mac slept through its seconds of Undo
+      this.holds.delete(key);
+      bad("Nothing was pressed: this Mac slept in between. Press again.");
+      return void cx.notify();
+    }
     if (this.busy.has(key)) return void this.holds.set(key, this.later(cx, 500, send)); // another button of this card is still running
     this.holds.delete(key);
     this.busy.set(key, args[0]);
@@ -1093,23 +1330,34 @@ export default class NeedsMe extends View {
       try {
         // `hc send` may wait 200 s for the desk; Pause waits for the session to write its line, the front desk for a free turn
         const r = await (c.tool === "gi" ? this.gi(args, 60000) : this.session(args, ["pause", "desk", "unattended"].includes(action) ? 300000 : action === "not-right" || action === "discuss" ? 220000 : 90000));
-        if (r.code !== 0) bad((r.stderr || r.stdout).trim() || `${c.tool} ${args[0]} exited ${r.code}`);
+        const why = r.code !== 0 ? (r.stderr || r.stdout).trim() || `${c.tool} ${args[0]} exited ${r.code}` : undefined;
+        const named = this.cardRow.ended(c.pick, why && lib.plain(why)); // the row's strip says it
+        if (r.code === 0 && c.tool === "window") this.putAway(c);
+        if (r.code !== 0) named || bad(why);
         // tasks share the boxes for a date. A button that sends no words leaves what was typed for Discuss
         else if (input && input.value() === typed && (here() || input !== this.waitBox && input !== this.dueBox) && !["pause", "desk", "unattended"].includes(action)) input.set_value("");
-        if (r.code === 0 && c.record && (action === "answer" || action === "change")) { this.plans.forget(c.pick); this.save(); }
+        if (r.code === 0 && c.record && (action === "answer" || action === "discuss")) { this.plans.forget(c.pick); this.save(); }
         if (r.code === 0 && ["not-right", "pause", "desk", "unattended", "request"].includes(action)) this.told = { pick: c.pick, words: r.stdout.trim() };
         if (r.code === 0 && action === "snooze" && r.stdout.includes("this Mac only")) bad(r.stdout.trim()); // Hermes didn't take it
         if (r.code !== 0) this.closed.delete(ref);
       } catch (e) {
-        bad(String(e.message ?? e));
+        const why = String(e.message ?? e);
+        if (!this.cardRow.ended(c.pick, lib.plain(why))) bad(why);
         this.closed.delete(ref);
       }
       this.busy.delete(key);
+      if (c.tool === "window") this.readPrompts(cx);
       this.refresh(cx, !!c.board || !!c.taskCard || ["start", "alone", "pause", "desk", "unattended", "request", "wait"].includes(action)); // a started task shows so under All tasks too
     });
     };
     // an answer is held back, as Done is; one that already waited (`given`) isn't held twice
-    if (!given && ["answer", "approve", "change"].includes(action)) return this.hold(key, cx, send);
+    if (inRow) {
+      this.hold(key, cx, send, globalThis.viewRules.row.MS);
+      const timer = this.holds.get(key), what = action === "approve" ? "answer" : action;
+      const said = action === "approve" ? "Approve" : what === "snooze" ? lib.SNOOZES.find(([, v]) => v === words)?.[0] ?? words : c.answers?.find((a) => a.value === words)?.label ?? lib.clip(words.trim().split("\n")[0], 60);
+      return this.cardRow.onwards(c, what, said, { undo: (cx) => this.unhold(key, cx), go: (cx) => { timer.cancel(); send(cx); } }, cx);
+    }
+    if (!waited && ["answer", "approve"].includes(action)) return this.hold(key, cx, send);
     send(cx);
   }
 
@@ -1120,6 +1368,7 @@ export default class NeedsMe extends View {
   }
 
   dot(name) {
+    if (name === "orange") return div().w(9).h(9).rounded(5).flex_none().bg(ORANGE);
     if (name === "ring") return div().w(9).h(9).rounded(5).flex_none().border(1).border_color(theme().dim); // asks for nothing
     return div().w(9).h(9).rounded(5).flex_none().bg(theme()[DOT[name]] ?? theme().dim);
   }
@@ -1139,10 +1388,10 @@ export default class NeedsMe extends View {
     const t = theme();
     const n = this.data ? lib.counts(this.data) : null; // Projects' number: all of them, whatever Messages is filtered to
     const bar = h_flex().flex_wrap().gap(6).items_center().px(10).pt(8).pb(4);
-    for (const [key, label] of lib.WORDS) {
+    for (const [key, label] of this.railed ? [] : lib.words(this.listSessions)) {
       if (this.alone && key === "mail") continue;
       const on = !this.sought && this.word === key;
-      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "mail" ? this.mail.label : label; // only what waits for the user has a number
+      const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "messages" ? label + ask.newWords(this.data) : key === "mail" ? this.mail.label : key === "sessions" && this.allSessions.waits ? `${label} ${this.allSessions.waits}` : label; // only what waits for the user has a number
       bar.child(div().id(`w-${key}`).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
         .bg(on ? t.selected : t.background).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.raised)).child(text)
         .on_click((_e, cx) => this.choose(key, cx)));
@@ -1151,11 +1400,12 @@ export default class NeedsMe extends View {
     if (n?.snoozed && this.allTasks) bar.child(div().pl(6).text_size(12).text_color(t.dim).child(`${n.snoozed} snoozed, not counted`));
     bar.child(div().flex_1());
     if (this.data && this.word === "messages" && !this.sought) { // a search looks everywhere; Projects has the views' own Filter
-      const hides = lib.hiding(this.data, this.word, this.whose, this.query, this.talk);
+      const hides = lib.hiding(this.data, this.word, this.picked ? lib.ALL : this.whose, this.query, this.talk);
       const b = this.button("filter", hides ? `Filter: ${lib.clip(hides, 40)} ▾` : "Filter ▾", (cx) => this.toggleFilter(cx), !!hides);
       bar.child(hides ? b.text_color(t.accent).font_semibold() : b);
     }
-    bar.child(this.button("refresh", "Refresh", (cx) => { this.refresh(cx, true); this.mail.refresh(cx); }));
+    bar.child(this.button("refresh", "Refresh", (cx) => { this.refresh(cx, true); this.mail.refresh(cx); if (settingsPage.open(this)) settingsPage.read(this, cx); }));
+    if (!this.railed) bar.child(this.button("gear", "⚙ Settings", (cx) => settingsPage.press(this, cx), settingsPage.open(this)));
     const s = !this.column && lib.sessionButton(this.herd()[0], this.came); // the column stands beside the sessions: nothing to go back to
     if (s) bar.child(this.button("session", s.label, (cx) => this.goSession(cx), s.alive));
     if (this.searchBox) {
@@ -1163,7 +1413,10 @@ export default class NeedsMe extends View {
         .on_key_down((e, cx) => { if (e.keystroke === "escape") this.endSearch(cx); }));
     }
     const about = div().w_full().min_w(0).px(10).pb(6).text_size(11.5).text_color(t.dim).child(this.sought ? `Everywhere${this.alone ? "" : " but Mail"}: tasks, questions, plans, messages and finished work. Esc clears.` : lib.ABOUT[this.list]);
-    return v_flex().border_b(1).border_color(t.border).child(bar).child(about);
+    const under = settingsPage.open(this) ? null : pick.line(this);
+    const all = v_flex().border_b(1).border_color(t.border).child(bar);
+    if (under) all.child(under);
+    return settingsPage.open(this) ? all.pb(2) : all.child(about);
   }
 
   /** The "whose" choices as buttons: All, then areas, then projects. Used in the row under the picker and in the popup. */
@@ -1178,7 +1431,7 @@ export default class NeedsMe extends View {
   whoseRow() {
     const t = theme();
     const row = v_flex().gap(4).px(10).py(6).border_b(1).border_color(t.border).bg(t.surface);
-    if (this.popup) return row.child(h_flex().child(this.button("whose", `Whose: ${lib.whoseLabel(this.data, this.whose)} ▾`, (cx) => this.pickWhose(cx), this.whose.kind !== "all")));
+    if (this.popup && !this.pickOne) return row.child(h_flex().child(this.button("whose", `Whose: ${lib.whoseLabel(this.data, this.whose)} ▾`, (cx) => this.pickWhose(cx), this.whose.kind !== "all")));
     const wrap = (name, buttons) => h_flex().flex_wrap().gap(6).items_center().child(div().w(60).flex_none().text_size(11.5).text_color(t.dim).child(name)).children(buttons);
     for (const r of this.choices(lib.whoseOptions(this.data, this.whose, this.topics.data), this.whose, (c, cx) => this.setWhose(c, cx), wrap)) row.child(r);
     return row;
@@ -1214,7 +1467,7 @@ export default class NeedsMe extends View {
       box.child(pick);
     }
     if (this.said && this.status?.lines?.length) {
-      const lines = v_flex().id("said-lines").max_h(200).overflow_y_scrollbar().gap(1).px(10).py(6).border_b(1).border_color(t.border).bg(t.surface);
+      const lines = v_flex().id("said-lines").max_h(200).overflow_y_scroll().gap(1).px(10).py(6).border_b(1).border_color(t.border).bg(t.surface);
       for (const l of this.status.lines) lines.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(lib.clip(l, 300)));
       box.child(lines);
     }
@@ -1242,7 +1495,7 @@ export default class NeedsMe extends View {
   }
 
   /** Messages' lines. */
-  messages() { return lib.messagesOf(this.data, this.talk, this.whose); }
+  messages() { return pick.messages(this, lib.messagesOf(this.data, this.talk, this.whose)); }
 
   // --- All tasks (All projects' table of tasks) -----------------------------------------------------------------------
 
@@ -1252,7 +1505,7 @@ export default class NeedsMe extends View {
   /** What stays above All tasks: the worker's line and the columns' names. */
   taskHead(box) {
     box.child(this.workerStrip());
-    if (!this.narrow) box.child(this.columns(true));
+    if (!this.narrow && !this.asCards) box.child(this.columns(true)); // cards have no columns: the view's order sorts them
   }
 
   /** Is a line one of the table's: in Whose, in the view's project or area, and not just closed? */
@@ -1276,7 +1529,10 @@ export default class NeedsMe extends View {
     for (const g of got.groups) {
       if (g.name) box.child(div().w_full().px(10).pt(8).pb(2).text_size(11.5).font_semibold().text_color(t.dim).child(`${g.name} · ${g.n}`));
       for (const r of g.rows) {
-        box.child(this.row(r, true));
+        this.placed.push(r.id);
+        const on = this.pick === r.id, shut = (cx) => (on ? this.show(null, cx) : this.open(r.id, cx)); // as a line: a second press shuts it
+        const card = this.asCards && this.entryCard({ id: r.id, dot: r.dot, title: r.title, sub: [r.project, r.what].filter(Boolean).join(" · "), right: r.deadline || r.when }, on, shut);
+        box.child(card || this.row(r, true));
         const c = this.pick === r.id && lib.card(this.data, r.id, this.thread);
         if (c) box.child(this.cardBox(c, true));
       }
@@ -1326,7 +1582,7 @@ export default class NeedsMe extends View {
   }
 
   addRow() {
-    if (this.alone) return div();
+    if (this.alone && !this.own) return div();
     const t = theme();
     const box = v_flex().w_full().gap(4).px(10).py(6).border_t(1).border_color(t.border);
     for (const a of this.added) box.child(this.addedLine(a, " — "));
@@ -1338,11 +1594,14 @@ export default class NeedsMe extends View {
   /** One thing of `lib.oneList`. A long list is close to what Herdr lets a draw take, so each is a few boxes. */
   entry(x) {
     const t = theme();
+    this.placed.push(x.row?.id ?? x.sect ?? x.more ?? x.fold ?? x.off?.id);
     if (x.row) {
       this.rows++;
       const r = x.row, mine = this.pick === r.id, on = mine || this.there?.pick === r.id, closing = this.closing.has(r.closes);
       const full = mine && !this.sought && this.word === "topics" && lib.card(this.data, r.id, this.thread);
       if (full) return this.cardBox(full); // it opens in its place
+      const card = this.asCards && !this.sought && this.entryCard(r, on);
+      if (card) return card;
       const title = div().min_w(0).text_size(13).font_semibold().text_color(t.foreground).child(r.title);
       if (r.note) title.w_full().line_height("18px").max_h(36).overflow_hidden(); else title.truncate(); // what is asked: two rows at most
       const right = div().truncate().text_size(12).text_color(r.late ? t.blocked : t.dim).child(closing ? "closing…" : r.right);
@@ -1419,10 +1678,14 @@ export default class NeedsMe extends View {
     }
     if (!rows.length && !this.data.said) list.child(div().p(14).text_size(13).text_color(t.dim).child("Loading…"));
     else if (!rows.length && !quiet.length && !lib.saidFailed(this.data)) list.child(div().p(14).text_size(13).text_color(t.dim).child(lib.emptyWords("messages", this.whoseWords)));
-    for (const r of rows) list.child(this.row(r));
-    const box = v_flex().flex_1().min_w(0).size_full().child(this.talkRow(page));
+    let under = ask.UNDER_MOST;
+    for (const r of rows) {
+      list.child(this.row(r));
+      if (r.under && (!r.under.reply || under-- > 0)) list.child(ask.underRow(this, r));
+    }
+    const box = v_flex().flex_1().min_w(0).size_full().child(ask.askRow(this)).child(this.talkRow(page));
     if (!this.narrow) box.child(this.columns(false));
-    return box.child(list).child(this.addRow());
+    return box.child(list);
   }
 
   /** A line in columns: a message's, or a task's, which has its deadline beside the date. A second press on an open task shuts it. */
@@ -1468,7 +1731,7 @@ export default class NeedsMe extends View {
       el.border_l(1);
       return one ? el.flex_1().min_w(0) : el.w(400).flex_none();
     };
-    const side = framed(v_flex().id("card").h_full().min_h(0).overflow_y_scrollbar().gap(8).p(12));
+    const side = framed(v_flex().id("card").h_full().min_h(0).overflow_y_scrollbar().track_scroll(this.cardScroll).gap(8).p(12));
     if (this.sought && /^[pa]:/.test(this.pick ?? "")) {
       const list = kidsOf(), id = this.pick.slice(2);
       if (this.pick.startsWith("p:")) this.topics.one(list, id, false, undefined, this.cardScroll);
@@ -1480,10 +1743,10 @@ export default class NeedsMe extends View {
     if (!this.pick || hidden) return side.child(div().text_size(12.5).text_color(t.dim).child("Pick a line to see it here."));
     if (!c) return this.goneCard(side);
     const bar = this.planBar(c);
-    if (!bar) return this.fillCard(side, c);
+    if (!bar) return this.fillCard(side, c, side, true);
     // a plan's button stays in sight under its text
-    const body = v_flex().id("card").flex_1().min_h(0).overflow_y_scrollbar().gap(8).p(12);
-    return framed(v_flex().h_full().min_h(0)).child(this.fillCard(body, c)).child(bar);
+    const body = v_flex().id("card").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.cardScroll).gap(8).p(12);
+    return framed(v_flex().h_full().min_h(0)).child(this.fillCard(body, c, body, true)).child(bar);
   }
 
   /** The picked card is gone: what was typed on it stays in sight until it is forgotten. */
@@ -1503,6 +1766,7 @@ export default class NeedsMe extends View {
   cardBox(c, wide = false) {
     const t = theme();
     this.inPlace = c;
+    this.placed.push(c.title, c.text, c.before?.length, c.said?.length); // what is read later makes it longer
     const box = v_flex().id("card").mx(10).my(3).gap(8).p(10).border(1).border_color(t.accent).rounded(6).bg(t.surface);
     if (!wide) box.max_w(720);
     return this.cardEl = this.fillCard(box, c);
@@ -1514,12 +1778,13 @@ export default class NeedsMe extends View {
     const box = v_flex().w_full().min_w(0).gap(2), lines = lib.cardLines(text);
     lines.slice(0, lib.LINES).forEach((l, i) => {
       if (l.gap) return box.child(div().h(6));
-      const rich = open && /\*\*|`|(https|file):\/\//.test(l.text);
-      let words = l.text;
+      const rich = open && /\*\*|`|(https?|file):\/\//.test(l.text);
+      let words = id === "w-text" && !rich && open?.message ? messageLine(this, `${id}-${i}`, l.text) : l.text;
       if (rich) {
         const markdown = lib.marked(l.text);
         words = TextView.markdown(`${id}-${i}`, markdown).raw_html(false)
-          .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.mail.openUrl(to, cx); });
+          .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.mail.openUrl(to, cx); })
+          .selectable(true); // so an address can be copied
         for (const [from, to] of lib.boldRanges(markdown)) words = words.highlight_range(from, to, theme().border); // Herdr's font shows no bold
       }
       // flex_1 only beside a mark: in a column it would take the line's height away
@@ -1534,23 +1799,37 @@ export default class NeedsMe extends View {
   big(px) { return px; }
 
   /** One card's words and buttons, put into `side`: the column beside a list, or its box in one. A plan's button is not among them.
-   *  `foot`: where the buttons go, if not under the words. */
-  fillCard(side, c, foot = side) {
+   *  `foot`: where the buttons go, if not under the words. `page`: it is a page of its own, which opens with the strip. */
+  fillCard(side, c, foot = side, page = false) {
     const t = theme();
     const head = h_flex().gap(8).items_center()
       .child(div().w(9).h(9).flex_none().rounded(c.sender.round ? 5 : 2).bg(t.muted))
-      .child(div().flex_1().min_w(0).text_size(this.big(12)).text_color(t.muted).child([c.sender.name, c.kind, c.project, c.when].filter(Boolean).join(" · ")));
+      .children(c.permission ? [div().flex_none().text_size(this.big(12)).font_semibold().text_color(ORANGE).child("Permission")] : [])
+      .child(div().flex_1().min_w(0).text_size(this.big(12)).text_color(t.muted).child([c.sender.name, c.kind, c.project, c.stamp && !c.due ? "" : c.when, c.stamp].filter(Boolean).join(" · ")));
     side.child(head);
     const topic = lib.topicWith(this.topics.data, c.item, { task: c.task, message: c.pick.startsWith("m:s:") && c.pick.slice(4) });
     if (topic && topic.name !== this.topics.open) side.child(h_flex().child(this.button("card-topic", `Topic: ${lib.clip(topic.title, 60)} ›`, (cx) => this.topics.fromCard(topic, c, cx))));
     const theirs = c.item?.ask === "heard"; // the lines under it are the answers of the person outside: nothing in them is pressed
     const open = new Set(lib.addresses(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report));
+    open.message = c.pick.startsWith("m:"); // its words name topics and plans
     side.child(this.words("w-title", c.title, open).text_size(this.big(15)).font_semibold());
+    detailsPage(this, side, { top: page ? lib.cardTop(this.data, c) : null, needs: () => this.cardBody(side, c, foot, open, theirs) });
+    return side;
+  }
+
+  /** What is on a card under its title: its words, its buttons and what was said. */
+  cardBody(side, c, foot, open, theirs) {
+    const t = theme();
     if (c.chat) side.child(bubble(this, { ...c.chat, key: `${c.pick}-own` }));
     else if (c.text) side.child(this.words("w-text", c.text, open).text_size(this.big(13)));
+    if (c.code) { // all of it, as it stands: no mark-up is read in it, and nothing is folded away
+      const box = v_flex().w_full().min_w(0).border(1).border_color(ORANGE).rounded(6).px(8).py(6).text_size(this.big(12.5));
+      for (const l of c.code.split("\n")) box.child(div().w_full().min_w(0).child(l || " "));
+      side.child(box);
+    }
     if (c.has) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).text_color(t.muted).child(c.has));
     if (c.left) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).child(`Where you left off: ${c.left}`));
-    c.bullets.forEach((b, i) => side.child(this.words(`w-b${i}`, `• ${b}`, theirs ? null : open).text_size(this.big(12)).text_color(t.muted)));
+    c.bullets.forEach((b, i) => side.child(this.words(`w-b${i}`, `• ${b}`, theirs ? null : open).text_size(this.big(13))));
     if (c.plan) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.dim).child(`Plan: ${c.plan}`));
     if (c.record) side.child(this.plans.block(c));
     if (c.came) side.child(bubble(this, { key: `${c.pick}-came`, who: "Reply", when: c.came.when, text: c.came.text }));
@@ -1582,8 +1861,19 @@ export default class NeedsMe extends View {
     if (this.busy.has(this.keyOf(c))) return foot.child(div().text_size(12).text_color(t.working).child("Working…"));
     if (this.holds.has(this.keyOf(c))) return foot.child(h_flex().child(this.button("undo-answer", "Undo (sending in a moment)", (cx) => this.unhold(this.keyOf(c), cx), true)));
     if (this.sentThere(c)) return foot.child(div().text_size(12).text_color(t.working).child("Being sent…"));
-    if (c.taskCard) this.taskButtons(foot, c);
+    if (c.permission && !(this.asked?.pick === c.pick && this.asked.is === c.is)) { // not the one the owner opened
+      foot.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child("It asks this now, and you haven’t opened it yet."));
+      return foot.child(h_flex().gap(6).child(this.button("show-prompt", "Show the answers", (cx) => { if (Date.now() - this.movedAt >= 500) this.open(c.pick, cx, true); cx.notify(); }))
+        .child(this.standardButton(c, c.standard[0])));
+    }
+    if (c.taskCard) {
+      this.taskButtons(foot, c);
+      const asks = lib.asksHere(c) && this.inputs.get(lib.askBox(c.pick)), send = asks && [...c.rows.show, ...c.rows.more].find((s) => s.action === "discuss");
+      if (asks) foot.child(h_flex().flex_wrap().gap(6).items_center().w_full()
+        .child(div().flex_1().min_w(160).border(1).border_color(t.border).rounded(6).px(8).py(2).child(Input.new(asks))).child(this.standardButton(c, send)));
+    }
     else this.cardButtons(foot, c);
+    if (c.asked) this.topics.thingFoot(foot, c.asked, c.words && this.inputs.get(c.pick));
     if (!c.taskCard && c.pick?.startsWith("c:q:")) this.cardLink(foot, c);
     if (this.told?.pick === c.pick) foot.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(this.told.words));
     const actions = h_flex().flex_wrap().gap(6);
@@ -1613,13 +1903,17 @@ export default class NeedsMe extends View {
         else row.child(this.button(`a-${a.id}`, a.label, (cx) => this.press(a.action, cx, a.value), a.strong));
       }
       side.child(row);
+      if (c.hint) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(c.hint));
     }
     const input = c.words ? this.inputs.get(c.pick) : null;
+    const two = input && c.record && this.planBar(c, "-end"); // a plan's two buttons stand together under its box
     if (input) {
       const row = h_flex().flex_wrap().gap(6).items_center().w_full()
         .child(div().flex_1().min_w(160).border(1).border_color(t.accent).rounded(6).px(8).py(2).child(Input.new(input)));
-      row.child(this.button(c.words.id, c.words.label, (cx) => this.press(BESIDE[c.words.id], cx), c.words.strong));
+      if (!two) row.child(this.button(c.words.id, c.words.label, (cx) => this.press(BESIDE[c.words.id], cx), c.words.strong));
       side.child(row);
+      if (two) side.child(two);
+      else if (c.words.next) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(c.words.next));
     }
     if (c.standard.length) {
       const row = h_flex().flex_wrap().gap(6);
@@ -1642,14 +1936,88 @@ export default class NeedsMe extends View {
   }
 
   standardButton(c, s) {
-    return this.button(`s-${s.id}`, s.label, (cx) => {
+    return this.button(`s-${s.id}`, s.label, (cx) => this.does(c, s, cx), s.strong);
+  }
+
+  /** What a press of one of a card's standard buttons does. `given`: the card, where it isn't the picked one. */
+  does(c, s, cx, given) {
       if (lib.ASKS.includes(s.action)) { this.changing = this.changing === s.action ? null : s.action; cx.notify(); return; }
       if (s.action === "snooze") { this.snoozing = !this.snoozing; cx.notify(); return; }
       if (s.action === "show-task") { this.choose("tasks", cx); this.open(`t:${c.task}`, cx); return; }
       if (s.action === "window") return this.goWindow(c.address);
       if (s.action === "store") return void cx.spawn(async () => { await exec("open", [`${TODOIST}${c.task.slice(1)}`]); });
-      this.press(s.action, cx, s.action !== "discuss" ? "-" : c.taskCard ? "" : undefined); // what is in the box is for Discuss only, and a task has none
-    }, s.strong);
+      this.press(s.action, cx, s.action !== "discuss" ? "-" : undefined, given, false); // what is in the box is for Ask only
+  }
+
+  /** A card's buttons as they stand now: with its "More" unfolded, those under it too. */
+  unfoldedCard(id, buttons) {
+    const more = buttons.find((b) => b.id === "more");
+    if (!more || !this.rowMore.has(id)) return buttons;
+    return [...buttons.filter((b) => b !== more), { ...more, label: "Less" }, ...more.under]; // Less stands where More stood: a second press there runs nothing
+  }
+
+  foldCard(id, cx) {
+    if (!this.rowMore.delete(id)) this.rowMore.add(id);
+    cx.notify();
+  }
+
+  /** A press on a button of a card in the list: what the same button of the opened card runs. "Read it", and what asks something
+   *  first, open the card there. */
+  cardPress(id, b, cx) {
+    if (b.id === "more") return this.foldCard(id, cx);
+    if (b.id === "read") return this.open(id, cx);
+    if (b.ask || b.words) { this.open(id, cx); this.snoozing = !!b.ask; return cx.notify(); }
+    const c = lib.card(this.data, id, null), a = c && lib.onOpened(c, b);
+    if (!a) return;
+    if (a.action === "done" && (c.board || c.taskCard)) return this.finish(c, cx);
+    if (c.tool === "gi" && a.value === "close") return this.finish(c, cx, "answer", "close");
+    if ([...(c.answers ?? [])].includes(a)) return this.press(a.action, cx, a.value, c, false);
+    if (lib.ASKS.includes(a.action) || a.action === "discuss") { // its choices, or its box, are on the opened card
+      this.open(id, cx);
+      [this.moreCard, this.changing] = [id, lib.ASKS.includes(a.action) ? a.action : null];
+      return cx.notify();
+    }
+    this.does(c, a, cx, c);
+  }
+
+  /** A button of a card. One pressed just after the list moved was aimed at what stood there before. */
+  cardButton(id, what, label, press, strong) {
+    return this.button(`card:${id} ${what}`, label, (cx) => { if (Date.now() - this.shiftedAt >= 500) press(cx); }, strong)
+      .min_w(0).max_w_full(); // a long answer wraps inside the card
+  }
+
+  /** A thing as a bigger card: the dot, its title and its line, which open it, and under them `buttons`. `whole`: the title is drawn
+   *  to its end, as there is an answer on the card. */
+  bigCard({ head, dot, title, about, line, side, on, whole, open, buttons }) {
+    this.placed.push(title, about, !!line, !!side, buttons.length);
+    const t = theme(), name = div().w_full().min_w(0).text_size(13).line_height("18px").font_semibold().text_color(t.foreground).child(title);
+    if (!whole) name.max_h(36).overflow_hidden(); // two rows at most
+    const words = v_flex().flex_1().min_w(0).child(name);
+    if (about) words.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(about));
+    if (line) words.child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.muted).child(line));
+    if (side) words.child(div().w_full().min_w(0).truncate().text_size(12).text_color(t.dim).child(side));
+    const card = v_flex().mx(6).my(3).border(1).border_color(on ? t.accent : t.border).rounded(8).bg(on ? t.selected : t.surface)
+      .child(h_flex().id(head).w_full().gap(8).items_start().px(8).py(6).cursor_pointer().hover((s) => s.bg(t.raised)).child(dot).child(words)
+        .on_click((e, cx) => { if (!(e?.click_count > 1)) open(cx); }));
+    if (buttons.length) card.child(h_flex().flex_wrap().gap(6).items_center().pl(24).pr(8).pb(8).children(buttons));
+    return card;
+  }
+
+  /** A line of a list as a card; null: it stays a line. */
+  entryCard(r, on, open = (cx) => this.open(r.id, cx)) {
+    if (this.cardsDrawn >= this.cardsMost) return null; // more would be cut off with the page
+    const thing = lib.cardThing(this.data, this.topics.data, r.id, lib.CARD_WORDS[this.narrow ? "narrow" : "wide"]);
+    if (!thing) return null;
+    this.cardsDrawn++;
+    this.rows++; // a card is twice a line
+    const t = theme(), words = (x) => div().py(3).text_size(12).text_color(t.working).child(x);
+    const closing = thing.closes && this.closing.has(thing.closes);
+    const buttons = this.busy.has(thing.key) ? [words("Working…")]
+      : this.holds.has(thing.key) ? [this.cardButton(r.id, "undo", "Undo (sending in a moment)", (cx) => this.unhold(thing.key, cx), true)]
+      : closing ? [this.cardButton(r.id, "undo", "Undo (closing in a moment)", (cx) => this.undoDone(thing, cx), true)]
+      : this.unfoldedCard(r.id, thing.buttons).map((b) => this.cardButton(r.id, b.id === "answer" ? `answer:${b.value}` : b.id, b.label, (cx) => this.cardPress(r.id, b, cx), b.main));
+    return this.bigCard({ head: `row-${r.id}`, dot: this.dot(r.dot), title: thing.title ?? r.title, about: thing.title && thing.about, line: r.sub, side: r.note ?? r.right, on,
+      whole: !!thing.title, open, buttons });
   }
 
   snoozeRow(words, times) {
@@ -1662,7 +2030,7 @@ export default class NeedsMe extends View {
   /** A task's card: its buttons, the rest of them behind "More", and under those what one of them asks. */
   taskButtons(side, c) {
     const t = theme();
-    const { show, more } = c.rows, has = (id) => more.some((s) => s.id === id);
+    const { show } = c.rows, more = c.rows.more.filter((s) => s.action !== "discuss" || !this.inputs.has(lib.askBox(c.pick))), has = (id) => more.some((s) => s.id === id);
     const typed = has("wait") && !!this.waitBox?.value(), waits = typed || has("wait") && this.changing === "wait"; // what was typed stays in sight
     const open = more.length > 0 && (this.moreCard === c.pick || typed);
     const row = h_flex().flex_wrap().gap(6), one = (s) => (s.action === "done" ? this.closer(c, "a-done", s.label, "done", "-", s.strong) : this.standardButton(c, s));
@@ -1687,20 +2055,23 @@ export default class NeedsMe extends View {
   /** Under a card: what the user said last and the reply stand open, what was said before is folded. */
   cardEnd(side, c) {
     const t = theme();
-    for (const m of c.said ?? []) side.child(bubble(this, { key: m.id, mine: m.who === "You", who: m.who, when: m.when, text: m.text ?? "" }));
+    const talk = lib.cardTalk(c), open = talk && (this.talkOpen?.pick === c.pick ? this.talkOpen.open : talk.fresh); // a reply stands open till the user says more
+    if (talk) side.child(this.topics.talkLine(h_flex().id("card-talk"), open ? { ...talk, newest: "" } : talk, (cx) => { this.talkOpen = { pick: c.pick, open: !open }; cx.notify(); }));
+    if (open) for (const m of c.said) side.child(bubble(this, { key: m.id, mine: m.who === "You", who: m.who, when: m.when, text: m.text ?? "" }));
     if (c.waits) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.muted).child(c.waits));
     const by = c.again && !this.sends(c) && [c.words, ...c.standard].map((b) => b && (BESIDE[b.id] ?? b.action)).find((a) => a === "discuss" || a === "not-right");
     if (by) side.child(h_flex().child(this.button("say-again", "Send again", (cx) => this.press(by, cx, c.again))));
-    if (c.before.length) {
-      side.child(h_flex().pt(6).child(this.button("before", `${this.past ? "Hide what" : "What"} came before (${c.before.length})`, (cx) => { this.past = !this.past; cx.notify(); }, this.past)));
-      const shown = this.past ? c.before.slice(-lib.SAID_SHOWN) : [];
-      if (this.past && shown.length < c.before.length) side.child(div().text_size(11.5).text_color(t.dim).child(`The last ${shown.length} of them:`));
-      for (const m of shown) {
-        const mine = m.who === "you" || m.who === "You";
-        side.child(bubble(this, { key: m.id, mine, who: [mine ? "You" : m.who, m.kind].filter(Boolean).join(" · "), when: m.when, text: m.text ?? "" }));
-      }
+    if (c.before.length && (!talk || open)) {
+      fold(this, side, `${c.pick}/before`, "before", (shut) => `${shut ? "Hide what" : "What"} came before (${c.before.length})`, () => {
+        const shown = c.before.slice(-lib.SAID_SHOWN);
+        if (shown.length < c.before.length) side.child(div().text_size(11.5).text_color(t.dim).child(`The last ${shown.length} of them:`));
+        for (const m of shown) {
+          const mine = m.who === "you" || m.who === "You";
+          side.child(bubble(this, { key: m.id, mine, who: [mine ? "You" : m.who, m.kind].filter(Boolean).join(" · "), when: m.when, text: m.text ?? "" }));
+        }
+      });
     }
-    if (c.looked) side.child(div().w_full().min_w(0).text_size(11.5).text_color(t.dim).child(c.looked));
+    if (c.looked) side.child(div().w_full().min_w(0).text_size(this.big(13)).text_color(t.foreground).child(c.looked));
     return side;
   }
 
@@ -1709,11 +2080,21 @@ export default class NeedsMe extends View {
     if (this.menu) return this.drawMenu();
     if (cx && !checking()) this.follows(cx);
     if (this.cut > 1 && this.unfolded.size) { this.unfolded.clear(); if (cx) this.step(cx, () => this.save()); } // Herdr broke off the last two draws: what is unfolded is kept, so it would again
+    if (this.cut > 1) this.choosingPick = false; // so does the open list of projects
+    // a long page is near the limit as lines; one that was broken off is drawn again at once, as lines
+    this.cardsMost = this.cut || this.linesDrawn > lib.ROWS_MOST ? 0 : lib.CARDS_MOST;
+    if (cx && this.asCards && !this.cut && !checking()) cx.timer.after(1, (cx) => { if (this.cut === 1) cx.notify(); });
     this.cut = (this.cut ?? 0) + 1;
     this.rows = 0;
+    this.cardsDrawn = 0;
+    this.placed = [this.pick, !!this.notice];
     this.openHere = new Set();
-    const drawn = lib.oneDraw(() => this.mail.drawing(() => this.screen()));
+    const drawn = lib.oneDraw(() => this.mail.drawing(() => (this.railed ? rail.draw(this, this.screen()) : this.screen())));
     this.cut = 0; // not reached by a draw that is broken off
+    this.linesDrawn = this.rows - this.cardsDrawn;
+    const placed = this.placed.join("\n");
+    if (this.wasPlaced !== undefined && placed !== this.wasPlaced) this.shiftedAt = Date.now();
+    this.wasPlaced = placed;
     if (cx && !checking()) this.topics.bring(cx);
     return drawn;
   }
@@ -1741,6 +2122,7 @@ export default class NeedsMe extends View {
     const root = v_flex().id("overview").size_full().bg(t.background).text_color(t.foreground).text_size(13).child(this.top())
       .on_size_change((size, cx) => this.sized(size.width, cx));
     if (this.linked) root.child(this.linkedBar());
+    if (settingsPage.open(this) && !this.sought) return settingsPage.draw(this, root);
     if (this.sought && this.data) {
       for (const trouble of [lib.failedWords(this.data), lib.saidFailed(this.data)]) if (trouble) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(trouble));
       if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
@@ -1755,15 +2137,25 @@ export default class NeedsMe extends View {
       return root.child(div().p(14).text_color(this.error ? t.blocked : t.dim).child(this.error ? `Can't read the queue: ${lib.plain(this.error, false)}` : "Loading…"));
     }
     const projects = this.word === "topics";
+    if (this.word === "sessions" && !this.sought) {
+      for (const [list, why] of [["the projects", this.topics.error], ["the lists", this.error]]) if (why) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh ${list}: ${lib.plain(why, false)}`));
+      this.placed.push(!!this.topics.error, !!this.error); // those lines move the list
+      if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
+      return this.topics.drawSessions(root);
+    }
     if (this.picking && this.word === "messages") root.child(this.whoseRow());
     const lost = this.word === "messages" ? lib.saidFailed(this.data) : lib.failedWords(this.data);
     if (lost) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(lost));
     if (this.error) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh: ${lib.plain(this.error, false)}`));
     if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
+    const row = this.cardRow.draw(root);
     if (projects) {
       if (this.topics.error && this.topics.data) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh the projects: ${lib.plain(this.topics.error, false)}`));
       const old = lib.todoistAge(this.topics.data);
       if (old) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(old));
+      const mute = this.topics.data?.trouble; // why some sessions show without their words
+      if (mute) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(mute));
+      if (this.narrow && row) return row.cur === "end" ? root : root.child(h_flex().flex_1().min_h(0).child(this.drawCard()));
       if (this.narrow && this.cardOpen()) return this.cardPage(root);
       return this.topics.draw(root);
     }

@@ -128,7 +128,8 @@ class AtHome(unittest.TestCase):
         with open(f"{self.copy}/tools/at_home.py") as f:
             text = f.read()
         with open(f"{self.copy}/tools/at_home.py", "w") as f:
-            f.write(text.replace('"at-home.json"', '"not-there.json"'))  # nothing beside the copy, and nothing in the owner's folder
+            f.write(text.replace('"at-home.json"', '"not-there.json"').replace("pwd.getpwuid(os.getuid()).pw_dir", repr(f"{self.home}/owner")))
+        os.makedirs(f"{self.home}/owner/.local/share/global-inbox/versions")  # a Mac that had the values, whichever this test runs on; nothing beside the copy
         r = self.guard(f"{self.home}/notes/areas/a.md")
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn("not-there.json", r.stderr)

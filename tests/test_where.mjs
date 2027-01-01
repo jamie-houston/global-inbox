@@ -32,7 +32,7 @@ const both = (p, what) => { const text = p.text(); assert.ok(text.includes(YOU),
 async function press(p, label, ...ids) {
   const all = [], walk = (n) => { if (n?.click && n.id_) all.push(n); for (const k of n?.kids ?? []) walk(k); };
   walk(p.view.render(p.cx));
-  const b = all.find((n) => ids.includes(n.id_)) ?? all.find((n) => /^((topic|s|a)-|(change|send|not-right)$)/.test(n.id_) && words(n) === label);
+  const b = all.find((n) => ids.includes(n.id_)) ?? all.find((n) => /^((topic|s|a)-|(change|send|feedback|not-right)$)/.test(n.id_) && words(n) === label);
   assert.ok(b, `no ${label}: ${all.map((n) => n.id_)}`);
   p.view.movedAt = 0;
   b.click({ click_count: 1 }, p.cx);
@@ -69,13 +69,13 @@ test("every button of a plan, a question, a thing to try, a message and a result
   const LINES = [...CARDS.map(([kind, state, c]) => ["card", `${kind}: ${state}`, `c:${c.id}`, c]), ["card", "of the queue", `q:${AGENT.id}`, AGENT], ...SAID.map(([kind, , m]) => ["message", kind, `m:s:${m.id}`, m])];
   for (const [kind, state, pick, c] of LINES) for (const b of buttons(c.buttons)) {
     const p = await tab(), goes = note(kind, b.id), what = `${state}: ${b.label}`;
-    p.view.open(pick, p.cx);
+    p.view.open(pick, p.cx, true); // by itself: in a row the next card opens
     await p.settle();
     if (b.id !== "answer" && b.id !== "approve") p.view.inputs.get(pick)?.set_value(YOU);
-    await press(p, b.label, ...(b.id === "approve" ? ["plan-send-end"] : []));
+    await press(p, b.label, ...(b.id === "approve" ? ["plan-approve-end"] : b.id === "feedback" && c.ask === "plan" ? ["plan-feedback-end"] : []));
     if (b.ask) await press(p, "", "z-week");
     assert.ok(p.ran().length, `${what}: nothing ran`);
-    if (b.id !== "discuss" && b.id !== "not-right") { assert.ok(goes !== "here" || p.view.pick, what); continue; }
+    if (!["discuss", "feedback", "not-right"].includes(b.id)) { assert.ok(goes !== "here" || p.view.pick, what); continue; }
     assert.deepEqual([p.view.pick, p.view.topics.open], [pick, null], `${what}: it stays open`);
     Object.assign(kind === "card" ? card(p, c.id) : p.now.messages.finished[0], { thread: thread(), replied: true, waits: "" });
     await p.fresh();
@@ -137,7 +137,7 @@ test("a project's buttons: the question and its reply stay, a new topic and a ta
 });
 
 test("no kind of button was left out, but for those no made-up card has", () => {
-  const without = { topic: ["reopen"], card: ["pics", "took", "unblock", "show-plan"], message: [], session: [], task: [], project: [] };
+  const without = { topic: ["reopen"], card: ["pics", "took", "unblock", "show-plan"], message: [], session: [], task: [], project: [], prompt: ["answer", "enough", "feedback", "go"] }; // a prompt's: test_prompt_card.mjs, test_chat_card.mjs
   for (const [kind, rows] of Object.entries(PLACES)) assert.deepEqual(Object.keys(rows).filter((id) => !pressed[kind]?.has(id)).sort(), without[kind].sort(), kind);
 });
 
@@ -251,8 +251,12 @@ test("a line says replied until the user speaks again, and what they said before
   assert.doesNotMatch(await says([...thread(), { who: "robin", text: "And red?", at: Date.now() / 1000 }], false), /replied/);
   p.view.open(id, p.cx);
   await p.settle();
+  assert.match(p.text(), /And red\?[\s\S]*Being answered\. The reply comes here\./); // its talk, as a line
+  assert.doesNotMatch(p.text(), /What came before/);
+  p.click("card-talk");
   assert.match(p.text(), /You[^\n]*\n\s*And red\?[\s\S]*Being answered\. The reply comes here\.[\s\S]*What came before \(2\)/);
   assert.ok(!p.text().includes(REPLY));
+  p.click("card-talk");
   await says([{ who: "robin", text: YOU, at: 1, none: "The run failed." }], false);
   assert.match(p.text(), /No answer came\. The run failed\./);
   await press(p, "", "say-again");

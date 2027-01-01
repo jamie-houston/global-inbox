@@ -1,6 +1,7 @@
 // The rules of the list of jobs, one file for the Mac and the phone: core/view.js. Made-up jobs only.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 await import("../core/view.js");
 const { jobs, jobWhen, jobLast, jobRan, jobFacts, jobButtons } = globalThis.viewRules;
@@ -104,4 +105,12 @@ test("a paused job stands under Paused, whatever its group, and only its own but
 test("with Hermes away there is nothing to press: what shows is from before", () => {
   const got = jobs({ server: { at: NOW - 3600, failed: true, list: [job("a", { press: ["run"] })] }, macs: [] }, NOW);
   assert.deepEqual(got.parts[0].rows.map(jobButtons), [[]]);
+});
+
+test("the list as `gi` hands it over is read, and Run now is only on the named job: shape gi-jobs", () => {
+  const got = jobs(JSON.parse(readFileSync(new URL("../shapes/gi-jobs.json", import.meta.url), "utf8")), 2000);
+  const rows = got.parts.flatMap((p) => p.rows), own = rows.filter((r) => r.group === "mac");
+  assert.deepEqual(Object.fromEntries(own.map((r) => [r.id, jobButtons(r)])), { "mac-check": [], "mac-com.example.weekly-summary": [["run", "Run now"]], "mac-com.example.gone": [] });
+  assert.equal(got.line, "2 failed");
+  for (const r of rows) assert.ok(jobFacts(r, 2000).every(([, said]) => typeof said === "string"), r.id);
 });

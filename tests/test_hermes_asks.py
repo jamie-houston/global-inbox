@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 import unittest.mock
 
@@ -11,6 +12,7 @@ from paths import ROOT  # noqa: F401  (the folders under test)
 import practice_lock
 
 practice_lock.require()
+from core import feed
 from test_answers import DESK, WORKER, Scene
 
 ASK = {"id": "a1b2c3", "kind": "address", "text": '**Where is "Pottery class"?** Sat Jan 9, 14:00.', "choices": ["12 Example St", "At home", "No address, don't ask again"]}
@@ -238,6 +240,25 @@ class Asks(Scene):
         self.asks = [dict(DINNERS_ASK, id="m3")]
         self.look()
         self.assertEqual(self.card("m2")["end"]["why"], self.ts.DINNERS_GONE)
+
+    def test_a_card_whose_typed_words_go_to_hermes_offers_send_and_any_other_offers_feedback(self):
+        """Hermes hears only an answer: as feedback the words would go to the desk, which may not answer the card."""
+        self.asks = [dict(DINNERS_ASK), dict(ASK), dict(RULE_ASK)]
+        self.look()
+        for ident, beside in (("m1", "send"), ("a1b2c3", "send"), ("r1", "feedback")):
+            card = self.card(ident)
+            item = next(i for i in self.look()["items"] if i["id"] == f"q:{card['key']}")
+            phone = feed.card_row(card, "mac", [], time.time())
+            for show in (item["buttons"]["show"], phone["buttons"]["show"]):
+                at = next(n for n, b in enumerate(show) if "box" in b)
+                self.assertEqual(show[at + 1]["id"], beside, ident)
+
+    def test_feedback_on_a_rule_card_tells_the_desk_that_only_the_user_presses(self):
+        self.asks = [dict(RULE_ASK)]
+        self.look()
+        message = self.ts.discussing(self.card("r1"), "why this one?", None)[0]
+        self.assertIn("Only they press its buttons", message)
+        self.assertNotIn("task-session answer", message)
 
     def test_a_rule_ask_hermes_no_longer_has_says_so_and_may_come_back(self):
         self.asks = [dict(RULE_ASK)]

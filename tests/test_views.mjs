@@ -72,7 +72,7 @@ test("what `gi view` saves the screen shows unchanged", () => {
 });
 
 test("the names of the starting views are in the list that fills the file, and in no other code", () => {
-  const code = ["bin/gi", "bin/task-session", "core/view.js", "screens/task-list/lib.js", "screens/task-list/lines.js", "screens/task-list/list-shape.js", "screens/task-list/list-shaping.js", "screens/task-list/list-views.js", "screens/task-list/main.js", "screens/task-list/topics.js"];
+  const code = ["bin/gi", "bin/task-session", "core/view.js", "screens/task-list/lib.js", "screens/task-list/lines.js", "screens/task-list/list-shape.js", "screens/task-list/list-shaping.js", "screens/task-list/list-views.js", "screens/task-list/move.js", "screens/task-list/main.js", "screens/task-list/topics.js"];
   for (const f of code) {
     const text = readFileSync(`${here}${f}`, "utf8").replace(/VIEW_HELP = f"""[\s\S]*?"""/, "");
     for (const name of START_NAMES) assert.ok(!text.includes(name), `${name} in ${f}`);
@@ -176,19 +176,19 @@ test("a view of tasks is the table with its filters, the same tasks as before, a
   const mix = { name: "15 minutes at home", what: "tasks", whose: { kind: "area", value: "home" }, filters: [["minutes", 15]], by: "state", sort: "rank", agent: null };
   const [view, back] = python("v = views.from_mix(d); print(json.dumps([v, views.as_mix(v)]))", JSON.stringify(mix));
   assert.deepEqual(back, mix);
-  const p = await tab({ views: [...START, view] });
+  const p = await tab({ views: [...START, view] }), here = `view-${START.length}`;
   const keep = (l) => lib.visible(l, mix.whose), before = lib.taskList(p.view.data, mix, { keep, open: new Map([["all", 9999]]) }).groups.flatMap((g) => g.rows.map((r) => r.id));
   p.press(mix.name);
   p.view.unfolded.set("all", 9999);
   assert.deepEqual([p.view.allTasks, p.rows().filter((i) => !i.startsWith("m:"))], [true, before]);
   assert.equal(p.view.whose.kind, "all", "the rest of the page isn't narrowed by it");
-  assert.ok(p.lit("view-4") && p.find("add") && p.find("col-when") && !p.find("shape-change"));
+  assert.ok(p.lit(here) && p.find("add") && p.find("col-when") && !p.find("shape-change"));
   p.click("col-title");
-  assert.ok(p.lit("view-4") && p.find("shape-change"), "changed, and not kept");
+  assert.ok(p.lit(here) && p.find("shape-change"), "changed, and not kept");
   p.click("shape-back");
-  assert.ok(p.lit("view-4") && !p.find("shape-change"));
+  assert.ok(p.lit(here) && !p.find("shape-change"));
   p.press(mix.name); // A second press: everything
-  assert.deepEqual([p.view.allTasks, p.lit("view-4")], [false, false]);
+  assert.deepEqual([p.view.allTasks, p.lit(here)], [false, false]);
   assert.deepEqual(p.ran(), []);
 });
 
@@ -363,6 +363,17 @@ test("the jobs: the line under Projects opens their page, a press on a job shows
   assert.equal(p.view.topics.open, null);
 });
 
+test("Run now on a job of the Mac's own, without a server: no address goes along", async () => {
+  const row = { id: "mac-com.example.weekly-summary", name: "Weekly summary", group: "mac", what: "", result: "", link: "", when: "0 15 * * 5", last: 1, status: "ok", error: "", ai: false, cost: null, press: ["run"] };
+  const p = await tab({ jobs: { server: null, macs: [{ machine: "mac", at: Math.floor(Date.now() / 1000), list: [row, { ...row, id: "mac-check", name: "Nightly check", press: undefined }] }] } });
+  for (const id of ["project-jobs", "jobs-mac", `job:${row.id}`, "job:mac-check"]) p.click(id);
+  assert.ok(!p.find("job-run-mac-check"), "none on one of ours");
+  p.view.jobs.url = null; // as settings without `dashboard` leave it
+  p.click(`job-run-${row.id}`);
+  await p.settle();
+  assert.deepEqual(globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "jobs" && a.includes("--press")), [["jobs", "--json", "--press", row.id, "run"]]);
+});
+
 test("a card, then Jobs, then Back lands on the card", async () => {
   const row = { id: "n", name: "Morning note", group: "tell", what: "A made-up job.", result: "Messages", link: "", when: "0 8 * * *", last: 1, status: "ok", error: "", ai: false, cost: null };
   const p = await tab({ jobs: { server: { at: Math.floor(Date.now() / 1000), failed: false, list: [row] }, macs: [] } });
@@ -375,4 +386,27 @@ test("a card, then Jobs, then Back lands on the card", async () => {
   p.view.topics.back(p.cx);
   await p.settle();
   assert.deepEqual([p.view.topics.open, p.view.topics.proj, p.view.pick], [null, "garden", "c:q:q-due"]);
+});
+
+test("a list of areas that is handed in is what a view picks from and says, and a gone one is said to be gone", () => {
+  const view = { ...rules.PLAIN, area: "garden" }, areas = { garden: "Back Garden" };
+  const row = rules.picks(view, [], { areas }).find((r) => r.key === "project");
+  assert.deepEqual([row.now, row.options.filter((o) => o.label.endsWith("(area)")).length], ["Back Garden (area)", 1]);
+  assert.match(rules.words(view, {}, areas), /in Back Garden,/);
+  assert.match(rules.words({ ...view, area: "pond" }, {}, areas), /in Pond \(that area isn't there\)/);
+  assert.match(rules.words({ ...view, area: "home" }), /in Home/);
+});
+
+test("Move in the queue says what another order changes, and Save sends the whole order with the one it was made from", async () => {
+  const topic = (id, title, place) => ({ id, name: id, title, state: "planned", place, steps: [], time: { words: "", walk: [0, 1, 3, 2] } });
+  const glance = { projects: [{ project: "home", name: "Home", topics: [topic("t-a", "Shed", 1), topic("t-b", "Fence", 2)] }] };
+  const p = await tab({ views: [{ name: "Next up", what: "topic", group: "queue" }], "projects-at-a-glance": { ...topics, ...glance } });
+  p.press("Next up");
+  p.click("move");
+  assert.ok(!p.find("move-save"), "nothing moved, nothing to save");
+  p.click("move-top-t-b");
+  assert.match(p.text(), /The order changes|, was /);
+  p.click("move-save");
+  await p.settle();
+  assert.deepEqual(p.ran().at(-1), ["topic", "--was=t-a,t-b", "--", "order", "t-b", "t-a"]);
 });

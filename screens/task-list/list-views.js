@@ -8,6 +8,8 @@ import * as lib from "./lib.js";
 import * as lines from "./lines.js";
 import * as shape from "./list-shape.js";
 import { Saved } from "./list-shaping.js";
+import { drawMove, starting } from "./move.js";
+import * as rail from "./rail.js";
 
 const { rules } = lines;
 const MORE = "view", SIGNED = "signed", LEFT = "outside", MISSED = "missed"; // how many lines are shown, and what isn't in the picks, among what else is unfolded
@@ -18,14 +20,67 @@ export class Views extends Saved {
     this.things = null; // {data, glance, what, all}: worked out once for each reading
     this.folded = null; // {key, data, list}: what is folded under it
     this.made = null; // {key, ...}: what the pressed one shows, worked out before the draw where it can be
+    this.move = null; // Move was pressed in the queue (move.js)
   }
 
   /** The same, if it is a list here and not the table of tasks. */
   get now() {
     const here = this.here;
     if (!here) return this.shape?.what === "task" ? null : this.shape;
-    const v = this.there?.key === here.project && this.list?.find((x) => x.name === this.there.name); // of a project's page: tasks too are lines there
+    const v = this.there?.key === here.project && (this.there.work ? shape.TASKS : this.list?.find((x) => x.name === this.there.name)); // of a project's page: tasks too are lines there; `work`: the button at the left
     return v ? rules.inProject(v, here) : null;
+  }
+
+  /** Is a list of topics and sessions shown? Then Herdr's live list is read, also with the list of all sessions off. */
+  get wantsLive() { return this.now?.what === "work" || !!this.view.railed && this.stripViews().some((v) => v.what === "work"); }
+
+  // --- the buttons at the left. `strip`: `gi buttons`, null: not read, or a gi that has none: the starting row ---
+
+  /** One that failed leaves the row as it was. */
+  takeStrip(got) { if (got.status === "fulfilled") this.strip = Array.isArray(got.value?.row) ? got.value : null; }
+  async readStrip() { this.takeStrip((await Promise.allSettled([this.view.rail ? this.view.json(["buttons"]) : null]))[0]); }
+  async read() {
+    await super.read();
+    await this.readStrip();
+  }
+  /** The views that have a button. */
+  stripViews() { return (this.strip?.row ?? []).map((e) => !shape.FIXED.has(e) && this.list?.find((v) => v.name === e)).filter(Boolean); }
+  /** A view's button at the left is pressed: the page has no row of the other views. */
+  get alone() { return !!this.view.railed && rail.lit(this.view).startsWith("view:"); }
+  onStrip(name) { return this.stripViews().some((v) => v.name === name); }
+
+  /** The red number of each view's button: what waits or is due among the things the view shows, counted as Overview's. Once for each reading. */
+  countReds() {
+    const { view } = this, { data } = view, glance = view.topics.data, on = view.railed ? this.stripViews() : [];
+    if (!data || !on.length) return (this.reds = null);
+    const at = Date.now(), today = lib.localToday(new Date(at)), p = view.picked;
+    const key = JSON.stringify([on, view.whose, [...view.closed], p, today]);
+    if (this.reds?.key === key && this.reds.data === data && this.reds.glance === glance) return;
+    const n = {}, kinds = new Map(), whole = this.whole(), seen = this.seen(), place = p && this.projects().find((x) => x.project === p);
+    const needs = lib.needs(data).filter((l) => lib.visible(l, view.whose) && !view.gone(l)), short = Object.keys(data.failed ?? {}).length;
+    const waits = new Set(needs.map((l) => l.id)); // only what can be red is held against each view: Herdr stops what takes long
+    // made at most three times, not for each kind of view: a task that is asked about is the question only where questions are, and sessions change their topic
+    const sort = (what) => ["question", "session"].find((k) => rules.kinds(what).includes(k)) ?? "";
+    const made = (key) => lines.thingsOf(whole, at, [...new Set(on.filter((v) => sort(v.what) === key).flatMap((v) => rules.kinds(v.what)))]).filter((x) => (x.status === "needs" || waits.has(x.pick)) && seen(x));
+    const things = (what) => (kinds.get(sort(what)) ?? kinds.set(sort(what), made(sort(what))).get(sort(what))).filter((x) => rules.kinds(what).includes(x.what));
+    for (const one of on) {
+      const v = p ? rules.inProject(one, { project: p, area: place?.area ?? "", active: !!place?.active }) : rules.tidy(one);
+      if (!v) { n[one.name] = ""; continue; } // it means nothing on that project's page
+      let found = [], ids;
+      if (v.what === "task" && !p) {
+        const { groups } = lib.taskList(data, shape.queryOf(shape.full(one)), { keep: view.taskKeep(one), open: new Map([["all", Infinity]]) });
+        const picks = new Map(things("task").map((x) => [x.id.slice(5), x.pick])); // a task of the list is named otherwise than its card
+        ids = new Set(groups.flatMap((g) => g.rows).flatMap((l) => [l.id, `c:t:${l.ref}`, picks.get(l.ref)]));
+      } else {
+        const wide = v.place || v.minutes ? { ...v, place: "", minutes: 0 } : v; // what is due and doesn't fit the place or time is shown too
+        found = things(v.what).filter((x) => rules.fits(v, x, today) || rules.isDue(x, today) && rules.fits(wide, x, today));
+        ids = new Set(found.map((x) => x.pick).filter(Boolean));
+      }
+      const red = needs.filter((l) => ids.has(l.id)), counted = new Set(red.map((l) => l.id));
+      const count = red.length + found.filter((x) => x.status === "needs" && !counted.has(x.pick)).length;
+      n[one.name] = count || short ? `${count}${short ? "?" : ""}` : "";
+    }
+    this.reds = { key, data, glance, n };
   }
 
   /** The project whose own page is shown, {project, area, active}; null on any other page. */
@@ -44,7 +99,7 @@ export class Views extends Saved {
   pageRow() {
     const t = theme(), here = this.here, row = h_flex().id("views").w_full().flex_none().flex_wrap().gap(6).items_center().px(10).py(6);
     (this.list ?? []).forEach((v, n) => {
-      if (rules.inProject(v, here)) row.child(this.view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.pressHere(v, here.project, cx), this.lit(v), t));
+      if (rules.inProject(v, here) && !(this.view.railed && this.onStrip(v.name))) row.child(this.view.button(`view-${n}`, lib.clip(v.name, 40), (cx) => this.pressHere(v, here.project, cx), this.lit(v), t));
     });
     return row;
   }
@@ -56,6 +111,7 @@ export class Views extends Saved {
     view.pick = null;
     view.topics.scroll.scroll_to_item(0);
     this.prepare();
+    if (this.there) view.cardRow.start(cx);
     cx.notify();
   }
 
@@ -96,11 +152,13 @@ export class Views extends Saved {
     view.topics.inside = true;
     this.prepare();
     view.save();
+    if (!off) view.cardRow.start(cx);
   }
 
   /** All of them, on as many lines as it takes, and under them what is shown and the way to change it. */
   row() {
     const out = v_flex().w_full().flex_none().pb(4).border_b(1).border_color(theme().border).child(this.buttons());
+    if (this.view.railed && this.strip?.why) out.child(div().w_full().min_w(0).px(10).pt(4).text_size(12).text_color(theme().blocked).child(this.strip.why));
     this.shaping.draw(out);
     return out;
   }
@@ -137,7 +195,7 @@ export class Views extends Saved {
     if (!this.shape || !data) return null;
     if (this.others?.key !== key || this.others.data !== data || this.others.glance !== glance) {
       const keep = (x) => lib.visible({ ...lib.place(data, x.project), ...(x.area && { area: x.area }) }, whose);
-      this.others = { key, data, glance, found: lines.instead(this.shape, { ...data, glance, alone }, { keep }) };
+      this.others = { key, data, glance, found: lines.instead(this.shape, { ...data, glance, alone, own: this.view.own }, { keep }) };
     }
     return this.others.found && this.topicsLine(this.others.found);
   }
@@ -162,7 +220,7 @@ export class Views extends Saved {
     if (!now || !data) return (this.made = null);
     const v = rules.tidy(now), size = view.unfolded.get(MORE) ?? lines.SHOWN, signs = view.unfolded.get(SIGNED) || 0;
     const at = Date.now(), today = lib.localToday(new Date(at));
-    const key = JSON.stringify([v, size, signs, view.unfolded.has(MISSED), view.whose, [...view.closed], today]);
+    const key = JSON.stringify([v, size, signs, view.unfolded.has(MISSED), [...view.unfolded].filter(([k]) => k.startsWith("queue:")), view.whose, [...view.closed], today]);
     if (this.made?.key === key && this.made.data === data && this.made.glance === glance) return this.made;
     const whole = this.whole();
     if (this.things?.data !== data || this.things.glance !== glance || this.things.what !== v.what) this.things = { data, glance, what: v.what, all: lines.thingsOf(whole, at, rules.kinds(v.what)) };
@@ -170,15 +228,15 @@ export class Views extends Saved {
     // narrowed by place or time: what is due but doesn't fit is said first, as in the table
     const wide = v.place || v.minutes ? { ...v, place: "", minutes: 0 } : null;
     const missed = wide ? seen.filter((x) => rules.isDue(x, today) && rules.fits(wide, x, today) && !rules.fits(v, x, today)) : [];
-    const line = (x) => lines.lineOf(x, v, at, today), paged = seen.some((x) => x.out && rules.fits(v, x, today)); // these are tall: a press shows the next ones in their place
-    const d = lines.drawn(seen, v, { data: whole, now: at, today, ...(paged ? { size: lines.DONE_SHOWN, page: size / lib.OPEN_STEP - 1 } : { size }), signs: Math.ceil(signs / lib.OPEN_STEP) }), byId = new Map(seen.map((x) => [x.id, x]));
+    const line = (x) => lines.lineOf(x, v, at, today), paged = v.group !== "queue" && seen.some((x) => x.out && rules.fits(v, x, today)); // these are tall: a press shows the next ones in their place
+    const d = lines.drawn(seen, v, { data: whole, now: at, today, open: view.unfolded, ...(paged ? { size: lines.DONE_SHOWN, page: size / lib.OPEN_STEP - 1 } : { size }), signs: Math.ceil(signs / lib.OPEN_STEP) }), byId = new Map(seen.map((x) => [x.id, x]));
     const many = missed.length > lib.DUE_SHOWN && { fold: MISSED, name: lib.DUE_GROUP, n: missed.length, open: view.unfolded.has(MISSED) };
     const top = !missed.length ? [] : [many || { sect: lib.DUE_GROUP, n: missed.length }, ...(many && !many.open ? [] : missed.map(line))];
     return (this.made = { key, data, glance, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id).pick).filter(Boolean) });
   }
 
   /** What the things of a list here are made of. */
-  whole() { const { view } = this; return { ...view.data, glance: view.topics.data, alone: view.alone }; }
+  whole() { const { view } = this; return { ...view.data, glance: view.topics.data, alone: view.alone, own: view.own }; }
 
   /** May this thing be seen: "Whose" lets it by, and it wasn't just closed. */
   seen() {
@@ -189,6 +247,7 @@ export class Views extends Saved {
   /** Both worked out now, not in the draw, which Herdr stops if it takes long: after a reading, a press, and "N more". */
   prepare() {
     if (!this.view.data) return;
+    if (this.wantsLive && !("live" in this.view.data)) this.view.data = { ...this.view.data, ...this.view.liveSessions() };
     if (this.view.data.board) lib.taskGroups(this.view.data); // All projects counts every task, also folded: kept with the reading
     const got = this.ready();
     if (got) this.under();
@@ -196,12 +255,13 @@ export class Views extends Saved {
     if (this.shape && !(got ? got.d.n : this.table().n)) this.topicsInstead();
     this.outside();
     this.shaping.number();
+    this.countReds();
   }
 
   /** Under a view: what waits for a reply, finished, answered today and put off, folded. Kept as `ready` is, and by which card is open. */
   under() {
     const view = this.view, { data } = view, key = JSON.stringify([view.pick, view.whose, [...view.unfolded], [...view.closed], this.now?.what]);
-    if (this.folded?.key !== key || this.folded.data !== data) this.folded = { key, data, list: view.one(true).below.filter((x) => this.now?.what !== "result" || x.fold !== "finished") };
+    if (this.folded?.key !== key || this.folded.data !== data) this.folded = { key, data, list: view.one(true).below.filter((x) => !["result", "work"].includes(this.now?.what) || x.fold !== "finished") };
     return this.folded.list;
   }
 
@@ -225,9 +285,17 @@ export class Views extends Saved {
       box.child(h_flex().gap(6).px(14).children(this.draft ? [] : [view.button("empty-filter", "Change the filter", () => { this.shaping.box = "filter"; })]).child(view.button("empty-all", "Show everything", (cx) => { view.choose("topics", cx); view.topics.inside = true; })));
     }
     if (view.topics.told) box.child(say(view.topics.told, t.working));
-    for (const r of [...got.top, ...d.rows]) box.child(r.fold ? view.entry(r) : r.sect ? this.head(r) : this.line(got.byId.get(r.id), r));
+    const queued = !here && rules.tidy(this.now).group === "queue";
+    if (queued && this.move) return drawMove(this, box);
+    if (queued) box.child(h_flex().px(10).py(2).child(view.button("move", "Move", (cx) => { this.move = starting(); cx.notify(); })));
+    if (d.why) box.child(say(d.why, t.dim));
+    for (const r of [...got.top, ...d.rows]) {
+      const x = r.id && got.byId.get(r.id);
+      box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(x, r));
+      for (const e of x?.sessions ?? []) box.child(div().w_full().min_w(0).pl(14).child(view.topics.liveLine(e))); // under its topic, for "work"
+    }
     if (got.paged) this.pages(box, MORE, d.n, d.page + 1);
-    else if (d.n > got.size) box.child(view.entry({ more: MORE, words: `${d.n - got.size} more`, to: got.size + lib.OPEN_STEP }));
+    else if (d.n - d.tucked > got.size) box.child(view.entry({ more: MORE, words: `${d.n - d.tucked - got.size} more`, to: got.size + lib.OPEN_STEP }));
     if (!d.signed) return;
     const open = view.unfolded.get(SIGNED);
     box.child(view.entry({ fold: SIGNED, name: rules.STATUS.signed, n: d.signed.n, open: !!open }));
@@ -266,8 +334,13 @@ export class Views extends Saved {
 
   line(x, r) {
     const view = this.view, right = [r.on, r.side].filter(Boolean).join(" · ");
-    if (x.out) return this.over(x, r, right);
-    if (x.open) return view.topics.row(`view-${x.id}`, !!x.open.name && view.there?.topic === x.open.name, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => view.topics.show(x.open.name, cx, x.open.key));
+    if (x.out && !r.flat) return this.over(x, r, right);
+    if (x.what === "session") return view.topics.liveLine(x.session, [x.projectName, x.session.topic ?? "on no topic"]);
+    if (x.open) {
+      const on = !!x.open.name && view.there?.topic === x.open.name;
+      return (view.asCards && x.what === "topic" && view.topics.topicCard(x.open.name, x.open.key, { dot: lib.STAND_DOTS[x.status], title: r.nr ? `${r.nr}. ${r.title}` : r.title, line: r.sub, side: right, on }))
+        || view.topics.row(`view-${x.id}`, on, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => view.topics.show(x.open.name, cx, x.open.key), r.nr, 0, r.long);
+    }
     const dot = x.what === "task" ? { works: "green", blocked: "yellow", needs: "red" }[x.status] ?? "grey" : x.what === "result" ? "green" : x.what === "message" ? "grey" : "red";
     return view.entry({ row: { id: x.pick, dot, title: r.title, sub: r.sub, right, ...(x.size && { note: right }), late: r.late, closes: x.todoist && `t${x.todoist}` } });
   }

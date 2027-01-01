@@ -33,21 +33,23 @@ test("two cards at once: each runs its own command, the other keeps its buttons,
   p.click("row-c:q:bandroom:quote");
   p.view.inputs.get("c:q:bandroom:quote").set_value("half");
   p.click("row-c:q:bandroom:colour");
+  p.view.cardRow.kept = null; // a card by itself: a row is tests/test_one_by_one.mjs's
   p.click("a-c-grey");
   assert.match(p.text(), /Working…/);
   assert.equal(p.find("a-c-grey"), undefined);
   p.view.press("answer", p.cx, "grey"); // A second press that got through all the same
   p.click("row-c:q:bandroom:quote"); // the same Todoist task, but another question
+  p.view.cardRow.kept = null;
   assert.doesNotMatch(p.text(), /Working…/);
   p.click("s-snooze");
   assert.ok(p.find("z-day"));
   p.click("a-c-Yes");
   p.click("row-c:t:t9101");
   const talked = p.hold("talk-task");
-  p.click("card-more");
+  p.view.inputs.get("ask:c:t:t9101").set_value("why");
   p.click("s-discuss");
   assert.match(p.text(), /Working…/);
-  assert.deepEqual(p.ran(), [["answer", "bandroom:colour", "grey"], ["answer", "bandroom:quote", "yes"], ["talk-task", "t9101", ""]]);
+  assert.deepEqual(p.ran(), [["answer", "bandroom:colour", "grey"], ["answer", "bandroom:quote", "yes"], ["talk-task", "t9101", "why"]]);
   p.answers.answer = { code: 1, stderr: "not saved" };
   answered();
   await new Promise((r) => setTimeout(r, 20));
@@ -64,6 +66,7 @@ test("a card's delayed close waits only for its own command", async () => {
   p.cx.timer.after = (ms, f) => { if (ms > 50) later.push([ms, f]); return { cancel() {} }; }; // not a draw's own step, to scroll
   const answered = p.hold("answer"), snoozed = p.hold("snooze");
   p.click("row-c:q:bandroom:colour");
+  p.view.cardRow.kept = null; // a card by itself: a row is tests/test_one_by_one.mjs's
   p.click("a-c-grey");
   later.shift()[1](p.cx); // the answer's own 4 s
   const card = { board: true, task: "t1002", closes: "t1002", pick: "b:t1002", title: "x", tool: "task-session", item: { id: "t1002" } };
@@ -224,7 +227,9 @@ test("the tab is called Overview, and one already open as “Needs me” is rena
   const spaces = [{ tabs: [{ id: "t1", name: "Needs me" }, { id: "t2", name: "my own" }, { id: "t3", name: "Needs me" }] }];
   const p = await tab("needs", {}, { panes, spaces });
   // the pane's own header says Overview too, not the folder's name; a name someone gave it stays
-  assert.deepEqual(globalThis.fake.commands, [["pane.rename", { pane: "p1", name: "Overview" }], ["tab.rename", { id: "t1", name: "Overview" }]]);
+  const { commands } = globalThis.fake, numbers = commands.splice(2);
+  assert.deepEqual(commands, [["pane.rename", { pane: "p1", name: "Overview" }], ["tab.rename", { id: "t1", name: "Overview" }]]);
+  assert.ok(numbers.every(([c, a]) => c === "tab.rename" && /^(Overview|my own) \(\d+\)$/.test(a.name) && a.id !== "t3"), "and how much waits, in its name");
   p.cx.minute();
   await p.settle();
   assert.equal(p.ran().filter(([n]) => n === "presses").length, 1);
@@ -273,15 +278,14 @@ test("each word on top says what it shows, and nothing on the screen says mix", 
   assert.doesNotMatch(p.text(), /\bmix/i);
 });
 
-test("Discuss with nothing typed sends on a question, a plan and a task", async () => {
+test("feedback with nothing typed sends nothing, on a question and on a task", async () => {
   const p = await tab("needs");
-  for (const id of ["q:bandroom:colour", "q:global-inbox:plan-49", "t:t9101"]) {
+  for (const [id, button] of [["q:bandroom:colour", "feedback"], ["t:t9101", "s-discuss"]]) {
     p.click(`row-c:${id}`);
-    if (id === "t:t9101") p.click("card-more"); // A task's card keeps Discuss behind More
-    p.click("s-discuss");
+    p.click(button);
     await p.settle();
   }
-  assert.deepEqual(p.ran(), [["talk", "bandroom:colour", ""], ["talk", "global-inbox:plan-49", ""], ["talk-task", "t9101", ""]]);
+  assert.deepEqual(p.ran(), []);
 });
 
 test("a plan shows all its points", async () => {
@@ -309,6 +313,7 @@ test("a task's card starts it with Claude, or only marks it, from Needs you and 
   p.click("row-b:t1002");
   for (const id of ["s-start", "s-alone", "s-discuss"]) {
     p.view.waitBox.set_value("2027-01-0"); // the date being typed is no word for a session
+    if (id === "s-discuss") p.view.inputs.get("ask:b:t1002").set_value("why");
     p.click(id);
     await p.settle();
   }
@@ -316,7 +321,7 @@ test("a task's card starts it with Claude, or only marks it, from Needs you and 
   p.click("z-day");
   await p.settle();
   assert.deepEqual(p.ran(), [["open", "t9101"], ["doing", "t9101"], ["continue", "t9103"],
-    ["open", "t1002"], ["doing", "t1002"], ["talk-task", "t1002", ""], ["snooze", "t:t1002", "day"]]);
+    ["open", "t1002"], ["doing", "t1002"], ["talk-task", "t1002", "why"], ["snooze", "t:t1002", "day"]]);
 });
 
 test("a task started under Needs you is shown so in Tasks at once", async () => {

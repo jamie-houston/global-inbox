@@ -25,6 +25,7 @@ WAITS = (f"{settings.owner(start=True)} hasn't said yet that Google may not use 
 KEEP = ("HOME", "USER", "LOGNAME", "LANG", "TERM")  # no keys
 HOSTS = "daily-cloudcode-pa.googleapis.com,www.googleapis.com,oauth2.googleapis.com"  # the model, who is signed in, renewing that
 STATE = "~/.gemini/antigravity-cli"
+SIGN_INS = (f"{STATE}/antigravity-oauth-token",)  # its fence gives it all of STATE
 # in there, what the user's own `agy` goes by later, outside any fence: a run that could write these would have its words run there
 NOT_ITS = ("settings.json", "history.jsonl", "hooks.json", "bin", "builtin", "plugin_data", "updater")
 

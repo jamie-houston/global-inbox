@@ -5,45 +5,47 @@ from core import room, topics
 WORDS = {"start": "Start", "room-now": "Start it now", "room-off": "Not any more", "room": "When there is room", "first": "First", "off": "Put off", "done": "Done",
          "unblock": "Bring it back", "reopen": "Put it back on the list", "show-plan": "Show me the plan", "took": "I've passed it on", "say": "Ask",
          "go": "Go to session", "reopen-session": "Reopen session",
-         "approve": "Approve all", "change": "Change", "discuss": "Discuss", "send": "Send", "see": "See the change", "pics": "Open the pictures",
-         "again": "Send again", "enough": "No answer needed", "not-right": "Not right", "back": "Bring it back",
+         "approve": "Approve", "discuss": "Ask", "feedback": "Send feedback", "send": "Send", "see": "See the change", "pics": "Open the pictures",
+         "again": "Send again", "enough": "No answer needed", "not-right": "Send feedback", "back": "Bring it back",
          "ok": "OK", "ok-off": "Take the OK back",
+         "start-here": "Start it here, in a tab",
          "ask": "Ask", "new": "New topic", "task": "Add as a task",
          "doing": "I'm on it", "snooze": "Put off", "pause": "Pause", "backlog": "Move to backlog", "wait": "Wait until", "due": "Date", "context": "Place",
          "desk": "Hand to the front desk", "unattended": "Run unattended", "store": "Open the task itself",
          "do-it": "Do it", "not-now": "Not now", "cant": "Can't"}
-ON_TASK = {"start": "Start a session", "off": "Not on it"}  # the same word says something else on a task. With whom, and where the task is kept, the screens say
-MAC = {"go", "reopen-session", "see", "pics", "again", "enough", "pause", "desk", "unattended"}  # they need a window, a terminal or a session on the Mac
+ON_TASK = {"start": "Start a session", "off": "Not on it", "discuss": "Send feedback"}  # the same word says something else on a task. With whom, and where the task is kept, the screens say
+MAC = {"go", "reopen-session", "see", "pics", "again", "enough", "pause", "desk", "unattended", "start-here"}  # they need a window, a terminal or a session on the Mac
 MAC_TASK = {"start", "discuss"}  # on a task these too
 HOW_LONG = {"topic": [["Tomorrow", "1"], ["1 week", "7"], ["1 month", "30"]], "card": [["1 hour", "hour"], ["Tomorrow", "day"], ["1 week", "week"], ["1 month", "month"]]}
 
 # (kind, state): in sight | under More. "*": the main one, in blue. "[words]": a box to type in, and the button after it stands beside it.
 # "choices": the card's own answers. What a card can't have is left out by `of`.
 TABLE = {
-    ("topic", "idea"): "*start | room first off done",
+    ("topic", "idea"): "*start | start-here room first off done",
     ("topic", "plan"): "|",
     ("topic", "plan, no card"): "*show-plan |",
-    ("topic", "question"): "| start",
+    ("topic", "question"): "| start start-here",
     ("topic", "window"): "*go |",
     ("topic", "you"): "*unblock |",  # it waits for the user, and nothing says for what
     ("topic", "untold"): "|",  # a change to the plan nobody has read: its own card has the button
-    ("topic", "planned"): "*start | room first off done",
-    ("topic", "room"): "*room-now room-off | first off done",
+    ("topic", "planned"): "*start | start-here room first off done",
+    ("topic", "room"): "*room-now room-off | start-here first off done",
     ("topic", "works"): "*go |",
     ("topic", "owed"): "|",  # its session is gone and a question of it waits for a reply to the user: the question's own card has the buttons
     ("topic", "open"): "*go | off done",
-    ("topic", "ended"): "*start | reopen-session room off done",
-    ("topic", "blocked"): "*unblock | start done",
+    ("topic", "ended"): "*start | start-here reopen-session room off done",
+    ("topic", "blocked"): "*unblock | start start-here done",
     ("topic", "card put off"): "|",  # the card has its way back
     ("topic", "all steps done"): "*done | off",
     ("topic", "done"): "*ok not-right reopen |",  # not signed off yet; `reopen` only where there is no front desk to say Not right to
     ("topic", "signed"): "ok-off |",
-    ("card", "plan"): "*approve [What should be different?] change discuss off go |",
-    ("card", "question"): "choices [Or type an answer] send discuss off go |",
-    ("card", "words"): "[Your answer] *send discuss off go |",
-    ("card", "small change"): "choices [Or type an answer] send discuss off see |",
-    ("card", "try"): "choices [What is wrong?] send discuss off |",
-    ("card", "outside"): "choices [What should be different?] change discuss off pics |",  # to and from the person outside (core/guest.py)
+    ("card", "plan"): "*approve [A change, a question, anything. Or leave it empty.] feedback off go |",
+    ("card", "question"): "choices [Or an answer of your own, or a question back] feedback off go |",
+    ("card", "words"): "[Your answer, or a question back] *feedback off go |",
+    ("card", "small change"): "choices [Or your own words, or a question] feedback off see |",
+    ("card", "typed"): "choices [Or type an answer] send off |",  # who asked hears an answer only: no session is behind it to send feedback to
+    ("card", "try"): "choices [What did you see? Leave it empty if all is well.] feedback off go |",
+    ("card", "outside"): "choices [What should be different?] feedback off pics |",  # to and from the person outside (core/guest.py)
     ("card", "queue"): "choices [Or type an answer] send |",  # `gi` can do neither Discuss nor Put off
     ("card", "queue, ended"): "choices [Not right? Say what to do about it] send |",  # what it finished, or where it is stuck
     ("card", "queue, words"): "[Your answer] *send |",
@@ -52,9 +54,16 @@ TABLE = {
     ("card", "you"): "*unblock |",
     ("card", "untold"): "*took |",
     ("card", "put off"): "*back |",
+    # what a session asks in its own window (core/prompts.py): only this Mac may press there
+    ("prompt", "choice"): "choices [Or type an answer] feedback go |",
+    ("prompt", "permission"): "choices [No, and say what to do instead] feedback go |",
+    ("prompt", "unread"): "go |",
+    # what it only wrote in its chat, and a turn that stopped on an error (core/chats.py)
+    ("prompt", "chat"): "[Type an answer] *feedback enough go |",
+    ("prompt", "error"): "choices [Or say what to do] feedback enough go |",
     ("message", "sent"): "go reopen-session |",
     ("message", "unread"): "*again enough go reopen-session |",
-    ("message", "result"): "[What is wrong?] not-right go reopen-session |",
+    ("message", "result"): "[What isn't right? Or a question] not-right go reopen-session |",
     ("session", "open"): "go |",
     ("session", "ended"): "reopen-session |",
     ("task", "request"): "*do-it not-now done cant |",
@@ -65,6 +74,12 @@ TABLE = {
     ("task", "backlog"): "*back done | context start go discuss store",
     ("project", "any"): "[A question or a new topic] *ask new | task room",
 }
+NEXT = {("plan", "approve"): "A yes. The build starts. Notes you typed are built in.",  # under a button: what happens next
+        ("plan", "feedback"): "Not a yes. Its session changes the plan or answers you, here on this card.",
+        **{(state, "feedback"): "Goes to its session. An answer: it goes on and the card closes. A question: the reply comes here." for state in ("question", "words", "small change")},
+        ("try", "feedback"): "Not done. Its session mends it or answers you, here.",
+        ("outside", "feedback"): "Not a yes. Its session changes it or answers you, here on this card."}
+TALK_THERE = "Talk it through in its session"  # what "Go to session" says beside Send feedback
 NOT_RIGHT = {"ask": "What isn't right?", "send": "Send to the front desk"}  # what the button asks first, and the one that sends it
 SAY = {"plan": "Its buttons are on the plan", "question": "Its buttons are on the question", "owed": "Its buttons are on the question"}
 
@@ -75,6 +90,8 @@ def of(kind, thing, alone=False):
     `alone`: is it Overview by itself, with no task list and no worker that starts things?"""
     state, has = STATES[kind](thing, alone)
     show, more = ([b for word in words(half) if has(word.lstrip("*")) for b in made(kind, state, word, thing)] for half in TABLE[kind, state].split("|"))
+    if kind == "prompt":
+        show = [{**b, "mac": True} if "id" in b else b for b in show]
     return {"show": show, "more": more, "say": SAY.get(state, "") if kind == "topic" else ""}
 
 
@@ -109,8 +126,10 @@ def made(kind, state, word, thing):
             out["args"] = door(thing, ident)["args"]
         if ident == "not-right":
             out["words"] = NOT_RIGHT
-    if (state, ident) == ("try", "send"):
-        out["label"] = "Not right"
+    if kind == "card" and (state, ident) in NEXT:
+        out["next"] = NEXT[state, ident]
+    if kind == "card" and ident == "go" and state in ("plan", "question", "words", "try"):
+        out["label"] = TALK_THERE
     return [out]
 
 
@@ -139,7 +158,7 @@ def topic(t, alone):
     state, step, live = t["state"], ahead(t), is_open(t)
     wait = t.get("wait")
     if state == "needs":
-        state = t.get("asks") or ("untold" if wait and wait.get("took") else "plan, no card" if wait and wait["note"] and t.get("project") else
+        state = t.get("asks") or ("all steps done" if t.get("line") == topics.DONE_ASKED else "untold" if wait and wait.get("took") else "plan, no card" if wait and wait["note"] and t.get("project") else
                                   "window" if any(e["state"] == "waits" for e in t["sessions"]) else "you" if wait else "untold")  # "you" too with a plan and no project: no card can be made of it
     elif state == "works" and not live and any(c.get("waits_for_reply") for c in t["cards"]):
         state = "owed"
@@ -152,14 +171,15 @@ def topic(t, alone):
     # what `task-session` would refuse isn't offered
     cards = any(c.get("kind") not in ("task", "step") for c in t["cards"])  # with a card open it isn't done
     planning = not t["steps"] or bool(step) and not step["n"]  # with a question open there may be a plan that waits too, so none is made beside it
-    can = {"start": not t["private"] and not live and bool(step or not t["steps"]) and not (state == "question" and planning), "done": not cards,
+    free = not t["private"] and not live and bool(step or not t["steps"]) and not (state == "question" and planning)
+    can = {"start": free and not t.get("handed"), "start-here": free and not alone, "done": not cards,
            "room": not (alone or t["private"] or live or t.get("room") or not t.get("project"))}
     can["not-right"], can["reopen"] = not alone, alone  # by itself there is no front desk to read what isn't right
     return state, lambda word: bool(door(t, word)) if word in ("go", "reopen-session") else can.get(word, True)
 
 
 def card(c, alone):
-    """`c`: a card of `task-session cards`, or with `queue` a question of `gi`'s. `off`: it was put off."""
+    """`c`: a card of `task-session cards`, or with `queue` a question of `gi`'s. `off`: it was put off. `typed`: words typed on it are its answer."""
     ask, given = c.get("ask"), c.get("choices")
     if c.get("queue"):
         return ("queue, ended" if c["kind"] != "question" else "queue" if given else "queue, words"), lambda word: True
@@ -173,6 +193,8 @@ def card(c, alone):
         state = "plan"
     elif ask in ("send", "heard"):
         state = "outside"
+    elif c.get("typed"):
+        state = "typed"
     elif given == room.APPROVE:
         state = "small change"
     else:
@@ -183,9 +205,13 @@ def card(c, alone):
 
 def message(m, alone):
     """`m`: of `task-session messages`. `back`: its answer was never read and can go out again. `old`: a result nothing can be said to any more."""
-    state = "result" if m["kind"] == "report" and not m.get("old") and not alone else "unread" if m.get("back") else "sent"
-    s = m.get("session")
+    s = m.get("session")  # with no front desk, feedback on a result needs the session that made it
+    state = "result" if m["kind"] == "report" and not m.get("old") and (s or not alone) else "unread" if m.get("back") else "sent"
     return state, lambda word: bool(s) and s["alive"] == (word == "go") if word in ("go", "reopen-session") else True
+
+
+def prompt(p, alone):
+    return p["kind"], lambda word: True
 
 
 def session(e, alone):
@@ -193,7 +219,8 @@ def session(e, alone):
 
 
 def project(p, alone):
-    return "any", lambda word: not alone or word not in ("task", "room")
+    """`own`: there is a task list on this computer itself (adapters/own_tasks.py)."""
+    return "any", lambda word: not alone or word == "task" and bool(p.get("own")) or word not in ("task", "room")
 
 
 def task(t, alone):
@@ -209,10 +236,12 @@ def task(t, alone):
            "go": session, "start": free and not session, "desk": free, "unattended": free and "needs-triage" not in (t.get("topics") or ()), "pause": bool(t.get("pause"))}
     if state == "session":
         can["off"] = yours
+    if alone:  # the user's own list on this computer: no session is started from it yet, and it has no page of its own to open
+        can.update({word: False for word in ("start", "go", "pause", "desk", "unattended", "discuss", "store")}, backlog=not t.get("due"))
     return state, lambda word: can.get(word, True)
 
 
-STATES = {"topic": topic, "card": card, "message": message, "session": session, "project": project, "task": task}
+STATES = {"topic": topic, "card": card, "message": message, "prompt": prompt, "session": session, "project": project, "task": task}
 
 
 def for_phone(got, less=()):
@@ -228,7 +257,7 @@ def pressable(t, less=()):
     got, talk = for_phone(of("topic", t), less), t["page"]["talk"]
     ids = ["say", *(b["id"] for half in ("show", "more") for b in got[half])]
     # under the last reply, where it says that it takes a session
-    return [*ids, *(["start"] if "start" not in ids and talk and talk[-1]["needs"] and not is_open(t) else [])]
+    return [*ids, *(["start"] if "start" not in ids and talk and talk[-1]["needs"] and not is_open(t) and not t.get("handed") else [])]
 
 
 def of_older(t):

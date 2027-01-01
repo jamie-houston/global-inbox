@@ -201,11 +201,50 @@ class Keeping(Local):
             self.copy_from(days)
             self.add(f"After {days}")
         ages = [(datetime.date.today() - datetime.date.fromisoformat(re.search(r"\d{4}-\d\d-\d\d", p)[0])).days for p in self.copies()]
-        self.assertEqual(ages, [6, 1, 0])
+        self.assertEqual(ages, [6, 1, 0])  # the newest older one is young enough, so none is kept beyond the seven days
         self.assertEqual(self.bytes(self.copies()[-1]), self.bytes())
         before = [os.stat(p).st_mtime_ns for p in self.copies()]
         self.ask("list")
         self.assertEqual([os.stat(p).st_mtime_ns for p in self.copies()], before)
+
+    def test_the_newest_older_copy_stays_whatever_its_age(self):
+        """Else the first change after a quiet week leaves only how it is now."""
+        self.add("One")
+        oldest = self.copy_from(40)
+        self.add("Two")
+        self.assertIn(oldest, self.copies())
+        old = self.copy_from(20)
+        self.add("Three")
+        self.assertEqual(self.copies()[:-1], [old])  # one, not all of them
+        self.assertNotIn("Three", self.bytes(old).decode())
+        self.add("Four")  # nor does a second change on the same day take it away
+        self.assertEqual(self.copies()[:-1], [old])
+        with open(self.copy_from(9), "w") as f:
+            f.write("{")
+        self.add("Five")
+        self.assertEqual(self.copies()[:-1], [old])  # one that doesn't read is no copy to go back to
+        self.copy_from(1)
+        self.add("Six")
+        self.assertEqual(len(self.copies()), 2)  # yesterday's is the newest older one now
+        self.assertNotIn(old, self.copies())
+
+    def test_a_forgotten_task_is_out_of_the_older_copy_too(self):
+        self.add("Stays")
+        ref = self.add("Zebra")
+        old = self.copy_from(30)
+        self.add("New")
+        self.assertIn("Zebra", self.bytes(old).decode())
+        self.assertNotIn("weren't looked in", self.person("forget", ref))
+        self.assertNotIn("Zebra", self.files())
+        self.assertIn("Stays", self.bytes(old).decode())
+
+    def test_what_was_finished_since(self):
+        first, second = self.add("First"), self.add("Second")
+        self.do("done", first)
+        self.assertEqual([i["ref"] for i in self.ask("finished", "2020-01-01T00:00:00Z")], [first])
+        self.assertEqual(self.ask("finished", "2100-01-01T00:00:00Z"), [])
+        self.assertNotIn(second, json.dumps(self.ask("finished", "2020-01-01T00:00:00Z")))
+        self.ask("finished", "yesterday", code=2)
 
     def test_a_copy_from_a_day_to_come_is_not_the_newest_for_good(self):
         """The clock was ahead once."""
@@ -350,6 +389,12 @@ class Who(Local):
         self.assertEqual(self.asked("change"), [])
         self.items("done", "garden:1", who="session", code=1)  # it is asked, and this source has no answer to it
         self.assertEqual(self.asked("change"), [["change", "garden:1", "done"]])
+
+    def test_a_session_closes_no_issue_whatever_the_setting_says(self):
+        gives = {"kinds": ["task", "issue"], "can": {"done": None}}
+        self.source("garden", read={"garden:1": item(1, kind="issue")}, about={"gives": gives}, sessions=["add", "done"])
+        self.assertIn("The user does this", self.items("done", "garden:1", who="session", code=1, both=True))
+        self.assertEqual(self.asked("change"), [])
 
     def test_a_session_adds_and_finishes_where_the_setting_says_so_and_nothing_else(self):
         ref = self.add("Mine")

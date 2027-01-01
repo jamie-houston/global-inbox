@@ -31,6 +31,8 @@ FILES = {
     "at-home.json": "home: the notes' folder, the owner's name and the like, outside the code; the owner writes it",
     "at_home.json": "copy: `at-home.json` as `install mac` put it into a numbered copy",
     "commit.json": "copy: a numbered copy's own note of its commit, made from its tag (`note_commits`); what is left once the repo starts anew",
+    "test_seconds.json": "copy: each test file's usual seconds, in the repo, for splitting a run over machines",
+    "desk-told.json": "home: what the front desk was told of an untaken answer or a stopped session, so none is told twice",
     # the Mac's record and what lies beside it
     "record.jsonl": "home: questions, answers, reports, messages, topics, tasks of `gi`",
     "private.jsonl": "home: the words of private cards and messages, which stay out of the record",
@@ -41,6 +43,9 @@ FILES = {
     "heard.json": "home: what the other machine last said (`core/hub.py`)",
     "phone-pictures.json": "copy: the phone's picture of each topic and project, made again from the record and the notes at the next look (`core/snapshots.py`); on the hub, what that machine sent",
     "phone-projects.json": "copy: the projects the phone may show, worked out by `task-session` from the notes",
+    "keys.json": "home: which browsers of this Mac may see its page, as hashes, and that page's own secret (`core/local_page.py`)",
+    "covered.json": "copy: what turned private, for that page, found again at its next look at the topics",
+    "presses.json": "home: which presses on that page were saved in the last week, by the name the page gave each, so one sent twice counts once",
     # `task-session`'s own, on the Mac
     "state.json": "home: the front desk's id, its tasks, put-offs (the Mac); the alert runner's own (Hermes)",
     "sessions.json": "home: who a session is, written by its start hook",
@@ -56,6 +61,7 @@ FILES = {
     # `gi`
     "mixes.json": "old: saved views before views.json, read once",
     "views.json": "home: the saved views",
+    "buttons.json": "home: the order of the buttons at the left of Overview (`core/strip.py`)",
     "ask.json": "settings: the folder shared with Dana's page",
     "page.json": "settings: the phone page's address and phones",
     "worker.log": "log: `gi`'s worker",
@@ -93,6 +99,8 @@ FILES = {
     "nudges.json": "home: today's nudges and the held and 08:00 queues",
     "nudges.log": "log: nudges",
     "picks.jsonl": "log: what was picked on review cards",
+    "whole-runs.jsonl": "log: each passed whole run with its files' seconds; only counted from",
+    "github-runs.jsonl": "log: each run that was to go to GitHub's Macs, where it ran and why; only counted from",
     "private.json": "settings: Hermes's ids and accounts",
     "rank.json": "home: what the ranking last saw",
     "reviews.json": "home: what was decided about each alert",
@@ -114,11 +122,13 @@ FILES = {
     "history.jsonl": "not ours: Antigravity's",
     "hooks.json": "not ours: Antigravity's",
     "mcp_config.json": "not ours: Antigravity's",
+    "auth.json": "not ours: Codex's sign-in, looked for in a run's work so it isn't committed",
     "trend.jsonl": "home: cost per day",
     "rules.json": "copy: the mail rules, in a rehearsal",
     "board.json": "copy: a made-up board for a rehearsal",
     "ls.json": "copy: a made-up `hc ls` for a rehearsal",
     "gmail.json": "made up: practice Hermes",
+    "calendar.json": "made up: practice Hermes",
     "lists.json": "made up: practice Hermes",
     "todoist.json": "made up: practice Hermes",
     "asked.log": "made up: practice Hermes",
@@ -127,6 +137,7 @@ FILES = {
     "asks.log": "log: the old task-asks panel",
     "global-inbox-check.log": "log: the nightly check",
     "global-inbox-cost.log": "log: the cost job",
+    "sessions.db": "not ours: Devin writes it, and it is only read",
     "jsconfig.json": "not ours: Herdr writes it",
     "tsconfig.json": "not ours: Herdr writes it",
     "11111111-1111-1111-1111-111111111111.jsonl": "made up: the install's trial session",
@@ -175,13 +186,13 @@ PY_MARKS = ("over", "held", "sent", "dealt")
 # Functions outside the homes that look at a mark today: to decide what to DO, or (talks, topics) as that fact's own home. None words an answer's state.
 LOOKERS = {
     "bin/gi": ("forward",),
-    "bin/task-session": ("answered_questions", "back_cards", "blocks_over", "came_back", "decided", "discuss", "messages", "next_for_a_run",
+    "bin/task-session": ("answered_questions", "ask_person", "back_cards", "blocks_over", "came_back", "decided", "discuss", "messages", "next_for_a_run",
                          "passed_on", "sent_waits", "shown", "take_held", "takes_work", "told", "took", "topic_blocked", "topic_change", "unsent_asks", "untaken",
                          "waiting_reports", "write_stands", "written"),
     "core/buttons.py": ("task",),
     "core/guest.py": ("look",),
     "core/talks.py": ("talked",),
-    "core/topics.py": ("glance", "holds", "listed"),
+    "core/topics.py": ("glance", "handed_waits", "holds", "listed"),
 }
 # (file, function) that has a sentence right behind a look at a mark, about something else than where an answer stands
 WORDED = {("bin/gi", "forward")}  # why an answer can't be passed on

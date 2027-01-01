@@ -33,6 +33,8 @@
    "under",
    "asleep",
    "repeats_on",
+   "above",
+   "above_private",
    "areas",
    "main",
    "mac",
@@ -44,6 +46,8 @@
  },
  "what-now-board": {
   "optional": [
+   "above",
+   "above_private",
    "put_off"
   ]
  },
@@ -94,8 +98,8 @@
   ]
  },
  "task-session-glance": {
-  "optional": ["at", "asked_by", "looked", "record", "summary", "file", "request", "room", "until", "card_off", "done", "args", "mac", "words", "short", "size", "waiting", "replied", "none", "thread", "unopened", "card", "about", "quick", "since", "new", "new_at", "read", "buttons", "talk", "desk", "nothing", "send", "did", "topic", "id", "title", "older_quick", "put", "slow", "took", "theirs"],
-  "free": ["chips"]
+  "optional": ["at", "asked_by", "looked", "typed", "version", "record", "summary", "file", "request", "room", "until", "card_off", "quiet", "taking", "done", "args", "mac", "words", "short", "size", "waiting", "replied", "none", "thread", "unopened", "card", "about", "quick", "since", "since_shut", "new", "new_at", "read", "buttons", "talk", "desk", "nothing", "send", "did", "topic", "id", "title", "older_quick", "put", "slow", "took", "theirs", "on", "time", "work", "thing"],
+  "free": ["chips", "time"]
  },
  "task-session-messages": {
   "optional": ["main", "thread", "replied", "waits", "none", "talk", "read"]
@@ -110,6 +114,8 @@
   "optional": [
    "request",
    "looked",
+   "typed",
+   "version",
    "theirs",
    "key",
    "ask",

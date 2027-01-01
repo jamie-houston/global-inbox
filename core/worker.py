@@ -5,6 +5,7 @@ import fcntl
 import json
 import math
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -21,7 +22,10 @@ MINUTES = 20
 FIXES = 2  # times a failing test is handed back
 LATERS = 3  # the third "later" becomes a can't
 CANTS_IN_A_ROW = 2
-TEST_MINUTES = 15
+TEST_MINUTES = 30
+ASKS, ASK_MINUTES = 10, 3  # tests an agent may ask for while it works (`job test`), and how long each may take
+COPY = ("/bin/cp", "-R")  # how the folder an agent is working in is copied for its tests; `gi fences` tries it
+TEST_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")  # a plain file name: no folder, no `..`, nothing read as an option
 GRACE = 20  # seconds an agent has to leave after it wrote its ending
 POLL = 0.2
 LOG, TESTS = 1_000_000, 16_000  # bytes read of the end of what an agent and the tests printed
@@ -34,6 +38,10 @@ class Refused(Exception):
 
 class Stopped(Exception):
     pass
+
+
+class Over(str):
+    """What is said of tests that didn't finish in time: not the same as tests that failed."""
 
 
 def lock(folder, wait=0.5):
@@ -107,7 +115,7 @@ class Held(Exception):
 class Worker:
     def __init__(self, record, routes, settings, given, adapters, fence, say, link=None, mix=None, awake=contextlib.nullcontext, by=None):
         """`given`: the agent named for this run, or None. `adapters(name)`: how to start that agent, or None. `fence`: (command, env) that
-        run a repo's tests. `say`: prints a line. `link`: the list tasks also come from (core/store.py), or None.
+        run a repo's tests; a fourth argument, if given, has paths to let it read as they are named. `say`: prints a line. `link`: the list tasks also come from (core/store.py), or None.
         `mix`: the saved mix it works, or None for the whole queue. It only narrows: what an agent may not have stays refused.
         `awake()`: held while an agent works on a task, so the machine doesn't sleep. `by`: who started this worker."""
         self.record, self.routes, self.settings, self.given, self.adapters, self.fence, self.say = record, routes, settings, given, adapters, fence, say
@@ -303,7 +311,7 @@ class Worker:
         """Run it until it ends one way, handing failing tests straight back. Returns how it ended."""
         self.name = self.choose(self.record.state().tasks[name])[0]
         self.adapter, self.agent, self.room, self.until = self.adapters(self.name), (self.name, "agent"), True, None
-        deadline, failure, fixes = time.monotonic() + MINUTES * 60, None, 0
+        deadline, failure, self.fixes = time.monotonic() + MINUTES * 60, None, 0
         while True:
             task = self.record.state().tasks[name]
             try:
@@ -321,11 +329,13 @@ class Worker:
                 unfinished = "" if how == "done" else "unfinished"
                 failure = None
                 if how == "done":
+                    began = time.monotonic()
                     try:
                         failure, tested = self.test(run, task)
                     except Refused as e:  # no fence for them, so they weren't started
                         how, text = "later", str(e)
-                    unfinished = "tests fail" if failure else "" if how == "done" else "unfinished"
+                    deadline += time.monotonic() - began  # the tests have a limit of their own, so their time isn't the job's
+                    unfinished = "tests didn't finish" if isinstance(failure, Over) else "tests fail" if failure else "" if how == "done" else "unfinished"
             except (Stopped, KeyboardInterrupt):
                 if self.child:
                     kill(self.child.pid)
@@ -342,10 +352,10 @@ class Worker:
                     how, text, failure = "cant", f"{stuck}\nIt ended as {how}: {text}", None
                 self.finish(run, task, how, text, after, None, files, None)
                 return "kept"
-            if failure and fixes < FIXES and time.monotonic() < deadline:
-                fixes += 1
+            if failure and not isinstance(failure, Over) and self.fixes < FIXES and time.monotonic() < deadline:
+                self.fixes += 1
                 self.end(run, "again", text, self.message("note", WORKER, self.agent, "The tests failed.", name))
-                self.say(f"  {name} tests failed; handed back ({fixes} of {FIXES})")
+                self.say(f"  {name} tests failed; handed back ({self.fixes} of {FIXES})")
                 continue
             return self.finish(run, task, how, text, after, failure, files, tested if how == "done" else None)
 
@@ -362,6 +372,7 @@ class Worker:
         folder = f"{self.record.folder}/runs/{name}-{number}"
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(f"{folder}/job")
+        os.mkdir(f"{folder}/told")  # what the worker answers during the run: the agent reads it and can't write it
         if web:
             os.mkdir(f"{folder}/work")
             branch = base = gitdir = ""
@@ -414,11 +425,16 @@ class Worker:
                 self.room = False
                 return "later", f"{self.name} couldn't be started: {e}", None
             pid.write(str(self.child.pid))
-        asked, late, leave = None, False, None
+        asked, late, leave, answered = None, False, None, 0
         try:
             while self.child.poll() is None:
                 self.look()
-                ending = cut(job.read(said)[1])
+                wanted = []
+                ending = cut(job.read(said, wanted)[1])
+                if len(wanted) > answered and not ending and not web and getattr(self.adapter, "ASKS_TESTS", False):
+                    self.answer_test(run, answered + 1, wanted[answered], deadline)
+                    answered += 1
+                    continue
                 if ending and leave is None:
                     leave = time.monotonic() + GRACE
                     if ending["do"] == "ask":  # shown at once; the agent may take a few seconds to leave
@@ -486,21 +502,75 @@ class Worker:
                 shutil.copytree(run["work"], f"{folder}/work", symlinks=True, ignore=lambda d, names: [".git"] if d == run["work"] else [])
             except (copies.CopyError, OSError) as e:
                 return f"The tests weren't run: {clean(e, 500)}", ""
-            command, env = self.fence(["/bin/sh", "-c", repo["test"]], folder, repo.get("reads", ()))
-            with open(f"{run['folder']}/tests", "w") as out:
-                self.child = subprocess.Popen(command, cwd=f"{folder}/work", env=env, stdin=subprocess.DEVNULL, stdout=out,
-                                              stderr=subprocess.STDOUT, start_new_session=True)
-                end = time.monotonic() + TEST_MINUTES * 60
-                while self.child.poll() is None and time.monotonic() < end:
+            code, said = self.behind(["/bin/sh", "-c", repo["test"]], folder, repo, f"{run['folder']}/tests", TEST_MINUTES * 60)
+        if code is None:
+            return Over(f"Its tests didn't finish in {TEST_MINUTES} minutes.\n{said}"), ""
+        return (said or f"exit code {code}, nothing printed", "") if code else (None, "Tests passed.")
+
+    def behind(self, argv, folder, repo, out, seconds, own=()):
+        """Run it in `folder`/work behind the tests' fence, what it prints into `out`. (its exit code, or None if it didn't finish in time; the end of what
+        it printed). That is read from the open file, never by its name: `out` may lie where the tests can write, and they could put a link to anything there."""
+        command, env = self.fence(argv, folder, repo.get("reads", ()), *([own] if own else []))
+        with open(out, "w+b") as f:
+            run = subprocess.Popen(command, cwd=f"{folder}/work", env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                end = time.monotonic() + seconds
+                while run.poll() is None and time.monotonic() < end:
                     self.look()
                     time.sleep(POLL)
-                over = self.child.poll() is None
-                kill(self.child.pid)
-                code = self.child.wait()
-            said = clean(cut(tail(f"{run['folder']}/tests", TESTS))[-4000:])
-        if over:
-            return f"The tests ran over {TEST_MINUTES} minutes.\n{said}", ""
-        return (said or f"exit code {code}, nothing printed", "") if code else (None, "Tests passed.")
+                over = run.poll() is None
+            finally:
+                kill(run.pid)
+            code = run.wait()
+            f.seek(max(0, f.seek(0, os.SEEK_END) - TESTS))
+            said = clean(cut(f.read(TESTS).decode("utf-8", "replace"))[-4000:])
+        return None if over else code, said
+
+    def answer_test(self, run, number, files, deadline):
+        """An agent's `job test`, answered in `told/`: "passed", "failed" or "refused" on the first line, and under it what it is told."""
+        try:
+            how, words = self.some_tests(run, number, files, deadline)
+        except (Refused, OSError) as e:  # no fence for them, or no room for the copy
+            how, words = "refused", f"Not run: {clean(e, 500)}"
+        told = f"{run['folder']}/told/test-{number}"
+        with open(f"{told}.part", "w", encoding="utf-8") as f:
+            f.write(f"{how}\n{words}\n")
+        os.replace(f"{told}.part", told)
+        self.say(f"  {run['task']} asked for tests ({number}): {'not run' if how == 'refused' else how}")
+
+    def some_tests(self, run, number, files, deadline):
+        """Run the named files of `tests/` on a copy of the folder the agent is still working in."""
+        if number > ASKS:
+            return "refused", f"Not run: a run may ask for tests at most {ASKS} times."
+        repo = self.repo(self.record.state().tasks[run["task"]])
+        if not repo.get("test_some"):
+            return "refused", "Not run: this project's settings have no command for single tests (`test_some`)."
+        names = [f.removeprefix("tests/") for f in files]
+        if not all(TEST_NAME.fullmatch(n) for n in names):
+            return "refused", "Not run: name a file that lies in tests/ itself, as `tests/NAME`."
+        until = min(deadline, time.monotonic() + ASK_MINUTES * 60)
+        with tempfile.TemporaryDirectory(prefix="gi-") as folder:
+            folder = os.path.realpath(folder)
+            os.mkdir(f"{folder}/work")
+            # The agent is still working, so the copy is made behind the fence: a file it swaps for a link to something private while the copy is
+            # made can't be read. `work` is named as it is, never as where it leads: the agent could have put a link in its place too
+            work = f"{os.path.realpath(run['folder'])}/work"
+            if self.behind([*COPY, f"{work}/.", f"{folder}/work"], folder, repo, f"{folder}/copied", until - time.monotonic(), own=(work,))[0] != 0:
+                return "refused", "Not run: the folder couldn't be copied. A file changed while it was read, or a link leads out of the project."
+            git = f"{folder}/work/.git"  # the tests get no git, as at the end
+            if os.path.isdir(git) and not os.path.islink(git):
+                shutil.rmtree(git)
+            elif os.path.lexists(git):
+                os.remove(git)
+            tests = f"{folder}/work/tests"
+            for name in names:
+                if os.path.islink(tests) or os.path.islink(f"{tests}/{name}") or not os.path.isfile(f"{tests}/{name}"):
+                    return "refused", f"Not run: tests/{name} isn't a file in tests/ (a link doesn't count)."
+            code, said = self.behind(["/bin/sh", "-c", repo["test_some"] + ' "$@"', "sh", *(f"tests/{n}" for n in names)], folder, repo,
+                                     f"{folder}/said", until - time.monotonic())
+        if code is None:
+            return "failed", f"The tests didn't finish in time.\n{said}"
+        return "failed" if code else "passed", said or f"exit code {code}, nothing printed"
 
     def finish(self, run, task, how, text, after, failure, files, tested):
         """Write how it ended, and the card if a person must look."""
@@ -514,7 +584,9 @@ class Worker:
         if how == "later" and self.room and task["laters"] + 1 >= LATERS:
             how, text = "cant", f"Tried {LATERS} times. Last: {text}"
         if how == "done" and failure:
-            how, text = "cant", f"The tests still fail after {FIXES} tries at fixing them. {text}\n{failure[-1500:]}"
+            tries = f" after {self.fixes} tries at fixing them" if self.fixes else ""
+            head = f"Its tests didn't finish in {TEST_MINUTES} minutes." if isinstance(failure, Over) else f"The tests {'still ' if tries else ''}fail{tries}."
+            how, text = "cant", f"{head} {text}\n{failure[-1500:]}"
         if how in ("done", "cant"):
             proof, found = dict(where, tests=tested if how == "done" else None), {}
             if job.lookup(task):

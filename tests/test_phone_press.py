@@ -19,9 +19,10 @@ class Base(test_phone_topic.Base, test_say.Talk):
         for name in ("CLAUDECODE", "GI_PRIVATE", "HC_TERMINAL_ID"):
             os.environ.pop(name, None)
         self.opened, self.n = [], 0
-        tabs = mock.patch.object(ts.app, "new_tab", lambda name, folder, argv, focus=True: self.opened.append(argv) or "t9")
-        tabs.start()
-        self.addCleanup(tabs.stop)
+        for name in ("new_tab", "start_hidden"):
+            begins = mock.patch.object(ts.app, name, lambda name, folder, argv, focus=True: self.opened.append(argv) or "t9")
+            begins.start()
+            self.addCleanup(begins.stop)
         self.carry()
 
     def on_there(self):
@@ -162,17 +163,31 @@ class Presses(Base):
                 self.assertTrue(was(ts.topics_work()["shed"]))
                 self.carry()
 
+    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start begins no session (test_start_to_desk)
     def test_start_opens_one_session_and_only_one(self):
         self.assertIn("start", self.the_topic("Shed")["do"])
         self.assertIsNone(self.does_press("start"))
         self.assertEqual((self.minute(), len(self.opened)), (1, 1))
-        self.assertIsNone(self.does_press("start"))  # its session isn't in the record yet
-        self.minute()
-        self.assertEqual((len(self.opened), self.became()[-1]), (1, ("unused", "moved")))
-        self.begins(A, topic="shed")
-        self.carry()
-        self.assertNotIn("start", self.the_topic("Shed")["do"])
+        self.assertNotIn("start", self.the_topic("Shed")["do"])  # its line is in the record before it runs
         self.assertIsNotNone(self.does_press("start"))
+        self.minute()
+        self.assertEqual(len(self.opened), 1)
+
+    @mock.patch.object(ts, "ALONE", True)
+    def test_two_presses_that_were_on_their_way_at_once_open_one(self):
+        self.assertIsNone(self.does_press("start"))
+        self.assertIsNone(self.does_press("start"))
+        self.minute(), self.minute()
+        self.assertEqual((len(self.opened), self.became()), (1, [("taken", None)]))
+
+    def test_with_a_front_desk_start_hands_the_topic_to_it_once(self):
+        desk = []
+        with mock.patch.object(ts, "to_front_desk", lambda mid, message: desk.append(message) or "desk"):
+            for _ in range(2):
+                self.does_press("start")
+                self.minute()
+        self.assertEqual((len(desk), self.opened), (1, []), desk)
+        self.assertIn('pressed Start on the topic "Shed"', desk[0])
 
 
 class NewWords(Base):
@@ -359,6 +374,7 @@ class Refused(Base):
         self.minute()
         self.assertEqual((self.became(), ts.topics_work()["shed"]["blocked"]), ([("unused", "late")], None))
 
+    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start begins no session (test_start_to_desk)
     def test_only_overviews_minute_takes_one_in_never_a_session(self):
         self.assertIsNone(self.does_press("start"))
         for name in ("CLAUDECODE", "GI_PRIVATE", "CLAUDE_CODE_SESSION_ID"):
@@ -407,11 +423,12 @@ class Claims(Base):
 
 class Reviewed(Base):
     """What the review tried."""
+    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start begins no session (test_start_to_desk)
     def test_a_start_that_gave_no_answer_is_not_said_to_be_moved_and_opens_no_second(self):
         def slow(*_, **__):
             self.opened.append("slow")
             raise subprocess.TimeoutExpired(["herdr-app"], 60)
-        with mock.patch.object(ts.app, "new_tab", slow):
+        with mock.patch.object(ts.app, "start_hidden", slow):
             self.assertIsNone(self.does_press("start"))
             self.minute()
             self.assertEqual(self.became(), [("unused", "broke")])
@@ -420,10 +437,11 @@ class Reviewed(Base):
             self.minute()
         self.assertEqual(len(self.opened), 1)
 
+    @mock.patch.object(ts, "ALONE", True)  # with a front desk Start begins no session (test_start_to_desk)
     def test_a_start_while_the_screen_is_away_says_it_went_wrong(self):
         def away(*_, **__):
             raise ts.Stop("herdr-app failed: not running")
-        with mock.patch.object(ts.app, "new_tab", away):
+        with mock.patch.object(ts.app, "start_hidden", away):
             self.assertIsNone(self.does_press("start"))
             self.minute()
         self.assertEqual(self.became(), [("unused", "failed")])
@@ -491,6 +509,82 @@ class Around(Base):
         with mock.patch.object(ts, "project_notes", lambda: []):
             self.carry()
         self.assertEqual((len(self.views()), self.box()["project"], [n["name"] for n in self.the_topic("Shed")["notes"]]), (lines, "proj", [test_phone_topic.NOTE]))
+
+class QueueOrder(Base):
+    """Save of the queue's Move: one message with the whole order, and never written over one that changed meanwhile."""
+
+    def setUp(self):
+        super().setUp()
+        for name in ("Roof", "Gate"):
+            ts.main(["topic", "new", f"{name}: made up", "--project", "proj"])
+        ts.main(["topic", "order", "shed", "roof", "gate"])
+        self.carry()
+
+    def order(self):
+        rows = [t for p in ts.glance(lambda e, text: text, paged=True)["projects"] for t in p["topics"] if t["state"] == "planned"]
+        return [t["name"] for t in sorted(rows, key=lambda t: t["place"])]
+
+    def saves(self, *titles, was=("Shed", "Roof", "Gate")):
+        """The page's words: the ids as it wants them, and where each stood."""
+        ids = {t: self.the_topic(t)["id"] for t in was}
+        return self.does_press("order", " ".join(ids[t] for t in titles) + " / " + " ".join(str(was.index(t)) for t in titles), title=was[0])
+
+    def test_the_phone_saves_the_whole_order(self):
+        self.assertEqual(self.order(), ["shed", "roof", "gate"])
+        self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+        self.assertEqual((self.minute(), self.became()[-1]), (1, ("taken", None)))
+        self.assertEqual(self.order(), ["gate", "shed", "roof"])
+
+    def test_of_two_saved_at_the_same_time_the_second_is_refused_and_said(self):
+        self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+        ts.main(["topic", "order", "roof", "shed", "gate"])  # the Mac, a moment before the phone's is taken in
+        self.assertEqual((self.minute(), self.became()[-1]), (1, ("unused", "moved")))
+        self.assertEqual(self.order(), ["roof", "shed", "gate"])
+
+    def test_the_mac_says_what_it_was_and_is_refused_when_it_changed(self):
+        ids = {t: ts.topics_kept()[0][t]["id"] for t in ("shed", "roof", "gate")}
+        was = ",".join(ids[t] for t in ("shed", "roof", "gate"))
+        ts.main(["topic", "order", ids["gate"], ids["shed"], ids["roof"], "--was", was])
+        self.assertEqual(self.order(), ["gate", "shed", "roof"])
+        with self.assertRaisesRegex(ts.Stop, "changed meanwhile"):
+            ts.queue_save(was.split(","), [ids["shed"], ids["gate"], ids["roof"]])
+        self.assertEqual(self.order(), ["gate", "shed", "roof"])
+
+    def test_a_private_one_keeps_its_place_and_the_page_does_not_name_it(self):
+        ts.book().add(ts.topic_line_of("t-quiet", "new", name="quiet", title="Quiet", about="made up", project="proj", private=True))
+        ts.main(["topic", "order", "shed", "quiet", "roof", "gate"])
+        self.carry()
+        self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+        self.minute()
+        self.assertEqual(self.order()[1], "quiet")
+        self.assertEqual([x for x in self.order() if x != "quiet"], ["gate", "shed", "roof"])
+
+    def test_words_that_are_no_order_are_not_a_button(self):
+        self.assertEqual(self.does_press("order", "abc / 0", title="Shed"), "That isn't a button.")
+
+    def test_the_same_save_twice_and_one_cut_off_after_it_was_saved_count_as_saved(self):
+        self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+        self.assertEqual(self.minute(), 1)
+        ids = {t: self.the_topic(t)["id"] for t in ("Shed", "Roof", "Gate")}
+        self.forged(card=ids["Shed"], do="order", text=f"{ids['Gate']} {ids['Shed']} {ids['Roof']} / 2 0 1")  # its reply was lost, and it was sent once more
+        self.assertEqual((self.minute(), self.became()), (1, [("taken", None), ("taken", None)]))
+        self.assertEqual(self.order(), ["gate", "shed", "roof"])
+
+    def test_a_topic_that_is_not_planned_any_more_or_unknown_or_missing_moves_nothing(self):
+        ids = {t: self.the_topic(t)["id"] for t in ("Shed", "Roof", "Gate")}
+        for text in (f"{ids['Gate']} {ids['Shed']} / 1 0", f"{ids['Gate']} {ids['Shed']} {'f' * 16} / 2 0 1", "x", ""):
+            self.forged(card=ids["Shed"], do="order", text=text)
+            self.assertEqual((self.minute(), self.became()[-1]), (1, ("unused", "moved")), text)
+        for ends in (["done", "roof"], ["blocked", "roof", "the paint"]):
+            with self.subTest(ends[0]):
+                self.assertIsNone(self.saves("Gate", "Shed", "Roof"))
+                ts.main(["topic", *ends])
+                self.assertEqual((self.minute(), self.became()[-1]), (1, ("unused", "moved")))
+                self.assertEqual(self.order(), ["shed", "gate"])
+                ts.main(["topic", "reopen" if ends[0] == "done" else "unblock", "roof"])
+                ts.main(["topic", "order", "shed", "roof", "gate"])
+                self.carry()
+
 
 if __name__ == "__main__":
     unittest.main()
