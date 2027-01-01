@@ -186,6 +186,8 @@ After that, one at a time: a model for what no rule names (if allowed); keep, ar
 
 **Who builds what:** the general part is a patch to the public `core/` and `screens/`. The Outlook adapter stays in your own repo and is named by its full path, like a source. Nothing has to be built here first.
 
+**Its tests are here:** `python3 tests/test_mail_contract.py FULL-PATH/outlook-mail` runs your program (`about`, `list` and one call that is none; never `do`) and says what doesn't keep the contract, without printing any of the mail.
+
 **The contract**, all made up (your adapter gives Outlook's real address). In settings: `"mail": {"run": "FULL-PATH/outlook-mail"}`. Exit codes as in `core/sources.py`.
 
 ```json
