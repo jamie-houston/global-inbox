@@ -37,6 +37,7 @@ SETTINGS = (
     _("launcher", "Your own program that starts sessions.", "program", holds="the one that comes with Overview", add='"/full/path/to/a/program"'),
     _("sources", "Programs that say what is in your lists elsewhere.", "program", holds="nothing is asked anywhere", add="{...}"),
     _("jobs", "Your own launchd jobs, shown in Jobs.", "program", holds="none are shown", add="{...}"),
+    _("shared", "Places whose shared jobs can be added: a name and a repo address.", "server", holds="no shared job is read", add="{...}"),
     _("routes", "Where `gi` reads which agent and model a task gets.", "path", holds="the usual ones"),
     _("may_go", "Your own check of what may go to another computer.", "program", holds="none"),
     _("repos", "The code `gi`'s tasks may work in.", "folder", {}, "none", add="{...}"),
@@ -247,12 +248,64 @@ def _write(entry, value):
         return "that can't be chosen here"
     if value is None:
         return None  # what holds without the line
+    return _put(path, mode, before, _added(before.decode("utf-8"), given, name, value), {**given, name: value})
+
+
+def _members(text, at):
+    """([(name, where it starts, where its value starts, where that ends)], where the closing brace is) of the object that opens at `at`."""
+    read, blank, out = json.JSONDecoder().raw_decode, lambda i: re.compile(r"\s*").match(text, i).end(), []
+    i = blank(at + 1)
+    while text[i] != "}":
+        name, end = read(text, i)
+        start = blank(blank(end) + 1)
+        end = read(text, start)[1]
+        out.append((name, i, start, end))
+        i = blank(end)
+        if text[i] == ",":
+            i = blank(i + 1)
+    return out, i
+
+
+def put_job(file, label, value):
+    """Put one job in `jobs` of the settings `file`, or take it out (`value` None); every other letter stays. Why not, or None."""
+    path = os.path.realpath(file)
+    with _kept():  # as a press: one writer at a time
+        try:
+            with open(path, "rb") as f:
+                before = f.read()
+            given = _read(before)
+            mode = stat.S_IMODE(os.stat(path).st_mode)
+        except (OSError, ValueError):
+            return "your settings file doesn't read, so it isn't written"
+        text, jobs = before.decode("utf-8"), given.get("jobs", {})
+        if not isinstance(jobs, dict):
+            return "`jobs` in your settings is wrong"
+        if value is None and label not in jobs:
+            return None
+        if "jobs" not in given:
+            return _put(path, mode, before, _added(text, given, "jobs", {label: value}), {**given, "jobs": {label: value}})
+        start, end = next((start, end) for name, _, start, end in _members(text, text.index("{"))[0] if name == "jobs")
+        rows = _members(text, start)[0]
+        at = next((i for i, row in enumerate(rows) if row[0] == label), None)
+        after = {k: v for k, v in jobs.items() if k != label} if value is None else {**jobs, label: value}
+        if value is None:
+            cut = (rows[at - 1][3], rows[at][3]) if at else (rows[0][1], rows[1][1]) if len(rows) > 1 else (start + 1, end - 1)
+            text = text[:cut[0]] + text[cut[1]:]
+        elif at is not None:
+            text = text[:rows[at][2]] + json.dumps(value) + text[rows[at][3]:]
+        else:
+            text = text[:start] + _added(text[start:end], jobs, label, value) + text[end:]
+        return _put(path, mode, before, text, {**given, "jobs": after})
+
+
+def _put(path, mode, before, text, wanted):
+    """The file with `text`, if that says `wanted` and the file still is `before`: whole or not at all. Why not, or None."""
     if not os.access(path, os.W_OK):
         return "your settings file is read-only"
     new = None
     try:
-        after = _added(before.decode("utf-8"), given, name, value).encode("utf-8")
-        if _read(after) != {**given, name: value}:
+        after = text.encode("utf-8")
+        if _read(after) != wanted:
             return "your settings couldn't be written"
         fd, new = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".settings-")
         with os.fdopen(fd, "wb") as f:

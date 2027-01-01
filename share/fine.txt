@@ -26,6 +26,7 @@ adapters/capture_dashboard.py | https://app.todoist.com/app/task/ | Todoist's pu
 core/page.html | http://www.w3.org/2000/svg | the name of the picture format
 core/page.py | https://name:port. | how the address is to be written, in a comment
 core/page.py | https://NAME:PORT | how the address is to be written, in a message
+screens/task-list/shared.js | ~/… | how a folder is to be typed, in a box that asks for one
 screens/task-list/mail-lib.js | https://mail.google.com/ | Gmail's public address: only such a link is opened
 screens/task-list/link-todoist.js | https://app.todoist.com/app/task/ | Todoist's public address for one task
 tests/test_gi.py | 0249563999 | the decimals of a made-up cost
@@ -724,6 +725,13 @@ tests/test_news_mac.py | ~/overview | a made-up path
 tests/test_news_mac.py | ~/overview/install.sh | a made-up path
 tests/test_jobs_mac.py | ~/vault | a made-up path
 tests/test_jobs_mac.py | ~/… | the comment beside that made-up path
+adapters/shared_mac.py | ~/Documents | macOS's own folder name: a job that reads there is said to have your words in it
+adapters/shared_mac.py | ~/ | how a path in job.json may start
+core/shared.py | ~/, | how a path in job.json may start, in the words of a refusal
+tests/test_shared.py | ~/notes/../.ssh | a made-up path that has to be refused
+tests/test_shared.py | ~/Library | macOS's own folder name: no job may ask for it
+tests/test_shared.py | ~/notes/.hidden | a made-up path that has to be refused
+tests/test_shared.py | ~/notes/PRIVATE | a made-up path that has to be refused
 tests/test_update_mac.py | ~/overview | a made-up path
 tests/test_update_mac.py | ~/overview/install.sh | a made-up path
 tests/test_update_mac.py | ~/overview/.git/index.lock | a made-up path

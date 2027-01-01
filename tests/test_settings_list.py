@@ -4,6 +4,7 @@ import ast
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -25,6 +26,7 @@ practice_lock.require()
 # Who opens the settings file, or names it. A new one fails here: add the ways it reads a name to `PATTERNS`, then add it.
 READERS = {
     "adapters/agent_antigravity.py", "adapters/agent_devin.py", "adapters/own_tasks.py", "adapters/local_page_mac.py",
+    "adapters/shared_mac.py",
     "bin/front-desk", "bin/gi", "bin/global-inbox", "bin/items", "bin/task-session",
     "core/personality.py", "core/settings.py", "core/settings_list.py", "core/sources.py",
     "screens/email-review/lib.js", "screens/email-review/main.js", "screens/task-list/jobs.js", "screens/task-list/lib.js",
@@ -497,6 +499,52 @@ class Done(unittest.TestCase):
                   "from core import settings_list\nprint(settings_list.with_line(None))")
         got = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=60)
         self.assertEqual((got.returncode, got.stdout.strip()), (0, "None"), got.stderr)
+
+
+class OneJob(unittest.TestCase):
+    """`put_job`: what a shared job's add and take off write (adapters/shared_mac.py)."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.file = f"{self.folder}/settings.json"
+        mine = mock.patch.object(settings_list.news_mac, "made", lambda: f"{self.folder}/made")
+        mine.start()
+        self.addCleanup(mine.stop)
+
+    def put(self, text, label, value):
+        with open(self.file, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        why = settings_list.put_job(self.file, label, value)
+        with open(self.file, encoding="utf-8", newline="") as f:
+            return why, f.read()
+
+    def test_in_and_out_again_leaves_every_letter(self):
+        for text in ('{"jobs": {"a": {"x": "}, {"}}, "me": "j\u00e9"}', '{\r\n  "jobs": {\r\n    "a": {}\r\n  }\r\n}\r\n', '{ "me" : 1 , "jobs" : { "a" : [ 1 , 2 ] , "b" : null } }',
+                     '{\n\t"jobs": {\n\t\t"a": {"jobs": {"new": 1}}\n\t}\n}'):
+            with self.subTest(text):
+                why, now = self.put(text, "new", {"name": "N"})
+                self.assertIsNone(why)
+                self.assertEqual(json.loads(now)["jobs"], {**json.loads(text)["jobs"], "new": {"name": "N"}})
+                self.assertEqual(self.put(now, "new", None), (None, text))
+
+    def test_the_first_one_another_and_none(self):
+        for text in ("{}", '{"jobs": {}}', '{"me": "j", "jobs": {\n}}'):
+            with self.subTest(text):
+                why, now = self.put(text, "new", {"name": "N"})
+                self.assertEqual((why, json.loads(now)["jobs"]), (None, {"new": {"name": "N"}}))
+                self.assertEqual(json.loads(self.put(now, "new", None)[1])["jobs"], {})
+        text = '{"jobs": {"a": 1,  "new": {"name": "N"},  "b": 2}}'
+        self.assertEqual(self.put(text, "new", "M"), (None, text.replace('{"name": "N"}', '"M"')))
+        self.assertEqual(self.put(text, "new", None), (None, '{"jobs": {"a": 1,  "b": 2}}'))
+        self.assertEqual(self.put(text, "other", None), (None, text))
+
+    def test_what_isnt_written(self):
+        for text in ("{", '{"jobs": []}', '{"jobs": {"a": 1, "a": 2}}', "[]"):
+            with self.subTest(text):
+                why, now = self.put(text, "new", {})
+                self.assertTrue(why)
+                self.assertEqual(now, text)
 
 
 if __name__ == "__main__":

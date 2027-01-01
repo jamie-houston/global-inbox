@@ -46,6 +46,7 @@ GI = {"add": [["Paint a door", "--repo", "nope"]], "answer": [["1", "blue"], ["{
       "lines": [["mac"]], "picture": [["nope"]], "old-pictures": [[]],
       "alone": [[]]}
 GI_NOT_RUN = {"run": "starts agents", "start": "starts agents", "try": "starts an agent", "fences": "only outside the lock these tests are in; it reads nothing of the record", "page": "serves the page: what it shows is looked at below",
+              "shared": "reads only the repos in the setting `shared` and its own folders, nothing of the record; tests/test_shared.py",
               "take": "the hub's end of `sync`: what it is given is looked at below"}
 # every program in bin/: run here, or why not
 PROGRAMS = ("task-session", "gi", "session-start-hook", "front-desk-hook", "cost-facts")

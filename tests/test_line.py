@@ -21,6 +21,8 @@ CROSSES = {
     "adapters/agent_claude.py": ["/../skills/project/bin/launch", "import practice_lock"],  # Claude's model and effort come from the one list
     "adapters/fence_mac.py": ["import practice_lock"],
     "adapters/fences.py": ["import practice_lock"],
+    # its fence uses the lock, and keeps jobs from what the private guard names; "Let Claude read it" opens a session the way the others are
+    "adapters/shared_mac.py": ["/.local/share/global-inbox", "/skills/project/bin/launch", "import practice_lock", "import private_rules", "import sessions"],
     "bin/gi": ["/tools"],  # where the lock is
     "bin/items": ["/tools", "import private_rules"],  # which session counts as private is said in one place; that file is on the list as well
     "core/computer.py": ["/docs/whats-new.md"],  # the release notes, which Settings shows: words that go to the server with `gi`; without them it shows none

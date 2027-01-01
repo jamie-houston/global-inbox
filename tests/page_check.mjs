@@ -293,6 +293,24 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await until("document.getElementById('list').innerText.includes('8 jobs') && !document.getElementById('list').innerText.includes('What for')");
   });
 
+  test("an added shared job, still switched off: on the phone like the others, without buttons", async () => {
+    const now = Math.floor(Date.now() / 1000), was = width;
+    const added = { id: "mac-com.global-inbox-shared.counted", name: "Counted", group: "mac", what: "Counts the made-up notes of a folder. From Sam, in team.", result: "A line with the number", link: "", when: "switched off", last: null, status: "new", error: "", ai: false, cost: null, press: [] };
+    jobsShown = { server: null, macs: [{ machine: "mac", at: now, list: [added] }] };
+    for (const at of [374, 500, 800, 1200]) {
+      width = at;
+      await start();
+      await word("Jobs");
+      await press("1 job");
+      await press("○ Counted");
+      assert.match(await onPage(), /What for\s+Counts the made-up notes[\s\S]*switched off[\s\S]*not run yet/, `${at} px`);
+      assert.equal(await js("[...document.querySelectorAll('#list button')].some((b) => /Run now|Switch|Take it off/.test(b.innerText))"), false, `${at} px`);
+      assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0, `${at} px`);
+      await press("‹ Jobs");
+    }
+    width = was;
+  });
+
   test("the jobs with the reviews: a group of their own, open and first after what failed, and what the page doesn't show yet does no harm", async () => {
     const now = Math.floor(Date.now() / 1000), note = (line, more = {}) => ({ at: now - 7200, line, note: "made-up/review-1", failed: false, ...more });
     const job = (name, group, more = {}) => ({ id: name, name, group, what: `What ${name} is for.`, result: "A note", link: "", when: "0 8 * * *", last: now - 7200, status: "ok", error: "", ai: false, cost: null, next: null, before: [], ...more });

@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Jobs somebody shared
+
+Name a repo in the setting `shared`, and Jobs on the Mac has **+ Add a shared job**. You see all of one before you add it, it is added switched off, and macOS holds
+it to what its page says. A newer version waits until you take it. Without AI so far ([how](screens.md), and in the terminal: [`gi shared`](install.md)).
+
 ## You are told about a new setting
 
 After an update the top line says so, with **Choose**, and Settings has it on top under **New since your update**: what it does, what holds now, and the values to pick

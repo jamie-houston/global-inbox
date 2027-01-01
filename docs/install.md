@@ -114,6 +114,19 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
   `launchctl kickstart` of that label, which leaves a run that is going alone. Only you can press it. "Last run" is when the file in the plist's
   `StandardOutPath` was last written, so write there only on a real run. A job of launchd may not read Documents and other guarded folders, though
   a run by hand can: try it through launchd.
+- `shared`: repos with jobs that somebody shares, a name and an address for each: `"shared": {"team": "https://example.com/team/jobs.git"}`. A Mac only; without it
+  nothing is read. A job is a folder `shared/NAME/` of such a repo, with its program (`.py` or `.sh`) and a `job.json` ([an example](../shapes/shared-job.json)).
+  Your own git access reads it. On the screen it is all in Jobs ([how](screens.md)). In the terminal: `gi shared list` says what is there and `gi shared show team/NAME`
+  shows all of one before anything of it runs; that ends with the line that adds it. It is added switched off; `gi shared on NAME` gives it its time, `off` takes that
+  away, `remove` takes it off (its results stay in `~/.local/share/global-inbox/shared-jobs/NAME`). `changes NAME` says what a newer version changes, `update NAME`
+  takes it, `leave NAME` keeps yours. Adding, switching on, updating, taking off and opening a session on one are yours to do, not an AI session's.
+  **A run is fenced by macOS:** it reads and writes what its page says and no more, never your private notes, keys or the keychain. Internet is off unless the job
+  says it needs it; then it reaches any address, your home network too, but not this Mac's own ports. A job that may read `~/.claude/projects` reads what was said in
+  your Claude sessions, not only the counts. Jobs that use AI can't be added yet. It makes no links, writes no file that gives an AI
+  session orders (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, hidden ones), and what it leaves running is ended with the run. A fence is no proof that a program is
+  harmless: read it.
+  **What a job has to be:** at most 40 files and 200 kB, 500 letters to a line, no letters that don't show, and no two names that a Mac takes for one; a repo has at most
+  60 jobs. Its `reads` name no hidden folder, Library, other home, other disk or temp folder; only `~/.claude/projects` is excepted. What breaks one of these is listed with the reason, and can't be added.
 - `project_folders`: a list of folders in `vault` where projects and plans are looked for, in place of `areas/` and `resources/`. Only for a Mac without a server:
   the server's scripts, `route` and the check of the inbox notes look in `areas/` whatever it says. One that can't be used stops every command that needs it.
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.

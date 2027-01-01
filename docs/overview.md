@@ -219,6 +219,8 @@ Type a word at the top right. It looks in topics, questions, plans, messages and
 
 It needs jobs to show. They are a server's, timers of this project's own that `install.sh` doesn't set up, and jobs of your own that you name in the settings ([install.md](install.md#settings)). So on a Mac without a server the list can be empty until you name one. Yours can have **Run now**, on the Mac only.
 
+With the setting `shared`, the Mac's page also has **+ Add a shared job**, a job somebody else wrote ([screens.md](screens.md)). Before you add one, its page shows every line of its program and what it can reach, and under **It asks you** you type what it needs from you. It is added switched off. When its repo has a newer one, its page says **A new version is there**, and yours stays until you take it.
+
 ## In a narrow column
 
 <img src="pictures/overview-column.png" width="340" alt="Overview in a narrow column: one thing at a time">

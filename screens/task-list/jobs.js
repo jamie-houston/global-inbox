@@ -4,6 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, readTextFile, theme } from "herdr";
 import * as lib from "./lib.js";
+import { SharedJobs } from "./shared.js";
 
 const AGAIN = 60000; // ms before they are read anew
 const BUSY = 3000; // while an update runs: so at the next tick
@@ -23,11 +24,14 @@ export class Jobs {
     this.said = {}; // a job's id -> [what Hermes answered to the last press, it wasn't done]
     this.sure = null; // the job whose Pause waits for the second yes
     this.busy = null; // the job a press is under way for
+    this.shared = new SharedJobs(view); // the ones somebody else shared
   }
 
   read(cx, force = false) {
+    this.shared.ensure(this.view.topics.open?.startsWith(lib.JOBS) && this.view.topics.open.slice(lib.JOBS.length), cx);
     if (!force && Date.now() - this.askedAt < (this.got?.news?.state === "busy" ? BUSY : AGAIN)) return;
     this.askedAt = Date.now();
+    this.reading = true;
     cx.spawn(async (cx) => {
       try {
         const url = this.url = lib.setting(await readTextFile(`${home()}/${lib.SETTINGS}`).catch(() => null), "dashboard");
@@ -36,9 +40,11 @@ export class Jobs {
         const got = JSON.parse(r.stdout), last = this.got?.server;
         if (got.server?.failed && last) got.server = { ...last, failed: true }; // what Hermes said before stays
         [this.got, this.error] = [got, null];
+        if (this.view.word === "jobs") this.shared.look(cx);
       } catch (e) {
         this.error = String(e.message ?? e);
       }
+      this.reading = false;
       cx.notify();
     });
   }
@@ -89,7 +95,7 @@ export class Jobs {
 
   all() { return this.list()?.parts.flatMap((p) => p.rows) ?? []; }
   find(id) { return this.all().find((j) => j.id === id); }
-  named(id) { return this.find(id)?.name ?? "Job"; }
+  named(id) { return this.shared.is(id) ? this.shared.title(id) : (this.find(id)?.name ?? "Job"); }
   /** How many failed: the number on the button and the word. */
   failed() { return this.list()?.parts.find((p) => p.key === "failed")?.rows.length ?? 0; }
 
@@ -123,12 +129,14 @@ export class Jobs {
     if (!this.error) box.child(this.say(got.head).pt(8)); // else what is below is from before
     for (const why of got.notes) box.child(this.say(why, t.blocked));
     for (const part of got.parts) {
-      const key = `part:${part.key}`, shut = part.folded && !this.unfolded.has(key);
+      const folded = part.folded && !part.rows.some((j) => j.shared); // one that was added is never folded away
+      const key = `part:${part.key}`, shut = folded && !this.unfolded.has(key);
       if (part.key === "failed") box.child(this.say(part.name, t.blocked, 11.5).pt(10).pb(2).font_semibold());
       else this.view.topics.head(box, part.name);
-      if (part.folded) box.child(h_flex().px(10).py(2).child(this.view.button(`jobs-${part.key}`, shut ? `${part.fold} · show` : "hide", (cx) => this.toggle(key, cx))));
+      if (folded) box.child(h_flex().px(10).py(2).child(this.view.button(`jobs-${part.key}`, shut ? `${part.fold} · show` : "hide", (cx) => this.toggle(key, cx))));
       if (!shut) for (const j of part.rows) box.child(this.row(j, now));
     }
+    this.shared.add(box);
   }
 
   toggle(key, cx) {
@@ -148,7 +156,7 @@ export class Jobs {
     const on = (view.main ? view.there?.topic : view.topics.open) === lib.JOBS + j.id;
     const dot = j.status === "off" || j.status === "new" ? "ring" : j.status === "ok" ? "green" : "red";
     const review = j.group === "review", bad = dot === "red";
-    const said = bad || j.status === "off" || !review ? rules.jobState(j) : rules.jobSaid(j) || rules.jobState(j);
+    const said = j.shared && !bad ? this.shared.line(j) : bad || j.status === "off" || !review ? rules.jobState(j) : rules.jobSaid(j) || rules.jobState(j);
     view.placed.push(`job-${j.id}`);
     view.rows += 2;
     const line = div().w_full().min_w(0).text_size(12).text_color(bad ? t.blocked : t.muted);
@@ -168,13 +176,17 @@ export class Jobs {
   one(box, id) {
     const t = theme(), view = this.view, rules = globalThis.viewRules, now = Date.now() / 1000, j = this.find(id);
     if (this.error) box.child(this.say(`Can't read the jobs: ${lib.plain(this.error, false)}`, t.blocked).pt(8));
+    if (id && this.shared.is(id)) return this.shared.page(box, id);
     if (!j) {
-      const words = !id ? "Press a job in the list to read it here." : this.got ? "That job isn't there any more." : this.error ? "" : "Loading…";
+      if (this.shared.gone[id]) return box.child(this.say(this.shared.gone[id]).pt(10));
+      const words = !id ? "Press a job in the list to read it here." : this.got && !(this.reading && id.includes("global-inbox-shared.")) ? "That job isn't there any more." : this.error ? "" : "Loading…";
       return box.child(this.say(words).pt(10));
     }
     const bad = j.status !== "ok" && j.status !== "off" && j.status !== "new";
     box.child(this.say(j.name, t.foreground, view.big(15)).pt(10).font_semibold());
     if (bad || j.status === "off") box.child(this.say(rules.jobState(j), bad ? t.blocked : t.muted, view.big(13)));
+    else if (j.shared && !j.shared.on) box.child(this.say(j.status === "new" ? "Added, and switched off. It hasn't run yet." : "Switched off.", t.muted, view.big(13)));
+    if (j.shared?.newer) this.shared.newer(box, j);
     const facts = v_flex().w_full().gap(3).px(10).py(6);
     for (const [name, said] of rules.jobFacts(j, now)) {
       facts.child(h_flex().w_full().items_start().gap(8).text_size(12)
@@ -183,6 +195,7 @@ export class Jobs {
     box.child(facts);
     if (j.link.startsWith("https://")) box.child(h_flex().px(10).pb(6).child(view.button(`open-${j.id}`, "Open the result", (cx) => view.mail.openUrl(lib.openable(j.link), cx))));
     box.child(this.actions(j));
+    if (j.shared) this.shared.added(box, j);
     const newest = j.group === "review" && j.before?.[0];
     if (newest) {
       view.topics.head(box, "What came of it");

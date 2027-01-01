@@ -11,6 +11,8 @@
   gi jobs --json [--server URL]  the jobs that run by themselves, for the screens: the server's and this machine's own
   gi jobs --json [--server URL] --press ID run|pause|resume  a button on one, pressed on the Mac's screen; refused to an AI session.
                                  This machine's own named jobs (`jobs` in the settings) have Run now, and need no server
+  gi shared list|show|add|on|off|remove  jobs that somebody shared, from the repos in the setting `shared`: added switched off, and run
+                                 fenced. Adding, switching and taking off are yours only. More: gi shared --help
   gi messages                   everything said, newest first, and what became of what you said
   gi status                     what is running
   gi status --week              the last 7 days of this machine's record, in seven numbers
@@ -1599,10 +1601,16 @@ def jobs(a, s, record, routes):
             server = {"at": None, "list": [], "failed": True}
     own = mac_jobs(s, buttons=True)
     from adapters import news_mac
+    extra = {}
+    # the jobs somebody shared: what their page says, and whether there is a place to add from
+    if sys.platform == "darwin" and (s.get("shared") or any(row["id"].startswith(f"mac-{jobs_mac.SHARED}") for row in own)):
+        from adapters import shared_mac
+        from core import settings as at
+        extra = shared_mac.Shared(settings=at.file()).on_the_list(own)
     from core import settings_list
     news = settings_list.with_line(news_mac.line())  # only where there is one: a newer Overview, or settings an update brought
     macs = [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []
-    return {**vault_name(s.get("vault")), "server": server, "macs": macs, **({"news": news} if news else {})}
+    return {**vault_name(s.get("vault")), "server": server, "macs": macs, **extra, **({"news": news} if news else {})}
 
 
 def fences(a, s, record, routes):
@@ -1735,6 +1743,15 @@ def main():
     c.add_argument("--server", help="the dashboard's address")
     c.add_argument("--press", nargs=2, metavar=("ID", "DO"))
     c.add_argument("--json", action="store_true", required=True)
+    sub.add_parser("shared", help="jobs that somebody shared: gi shared --help")
+    if sys.argv[1:2] == ["shared"]:  # it has words of its own, and needs no record and no settings of a hub
+        if sys.platform != "darwin":
+            sys.exit("gi: a shared job runs only on a Mac: the fence is macOS's")
+        from adapters import shared_mac
+        try:
+            sys.exit(shared_mac.main(sys.argv[2:]))
+        except shared_mac.Refused as e:
+            sys.exit(f"gi: {e}")
     a = p.parse_args()
     if not a.do:
         p.print_help()
