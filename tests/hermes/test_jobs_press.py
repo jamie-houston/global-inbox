@@ -53,6 +53,8 @@ WORDS = {"digest": {"press": ["run", "pause"]}, "sorter": {"press": ["run"]}, "a
 class Press(unittest.TestCase):
     def wait(self, going, timeout=None):
         """`WAIT` counts from when the stand-in has ended or waits itself: on a busy Mac it took longer than that only to start."""
+        if timeout and going.args[2] == "run":
+            self.assertEqual(timeout, jobslist.WAIT)  # the stand-in waits much longer than that, so a longer wait wouldn't show
         end = time.monotonic() + 60
         while timeout and going.poll() is None and not (self.at / f"waits-{going.args[-1]}").exists() and time.monotonic() < end:
             time.sleep(.01)
