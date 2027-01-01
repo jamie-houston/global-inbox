@@ -1602,7 +1602,8 @@ def jobs(a, s, record, routes):
     own = mac_jobs(s, buttons=True)
     from adapters import news_mac
     extra = {}
-    if sys.platform == "darwin":  # the jobs somebody shared: what their page says, and whether there is a place to add from
+    # the jobs somebody shared: what their page says, and whether there is a place to add from
+    if sys.platform == "darwin" and (s.get("shared") or any(row["id"].startswith(f"mac-{jobs_mac.SHARED}") for row in own)):
         from adapters import shared_mac
         from core import settings as at
         extra = shared_mac.Shared(settings=at.file()).on_the_list(own)

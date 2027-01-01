@@ -6,6 +6,8 @@ A job is ~/.local/share/global-inbox/shared-jobs/NAME: `files` (the copy), `adde
 answers), `results`, `tmp` and `log`. Its timer is a launchd agent that runs `gi shared run NAME`, and its line in Jobs is
 an entry in the setting `jobs` (adapters/jobs_mac.py)."""
 import argparse
+import contextlib
+import ctypes
 import difflib
 import functools
 import hashlib
@@ -14,12 +16,14 @@ import os
 import plistlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 
 from adapters import fence_mac, jobs_mac, person
-from core import shared
+from core import settings_list, shared
 from core.shared import Refused
 import practice_lock
 import private_rules
@@ -34,6 +38,12 @@ KEYS = (".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", ".net
         ".claude/file-history", ".claude/history.jsonl", ".claude/paste-cache",  # Claude's copies of what was typed and edited anywhere, private notes too
         ".local/state", "Library/Keychains", "Library/Cookies", "Library/Application Support", "Library/Containers", "Library/Group Containers",
         "Library/Safari", "Library/Mail", "Library/Messages", "Library/Calendars")
+# outside home no fixed path may lead to a home, another disk or a temp folder, nor reach one by the disk's other names for it
+ELSEWHERE = ("/Users", "/System/Volumes", "/private", "/Volumes", "/.vol", "/dev", "/home", "/net")
+AI = ("claude", "anthropic", "codex", "openai", "chatgpt", "gemini", "devin", "copilot", "ollama")
+# who tells a program which files change is not asked: it names them anywhere on the disk, the private notes too
+SERVICES = tuple(s for s in fence_mac.SERVICES if s != "com.apple.FSEvents")
+ORDERS = (("claude", ".local", ".md"), ("agents", ".override", ".md"), ("gemini", "", ".md"))  # what gives a later AI session orders
 KEY_FILES = r"/(\.env(\.[^/]*)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|p12|key))$"
 # tried: the same two written as `remote ip` leave every port of this Mac open; these shut them, under its network address too
 INTERNET = ('(allow network-outbound (remote tcp "*:*") (remote udp "*:*"))', '(deny network-outbound (remote tcp "localhost:*") (remote udp "localhost:*"))',
@@ -76,12 +86,27 @@ def digests(texts):
 
 def flat(path):
     """A file of a job under a name that no session takes for its own settings or orders."""
-    return path.replace("/", "__").lstrip(".") + ".txt"
+    name = path.replace("%", "%25").replace("/", "%2F")  # so no two files get one name
+    return ("%2E" + name[1:] if name.startswith(".") else name) + ".txt"
 
 
 def job_of(files):
     """`shared.read`, with the AI that runs here named."""
-    return shared.read(files, ai=("claude",), reserved=r"(CLAUDE|ANTHROPIC)_.*")
+    return shared.read(files, ai=AI, reserved=r"(CLAUDE|ANTHROPIC)_.*")
+
+
+def processes():
+    """The ids of all that runs here. Not from `ps`: no fence lets that start, so no test could."""
+    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+    room = (ctypes.c_int * (lib.proc_listallpids(None, 0) + 200))()
+    return [pid for pid in room[:lib.proc_listallpids(room, ctypes.sizeof(room))] if pid > 1]
+
+
+def may_write(pid, path):
+    """Does the fence that process is behind let it write there? True without a fence; False for one that is gone or another user's."""
+    check = ctypes.CDLL("/usr/lib/libSystem.dylib").sandbox_check
+    check.argtypes, check.restype = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int], ctypes.c_int
+    return check(pid, b"file-write-data", 1 | 0x40000000, ctypes.c_char_p(path.encode())) == 0  # a path, and no line in the system's log
 
 
 class Shared:
@@ -114,19 +139,10 @@ class Shared:
 
     def entry(self, label, value):
         """Put the job's line in `jobs`, or take it out (`value` None). The rest of the file stays as it says."""
-        given = self.settings()
-        jobs = given.setdefault("jobs", {})
-        if value is None:
-            jobs.pop(label, None)
-        else:
-            jobs[label] = value
-        real = os.path.realpath(self.settings_file)
-        with open(f"{real}.new", "w", encoding="utf-8") as f:
-            json.dump(given, f, indent=1, ensure_ascii=False)
-            f.write("\n")
-        if os.path.exists(real):
-            shutil.copymode(real, f"{real}.new")
-        os.replace(f"{real}.new", real)
+        if value is None and not os.path.exists(self.settings_file):
+            return
+        if why := settings_list.put_job(self.settings_file, label, value):
+            raise Refused(why)
 
     def places(self):
         """{name: address} of the setting `shared`."""
@@ -146,27 +162,38 @@ class Shared:
         folder = f"{self.data}/shared/{place}"
         return folder, shared.fetch(named[place], folder)
 
+    def job(self, files):
+        """What `job_of` makes of it, and nothing that it reads by itself is too much to give."""
+        job = job_of(files)
+        for path in job["reads"]:
+            self.fixed(path)
+        return job
+
     def listing(self):
-        out = []
-        for place in self.places():
-            row = {"place": place, "jobs": [], "error": ""}
-            out.append(row)
+        import concurrent.futures  # here: it is slow to load, and Overview's list of jobs does without
+        with concurrent.futures.ThreadPoolExecutor(8) as side_by_side:  # a slow repo holds up no other
+            return list(side_by_side.map(self.listed, self.places()))
+
+    def listed(self, place):
+        row = {"place": place, "jobs": [], "error": ""}
+        try:
+            folder = self.fetched(place)[0]
+        except Refused as e:  # what was read before is shown, with why it is old
+            row["error"] = shared.plain(e, 300)
+            folder = f"{self.data}/shared/{place}"
+        try:
+            commit = shared.git(folder, "rev-parse", "refs/heads/seen")
+            found = shared.names(folder, commit)
+        except Refused as e:
+            row["error"] = row["error"] or shared.plain(e, 300)
+            return row
+        for name in found:
             try:
-                folder, commit = self.fetched(place)
-            except Refused as e:  # what was read before is shown, with why it is old
-                row["error"] = shared.plain(e, 300)
-                folder = f"{self.data}/shared/{place}"
-                try:
-                    commit = shared.git(folder, "rev-parse", "refs/heads/seen")
-                except Refused:
-                    continue
-            for name in shared.names(folder, commit):
-                try:
-                    job = job_of(shared.files(folder, commit, name))
-                    row["jobs"].append({"id": f"{place}/{name}", "name": job["name"], "what": job["what"], "by": job["by"], "costs": job["costs"], "refused": ""})
-                except Refused as e:
-                    row["jobs"].append({"id": f"{place}/{name}", "name": name, "what": "", "by": "", "costs": "", "refused": shared.plain(e, 300)})
-        return out
+                job = self.job(shared.files(folder, commit, name))
+                row["jobs"].append({"id": f"{place}/{name}", "name": job["name"], "what": job["what"], "by": job["by"], "costs": job["costs"], "refused": ""})
+            except Refused as e:
+                row["jobs"].append({"id": f"{place}/{name}", "name": name, "what": "", "by": "", "costs": "", "refused": shared.plain(e, 300)})
+        return row
 
     def split(self, ident):
         place, _, name = ident.partition("/")
@@ -178,7 +205,7 @@ class Shared:
         """The page: all of it, from one commit."""
         place, name = self.split(ident)
         folder, commit = self.fetched(place)
-        job = job_of(shared.files(folder, commit, name))
+        job = self.job(shared.files(folder, commit, name))
         changed = shared.git(folder, "log", "-1", "--format=%cs by %an", commit, "--", f"{shared.FOLDER}/{name}")
         return {**job, "id": ident, "commit": commit, "changed": shared.plain(changed, 100), "reaches": self.reaches(job)}
 
@@ -209,10 +236,16 @@ class Shared:
     def fixed(self, path):
         """A path that job.json reads, as it really is."""
         real = os.path.realpath(self.home + path[1:] if path.startswith("~/") else path)
-        if within(self.home, real) or within(self.data, real) or within(real, self.data):
-            raise Refused(f"it wants to read {path}, which is too much to give")
         if any(within(real, g) for g in self.guarded):
             raise Refused(f"it wants to read {path}, which no job gets")
+        if within(real, self.home):
+            inside = [p for p in real[len(self.home):].lower().split("/") if p]
+            inside = inside[2:] if inside[:2] == [".claude", "projects"] else inside or [""]
+            much = any(p.startswith(".") or not p for p in inside) or inside[:1] == ["library"]
+        else:
+            much = within(self.home, real) or any(within(real, p) or within(p, real) for p in ELSEWHERE)
+        if much:
+            raise Refused(f"it wants to read {path}, which is too much to give")
         return real
 
     # --- adding, switching, taking off ---
@@ -254,7 +287,7 @@ class Shared:
             same = False
         if not same:
             raise Refused("it changed, look again")
-        job = job_of(shared.files(folder, commit, name))
+        job = self.job(shared.files(folder, commit, name))
         given = self.given(job, job["asks"], answers)
         if os.path.exists(f"{own}/files") or os.path.exists(plist) or label in self.settings().get("jobs", {}):
             raise Refused(f"a job named {name!r} is added already: take it off first")
@@ -263,8 +296,14 @@ class Shared:
         files = job.pop("files")
         added = {"place": place, "address": self.places()[place], "commit": commit, "at": int(time.time()), "job": job, "answers": given,
                  "files": digests(files)}
+        os.makedirs(own, exist_ok=True)
         try:
-            for sub in ("files", "results", "tmp"):
+            os.mkdir(f"{own}/files")
+        except FileExistsError:  # two presses at once: one of them adds it
+            raise Refused(f"a job named {name!r} is being added already") from None
+        try:
+            self.results_of(own, [added["address"], place])
+            for sub in ("results", "tmp"):
                 os.makedirs(f"{own}/{sub}", exist_ok=True)
             self.write(f"{own}/files", files)
             self.write_json(f"{own}/added.json", added)
@@ -275,6 +314,8 @@ class Shared:
             self.forget_newer(own)
         except BaseException:
             self.launchctl("bootout", f"gui/{os.getuid()}/{label}")
+            with contextlib.suppress(Refused):
+                self.entry(label, None)
             if os.path.exists(plist):
                 os.remove(plist)
             shutil.rmtree(f"{own}/files", ignore_errors=True)
@@ -283,8 +324,19 @@ class Shared:
             raise
         return own
 
+    def results_of(self, own, source):
+        """A job gets the results that one of its name left here only if it is the same job. Another's are kept, beside them."""
+        try:
+            with open(f"{own}/source.json", encoding="utf-8") as f:
+                before = json.load(f)
+        except (OSError, ValueError):
+            before = None
+        if before != source and os.path.isdir(f"{own}/results") and os.listdir(f"{own}/results"):
+            os.rename(f"{own}/results", f"{own}/results-{time.time_ns()}")
+        self.write_json(f"{own}/source.json", source)
+
     def given(self, job, asked, answers):
-        """The answers to `asked`, each looked at, and the paths that job.json reads too."""
+        """The answers to `asked`, each looked at."""
         if set(answers) != set(asked):
             raise Refused("give an answer for each of these, and no other: " + ", ".join(f"{k} ({a['ask']})" for k, a in asked.items()) if asked else "it asks nothing")
         given = {}
@@ -295,8 +347,6 @@ class Shared:
                 given[key] = answers[key]
             else:
                 given[key] = self.answered(answers[key])
-        for path in job["reads"]:
-            self.fixed(path)
         return given
 
     def entry_of(self, job, place):
@@ -317,6 +367,8 @@ class Shared:
         except Refused:
             self.load(plist, before)
             raise
+        finally:
+            self.end_what_is_left(name)  # launchd ended the run, not what the run started
 
     def write(self, folder, texts):
         for path, text in texts.items():
@@ -332,16 +384,25 @@ class Shared:
     def remove(self, name):
         own, plist, label = self.paths(name)
         self.added(name)
+        self.entry(label, None)  # first: if the settings can't be written, nothing has changed yet
         self.launchctl("bootout", f"gui/{os.getuid()}/{label}")
         if os.path.exists(plist):
             os.remove(plist)
-        self.entry(label, None)
-        trash = f"{self.home}/.Trash/shared job {name} {time.strftime('%Y-%m-%d %H%M%S')} {time.time_ns() % 1000000}"
-        os.makedirs(trash)
-        for part in ("files", "added.json"):
-            shutil.move(f"{own}/{part}", f"{trash}/{part}")
+        self.end_what_is_left(name)
+        when = f"{time.strftime('%Y-%m-%d %H%M%S')} {time.time_ns() % 1000000}"
+        for to, where in ((f"{self.home}/.Trash/shared job {name} {when}", "the Trash"), (f"{own}/taken off {when}", own)):
+            try:
+                os.makedirs(to)
+                for part in ("files", "added.json"):
+                    if os.path.exists(f"{own}/{part}"):
+                        shutil.move(f"{own}/{part}", f"{to}/{part}")
+                break
+            except OSError:  # a Trash that macOS keeps from us
+                if where == own:
+                    raise
         shutil.rmtree(f"{own}/tmp", ignore_errors=True)
         self.forget_newer(own)
+        return f"Taken off. Its program is in {where}; its results stay."
 
     # --- a newer version ---
 
@@ -405,7 +466,7 @@ class Shared:
     def latest(self, name):
         added = self.added(name)
         folder, commit = self.fetched(added["place"])
-        return added, folder, commit, job_of(shared.files(folder, commit, name))
+        return added, folder, commit, self.job(shared.files(folder, commit, name))
 
     def more(self, old, new):
         """What the new version reaches that yours doesn't, in plain words."""
@@ -452,11 +513,12 @@ class Shared:
             same = False
         if not same:
             raise Refused("it changed, look again")
-        job = job_of(shared.files(folder, commit, name))
+        job = self.job(shared.files(folder, commit, name))
         asked = {key: ask for key, ask in job["asks"].items() if added["job"]["asks"].get(key) != ask}
         given = {**{key: added["answers"][key] for key in job["asks"] if key not in asked}, **self.given(job, asked, answers)}
         if "state = running" in (self.launchctl("print", f"gui/{os.getuid()}/{label}").stdout or ""):
             raise Refused("it is running. Take the new version when it is done")
+        self.end_what_is_left(name)
         texts, on, before = job.pop("files"), self.is_on(name), self.settings().get("jobs", {}).get(label)
         shutil.rmtree(f"{own}/files.old", ignore_errors=True)
         shutil.rmtree(f"{own}/files.new", ignore_errors=True)
@@ -552,34 +614,61 @@ class Shared:
         sub = lambda *paths: " ".join(f"(subpath {q(p)})" for p in paths)
         mine = [f"{own}/results", f"{own}/tmp"]
         allowed = [f"{own}/files", *mine, *writes, *reads]
+        orders = "|".join(any_case(first) + (f"({any_case(extra)})?" if extra else "") + any_case(last) for first, extra, last in ORDERS)
         profile = "\n".join((
             "(version 1)", "(allow default)",
             "(deny file-write*)", f'(allow file-write* {sub(*mine, *writes)} (literal "/dev/null"))',
-            # in a folder it writes in, nothing hidden and no file that gives a later Claude session orders
-            *(f'(deny file-write* (require-all (subpath {q(w)}) (regex #"/(\\.[^/]*|{any_case("claude")}(\\.{any_case("local")})?\\.{any_case("md")}|{any_case("agents.md")})(/|$)")))' for w in writes),
+            # no link: who opens what it left, a person or a program without a fence, would be led somewhere else
+            "(deny file-write-create (vnode-type SYMLINK))",
+            # in a folder it writes in, nothing hidden and no file that gives a later AI session orders
+            *(f'(deny file-write* (require-all (subpath {q(w)}) (regex #"/(\\.[^/]*|{orders})(/|$)")))' for w in writes),
             fence_mac.hidden(self.home),
             f"(allow file-read* {sub(*allowed)})",
             f'(allow file-read-metadata {" ".join(f"(literal {q(p)})" for p in above(allowed))})',
             f"(deny file-read* file-write* {sub(*self.guarded)})",
             f'(deny file-read* (require-all (subpath {q(self.home)}) (regex #"{KEY_FILES}")))',
             *(f'(deny file-read* (regex #"^{any_case(private_rules.TRANSCRIPTS)}/[^/]*{any_case(re.sub(r"[^A-Za-z0-9]", "-", os.path.basename(v)))}-{any_case("private")}"))' for v in private_rules.vaults()),
-            # or it moves a folder above a guarded one, and reads it under its new name
-            f'(deny file-write-unlink {" ".join(f"(literal {q(p)})" for p in above(self.guarded))})',
+            # or it moves a folder above a guarded one, and reads it under its new name; or one of its own, and puts something else there
+            f'(deny file-write-unlink {" ".join(f"(literal {q(p)})" for p in [*above(self.guarded), *mine, *writes])})',
             "(deny network*)", *(INTERNET if job["internet"] else ()),
-            *fence_mac.shut(*fence_mac.SERVICES, *(("com.apple.TrustEvaluationAgent",) if job["internet"] else ()))))  # who checks a site's certificate (tried)
+            *fence_mac.shut(*SERVICES, *(("com.apple.TrustEvaluationAgent",) if job["internet"] else ()))))  # who checks a site's certificate (tried)
         env = {"HOME": self.home, "TMPDIR": f"{own}/tmp", "PATH": PATH, "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
                "RESULTS": f"{own}/results", **added["answers"]}
         interpreter = ["/usr/bin/python3", "-B", "-s"] if program.endswith(".py") else ["/bin/sh"]
         return [practice_lock.SANDBOX, "-p", profile, *interpreter, program], env
+
+    def left(self, name, pids=None, may_write=may_write):
+        """What still runs behind this job's fence, whatever it calls itself and whoever started it: it may write in the job's `tmp` and not in its `files`."""
+        own = os.path.realpath(self.paths(name)[0])
+        return [pid for pid in (processes() if pids is None else pids) if may_write(pid, f"{own}/tmp") and not may_write(pid, f"{own}/files")]
+
+    def end_what_is_left(self, name):
+        for _ in range(40):  # it can start another while one is ended
+            found = self.left(name)
+            if not found:
+                return
+            for pid in found:
+                with contextlib.suppress(OSError):
+                    os.kill(pid, signal.SIGKILL)
+            time.sleep(0.05)
+        raise Refused(f"something that {name} started doesn't stop: restart your Mac")
 
     def run(self, name):
         argv, env = self.command(name)
         print(f"{time.strftime('%Y-%m-%d %H:%M')} {name} starts", flush=True)
         # its words come through us: the fence refuses a write to a log file that it was handed (tried)
         with subprocess.Popen(argv, env=env, cwd=f"{self.paths(name)[0]}/files", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as done:
-            for chunk in iter(lambda: done.stdout.read1(65536), b""):
-                sys.stdout.buffer.write(chunk)
-                sys.stdout.flush()
+            def pass_on():
+                for chunk in iter(lambda: done.stdout.read1(65536), b""):
+                    sys.stdout.buffer.write(chunk)
+                    sys.stdout.flush()
+            words = threading.Thread(target=pass_on)
+            words.start()
+            try:
+                done.wait()
+            finally:
+                self.end_what_is_left(name)  # the run is over when its program is: what it left running would hold `words` open too
+                words.join()
         return done.returncode
 
 
@@ -620,9 +709,11 @@ def main(words, mac=None, out=sys.stdout):
     a = arguments().parse_args(words)
     try:
         return do(a, mac, out)
-    except Refused as e:
+    except (Refused, OSError, subprocess.SubprocessError) as e:
+        if not isinstance(e, Refused):
+            e = Refused(f"it didn't work: {e}")
         if not a.json:
-            raise
+            raise e from None
         print(json.dumps({"ok": False, "said": shared.plain(e, 600)}), file=out)  # the screen shows a no as it shows the rest
         return 0
 
@@ -672,8 +763,7 @@ def do(a, mac, out):
         mac.switch(a.name, a.do == "on")
         done(f"Switched {a.do}.")
     elif a.do == "remove":
-        mac.remove(a.name)
-        done("Taken off. Its program is in the Trash; its results stay.")
+        done(mac.remove(a.name))
     elif a.do == "read":
         import sessions as app
         from core import settings

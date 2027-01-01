@@ -16,6 +16,9 @@ RESERVED = r"HOME|PATH|TMPDIR|RESULTS|LANG|SHELL|ENV|IFS|(DYLD|LD|PYTHON|BASH|GI
 DAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 FILES, BYTES = 40, 200_000  # more than a person reads through
 LINE = 500  # letters: a longer line is not read, it is scrolled past
+JOBS = 60  # of one repo: each is read whole for the list
+GAP = 50  # empty lines in a row: what comes after them is scrolled past too
+BLANK = "\u115f\u1160\u3164\uffa0\u2800\u034f\u17b4\u17b5\u180b\u180c\u180d"  # letters and marks that show as nothing
 NO_AI = "jobs that use AI can't be added yet"
 
 
@@ -26,7 +29,11 @@ class Refused(Exception):
 def hides(text):
     """Is there a character that can make a screen show something else than what is there?"""
     text = text.replace("\r\n", "\n")
-    return any(c not in "\n\t" and unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp", "Co", "Cs") for c in text)
+    if text.isascii():
+        return any(c < " " and c not in "\n\t" or c == "\x7f" for c in text)
+    return any(c not in "\n\t " and (unicodedata.category(c) in ("Cc", "Cf", "Zs", "Zl", "Zp", "Co", "Cs") or c in BLANK or "\U000e0100" <= c <= "\U000e01ef"
+                                    or "\ufe00" <= c <= "\ufe0f" and not unicodedata.category(before).startswith("S"))  # after a sign it makes an emoji
+               for before, c in zip(" " + text, text))
 
 
 def one_line(value, long=300):
@@ -35,10 +42,10 @@ def one_line(value, long=300):
 
 def times(when):
     """The part of a launchd agent that says when: `8:30`, `Mon 8:30`, `weekdays 8:30` or `every 30 minutes`."""
-    if every := re.fullmatch(r"every (\d{1,4}) minutes", when):
+    if every := re.fullmatch(r"every ([0-9]{1,4}) minutes", when):
         if int(every[1]) >= 5:
             return {"StartInterval": int(every[1]) * 60}
-    elif at := re.fullmatch(rf"(?:({'|'.join(DAYS)}|weekdays) )?(\d{{1,2}}):(\d\d)", when):
+    elif at := re.fullmatch(rf"(?:({'|'.join(DAYS)}|weekdays) )?([0-9]{{1,2}}):([0-9][0-9])", when):
         time = {"Hour": int(at[2]), "Minute": int(at[3])}
         if time["Hour"] < 24 and time["Minute"] < 60:
             days = range(1, 6) if at[1] == "weekdays" else [DAYS.index(at[1])] if at[1] else [None]
@@ -67,7 +74,15 @@ def text_of(path, mode, data):
         raise Refused(f"{path} has characters that can hide what is written there")
     if any(len(line) > LINE for line in text.splitlines()):
         raise Refused(f"{path} has a line too long to read: at most {LINE} letters")
+    if re.search(rf"\n([ \t]*\r?\n){{{GAP}}}", text):
+        raise Refused(f"{path} has more than {GAP} empty lines in a row, and what comes after them is easily missed")
     return text
+
+
+def once(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("a name twice")  # the page shows both, and the last one counts
+    return dict(pairs)
 
 
 def read(files, ai=(), reserved=None):
@@ -75,14 +90,20 @@ def read(files, ai=(), reserved=None):
     `ai`: words that, among what must be on the Mac, mean it uses AI. `reserved`: more names that no answer may have."""
     if len(files) > FILES or sum(len(data) for _, data in files.values()) > BYTES:
         raise Refused(f"it is too big to read through: at most {FILES} files and {BYTES // 1000} kB")
+    taken = {}
     for path in files:
-        if not one_line(path) or path.startswith("/") or "\\" in path or any(p in ("", ".", "..") for p in path.split("/")):
-            raise Refused(f"it has a file with a name that won't do: {path!r}")
+        parts = path.split("/")
+        if not one_line(path) or "\\" in path or "\ufffd" in path or any(p in ("", ".", "..") or len(p.encode()) > 200 for p in parts):
+            raise Refused(f"it has a file with a name that won't do: {path[:100]!r}")
+        for i in range(1, len(parts) + 1):
+            name = "/".join(parts[:i])
+            if taken.setdefault(unicodedata.normalize("NFD", name).casefold(), name) != name:
+                raise Refused(f"two of its files have the same name on a Mac: {path}")
     texts = {path: text_of(path, *files[path]) for path in sorted(files)}
     if "job.json" not in texts:
         raise Refused("there is no job.json")
     try:
-        job = json.loads(texts["job.json"])
+        job = json.loads(texts["job.json"], object_pairs_hook=once)
         if not isinstance(job, dict):
             raise ValueError
     except (ValueError, RecursionError):
@@ -118,12 +139,13 @@ def git(folder, *args, text=True):
     """git on the fetched copy of a repo, which has nothing checked out; no hook or helper of the repo's runs."""
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="file:https:ssh")
     try:
-        done = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", f"--git-dir={folder}", *args],
+        done = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", f"--git-dir={folder}", *args],
                               capture_output=True, env=env, timeout=120)
     except subprocess.TimeoutExpired:
         raise Refused("git took too long") from None
     if done.returncode:
-        raise Refused("git couldn't do it: " + (done.stderr.decode("utf-8", "replace").strip().splitlines() or ["no reason given"])[-1])
+        said = done.stderr.decode("utf-8", "replace").strip().splitlines() or ["no reason given"]
+        raise Refused("git couldn't do it: " + next((line for line in said if line.startswith("fatal: ")), said[-1]))  # its advice comes after
     return done.stdout.decode("utf-8", "replace").strip() if text else done.stdout
 
 
@@ -132,14 +154,17 @@ def fetch(address, folder):
     if not os.path.isdir(folder):
         os.makedirs(folder)
         git(folder, "init", "-q", "--bare")
-    git(folder, "fetch", "-q", "--no-tags", "--force", "--", address, "HEAD:refs/heads/seen")
+    git(folder, "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", "--force", "--", address, "HEAD:refs/heads/seen")
     return git(folder, "rev-parse", "refs/heads/seen")
 
 
 def names(folder, commit):
     """The jobs of a commit: the folders of `shared/`."""
     listed = git(folder, "ls-tree", "-z", "-d", "--name-only", commit, f"{FOLDER}/")
-    return sorted(n.split("/", 1)[1] for n in listed.split("\0") if re.fullmatch(f"{FOLDER}/{NAME}", n))
+    found = sorted(n.split("/", 1)[1] for n in listed.split("\0") if re.fullmatch(f"{FOLDER}/{NAME}", n))
+    if len(found) > JOBS:
+        raise Refused(f"it has more than {JOBS} jobs, which is too many to read for a list")
+    return found
 
 
 def files(folder, commit, name):
