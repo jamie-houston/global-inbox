@@ -31,6 +31,8 @@ FILES = {
     "at-home.json": "home: the notes' folder, the owner's name and the like, outside the code; the owner writes it",
     "at_home.json": "copy: `at-home.json` as `install mac` put it into a numbered copy",
     "commit.json": "copy: a numbered copy's own note of its commit, made from its tag (`note_commits`); what is left once the repo starts anew",
+    "added.json": "home: of a shared job on this Mac, the repo and commit it came from, what was answered and its files' hashes (`adapters/shared_mac.py`)",
+    "job.json": "copy: what a shared job says of itself, read from its repo (`core/shared.py`)",
     "test_seconds.json": "copy: each test file's usual seconds, in the repo, for splitting a run over machines",
     "desk-told.json": "home: what the front desk was told of an untaken answer or a stopped session, so none is told twice",
     # the Mac's record and what lies beside it

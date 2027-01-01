@@ -724,3 +724,7 @@ tests/test_news_mac.py | ~/overview | a made-up path
 tests/test_news_mac.py | ~/overview/install.sh | a made-up path
 tests/test_jobs_mac.py | ~/vault | a made-up path
 tests/test_jobs_mac.py | ~/… | the comment beside that made-up path
+adapters/shared_mac.py | ~/Documents | macOS's own folder name: a job that reads there is said to have your words in it
+adapters/shared_mac.py | ~/ | how a path in job.json may start
+core/shared.py | ~/, | how a path in job.json may start, in the words of a refusal
+tests/test_shared.py | ~/notes/../.ssh | a made-up path that has to be refused

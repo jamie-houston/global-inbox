@@ -111,6 +111,14 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
   `launchctl kickstart` of that label, which leaves a run that is going alone. Only you can press it. "Last run" is when the file in the plist's
   `StandardOutPath` was last written, so write there only on a real run. A job of launchd may not read Documents and other guarded folders, though
   a run by hand can: try it through launchd.
+- `shared`: repos with jobs that somebody shares, a name and an address for each: `"shared": {"team": "https://example.com/team/jobs.git"}`. A Mac only; without it
+  nothing is read. A job is a folder `shared/NAME/` of such a repo, with its program (`.py` or `.sh`) and a `job.json` ([an example](../shapes/shared-job.json)).
+  Your own git access reads it. `gi shared list` says what is there and `gi shared show team/NAME` shows all of one before anything of it runs; that ends with the
+  line that adds it. It is added switched off; `gi shared on NAME` gives it its time, `off` takes that away, `remove` takes it off (its results stay in
+  `~/.local/share/global-inbox/shared-jobs/NAME`). These are yours to type, not an AI session's. Added, it stands in Jobs with Run now.
+  **A run is fenced by macOS:** it reads and writes what `show` says and no more, never your private notes, keys or the keychain. Internet is off unless the job
+  says it needs it; then it reaches any address, your home network too, but not this Mac's own ports. Jobs that use AI can't be added yet. A fence is no proof
+  that a program is harmless: read it. There is no update yet: to take a newer one, `remove` it and add it again.
 - `project_folders`: a list of folders in `vault` where projects and plans are looked for, in place of `areas/` and `resources/`. Only for a Mac without a server:
   the server's scripts, `route` and the check of the inbox notes look in `areas/` whatever it says. One that can't be used stops every command that needs it.
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.

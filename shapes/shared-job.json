@@ -1,0 +1,16 @@
+{
+ "name": "Counted",
+ "what": "Counts the made-up notes of a folder.",
+ "result": "A line with the number",
+ "by": "Sam",
+ "run": "count.py",
+ "when": "Mon 8:30",
+ "ai": false,
+ "costs": "Nothing: no AI",
+ "needs": [],
+ "reads": [],
+ "asks": {
+  "NOTES_FOLDER": {"ask": "Folder with the notes", "gets": "read"}
+ },
+ "internet": false
+}

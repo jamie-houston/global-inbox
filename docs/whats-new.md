@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Jobs somebody shared
+
+Name a repo in the setting `shared`, and `gi shared list` says what is in it. You see all of a job before you add it, it is added switched off, and macOS holds it to
+what its page says. So far in the terminal, and without AI ([how](install.md)).
+
 ## Lookups can start by themselves
 
 Type `gi alone on`, and a task you mark `agent` on the phone, with no project's label, comes back as a card with nobody at the Mac. At most five runs a day, only while
