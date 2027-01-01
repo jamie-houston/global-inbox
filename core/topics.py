@@ -486,12 +486,12 @@ def work(topic_lines, session_lines, card_lines, log):
 
 
 def hand_off_of(t, e, notes):
-    """{"hand": what has come of the Hand off pressed for this open session}, or nothing: `at` the press, `note` the id of its note, `held` the line that says why not."""
+    """{"hand": what has come of the Hand off pressed for this open session}, or nothing: `at` the press, `note` the id of its note and `noted` when it came, `held` the line that says why not."""
     press = t["hand_offs"].get(e["sid"])
     if not press or e["state"] not in ALIVE:
         return {}
     note = notes.get(e["sid"])
-    return {"hand": {**press, **({"note": note["id"]} if note and note["at"] >= press["at"] else {})}}
+    return {"hand": {**press, **({"note": note["id"], "noted": note["at"]} if note and note["at"] >= press["at"] else {})}}
 
 
 def hand_stands(e, now):
@@ -500,7 +500,7 @@ def hand_stands(e, now):
     if not h:
         return None
     if h.get("note") or h.get("held"):
-        return "noted" if h.get("note") else "held"
+        return "held" if h.get("held") else "noted"  # both: it went on after its note
     return "none" if e["state"] == "idle" and now - max(h["at"], e.get("last") or 0) > HAND_QUIET else "waits"
 
 

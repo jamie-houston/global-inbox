@@ -310,7 +310,8 @@ exactly one session is open on it, idle, with no card of its own open, not priva
 you are in, start nothing, push and send nothing, then `task-session handed-off "NOTE"`, or `handed-off --held "WHY"` if it can't be handed over now.
 
 - The note is an unfinished report with a mark: the step stays open and the front desk hears of it. It keeps the session's folder, role and step.
-- The next look closes the session once the note is saved and it is idle, not while a session it started runs or a card of it is open.
+- The next look closes the session once the note is saved and it is idle, not while a session it started runs, a card of it
+  is open or an answer waits for it. One that went on after its note stays open too, as what it did then is in no note.
 - Held, or idle for three minutes without a note, and it stays open; the page says which, and Hand off can be pressed again.
 - Start is then called **Go on**: a fresh session at once, without the front desk, in the same folder (gone: nothing starts), on the same step and of the
   same kind, with the whole note in its first message. The note waits until a session has begun from it, or a later report on the step counts.

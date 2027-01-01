@@ -180,6 +180,83 @@ class HandOff(base.Buttons):
         self.go_on()
         self.assertEqual(len(self.hidden), 1)
 
+    def went_on(self, seconds):
+        """The session's words go on this long after now."""
+        when = ts.local_time(ts.datetime.datetime.fromtimestamp(ts.time.time() + seconds, ts.datetime.timezone.utc).isoformat())
+        return mock.patch.object(ts, "session_facts", lambda: {A: {"cwd": ts.VAULT, "last": when}})
+
+    def test_work_after_the_note_is_not_closed_away(self):
+        self.working()
+        self.press()
+        self.note()
+        with self.went_on(10 * MIN):
+            ts.look()
+            self.assertEqual(self.shut, [])
+            self.assertIn("went on after its note", self.said())
+            self.assertIn("hand-off", self.ids())
+            self.later(1)
+            self.press()  # a new note is asked for
+            self.assertEqual(len(self.typed), 2)
+            ts.look()
+            self.assertEqual(self.shut, [])
+        self.note("All of it now.")
+        ts.look()
+        self.assertEqual(self.shut, [1])
+
+    def test_no_close_while_an_answer_waits_for_it(self):
+        self.working()
+        self.press()
+        self.note()
+        with mock.patch.object(ts, "held_for_asker", lambda sid, mid: [{"id": "m1"}]):
+            ts.look()
+        self.assertEqual(self.shut, [])
+
+    def test_a_session_turned_private_hands_nothing_on(self):
+        self.working()
+        self.press()
+        with mock.patch.object(ts, "why_private", lambda *a: "it read one"):
+            with self.assertRaisesRegex(ts.Stop, "private"):
+                self.note("A made-up secret")
+            self.note(None, held="a made-up secret")
+        held = [e for e in ts.topic_lines() if e.get("is") == "held"]
+        self.assertEqual([(e.get("private"), e.get("by")) for e in held], [(True, A)])
+        self.assertFalse([m for m in ts.book().log() if m.get("handoff")])
+
+    def test_a_note_whose_session_turned_private_later_reaches_no_other(self):
+        self.working()
+        self.press()
+        self.note()
+        ts.look()
+        self.ended()
+        with mock.patch.object(ts, "why_private", lambda *a: "it read one"), self.assertRaisesRegex(ts.Stop, "private"):
+            self.go_on()
+        self.assertEqual(self.hidden, [])
+
+    def test_the_desk_hears_that_it_is_a_hand_off(self):
+        self.working()
+        self.press()
+        told = []
+        with mock.patch.object(ts, "ALONE", False), mock.patch.object(ts, "to_front_desk", lambda mid, text, own=None: told.append(text)):
+            self.note()
+        self.assertRegex(told[0], "Handed off.*Go on.*Built half")
+        self.assertEqual(next(m["text"] for m in ts.book().log() if m.get("handoff")), "Built half. Left: the tests.")
+
+    def test_the_fresh_session_keeps_hold_of_the_note(self):
+        """It counts as private until its first words are read, and what its own first command writes of it has only the open half of its line."""
+        self.working()
+        self.press()
+        self.note()
+        ts.look()
+        self.ended()
+        with mock.patch.object(ts, "why_private", lambda sid, at: None if sid == A else "nobody can tell yet"):
+            self.go_on()
+            new = self.option(self.hidden[0][1], "--session-id")
+            with mock.patch.object(ts, "HIDE", True):
+                self.later(1)
+                ts.put_session(new, pid=9)
+        self.assertEqual(ts.session_lines()[new]["pid"], 9)
+        self.assertIsNone(ts.topics_work()["search"]["note"])
+
     def test_a_later_report_on_the_step_ends_the_wait(self):
         self.working()
         self.press()
