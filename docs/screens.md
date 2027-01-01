@@ -227,10 +227,11 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - "Jobs", the line at the foot of Projects, is what runs by itself: Hermes's jobs from `/api/jobs`, asked through `gi jobs --json
   --server`, and each Mac's own from launchd. Some of Hermes's jobs have buttons, the same on the Mac and the phone: Run now, Pause (asks once
   more) and Turn on again. Which job has which is the `press` word in `hermes/jobs.about.json`; the server decides, whatever a screen sends, and says
-  what Hermes said. A paused job stands under Paused. An agent's session is refused a press by `gi`. A Mac's own jobs have none. Failed, undelivered and late ones come first, and "all went well" is only said when each job that is on is known to have; "Keep it running" and "On the Mac" are folded.
+  what Hermes said. A paused job stands under Paused. An agent's session is refused a press by `gi`. A Mac's own jobs have none, except Run now on those that the settings name under `jobs` with `"run": true`: it is in the Mac's own list only (what a Mac
+  sends the server has no button), and `gi jobs --press mac-LABEL run` starts it there, without a server. Failed, undelivered and late ones come first, and "all went well" is only said when each job that is on is known to have; "Keep it running" and "On the Mac" are folded.
   The rows and words are one set of rules in `core/view.js`, for Overview, Details and the phone. Hermes not reached: the Mac says so and shows its
   own, the phone too. A Mac away for five minutes: its part says as of when. No server in the settings: the Mac's own only. The words for a job are
-  `hermes/jobs.about.json`, for a Mac's `adapters/jobs_mac.py`: a new job gets a line there, or the Sunday report says so.
+  `hermes/jobs.about.json`, for a Mac's `adapters/jobs_mac.py`: a new job gets a line there, or the Sunday report says so. A job of your own has its words in the settings.
 - `questions` needs a second, 0 px block with `"engine": true`, which notices questions while the tab is closed.
 - In `task-list`, a new attribute of a task shows by itself; making it changeable takes a line in the panel and in `task-session set`.
   `preview.js` there is empty when live; `tests/screens_check.mjs` writes made-up states into a throwaway copy.

@@ -45,7 +45,7 @@ export class Jobs {
     [this.busy, this.sure, this.said[id]] = [id, null, ["Asking…", false]];
     cx.spawn(async (cx) => {
       try {
-        const r = await this.view.gi(["jobs", "--json", "--server", this.url, "--press", id, what], 45000);
+        const r = await this.view.gi(["jobs", "--json", ...(this.url ? ["--server", this.url] : []), "--press", id, what], 45000);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         const got = JSON.parse(r.stdout);
         this.said[id] = [got.said, !got.ok];

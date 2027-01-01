@@ -215,7 +215,7 @@ Type a word at the top right. It looks in topics, questions, plans, messages and
 
 At the foot of Projects, under **Runs by itself**, the line **Jobs** says how they are: "all fine", or how many failed. Press it for the list: what failed or is late comes first. Press a job to see what it does, when it runs and how it went. Some of the server's jobs have **Run now**, **Pause** (it asks once more) and **Turn on again**, on the Mac and the phone alike.
 
-It needs jobs to show. They are a server's, and timers of this project's own that `install.sh` doesn't set up, so on a Mac without a server there is no such line.
+It needs jobs to show. They are a server's, timers of this project's own that `install.sh` doesn't set up, and jobs of your own that you name in the settings ([install.md](install.md#settings)). So on a Mac without a server there is no such line until you name one. Yours can have **Run now**, on the Mac only.
 
 ## In a narrow column
 

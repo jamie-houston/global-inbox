@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Your own jobs in Jobs, with Run now
+
+Name your launchd jobs under `jobs` in `~/.config/gi/settings.json` ([how](install.md#settings)) and they stand in **Jobs**, at the foot of Projects, with what each
+is for, when it runs and how it last went. With `"run": true` a job has **Run now**, which only you can press. Without `jobs`, nothing changes.
+
 ## A view of your own at the left stands alone
 
 While its button is pressed, the row with the other views is gone. **Filter** and the choice of project stay; the views are on **Overview**.

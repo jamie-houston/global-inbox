@@ -3,6 +3,7 @@ dashboard on this machine."""
 import http.server
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -144,6 +145,28 @@ class Jobs(unittest.TestCase):
             got = self.asked("--server", self.url, "--press", "made-up", "run", env={name: "1"})
             self.assertEqual(got, {"ok": False, "said": "Only you can press this, on the screen or the phone."}, name)
         self.assertEqual(len(Server.pressed), 1)
+
+    def test_a_press_on_one_of_the_mac_s_own_needs_no_server_and_never_a_session(self):
+        label = "com.example.weekly-summary"
+        with tempfile.TemporaryDirectory() as home:
+            agents, config, tools = f"{home}/Library/LaunchAgents", f"{home}/config", f"{home}/tools"
+            for folder in (agents, config, tools):
+                os.makedirs(folder)
+            with open(f"{agents}/{label}.plist", "wb") as f:
+                plistlib.dump({"Label": label, "StartInterval": 60}, f)
+            with open(f"{config}/settings.json", "w") as f:
+                json.dump({"jobs": {label: {"name": "Weekly summary", "run": True}}}, f)
+            with open(f"{tools}/launchctl", "w") as f:  # a stand-in: it writes down what it was asked
+                f.write(f'#!/bin/sh\necho "$1" >> "{home}/asked"\n')
+            os.chmod(f"{tools}/launchctl", 0o755)
+            env = {"HOME": home, "GI_CONFIG": config, "PATH": f"{tools}:{os.environ['PATH']}"}
+            got = self.asked("--press", f"mac-{label}", "run", env={**env, "CLAUDECODE": "1"})
+            self.assertEqual(got["ok"], False)
+            self.assertFalse(os.path.exists(f"{home}/asked"))
+            self.assertEqual(self.asked("--press", f"mac-{label}", "run", env=env), {"ok": True, "said": "Started"})
+            with open(f"{home}/asked") as f:
+                self.assertEqual(f.read().split(), ["print", "print", "kickstart"])
+            self.assertEqual([(j["id"], j["press"]) for j in self.asked(env=env)["macs"][0]["list"]], [(f"mac-{label}", ["run"])])
 
 
 if __name__ == "__main__":

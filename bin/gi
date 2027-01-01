@@ -9,7 +9,8 @@
   gi queue                      the tasks, in order
   gi show TASK                  everything said about a task, and where its changes are
   gi jobs --json [--server URL]  the jobs that run by themselves, for the screens: the server's and this machine's own
-  gi jobs --json --server URL --press ID run|pause|resume  a button on one, pressed on the Mac's screen; refused to an AI session
+  gi jobs --json [--server URL] --press ID run|pause|resume  a button on one, pressed on the Mac's screen; refused to an AI session.
+                                 This machine's own named jobs (`jobs` in the settings) have Run now, and need no server
   gi messages                   everything said, newest first, and what became of what you said
   gi status                     what is running
   gi status --week              the last 7 days of this machine's record, in seven numbers
@@ -585,7 +586,7 @@ def has_hub(s):
 
 def the_hub(s, routes, say):
     from adapters import awake_mac, jobs_mac  # only who has a hub asks: the hub itself never does
-    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle, jobs_mac.listing)
+    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle, lambda: jobs_mac.listing(named=s.get("jobs")))
 
 
 def sync(a, s, record, routes):
@@ -1482,6 +1483,8 @@ def jobs(a, s, record, routes):
     if a.press:  # a person's button: a session says what should run, and the person presses
         if person.inside() or any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")):
             code, said = 403, "Only you can press this, on the screen or the phone."
+        elif a.press[0].startswith("mac-"):  # one of this machine's own: no server is in it
+            code, said = jobs_mac.press(*a.press, s.get("jobs"))
         elif not a.server or a.press[1] not in jobs_dashboard.DOES:
             code, said = 409, jobs_dashboard.CANT
         else:
@@ -1493,7 +1496,7 @@ def jobs(a, s, record, routes):
             server = {**jobs_dashboard.fetch(a.server), "failed": False}
         except Exception:  # why can't be told apart here, and its words could hold anything
             server = {"at": None, "list": [], "failed": True}
-    own = jobs_mac.listing()
+    own = jobs_mac.listing(named=s.get("jobs"), buttons=True)
     return {"server": server, "macs": [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []}
 
 

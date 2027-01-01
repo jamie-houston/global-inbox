@@ -1,6 +1,7 @@
 """The Mac's own jobs for the list of jobs: made-up launchd agents, and a stand-in for `launchctl`."""
 import os
 import plistlib
+import subprocess
 import tempfile
 import types
 import unittest
@@ -53,6 +54,124 @@ class Mac(unittest.TestCase):
     def test_a_mac_with_none(self):
         self.assertEqual(self.listed(), {})
         self.assertEqual(jobs_mac.listing(f"{self.folder}/not-there", run), [])
+
+
+def entry(**more):
+    return {"name": "Weekly summary", "what": "What was done this week.", "result": "A note", "run": True, **more}
+
+
+class Named(unittest.TestCase):
+    """The jobs a Mac names itself, in the settings' `jobs`, and Run now on them."""
+    LABEL = "com.example.weekly-summary"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.asked, self.state, self.kick = folder.name, [], "\tstate = not running\n\tlast exit code = 0\n", 0
+        self.agent(self.LABEL, StartCalendarInterval={"Weekday": 5, "Hour": 15, "Minute": 0})
+
+    def agent(self, label, **more):
+        with open(f"{self.folder}/{label}.plist", "wb") as f:
+            plistlib.dump({"Label": label, **more}, f)
+
+    def run_(self, argv, **_):
+        self.asked.append(argv[1:])
+        if argv[1] == "kickstart":
+            if isinstance(self.kick, Exception):
+                raise self.kick
+            return types.SimpleNamespace(returncode=self.kick, stdout="")
+        return types.SimpleNamespace(returncode=0, stdout=self.state)
+
+    def listed(self, named, buttons=True):
+        return jobs_mac.listing(self.folder, self.run_, named, buttons)
+
+    def press(self, named, do="run", ident=None):
+        return jobs_mac.press(ident or f"mac-{self.LABEL}", do, named, self.folder, self.run_)
+
+    def kicked(self):
+        return [a for a in self.asked if a[0] == "kickstart"]
+
+    def test_only_a_named_job_shows_with_its_words(self):
+        self.agent("com.example.other", StartInterval=60)
+        self.assertEqual(self.listed(None), [])
+        got, = self.listed({self.LABEL: entry()})
+        self.assertEqual((got["id"], got["name"], got["what"], got["result"], got["when"], got["status"], got["group"], got["press"], got["ai"]),
+                         (f"mac-{self.LABEL}", "Weekly summary", "What was done this week.", "A note", "0 15 * * 5", "ok", "mac", ["run"], False))
+        self.assertTrue(self.listed({self.LABEL: entry(ai=True)})[0]["ai"])
+
+    def test_no_button_without_run_and_none_where_it_is_not_asked_for(self):
+        self.assertEqual(self.listed({self.LABEL: entry(run=False)})[0]["press"], [])
+        self.assertNotIn("press", self.listed({self.LABEL: entry()}, buttons=False)[0])
+
+    def test_a_named_one_that_is_wrong_gets_a_line_and_the_list_holds(self):
+        with open(f"{self.folder}/com.example.broken.plist", "w") as f:
+            f.write("not a plist")
+        named = {self.LABEL: entry(), "com.example.gone": entry(name="Gone"), "com.example.broken": entry(name="Broken"),
+                 "com.example.words": "just words", "com.example.noname": {"run": True}, "../x": entry(name="Path"),
+                 "com.example.flag": entry(name="Flag", run="yes")}
+        got = {j["id"].removeprefix("mac-"): (j["name"], j["status"], j["error"], j["press"]) for j in self.listed(named)}
+        wrong = "its entry in the settings is wrong"
+        self.assertEqual(got, {self.LABEL: ("Weekly summary", "ok", "", ["run"]),
+                               "com.example.gone": ("Gone", "failed", "no plist of that name in LaunchAgents", []),
+                               "com.example.broken": ("Broken", "failed", "its plist can't be read", []),
+                               "com.example.words": ("com.example.words", "failed", wrong, []),
+                               "com.example.noname": ("com.example.noname", "failed", wrong, []),
+                               "../x": ("Path", "failed", wrong, []), "com.example.flag": ("Flag", "failed", wrong, [])})
+        self.assertEqual([(j["status"], j["error"]) for j in self.listed(["not", "a", "table"])], [("failed", "`jobs` in the settings is wrong")])
+
+    def test_one_of_the_built_in_is_not_named_twice_and_has_no_button(self):
+        self.agent("com.global-inbox.check", StartInterval=60)
+        named = {"com.global-inbox.check": entry()}
+        got, = self.listed(named)
+        self.assertEqual((got["id"], got["name"], got.get("press", [])), ("mac-check", "Nightly check", []))
+        self.assertEqual(self.press(named, ident="mac-check")[0], 409)
+        self.assertEqual(self.kicked(), [])
+
+    def test_a_press_starts_it_without_stopping_a_run(self):
+        self.assertEqual(self.press({self.LABEL: entry()}), (200, "Started"))
+        self.assertEqual(self.kicked(), [["kickstart", f"gui/{os.getuid()}/{self.LABEL}"]])
+
+    def test_a_press_that_is_refused_starts_nothing(self):
+        for named, do, ident in (({self.LABEL: entry(run=False)}, "run", None), ({self.LABEL: entry()}, "pause", None),
+                                 ({self.LABEL: entry()}, "resume", None), ({}, "run", None),
+                                 ({self.LABEL: entry()}, "run", "mac-com.example.other")):
+            self.assertEqual(self.press(named, do, ident)[0], 409, (named, do, ident))
+        self.assertEqual(self.kicked(), [])
+
+    def test_a_job_that_is_running_is_left_alone(self):
+        self.state = "\tstate = running\n"
+        self.assertEqual(self.press({self.LABEL: entry()}), (409, "It is running already. Nothing was done."))
+        self.assertEqual(self.kicked(), [])
+
+    def test_a_refusal_and_a_hang(self):
+        self.kick = 113
+        self.assertEqual(self.press({self.LABEL: entry()}), (502, "Not done. launchd didn't start it."))
+        self.kick = subprocess.TimeoutExpired("launchctl", 5)
+        self.assertEqual(self.press({self.LABEL: entry()}), (504, "No answer from launchd, so it may have started. Look again."))
+
+
+class When(unittest.TestCase):
+    def test_what_a_cron_line_can_say(self):
+        at = lambda *times: jobs_mac.when({"StartCalendarInterval": list(times)})
+        self.assertEqual(at({"Hour": 8, "Minute": 0}, {"Hour": 15, "Minute": 0}), "0 8,15 * * *")
+        self.assertEqual(at({"Weekday": 7, "Hour": 9, "Minute": 30}), "30 9 * * 0")
+        self.assertEqual(jobs_mac.when({"StartCalendarInterval": {"Day": 1, "Hour": 9, "Minute": 0}}), "0 9 1 * *")
+        self.assertEqual(at({"Minute": 15}), "15 * * * *")
+        self.assertEqual(at(*({"Hour": h, "Minute": 0, "Weekday": d} for d in range(7) for h in (8,))), "0 8 * * *")
+
+    def test_what_it_cannot_say_is_in_words(self):
+        at = lambda *times: jobs_mac.when({"StartCalendarInterval": list(times)})
+        self.assertEqual(at(*({"Weekday": d, "Hour": 15, "Minute": 0} for d in range(1, 6))), "weekdays 15:00")
+        self.assertEqual(at({"Weekday": 1, "Hour": 8, "Minute": 5}, {"Weekday": 3, "Hour": 8, "Minute": 5}), "Mon, Wed 8:05")
+        for odd in ([{"Hour": 8, "Minute": 0}, {"Hour": 9, "Minute": 30}], [{"Month": 1, "Day": 1, "Hour": 0, "Minute": 0}], [{"Hour": 3}],
+                    [{"Weekday": 1, "Minute": 0}], [{"Hour": "three", "Minute": 0}], ["soon"]):
+            self.assertEqual(at(*odd), "at set times", odd)
+
+    def test_without_a_time(self):
+        self.assertEqual(jobs_mac.when({}), "no set time")
+        self.assertEqual(jobs_mac.when({}, run=True), "only with Run now")
+        self.assertEqual(jobs_mac.when({"RunAtLoad": True}, run=True), "at login")
+        self.assertEqual(jobs_mac.when({"KeepAlive": True}, run=True), "no set time")
 
 
 if __name__ == "__main__":
