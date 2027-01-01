@@ -7,8 +7,12 @@ monthly-review card NOTE LINE...: the review's own last step. Its card, with the
 now       starts it and returns; it runs on its own, for 10 dollars at most (the speed look: 5)
 tonight   at HH:MM, 22:00 if left out; an hour that has passed means tomorrow. Asked again: the one plan moves.
           A sleeping Mac runs it when it wakes. A restart before the hour drops it: ask again
+          Started later than planned (the Mac slept), it tells the front desk
+--pressed WHEN, after `now` or `tonight`: for the button's press of that moment, in seconds. Done already if one was started or planned since.
+          `tonight` is then the night it was pressed in: past 22:00 it starts at once, and a night that is over gets none
 off       takes a planned one back, and stops one that runs
 The monthly date is not touched. What the review does: ../references/monthly-review.md."""
+import contextlib
 import datetime as dt
 import glob
 import fcntl
@@ -115,8 +119,9 @@ def run(at=None):
         if not waiting:
             sys.exit("monthly-review: one is planned already.")
         acted()
-        while dt.datetime.now() < dt.datetime.fromisoformat(at):  # by the clock on the wall: a long sleep() stands still while the Mac sleeps
-            time.sleep(min(20, max(0.05, (dt.datetime.fromisoformat(at) - dt.datetime.now()).total_seconds())))
+        planned = dt.datetime.fromisoformat(at)
+        while dt.datetime.now() < planned:  # by the clock on the wall: a long sleep() stands still while the Mac sleeps
+            time.sleep(min(20, max(0.05, (planned - dt.datetime.now()).total_seconds())))
     held = lock(RUNNING)
     if not held:
         sys.exit(f"monthly-review: the {REVIEW['name']} is running already.")
@@ -125,6 +130,10 @@ def run(at=None):
         waiting.close()
     env = {k: v for k, v in os.environ.items() if k not in OF_THE_CALLER}
     print(f"{REVIEW['name']}: started {dt.datetime.now():%Y-%m-%d %H:%M}", flush=True)
+    if waiting and dt.datetime.now() - planned > dt.timedelta(minutes=10):
+        with contextlib.suppress(OSError):
+            subprocess.run([f"{HOME}/.local/bin/task-session", "tell", f"The {REVIEW['name']} was planned for {planned:%H:%M}, but the Mac slept. It started "
+                            f"only at {dt.datetime.now():%H:%M}."], env=env)
     try:
         areas = settings.under("vault", "areas")
         folder = next((p for p in sorted(glob.glob(f"{areas}/**/global-inbox", recursive=True)) if os.path.isdir(p)), f"{areas}/global-inbox")
@@ -143,14 +152,38 @@ def run(at=None):
     return 1 if code else 0
 
 
+def now_is():
+    return dt.datetime.fromisoformat(os.environ["GI_NOW"]) if os.environ.get("GI_NOW") else dt.datetime.now()
+
+
+def now():
+    if holder(RUNNING):
+        sys.exit(f"monthly-review: the {REVIEW['name']} is running already.")
+    begin(RUNNING)
+    print(f"started. It ends by itself, at {REVIEW['limit']} dollars at the latest. Log: {LOG}")
+    if holder(PLANNED):
+        print(f"One is also planned for later, for {REVIEW['limit']} dollars more; `off` now would stop both.")
+
+
+def that_night(pressed):
+    """Run tonight, for a press that may come late: at 22:00 of the night it was pressed in, at once after that, and never on another night."""
+    at = dt.datetime.fromtimestamp(pressed)
+    begins = dt.datetime.combine(at.date() - dt.timedelta(days=at.hour < 6), dt.time(22))
+    if now_is() >= begins + dt.timedelta(hours=8):
+        sys.exit(f"monthly-review: pressed {at:%Y-%m-%d %H:%M}, and that night is over. Nothing was started or planned. Say so to the owner, who can press again.")
+    if now_is() >= begins:
+        now()
+    else:
+        tonight("22:00")
+
+
 def tonight(hour):
     try:
         at = dt.datetime.strptime(hour, "%H:%M").time()
     except ValueError:
         sys.exit(f"monthly-review: {hour!r} is no hour like 22:00.")
-    now = dt.datetime.fromisoformat(os.environ["GI_NOW"]) if os.environ.get("GI_NOW") else dt.datetime.now()
-    when = dt.datetime.combine(now.date(), at)
-    if when <= now:
+    when = dt.datetime.combine(now_is().date(), at)
+    if when <= now_is():
         when += dt.timedelta(days=1)
     stop(PLANNED)
     begin(PLANNED, when.isoformat())
@@ -179,13 +212,12 @@ def main(argv):
     word = argv[0] if argv[:1] == ["speed"] else ""
     use(word)
     argv = argv[1:] if word else argv
-    if argv == ["now"]:
-        if holder(RUNNING):
-            sys.exit(f"monthly-review: the {REVIEW['name']} is running already.")
-        begin(RUNNING)
-        print(f"started. It ends by itself, at {REVIEW['limit']} dollars at the latest. Log: {LOG}")
-        if holder(PLANNED):
-            print(f"One is also planned for later, for {REVIEW['limit']} dollars more; `off` now would stop both.")
+    if len(argv) == 3 and argv[0] in ("now", "tonight") and argv[1] == "--pressed" and argv[2].isdigit():
+        if reviews.acted(REVIEW["id"]) >= int(argv[2]):
+            sys.exit(f"monthly-review: done already: the {REVIEW['name']} was started or planned after that press. Nothing more to do.")
+        now() if argv[0] == "now" else that_night(int(argv[2]))
+    elif argv == ["now"]:
+        now()
     elif argv[:1] == ["tonight"] and len(argv) <= 2:
         tonight(argv[1] if len(argv) == 2 else "22:00")
     elif argv[:1] == ["card"] and len(argv) >= 3:
@@ -196,7 +228,7 @@ def main(argv):
     elif argv[:1] == ["run"] and len(argv) <= 2:
         sys.exit(run(*argv[1:]))
     else:
-        sys.exit("usage: monthly-review [speed] now | tonight [HH:MM] | off | card NOTE LINE...")
+        sys.exit("usage: monthly-review [speed] now [--pressed WHEN] | tonight [HH:MM | --pressed WHEN] | off | card NOTE LINE...")
 
 
 if __name__ == "__main__":

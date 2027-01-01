@@ -624,8 +624,8 @@
   function doing(mac, asked, now, away) {
     if (mac?.desk === "runs") return `Runs since ${jobNext(mac.since, now).replace(/^today /, "")}`;
     if (mac?.desk) return mac.desk === "tonight" ? "Planned for tonight" : "Sent to the front desk";
-    if (asked?.state === "waiting") return away ? "Waits for the Mac. It is sent when the Mac wakes." : "Sent. The Mac takes it within a minute.";
-    if (asked?.state === "unused") return asked.why === "ran" ? "Not sent: it was started meanwhile." : "Not sent: it runs or is sent already.";
+    if (asked?.state === "waiting") return away ? "Waits for the Mac. It is sent when the Mac wakes." : "Saved. The Mac takes it within a minute.";
+    if (asked?.state === "unused") return { ran: "Not sent: it was started meanwhile.", busy: "Not sent: it runs or is sent already." }[asked.why] ?? "Not sent: the Mac couldn't take it. Press again.";
   }
 
   // the reviews in the order they were planned in; one that isn't here comes after them

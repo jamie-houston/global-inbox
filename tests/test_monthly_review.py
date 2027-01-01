@@ -200,8 +200,58 @@ class MonthlyReview(unittest.TestCase):
         self.assertEqual(self.run_it("speed", "run", CODE="1").returncode, 1)
         self.assertIn("speed look stopped", self.lines("reported")[1])
 
+    def press(self, day, hour, minute=0):
+        return ("--pressed", str(int(dt.datetime(2099, 1, day, hour, minute).timestamp())))
+
+    def test_a_press_is_run_once_however_often_the_desk_gets_it(self):
+        """Typed into one desk and listed for the next: the second finds the first one's run over."""
+        pressed = ("--pressed", str(int(time.time()) - 5))
+        for when in ("now", "tonight"):
+            with self.subTest(when):
+                self.assertEqual(self.run_it("now").returncode, 0)
+                self.assertTrue(self.gone(RUNNING))
+                self.lines("launched")
+                os.remove(f"{self.home}/launched")
+                r = self.run_it(when, *pressed)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("done already", r.stderr)
+                self.assertFalse(os.path.exists(f"{self.home}/launched"))
+                self.assertIsNone(self.alive(PLANNED))
+
+    def test_tonight_is_the_night_it_was_pressed(self):
+        self.addCleanup(self.run_it, "off")
+        r = self.run_it("tonight", *self.press(5, 14), GI_NOW="2099-01-05T14:01")
+        self.assertIn("2099-01-05 22:00", r.stdout)
+        self.run_it("off")
+        for day, hour, now in ((5, 14, "2099-01-06T09:00"), (5, 23, "2099-01-06T09:00"), (5, 1, "2099-01-05T14:00")):
+            r = self.run_it("tonight", *self.press(day, hour), GI_NOW=now)  # the Mac slept, or no desk was open: not another night
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("that night is over", r.stderr)
+            self.assertIsNone(self.alive(PLANNED))
+        self.assertFalse(os.path.exists(f"{self.home}/launched"))
+
+    def test_tonight_pressed_or_heard_after_its_hour_starts_at_once(self):
+        for day, hour, now in ((5, 22, "2099-01-05T22:31"), (5, 14, "2099-01-05T23:10"), (6, 1, "2099-01-06T01:01"), (5, 21, "2099-01-06T02:00")):
+            with self.subTest(now=now):
+                r = self.run_it("tonight", *self.press(day, hour), GI_NOW=now)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("started", r.stdout)
+                self.lines("launched")
+                self.assertIsNone(self.alive(PLANNED))
+                self.assertTrue(self.gone(RUNNING))
+                os.remove(f"{self.home}/launched")
+                os.remove(f"{self.home}/.local/state/global-inbox-monthly-review.asked")  # its stamp is today's, the presses are made up
+
+    def test_a_planned_run_that_starts_late_says_so(self):
+        late = dt.datetime.now() - dt.timedelta(hours=3)
+        self.assertEqual(self.run_it("run", late.isoformat()).returncode, 0)
+        said = self.lines("reported")
+        self.assertEqual(said[0], "tell")
+        self.assertIn(f"planned for {late:%H:%M}", said[1])
+        self.assertIn("slept", said[1])
+
     def test_a_wrong_word_starts_nothing(self):
-        for args in ((), ("soon",), ("tonight", "25:00")):
+        for args in ((), ("soon",), ("tonight", "25:00"), ("now", "--pressed"), ("now", "--pressed", "x"), ("off", "--pressed", "5")):
             self.assertNotEqual(self.run_it(*args).returncode, 0, args)
         self.assertFalse(os.path.exists(f"{self.home}/launched"))
         self.assertIsNone(self.alive(PLANNED))

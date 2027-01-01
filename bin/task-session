@@ -1080,7 +1080,7 @@ def review_run(ident, when, mid=None, pressed_at=None, later=None):
             raise Unused("ran", f"the {name} was started since it was pressed")
         if reviews.state(ident, said_log()):
             raise Unused("busy", f"the {name} runs or is sent already, so nothing was sent")
-        command = f"{'speed ' if ident == 'speed-look' else ''}{when}"
+        command = f"{'speed ' if ident == 'speed-look' else ''}{when} --pressed {int(pressed_at or time.time())}"
         text = (f"{Owner} pressed {'Run now' if when == 'now' else 'Run tonight'} on the {name}. Start it, once, and say in a line what it said: "
                 f"`~/.claude/skills/orchestrator/bin/monthly-review {command}`")
         new = said_line("discuss", text, project="global-inbox", private=False, mid=mid, review=ident)
@@ -1089,7 +1089,7 @@ def review_run(ident, when, mid=None, pressed_at=None, later=None):
         later["typed"].append(lambda: to_front_desk(new["id"], text))
         return None
     if not to_front_desk(new["id"], text):
-        return "No front desk is open. It gets it when it opens."
+        return "No front desk is open. This waits until one opens."
     return "Sent to the front desk. " + ("It starts it and tells you." if when == "now" else "It runs tonight, if the Mac stays on.")
 
 

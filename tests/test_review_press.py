@@ -63,6 +63,14 @@ class Runs(test_phone_press.Base):
         self.assertIn("monthly-review tonight", self.typed_in[0])
         self.assertIn("Run tonight", self.typed_in[0])
 
+    def test_the_command_carries_when_it_was_pressed(self):
+        """So a desk that gets it late, or a second desk, starts no other run."""
+        self.phone_press("monthly-review", "review-tonight")
+        at = int(self.presses()[0]["at"])
+        self.later(3600)
+        self.minute()
+        self.assertIn(f"monthly-review tonight --pressed {at}`", self.typed_in[0])
+
     def test_a_second_press_is_refused_until_the_desk_has_acted(self):
         ts.review_run("speed-look", "now")
         for when in ("now", "now"):

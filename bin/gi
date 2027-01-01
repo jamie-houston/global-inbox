@@ -993,7 +993,7 @@ def page(a, s, record, routes):
         if do not in road.ON_JOB:
             return jobs_there.press(ident, do, press)  # the server's own, which is done here and now
         why = on_topic(ident, do, "", press)
-        return (409, why) if why else (200, "Saved. The Mac sends it to the front desk.")
+        return (409, why) if why else (200, "Saved. The Mac takes it within a minute.")
 
     def on_link(name):
         record = Record(STATE, s["machine"])

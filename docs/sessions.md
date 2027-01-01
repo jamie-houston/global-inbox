@@ -400,6 +400,7 @@ The front desk's command (`bin/front-desk`, installed under the name in `tools/a
   the desk says `--taken`; the desk's Stop hook points it out. An older version keeps the message but doesn't list it there.
 - `task-session review-run ID now|tonight` is the user's Run now on a review the front desk starts (the button under Jobs, [screens.md](screens.md); a session
   is refused it). Their message, which `reports` lists until the review is started or planned, typed or not, so a handover loses none; a second is refused.
+  The command in it carries the moment of the press (`--pressed`), so a desk that gets it twice starts one run, and "tonight" is the night of the press.
 - `task-session report "TEXT"` is how a worker reports. If no front desk takes it, `task-session reports` lists it until the desk says
   `reports --taken ID…`. The desk's Stop hook tells it once that there is one.
   From a session that counts as private it says only "reported, and its words are private: the owner reads them in Overview, under Messages".

@@ -1302,6 +1302,7 @@ function jobActions(j) {
   } else if (viewRules.jobButtons(j).length) {
     out.push(acts(...viewRules.jobButtons(j).map(([what, words]) => button(words, () => { if (!viewRules.jobSure(j, what)) return pressJob(j.id, what); jobSure = [j.id, what]; delete jobSaid[j.id]; draw(); }))));
   }
+  if (!bad && j.doing) delete jobSaid[j.id]; // it isn't said again once the run is over
   const says = bad ? text : j.doing ?? text; // how it stands, which moves on, over what this page was answered with
   if (says) out.push(el("p", says, bad ? "st no" : "st"));
   return out;

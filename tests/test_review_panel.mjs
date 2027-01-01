@@ -33,6 +33,26 @@ for (const [button, when] of [["review", "now"], ["review-tonight", "tonight"]])
   });
 }
 
+test("what the press was answered with goes once the run was seen, and doesn't come back after it", async () => {
+  const { p, click } = await panel({ code: 0, stdout: "Sent to the front desk. It starts it and tells you.\n", stderr: "" });
+  await click("job-review-monthly-review");
+  await click("job-yes-monthly-review");
+  const mac = (more) => { GOT.macs = [{ machine: "mac", at: Math.floor(Date.now() / 1000), list: more ? [{ id: "monthly-review", group: "look", next: null, ...more }] : [] }]; };
+  const jobs = p.view.jobs, look = async () => { jobs.read(p.cx ?? { spawn: (f) => f({ notify() {} }), notify() {} }, true); await p.settle(); return p.text(); };
+  try {
+    mac({ desk: "sent" });
+    assert.match(await look(), /It starts it and tells you/);
+    mac(); // the desk took it off without a start
+    assert.doesNotMatch(await look(), /Sent to the front desk/);
+    await click("job-review-monthly-review");
+    await click("job-yes-monthly-review");
+    mac({ desk: "runs", since: Math.floor(Date.now() / 1000) - 60 });
+    assert.match(await look(), /Runs since/);
+    mac();
+    assert.doesNotMatch(await look(), /Sent to the front desk|Runs since/);
+  } finally { GOT.macs = []; }
+});
+
 test("a refusal is shown in task-session's words", async () => {
   const { p, click } = await panel({ code: 1, stdout: "", stderr: "task-session: the monthly review runs or is sent already, so nothing was sent\n" });
   await click("job-review-monthly-review");

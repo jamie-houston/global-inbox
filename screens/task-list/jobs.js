@@ -89,7 +89,10 @@ export class Jobs {
     } else if (rules.jobButtons(j).length) {
       row(...rules.jobButtons(j).map(([what, words]) => press(what, words, (cx) => (rules.jobSure(j, what) ? ((this.sure = [j.id, what]), delete this.said[j.id]) : this.press(j.id, what, cx)))));
     }
-    const says = (!bad && j.doing?.startsWith("Runs") && j.doing) || (text ?? j.doing); // what was answered, until it runs
+    const told = this.said[j.id];
+    if (told && !bad && j.doing) told.seen = true;
+    if (told?.seen && (!j.doing || j.doing.startsWith("Runs"))) delete this.said[j.id]; // what was answered stays until it runs, or the desk took it off
+    const says = this.said[j.id] ? text : j.doing;
     if (says) out.child(div().w_full().min_w(0).text_size(12).text_color(bad ? t.blocked : t.dim).child(says));
     return out;
   }

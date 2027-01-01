@@ -25,7 +25,8 @@ Left alone: `private/`, and what is decided already, unless something new speaks
 - First, one sentence that names the bottleneck. Then one line: a step takes about N minutes against M last time, and where the goal stands.
 - A table: what | last time | now | how sure. "Counted" with how many, or "guess". A number you couldn't get says so.
 - The guards, and what the failed runs or the reviews found: a faster way that lets faults through is not faster.
-- `## Parts`: one `### one plain line` per proposal, the biggest saving first, with **Saves:** (minutes a step; say if a guess),
+- What came of the last note's approved parts: built or not, and did each save what it said?
+- `## Parts`: three proposals at most, the biggest saving first, each under `### one plain line`, with **Saves:** (minutes a step; say if a guess),
   **Could slip through:** and **Way back:**. Only what is the owner's. No person's name and nothing on health or money in words that reach the phone.
 - `## The desk just does`: small things with no choice in them.
 - `## Looked at, and not proposed`, each with why.

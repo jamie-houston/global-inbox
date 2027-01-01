@@ -156,11 +156,12 @@ test("a Mac that is away isn't said to be running it", () => {
 
 test("a press on the phone waits for the Mac and says so, and one that wasn't taken says why", () => {
   const asked = (state, macs = looked()) => reviewed({ asked: { "speed-look": state }, macs })["speed-look"];
-  assert.equal(asked({ state: "waiting" }).doing, "Sent. The Mac takes it within a minute.");
+  assert.equal(asked({ state: "waiting" }).doing, "Saved. The Mac takes it within a minute.");
   assert.equal(asked({ state: "waiting" }, looked({}, NOW - 7200)).doing, "Waits for the Mac. It is sent when the Mac wakes.");
   assert.deepEqual(jobButtons(asked({ state: "waiting" })), []);
   assert.equal(asked({ state: "unused", why: "ran" }).doing, "Not sent: it was started meanwhile.");
   assert.equal(asked({ state: "unused", why: "busy" }).doing, "Not sent: it runs or is sent already.");
+  for (const why of ["failed", "moved", undefined]) assert.equal(asked({ state: "unused", why }).doing, "Not sent: the Mac couldn't take it. Press again.");
   assert.equal(jobButtons(asked({ state: "unused", why: "busy" })).length, 1);
   assert.equal(reviewed({ asked: { "speed-look": { state: "waiting" } }, macs: looked({ desk: "runs", since: NOW - 60 }) })["speed-look"].doing, "Runs since 11:59");
 });
