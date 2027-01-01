@@ -187,8 +187,8 @@ def dated(lines):
 def press(ident, do, named, folder=None, run=subprocess.run):
     """Run now on a named job: (code, what to say). Only one that has the button on the list as it is read just now. Without `-k`, so a run
     that is going isn't stopped."""
-    if ident == news_mac.ID:
-        return news_mac.press(do, run)
+    if ident.startswith(news_mac.ONE):
+        return news_mac.press(do, run, ident=ident)
     if ident.startswith("mac-setting"):
         from core import settings_list  # not on Hermes, which loads this file for `gi jobs`
         return settings_list.press(ident, do)

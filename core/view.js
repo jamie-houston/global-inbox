@@ -601,6 +601,7 @@
 
   // Run now, Pause, Turn on again: what a job's `press` allows, decided on Hermes. Pause asks once more.
   const JOB_BUTTONS = [["run", "Run now"], ["pause", "Pause"], ["resume", "Turn on again"], ["back", "Bring it back"],
+    ["off", "Off"], ["ask", "Ask me"], // a look for news
     ["hour", "Every hour"], ["day", "Every day"], ["week", "Every week"]]; // how often: the ones it isn't on now
   const JOB_SURE = { ask: "Pause it? It won't run by itself until you turn it on again.", yes: "Yes, pause", no: "Keep it on" };
   // The reviews the front desk starts, by their ids (core/reviews.py): from a dollar on a run is asked once more. [the word, the button, the second yes]

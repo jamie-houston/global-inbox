@@ -59,6 +59,9 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 3. **Build your patches in a second folder** (`git worktree add ../global-inbox-work`), so the installed one stays on `main` with nothing of its own and
    can be updated.
 
+**News from here by itself:** add `"news": {"for-work": {"file": "for-work.md"}}` to your settings and run `sh install.sh` once more; a change to this file
+then gives you a card.
+
 ## Before that: your jobs patch
 
 1. **Is it in? Yes,** since 12-31. We changed these things:

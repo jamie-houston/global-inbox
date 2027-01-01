@@ -17,6 +17,7 @@ FOLDERS = ("docs", "hermes", "screens", "shapes", "skills", "tests", "tools")
 VAULT = r"mynotes|(?:^|/)(?:areas|resources|_hermes)/"
 
 CROSSES = {
+    "adapters/news_mac.py": ["/bin/task-session"],  # news goes on a card, and a yes starts a session: both are task-session's, which loads `gi`'s core
     "adapters/agent_antigravity.py": ["import practice_lock"],  # the lock is part of `gi`
     "adapters/agent_claude.py": ["/../skills/project/bin/launch", "import practice_lock"],  # Claude's model and effort come from the one list
     "adapters/fence_mac.py": ["import practice_lock"],
