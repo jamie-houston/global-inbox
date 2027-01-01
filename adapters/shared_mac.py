@@ -75,9 +75,12 @@ def any_case(word):
     return "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else "\\" + c if c == "." else c for c in word)
 
 
+SESSIONS = "/.claude/projects"  # what was said in Claude's sessions: the one hidden folder that a job may ask for
+
+
 def sessions(paths):
     """Does one of these reach what Claude keeps of its sessions?"""
-    return any(p.rstrip("/").endswith("/.claude") or "/.claude/projects" in p for p in paths)
+    return any(p.rstrip("/").endswith("/.claude") or SESSIONS in p for p in paths)
 
 
 def digests(texts):
@@ -240,7 +243,7 @@ class Shared:
             raise Refused(f"it wants to read {path}, which no job gets")
         if within(real, self.home):
             inside = [p for p in real[len(self.home):].lower().split("/") if p]
-            inside = inside[2:] if inside[:2] == [".claude", "projects"] else inside or [""]
+            inside = inside[2:] if inside[:2] == SESSIONS.split("/")[1:] else inside or [""]
             much = any(p.startswith(".") or not p for p in inside) or inside[:1] == ["library"]
         else:
             much = within(self.home, real) or any(within(real, p) or within(p, real) for p in ELSEWHERE)
