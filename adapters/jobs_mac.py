@@ -7,14 +7,19 @@ import os
 import plistlib
 import re
 import subprocess
+import time
+from datetime import datetime, timedelta
 
-from adapters import jobs_dashboard
+from adapters import job_notes, jobs_dashboard
+from core import looks as dated_looks
 
 LABEL = "com.global-inbox."
 ABOUT = {"com.global-inbox.check": ("Nightly check", "Is everything installed right, and do Mac, Hermes and phone agree?", "An alert if not"),
-         "com.global-inbox.cost-facts": ("What Claude cost", "A week of Claude sessions, priced.", "The weekly check-in"),
+         "com.global-inbox.cost-facts": ("What Claude cost, and what takes time", "A week of Claude sessions, counted and priced. No AI.",
+                                        "The note of that week, and the weekly check-in"),
          "com.global-inbox.sync": ("To Hermes and back", "Carries your cards, answers and topics.", ""),
          "com.global-inbox.look": ("Which sessions work", "Keeps the state of sessions right with Overview closed.", "")}
+REVIEWS = {"com.global-inbox.cost-facts": ("_hermes/logs/cost/????-??-??.md",)}  # ours that are a review -> where its notes are, in the vault
 
 
 DAYS = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
@@ -52,12 +57,36 @@ def when(agent, run=False):
         return "at set times"
 
 
+def following(agent, now):
+    """When launchd starts it next, from its calendar; None where that names no time (every so often, at login, by a file)."""
+    at = agent.get("StartCalendarInterval")
+    try:
+        times = [{k: int(v) for k, v in t.items()} for t in (at if isinstance(at, list) else [at])]
+        start = datetime.fromtimestamp(now).replace(second=0, microsecond=0)
+        found = []
+        for t in times:
+            for n in range(370):
+                day = start + timedelta(days=n)
+                if ("Month" in t and day.month != t["Month"]) or ("Day" in t and day.day != t["Day"]) or (
+                        "Weekday" in t and day.isoweekday() % 7 != t["Weekday"] % 7):
+                    continue
+                hours = [t["Hour"]] if "Hour" in t else range(24)
+                minutes = [t["Minute"]] if "Minute" in t else range(60)
+                then = next((d for h in hours for m in minutes if (d := day.replace(hour=h, minute=m)).timestamp() > now), None)
+                if then:
+                    found.append(int(then.timestamp()))
+                    break
+        return min(found, default=None)
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
 def printed(label, run):
     """What launchd says of the agent."""
     return run(["launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=UNSURE)
 
 
-def row(ident, agent, words, run, can_run=False):
+def row(ident, agent, words, run, can_run=False, now=None):
     """One agent as a job. `words`: (name, what it is for, result)."""
     got = printed(agent["Label"], run)
     code = re.search(r"last exit code = (-?\d+)", got.stdout)
@@ -68,13 +97,13 @@ def row(ident, agent, words, run, can_run=False):
     status = "failed" if error else "ok" if code else "new"
     said, what, result = words
     return {"id": ident, "name": said, "group": "mac", "what": what, "result": result, "link": "", "when": when(agent, can_run), "last": last,
-            "status": status, "error": error, "ai": False, "cost": None}
+            "status": status, "error": error, "ai": False, "cost": None, "next": following(agent, now or time.time()), "before": []}
 
 
 def broken(label, name, why):
     """The line of a named job that can't be shown as one."""
     return {"id": f"mac-{label}", "name": name, "group": "mac", "what": "", "result": "", "link": "", "when": "", "last": None,
-            "status": "failed", "error": why, "ai": False, "cost": None}
+            "status": "failed", "error": why, "ai": False, "cost": None, "next": None, "before": []}
 
 
 def own(label, entry, folder, run):
@@ -100,9 +129,17 @@ def own(label, entry, folder, run):
     return {**job, "ai": flags[1], "press": ["run"] if flags[0] and job["error"] != "launchd doesn't run it" else []}
 
 
-def listing(folder=None, run=subprocess.run, named=None, buttons=False):
+def reviewed(job, label, vault):
+    """A review of ours, with the notes it left: `before`, and `last` where no log says it."""
+    notes = job_notes.read(vault, list(REVIEWS[label]))
+    before = [{**n, "line": jobs_dashboard.clean(n["line"]), "failed": False} for n in notes]
+    return {**job, "group": "review", "before": before, "last": job["last"] or (before[0]["at"] if before else None)}
+
+
+def listing(folder=None, run=subprocess.run, named=None, buttons=False, vault=None, looks=None, now=None):
     """The same fields as Hermes's jobs have (`hermes/jobslist.py`). `last`: when its log was last written, where it has one. `named`: the
-    setting `jobs`. `buttons`: with each named job's `press`, for this Mac's own screen only: a press from elsewhere goes to the server."""
+    setting `jobs`. `buttons`: with each named job's `press`, for this Mac's own screen only: a press from elsewhere goes to the server.
+    `vault`: where a review of ours left its notes. `looks`: {job: when} from the dated looks that name one (`dated`)."""
     folder = folder or os.path.expanduser("~/Library/LaunchAgents")
     out = []
     for path in sorted(glob.glob(f"{folder}/{LABEL}*.plist")):
@@ -110,7 +147,8 @@ def listing(folder=None, run=subprocess.run, named=None, buttons=False):
             with open(path, "rb") as f:
                 agent = plistlib.load(f)
             name = agent["Label"].removeprefix(LABEL)
-            out.append(row(f"mac-{name}", agent, ABOUT.get(agent["Label"], (name, "no description yet", "")), run))
+            job = row(f"mac-{name}", agent, ABOUT.get(agent["Label"], (name, "no description yet", "")), run, now=now)
+            out.append(reviewed(job, agent["Label"], vault) if agent["Label"] in REVIEWS else job)
         except Exception:  # whatever is in that file, the list holds
             continue
     if named is not None and not isinstance(named, dict):
@@ -118,8 +156,18 @@ def listing(folder=None, run=subprocess.run, named=None, buttons=False):
         named = None
     for label, entry in (named or {}).items():
         if not label.startswith(LABEL):  # our own are listed above, with our words and no button
-            job = own(label, entry, folder, run)
-            out.append(job if buttons else {k: v for k, v in job.items() if k != "press"})
+            out.append(own(label, entry, folder, run))
+    # only the date of a look goes along, on a row of its own group: the screen puts it on the job it names, which Hermes lists
+    out += [{**broken(ident, ident, ""), "id": ident, "group": "look", "status": "new", "next": int(at)} for ident, at in (looks or {}).items()]
+    return out if buttons else [{k: v for k, v in job.items() if k != "press"} for job in out]
+
+
+def dated(lines):
+    """{job: when} of the dated looks that name a job, the soonest of each. `lines`: the record's `dated` ones."""
+    out = {}
+    for look in dated_looks.fold(lines).values():
+        if look.get("job"):
+            out[look["job"]] = min(dated_looks.due(look), out.get(look["job"], float("inf")))
     return out
 
 

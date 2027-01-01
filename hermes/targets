@@ -84,6 +84,8 @@ gi-capture-dashboard:../adapters/capture_dashboard.py:/home/hermes/.local/share/
 gi-tasks-dashboard:../adapters/tasks_dashboard.py:/home/hermes/.local/share/gi/adapters/tasks_dashboard.py:644
 gi-jobs-dashboard:../adapters/jobs_dashboard.py:/home/hermes/.local/share/gi/adapters/jobs_dashboard.py:644
 gi-jobs-mac:../adapters/jobs_mac.py:/home/hermes/.local/share/gi/adapters/jobs_mac.py:644
+gi-job-notes:../adapters/job_notes.py:/home/hermes/.local/share/gi/adapters/job_notes.py:644
+gi-looks:../core/looks.py:/home/hermes/.local/share/gi/core/looks.py:644
 gi-answers:../core/answers.py:/home/hermes/.local/share/gi/core/answers.py:644
 gi-areas:../core/areas.py:/home/hermes/.local/share/gi/core/areas.py:644
 gi-strip:../core/strip.py:/home/hermes/.local/share/gi/core/strip.py:644

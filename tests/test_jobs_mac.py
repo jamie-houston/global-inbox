@@ -1,4 +1,5 @@
 """The Mac's own jobs for the list of jobs: made-up launchd agents, and a stand-in for `launchctl`."""
+import datetime
 import os
 import plistlib
 import subprocess
@@ -7,7 +8,7 @@ import types
 import unittest
 
 from paths import ROOT  # noqa: F401
-from adapters import jobs_mac
+from adapters import job_notes, jobs_mac
 
 SAID = {"com.global-inbox.check": "\tstate = not running\n\tlast exit code = 1\n", "com.global-inbox.sync": "\tstate = running\n\tlast exit code = 0\n",
         "com.global-inbox.cost-facts": "\tstate = not running\n\tlast exit code = (never exited)\n"}
@@ -58,6 +59,47 @@ class Mac(unittest.TestCase):
             with open(f"{self.folder}/com.global-inbox.{name}.plist", "w") as f:
                 f.write(text)
         self.assertEqual(list(self.listed()), ["mac-check"])
+
+    def test_the_next_time_from_the_calendar(self):
+        now = datetime.datetime(2026, 1, 7, 12, 0).timestamp()  # a Wednesday
+        after = lambda **at: (lambda t: t and f"{datetime.datetime.fromtimestamp(t):%m-%d %H:%M}")(jobs_mac.following(at, now))
+        self.assertEqual([after(StartCalendarInterval={"Hour": 3, "Minute": 0}), after(StartCalendarInterval={"Weekday": 0, "Hour": 17, "Minute": 0}),
+                          after(StartCalendarInterval=[{"Weekday": 3, "Hour": 15, "Minute": 0}, {"Day": 9, "Hour": 1}]), after(StartInterval=60)],
+                         ["01-08 03:00", "01-11 17:00", "01-07 15:00", None])
+
+    def test_a_review_of_ours_with_the_notes_it_left(self):
+        vault = f"{self.folder}/vault"
+        os.makedirs(f"{vault}/_hermes/logs/cost")
+        for day, text in (("2026-01-04", "# Cost\n\n**In one line:** 12 sessions, a quiet week\n"), ("2026-01-11", "# Cost\n\nNo such line.\n")):
+            with open(f"{vault}/_hermes/logs/cost/{day}.md", "w") as f:
+                f.write(text)
+        self.agent("cost-facts", StartInterval=60)
+        job, = jobs_mac.listing(self.folder, run, vault=vault)
+        self.assertEqual((job["group"], [(n["line"], n["note"]) for n in job["before"]]),
+                         ("review", [("", "_hermes/logs/cost/2026-01-11"), ("12 sessions, a quiet week", "_hermes/logs/cost/2026-01-04")]))
+        self.assertEqual(job["last"], job["before"][0]["at"])
+
+    def test_no_note_out_of_a_private_folder_also_by_a_link(self):
+        vault = f"{self.folder}/vault"
+        for folder in ("private", "open"):
+            os.makedirs(f"{vault}/{folder}")
+        with open(f"{vault}/private/2026-01-04.md", "w") as f:
+            f.write("In one line: PRIVATEWORD\n")
+        os.symlink(f"{vault}/private/2026-01-04.md", f"{vault}/open/2026-01-04.md")
+        for pattern in ("private/*.md", "Private/*.md", "*/*.md", "open/*.md", "../vault/private/*.md", f"{vault}/private/*.md"):
+            self.assertEqual(job_notes.read(vault, [pattern]), [], pattern)
+
+    def test_the_one_line_of_a_note(self):
+        self.assertEqual(job_notes.sentence("# Mail\n\n## What I found\n\n23 of the [[a|sampled]] fit. The rest don't.\n", "What I found"),
+                         "23 of the sampled fit.")
+        self.assertEqual(job_notes.sentence("## What I found\n\n| a |\n", "What I found"), "")
+
+    def test_only_the_day_of_a_look_that_names_a_job(self):
+        line = lambda number, at, **more: {"ev": "dated", "look": number, "do": "add", "at": at, "due": at, **more}
+        self.assertEqual(jobs_mac.dated([line("a", 900, job="speed-look", words="made up"), line("b", 500, job="speed-look"), line("c", 100)]),
+                         {"speed-look": 500})
+        got = jobs_mac.listing(self.folder, run, looks={"speed-look": 500})
+        self.assertEqual([(j["id"], j["group"], j["next"], "words" in j) for j in got], [("speed-look", "look", 500, False)])
 
     def test_a_mac_with_none(self):
         self.assertEqual(self.listed(), {})

@@ -585,8 +585,8 @@ def has_hub(s):
 
 
 def the_hub(s, routes, say):
-    from adapters import awake_mac, jobs_mac  # only who has a hub asks: the hub itself never does
-    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle, lambda: jobs_mac.listing(named=s.get("jobs")))
+    from adapters import awake_mac  # only who has a hub asks: the hub itself never does
+    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle, lambda: mac_jobs(s))
 
 
 def sync(a, s, record, routes):
@@ -1477,6 +1477,13 @@ def try_agent(a, s, record, routes):
     print(f"{a.agent} passed.")
 
 
+def mac_jobs(s, **asked):
+    """This machine's own jobs, with its review's notes from the vault and the day of each dated look that names a job."""
+    from adapters import jobs_mac
+    looks = jobs_mac.dated(words_of.Said(STATE, s["machine"]).lines("dated"))
+    return jobs_mac.listing(named=s.get("jobs"), vault=s.get("vault"), looks=looks, **asked)
+
+
 def jobs(a, s, record, routes):
     """The jobs that run by themselves, for the Mac's screen: the server's, as its dashboard says them, and this machine's own."""
     from adapters import jobs_dashboard, jobs_mac
@@ -1496,7 +1503,7 @@ def jobs(a, s, record, routes):
             server = {**jobs_dashboard.fetch(a.server), "failed": False}
         except Exception:  # why can't be told apart here, and its words could hold anything
             server = {"at": None, "list": [], "failed": True}
-    own = jobs_mac.listing(named=s.get("jobs"), buttons=True)
+    own = mac_jobs(s, buttons=True)
     return {"server": server, "macs": [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []}
 
 
