@@ -476,7 +476,7 @@
 
   // --- the jobs that run by themselves: in what order and in which words, on both screens ---
 
-  const JOB_GROUPS = [["tell", "Tell you something"], ["do", "Do something for you"], ["keep", "Keep it running"], ["mac", "On the Mac"]];
+  const JOB_GROUPS = [["review", "Reviews"], ["tell", "Tell you something"], ["do", "Do something for you"], ["keep", "Keep it running"], ["mac", "On the Mac"]];
   const JOB_FOLDED = ["keep", "mac"];
   const JOB_BAD = { failed: "Failed", undelivered: "Ran, but couldn't deliver", behind: "Behind schedule" };
   const MAC_AWAY = 300; // and `JOBS_FRESH` in bin/gi: // seconds without a word from a Mac that says something each minute
@@ -538,7 +538,10 @@
   function jobs({ server, macs }, now) {
     const several = (macs ?? []).length > 1; // the same jobs on each
     const own = (macs ?? []).flatMap((m) => (several ? m.list.map((j) => ({ ...j, id: `${m.machine}:${j.id}`, name: `${j.name} · ${m.machine}` })) : m.list));
-    const there = server?.list ?? [], all = [...(server?.failed ? there.map((j) => ({ ...j, press: [] })) : there), ...own]; // nothing to press on what is from before
+    // a "look" row is only the day of a dated look: it goes onto the job it names, and is no job of its own
+    const days = new Map(own.filter((j) => j.group === "look").map((j) => [j.id.split(":").pop(), j.next]));
+    const there = (server?.list ?? []).map((j) => (days.has(j.id) ? { ...j, next: days.get(j.id) } : j));
+    const all = [...(server?.failed ? there.map((j) => ({ ...j, press: [] })) : there), ...own.filter((j) => j.group !== "look")]; // nothing to press on what is from before
     const bad = all.filter((j) => JOB_BAD[j.status]), lost = !!server?.failed, reading = !!server && !lost && !server.at && !server.read;
     const notes = [];
     if (lost) notes.push(server.at && server.list.length ? `Hermes can't be reached. This is from ${jobLast(server.at, now)}.` : "Hermes can't be reached, so only the Mac's own are here.");
@@ -550,7 +553,7 @@
     const part = (key, name, rows) => ({ key, name, rows, folded: JOB_FOLDED.includes(key), fold: `${count(rows.length)}, ${rest(rows).join(", ") || "all fine"}` });
     const well = (group) => all.filter((j) => j.group === group && !JOB_BAD[j.status] && j.status !== "off");
     const groups = JOB_GROUPS.map(([key, name]) => part(key, key === "mac" ? `${name}${age}` : name, well(key)));
-    groups.splice(2, 0, part("paused", "Paused", all.filter((j) => j.status === "off"))); // after what tells and what does
+    groups.splice(3, 0, part("paused", "Paused", all.filter((j) => j.status === "off"))); // after what tells and what does
     const parts = [part("failed", "Failed", bad), ...groups];
     return {
       parts: parts.filter((p) => p.rows.length), notes, bad: bad.length > 0 || lost,

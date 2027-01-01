@@ -20,7 +20,7 @@ def sentence(text, heading=""):
     """The note's "In one line", else the first sentence under the heading named for it, else nothing."""
     found = SAID.search(text)
     if not found and heading:
-        found = re.search(rf"^#+ *{re.escape(heading)}[^\n]*\n(?:[ \t]*\n)*(?![#|])([^\n]+)", text, re.M | re.I)
+        found = re.search(rf"^#+[^\n]*?{re.escape(heading)}[^\n]*\n(?:[ \t]*\n)*(?![#|])([^\n]+)", text, re.M | re.I)
     if not found:
         return ""
     words = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[([^\]]*)\]\([^)]*\)", lambda m: m[1] or m[2] or "", found[1])

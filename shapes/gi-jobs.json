@@ -21,7 +21,9 @@
     "press": [
      "run",
      "pause"
-    ]
+    ],
+     "next": null,
+     "before": []
    },
    {
     "id": "other",
@@ -36,7 +38,9 @@
     "status": "failed",
     "ai": false,
     "cost": null,
-    "press": []
+    "press": [],
+     "next": null,
+     "before": []
    }
   ],
   "failed": false
