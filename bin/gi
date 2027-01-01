@@ -64,7 +64,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # on Hermes
 sys.path[1:1] = [ROOT, f"{ROOT}/tools"]
 import adapters
 from adapters import ask_folder, person
-from core import alone as by_itself, areas, buttons, cards as asked_of, compare, computer, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, strip, unsaved, views as shaped
+from core import alone as by_itself, areas, buttons, cards as asked_of, compare, computer, feed, guest, job, mixes as saved, page as phone_page, reviews, road, room as when_room, said as words_of, snapshots, strip, unsaved, views as shaped
 from core.hub import SENT, Hub, as_sent, copies, ident, named, repaired, split, take as keep
 from core.record import CLOSE, NotTaken, Record, clean, clock, held as is_held, spoken
 from core.routes import Routes
@@ -989,6 +989,12 @@ def page(a, s, record, routes):
         why = feed.act(record, lambda: copies(record), ident, do, words, press)
         return why and f"Not saved. {why}"
 
+    def on_job(ident, do, press):
+        if do not in road.ON_JOB:
+            return jobs_there.press(ident, do, press)  # the server's own, which is done here and now
+        why = on_topic(ident, do, "", press)
+        return (409, why) if why else (200, "Saved. The Mac sends it to the front desk.")
+
     def on_link(name):
         record = Record(STATE, s["machine"])
         return feed.linked(record.refresh().events, copies(record), name)
@@ -1025,7 +1031,7 @@ def page(a, s, record, routes):
         phone_page.serve(a.socket, locked_to, lambda: {**for_phone(Record(STATE, s["machine"]), tasks.read()), **views_shown(Record(STATE, s["machine"])),
                                                              "jobs": jobs_shown(jobs_there.read(), Record(STATE, s["machine"]), s.get("vault")),
                                                              "about": about_shown(Record(STATE, s["machine"]))}, given_there,
-                         lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view, on_link, jobs_there.press)
+                         lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view, on_link, on_job)
     except (OSError, ValueError, KeyError) as e:
         raise Refused(f"the page isn't on: {type(e).__name__}, {e}")
 
@@ -1103,7 +1109,8 @@ def jobs_shown(server, record, vault=None):
     from adapters import jobs_dashboard
     said = lambda at: None if at and time.time() - at < JOBS_FRESH else at or 0
     vault = vault or next((c.heard["vault"] for c in copies(record) if c.heard.get("vault")), None)  # a hub's settings name none: the Mac said it
-    return {**vault_name(vault), "server": {**server, "at": server["at"] if server["failed"] else None, "read": server["at"] is not None},
+    asked = feed.asked_jobs(record.refresh().events, copies(record), time.time())  # Run now on a review, which the Mac hasn't taken
+    return {**vault_name(vault), **({"asked": asked} if asked else {}), "server": {**server, "at": server["at"] if server["failed"] else None, "read": server["at"] is not None},
             "macs": [{"machine": c.machine, "at": said(c.heard.get("jobs_at")), "list": [jobs_dashboard.job(j) for j in c.heard["jobs"] if isinstance(j, dict)]}
                                        for c in copies(record) if c.heard.get("jobs")]}
 
@@ -1577,7 +1584,8 @@ def mac_jobs(s, **asked):
     """This machine's own jobs, with its review's notes from the vault and the day of each dated look that names a job."""
     from adapters import jobs_mac, news_mac
     looks = jobs_mac.dated(words_of.Said(STATE, s["machine"]).lines("dated"))
-    return jobs_mac.listing(named=s.get("jobs"), vault=s.get("vault"), looks=looks, news=news_mac.row(), **asked)
+    rows = jobs_mac.listing(named=s.get("jobs"), vault=s.get("vault"), looks=looks, news=news_mac.row(), **asked)
+    return reviews.marked(rows, words_of.Said(STATE, s["machine"]).log())
 
 
 def jobs(a, s, record, routes):

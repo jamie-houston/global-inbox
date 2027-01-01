@@ -172,6 +172,34 @@ class MonthlyReview(unittest.TestCase):
             self.assertEqual(said[said.index(pair[0]) + 1], pair[1])
         self.assertIn("--plan", said)
 
+    def test_the_speed_look_has_its_own_guide_limit_and_lock(self):
+        r = self.run_it("speed", "now", NAP="3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("5 dollars", r.stdout)
+        said = self.lines("launched")
+        for pair in (("--max-budget-usd", "5"), ("--topic", "Speed look"), ("--model", "opus")):
+            self.assertEqual(said[said.index(pair[0]) + 1], pair[1])
+        self.assertIn("references/speed-look.md", said[said.index("--") + 1])
+        self.assertIn("--about", said)  # a topic that may not be there yet
+        self.assertTrue(self.alive("global-inbox-speed-look.lock"))
+        self.assertIsNone(self.alive(RUNNING))
+        second = self.run_it("speed", "now")
+        self.assertNotEqual(second.returncode, 0)
+        self.assertIn("speed look is running", second.stderr)
+        self.assertEqual(self.run_it("now", NAP="3").returncode, 0)  # the monthly review beside it
+
+    def test_a_start_and_a_plan_leave_their_time(self):
+        """What says that the front desk has acted on a press (core/reviews.py)."""
+        self.addCleanup(self.run_it, "off")
+        for args, name in ((("speed", "now"), "global-inbox-speed-look.asked"), (("tonight", "23:30"), "global-inbox-monthly-review.asked")):
+            before = time.time()
+            self.assertEqual(self.run_it(*args).returncode, 0)
+            self.assertGreaterEqual(float(self.lines(f".local/state/{name}")[0]), before)
+
+    def test_a_speed_look_that_stops_says_which(self):
+        self.assertEqual(self.run_it("speed", "run", CODE="1").returncode, 1)
+        self.assertIn("speed look stopped", self.lines("reported")[1])
+
     def test_a_wrong_word_starts_nothing(self):
         for args in ((), ("soon",), ("tonight", "25:00")):
             self.assertNotEqual(self.run_it(*args).returncode, 0, args)

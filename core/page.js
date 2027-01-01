@@ -1271,7 +1271,7 @@ const jobsNow = () => Date.now() / 1000;
 const jobList = () => (data?.jobs ? viewRules.jobs(data.jobs, jobsNow()) : null);
 const jobNamed = (id) => jobList()?.parts.flatMap((p) => p.rows).find((j) => j.id === id);
 const jobSaid = {}; // a job's id -> [what the server answered to the last press, it wasn't done]
-let jobSure = null, jobBusy = null; // the job whose Pause waits for the second yes, and the one a press is under way for
+let jobSure = null, jobBusy = null; // [a job's id, the button] that waits for the second yes, and the job a press is under way for
 
 async function pressJob(id, what) {
   if (jobBusy || Date.now() - movedAt < 500) return;
@@ -1295,12 +1295,15 @@ async function pressJob(id, what) {
 function jobActions(j) {
   const [text, bad] = jobSaid[j.id] ?? [], out = [];
   const acts = (...list) => put(el("div", undefined, "btns"), ...list.map((b) => ((b.disabled = !!jobBusy), b)));
-  if (jobSure === j.id && j.press.includes("pause")) {
-    out.push(el("p", viewRules.JOB_SURE.ask, "st"), acts(button(viewRules.JOB_SURE.yes, () => pressJob(j.id, "pause"), "main"), button(viewRules.JOB_SURE.no, () => { jobSure = null; draw(); })));
+  const asked = jobSure?.[0] === j.id && j.press.includes(jobSure[1]) && jobSure[1], sure = asked && viewRules.jobSure(j, asked);
+  if (sure) {
+    if (sure.ask) out.push(el("p", sure.ask, "st"));
+    out.push(acts(button(sure.yes, () => pressJob(j.id, asked), "main"), button(sure.no, () => { jobSure = null; draw(); })));
   } else if (viewRules.jobButtons(j).length) {
-    out.push(acts(...viewRules.jobButtons(j).map(([what, words]) => button(words, () => { if (what !== "pause") return pressJob(j.id, what); jobSure = j.id; delete jobSaid[j.id]; draw(); }))));
+    out.push(acts(...viewRules.jobButtons(j).map(([what, words]) => button(words, () => { if (!viewRules.jobSure(j, what)) return pressJob(j.id, what); jobSure = [j.id, what]; delete jobSaid[j.id]; draw(); }))));
   }
-  if (text) out.push(el("p", text, bad ? "st no" : "st"));
+  const says = bad ? text : j.doing ?? text; // how it stands, which moves on, over what this page was answered with
+  if (says) out.push(el("p", says, bad ? "st no" : "st"));
   return out;
 }
 
@@ -1310,7 +1313,7 @@ const JOBS_SHOWN = 3; // what ran before, until "Show all"
 function jobRow(j, now, sel) {
   return fixed(`job:${j.id}`, [j, sel === j.id, Math.floor(now / 60)], () => {
     const ring = j.status === "off" || j.status === "new", bad = !ring && j.status !== "ok", review = j.group === "review";
-    const said = bad || j.status === "off" || !review ? viewRules.jobState(j) : viewRules.jobSaid(j) || viewRules.jobState(j);
+    const said = bad || j.status === "off" || !review ? viewRules.jobState(j) : j.doing || viewRules.jobSaid(j) || viewRules.jobState(j);
     const show = () => {
       if (jobBusy !== j.id) delete jobSaid[j.id]; // what an earlier press was answered with, and a Pause left open
       jobSure = null;
@@ -1355,7 +1358,7 @@ function jobPage(id) {
   const now = jobsNow(), j = jobNamed(id), vault = data.jobs?.vault;
   if (!j) return [empty(data.jobs ? "That job isn't there any more." : "Loading…")];
   const key = `before:${id}`, whole = open.has(key), before = viewRules.jobBefore(j, now);
-  const page = fixed(`jobpage:${id}`, [j, vault, whole, sentFrom[`on:job:${id}`], data.ask, data.boxes, Math.floor(now / 60), jobSaid[id], jobSure === id, jobBusy], () => {
+  const page = fixed(`jobpage:${id}`, [j, vault, whole, sentFrom[`on:job:${id}`], data.ask, data.boxes, Math.floor(now / 60), jobSaid[id], jobSure?.[0] === id && jobSure[1], jobBusy], () => {
     const note = (words, name) => { const a = el("a", words, "link"); a.href = `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(name)}`; return a; };
     const facts = el("dl", undefined, "facts");
     for (const [name, words] of viewRules.jobFacts(j, now)) facts.append(el("dt", name), el("dd", words));

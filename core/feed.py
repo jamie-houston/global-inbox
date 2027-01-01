@@ -6,7 +6,7 @@ import re
 import secrets
 import time
 
-from core import buttons, cards, guest, one_view, road, said, topics, unsaved, snapshots, talks
+from core import buttons, cards, guest, one_view, reviews, road, said, topics, unsaved, snapshots, talks
 from core.record import clean
 
 WEEK = 7 * 86400  # finished work older than this isn't shown
@@ -410,6 +410,38 @@ def order_words(words):
     return [was[i] for i in range(len(ids))], ids
 
 
+def on_job(record, own, there, ident, do, name):
+    """Run now or Run tonight on a review the front desk starts. Why it wasn't saved, or None."""
+    if reviews.WHEN[do] not in reviews.RUNS.get(ident, ()):
+        return "That isn't a button."
+    macs = [c for c in there if c.heard.get("jobs")]
+    if not macs or any(c.heard.get("road", 0) < 11 for c in macs):  # an older one would take the word for a card's
+        return "The Mac has an older version that can't take this yet."
+    waiting = next((p for p in own if p["do"] in road.ON_JOB and p["card"] == ident), None)
+    if waiting:
+        return None if waiting["do"] == do else "One press waits for the Mac already."
+    record.add({"ev": "press", "id": name, "at": time.time(), "card": ident, "do": do, "text": ""})
+    return None
+
+
+def asked_jobs(own, copies, now):
+    """{a review's id: {state: "waiting"} or {state: "unused", why}}: what was pressed on its row here and the Mac hasn't taken, or
+    wouldn't, for ten minutes."""
+    taken = {e["press"]: e for c in copies for e in of(lines(c), "taken")}
+    out = {}
+    for p in own:
+        if p.get("ev") != "press" or p["do"] not in road.ON_JOB:
+            continue
+        t = taken.get(p["id"])
+        if not t:
+            out[p["card"]] = {"state": "waiting"}
+        elif t["how"] == "unused" and t["at"] > now - 600:
+            out[p["card"]] = {"state": "unused", "why": t.get("why")}
+        else:
+            out.pop(p["card"], None)
+    return out
+
+
 def act(record, copies, ident, do, words, name):
     """Write what was pressed on a topic's page or in a project's box. Why it wasn't saved, or None. Only a word on the list, only one
     this topic or project has now by its own machine's picture, and only on one that was sent here: a private topic's line has none."""
@@ -421,6 +453,8 @@ def act(record, copies, ident, do, words, name):
         if any(p["id"] == name for p in own):
             return None  # sent again after a reply that was lost
         copy, what = next(((c, w) for c in there for w in [next((e.get("what") for e in reversed(of(lines(c), "view")) if e["of"] == ident), None)] if w), (None, None))
+        if do in road.ON_JOB:
+            return on_job(record, own, there, ident, do, name)
         if do in road.ON_TALK:
             return on_talk(record, own, there, ident, do, words, name)
         if not what and do in road.ON_RESULT:

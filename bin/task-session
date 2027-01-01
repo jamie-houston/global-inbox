@@ -176,6 +176,7 @@ from core import chats, prompts
 from core import computer
 from core import personality as tones
 from core import record as record_file
+from core import reviews
 from core import room as record_room
 from core import said as record_said
 from core import snapshots as record_snapshots
@@ -1061,13 +1062,45 @@ def not_right(mid, words, new_id=None, later=None):
     return "The front desk has your words." if to_front_desk(new["id"], text) else "No front desk is open. It gets your words when it opens."
 
 
+def review_run(ident, when, mid=None, pressed_at=None, later=None):
+    """The user's Run now or Run tonight on a review the front desk starts (`core/reviews.py`): their words to the desk, which starts
+    it. Saved first, so with the desk closed `reports` has them until it does. -> what to say. `mid`, `pressed_at`, `later`: of a
+    press on the phone."""
+    if hand_pressed():
+        raise Stop(f"that is {OWNER}'s button, in Overview")
+    if when not in reviews.RUNS.get(ident, ()):
+        raise Stop("that review has no such button")
+    if ALONE:
+        raise Stop("no front desk here, which starts a review")
+    name = ident.replace("-", " ")
+    with locked("reviews.lock"):  # a press on the Mac and one from the phone are one at a time
+        if mid and any(m["id"] == mid for m in book().log()):
+            return None  # cut off after its words were saved
+        if pressed_at and reviews.acted(ident) >= pressed_at:
+            raise Unused("ran", f"the {name} was started since it was pressed")
+        if reviews.state(ident, said_log()):
+            raise Unused("busy", f"the {name} runs or is sent already, so nothing was sent")
+        command = f"{'speed ' if ident == 'speed-look' else ''}{when}"
+        text = (f"{Owner} pressed {'Run now' if when == 'now' else 'Run tonight'} on the {name}. Start it, once, and say in a line what it said: "
+                f"`~/.claude/skills/orchestrator/bin/monthly-review {command}`")
+        new = said_line("discuss", text, project="global-inbox", private=False, mid=mid, review=ident)
+        book().add(new)
+    if later is not None:
+        later["typed"].append(lambda: to_front_desk(new["id"], text))
+        return None
+    if not to_front_desk(new["id"], text):
+        return "No front desk is open. It gets it when it opens."
+    return "Sent to the front desk. " + ("It starts it and tells you." if when == "now" else "It runs tonight, if the Mac stays on.")
+
+
 def waiting_reports(log=None):
     """What waits for the front desk: reports no desk took, and the user's words on a finished one."""
     found = said_log() if log is None else log
     topics = {t["id"]: t for t in topics_work().values()} if any(m.get("handed") and not m["over"] for m in found) else {}
     # a Start that was handed over stays after it was typed, so a new desk finds it too, until something takes the topic
     return [m for m in found
-            if (m.get("handed") in topics and record_topics.handed_waits(topics[m["handed"]], m) if m.get("handed") else
+            if (reviews.waits(m) if m.get("review") else
+                m.get("handed") in topics and record_topics.handed_waits(topics[m["handed"]], m) if m.get("handed") else
                 (m["kind"] == "report" and m["held"] or m.get("on_report")) and not m["sent"] and not m["over"] or takes_work(m) or sent_waits(m))]
 
 
@@ -1102,7 +1135,7 @@ def reports(ids=False, taken=()):
         return f"{len(set(taken))} dealt with, {len(found) - len(set(taken))} left"
     if ids:
         return "\n".join(m["id"] for m in found)
-    return "\n\n".join(f"{m['id']}  {datetime.datetime.fromtimestamp(m['at']):%Y-%m-%d %H:%M} from {m['by'] or (Owner if m.get('on_report') or takes_work(m) or sent_waits(m) else 'unknown')}"
+    return "\n\n".join(f"{m['id']}  {datetime.datetime.fromtimestamp(m['at']):%Y-%m-%d %H:%M} from {m['by'] or (Owner if m.get('on_report') or m.get('review') or takes_work(m) or sent_waits(m) else 'unknown')}"
                        f"{' (' + m['project'] + ')' if m['project'] else ''}\n{work_words(m) if takes_work(m) else sent_words(m) if sent_waits(m) else report_words(m) if HIDE and (m['by'] or not m.get('moved')) else m['text']}" for m in found) or "no report is waiting"
 
 
@@ -5215,6 +5248,11 @@ def take_page_press(press, later):
 def page_press(press, broke, later):
     """Do it, with the same command as the Mac's button. -> why not, in one word, or None."""
     do, words, switch, mid = press["do"], " ".join(clean(press["text"]).split()), road.on(book().record.events), made_up("press", press["id"])
+    if do in road.ON_JOB:
+        if ALONE:
+            return "failed"  # no front desk starts a review
+        review_run(press["card"], reviews.WHEN[do], mid, press["at"], later)
+        return None
     sent = record_snapshots.newest(book().record)
     of = switch and next((i for i in sent if road.changed(switch["secret"], i) == press["card"]), None)
     what = sent.get(of) or {}
@@ -9135,6 +9173,9 @@ def main(argv):
     rs = sub.add_parser("reports").add_mutually_exclusive_group()
     rs.add_argument("--ids", action="store_true")
     rs.add_argument("--taken", nargs="+", default=[], metavar="ID")
+    rr = sub.add_parser("review-run")
+    rr.add_argument("ident")
+    rr.add_argument("when", choices=["now", "tonight"])
     tp = sub.add_parser("told")
     tp.add_argument("words", nargs="+")
     tp.add_argument("--started", metavar="TOPIC")
@@ -9508,6 +9549,9 @@ def main(argv):
             return 0
         if a.cmd == "looks":  # no lock: the record's own
             print(looks_command(a))
+            return 0
+        if a.cmd == "review-run":  # its own lock
+            print(review_run(a.ident, a.when))
             return 0
         if a.cmd == "reports":  # no lock: it only adds
             print(reports(a.ids, a.taken))

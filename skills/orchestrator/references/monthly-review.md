@@ -10,6 +10,11 @@ the project's folder in the vault, unless they start with `_hermes/`, which is a
 - By hand, when the owner says so: the same `now`, or `tonight [HH:MM]` (22:00 if left out; a restart of the Mac before then drops it).
   `off` takes a planned one back and stops one that runs. The monthly date stays as it was.
 
+- By the buttons: **Run now** or **Run tonight** on the review under Jobs, on the Mac or the phone. It reaches the desk once, as the owner's
+  message with the command in it (`reports`). The desk runs that command once and says in a line what it said, then `reports --taken`. Until
+  one is started or planned the message stays listed and the screen says "Sent"; "one is running already" means there is nothing to do but take
+  it. The speed look comes the same way, as `monthly-review speed now`, and has its own guide (`speed-look.md`) and lock.
+
 It runs on Opus, medium, on the topic Monthly review, without a step, with `--print` and a limit of 10 dollars. So nobody answers, and it can
 stop at any moment.
 

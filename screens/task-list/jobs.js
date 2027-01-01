@@ -22,7 +22,7 @@ export class Jobs {
     this.scroll = ScrollHandle.new(); // the list's
     this.url = null; // the dashboard's address
     this.said = {}; // a job's id -> [what Hermes answered to the last press, it wasn't done]
-    this.sure = null; // the job whose Pause waits for the second yes
+    this.sure = null; // [a job's id, the button] that waits for the second yes
     this.busy = null; // the job a press is under way for
     this.shared = new SharedJobs(view); // the ones somebody else shared
   }
@@ -49,16 +49,23 @@ export class Jobs {
     });
   }
 
-  /** Run now, Pause or Turn on again. `gi` asks the dashboard and says what it answered; then the list is read anew. */
+  /** Run now, Pause or Turn on again. `gi` asks the dashboard and says what it answered; then the list is read anew.
+   *  Run now and Run tonight on a review the front desk starts are `task-session`'s: they are the person's words to it. */
   press(id, what, cx) {
     if (this.busy) return;
     [this.busy, this.sure, this.said[id]] = [id, null, ["Asking…", false]];
     cx.spawn(async (cx) => {
       try {
-        const r = await this.view.gi(["jobs", "--json", ...(this.url ? ["--server", this.url] : []), "--press", id, what], 45000);
-        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
-        const got = JSON.parse(r.stdout);
-        this.said[id] = [got.said, !got.ok];
+        const when = { review: "now", "review-tonight": "tonight" }[what];
+        if (when) {
+          const r = await this.view.session(["review-run", id, when], 90000);
+          this.said[id] = [lib.plain((r.code === 0 ? r.stdout : r.stderr).trim()), r.code !== 0];
+        } else {
+          const r = await this.view.gi(["jobs", "--json", ...(this.url ? ["--server", this.url] : []), "--press", id, what], 45000);
+          if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
+          const got = JSON.parse(r.stdout);
+          this.said[id] = [got.said, !got.ok];
+        }
       } catch {
         this.said[id] = ["No reply, so it may have been done. Look at the job before you press again.", true];
       }
@@ -75,20 +82,22 @@ export class Jobs {
     const out = v_flex().w_full().gap(5).px(10).pb(8);
     const row = (...list) => out.child(h_flex().gap(6).flex_wrap().children(list));
     const press = (what, words, onClick, strong) => this.view.button(`job-${what}-${j.id}`, words, onClick, strong);
-    if (this.sure === j.id && j.press.includes("pause")) {
-      out.child(div().text_size(12).text_color(t.foreground).child(rules.JOB_SURE.ask));
-      row(press("yes", rules.JOB_SURE.yes, (cx) => this.press(j.id, "pause", cx), true), press("no", rules.JOB_SURE.no, () => (this.sure = null)));
+    const asked = this.sure?.[0] === j.id && j.press.includes(this.sure[1]) && this.sure[1], sure = asked && rules.jobSure(j, asked);
+    if (sure) {
+      if (sure.ask) out.child(div().text_size(12).text_color(t.foreground).child(sure.ask));
+      row(press("yes", sure.yes, (cx) => this.press(j.id, asked, cx), true), press("no", sure.no, () => (this.sure = null)));
     } else if (rules.jobButtons(j).length) {
-      row(...rules.jobButtons(j).map(([what, words]) => press(what, words, (cx) => (what === "pause" ? ((this.sure = j.id), delete this.said[j.id]) : this.press(j.id, what, cx)))));
+      row(...rules.jobButtons(j).map(([what, words]) => press(what, words, (cx) => (rules.jobSure(j, what) ? ((this.sure = [j.id, what]), delete this.said[j.id]) : this.press(j.id, what, cx)))));
     }
-    if (text) out.child(div().w_full().min_w(0).text_size(12).text_color(bad ? t.blocked : t.dim).child(text));
+    const says = (!bad && j.doing?.startsWith("Runs") && j.doing) || (text ?? j.doing); // what was answered, until it runs
+    if (says) out.child(div().w_full().min_w(0).text_size(12).text_color(bad ? t.blocked : t.dim).child(says));
     return out;
   }
 
   /** What the screen says of the job that is asked on: its name, how it stands and its facts. Nothing for another thing. */
   about(name) {
     const rules = globalThis.viewRules, j = name.startsWith(lib.onThing("job", "")) && this.list()?.parts.flatMap((p) => p.rows).find((j) => lib.onThing("job", j.id) === name);
-    return j ? [`${j.name}: ${rules.jobState(j)}`, ...rules.jobFacts(j, Date.now() / 1000).map(([k, said]) => `${k}: ${said}`)].join(" · ") : undefined;
+    return j ? [`${j.name}: ${j.doing ?? rules.jobState(j)}`, ...rules.jobFacts(j, Date.now() / 1000).map(([k, said]) => `${k}: ${said}`)].join(" · ") : undefined;
   }
 
   list() { return this.got && globalThis.viewRules.jobs(this.got, Date.now() / 1000); }
@@ -156,7 +165,7 @@ export class Jobs {
     const on = (view.main ? view.there?.topic : view.topics.open) === lib.JOBS + j.id;
     const dot = j.status === "off" || j.status === "new" ? "ring" : j.status === "ok" ? "green" : "red";
     const review = j.group === "review", bad = dot === "red";
-    const said = j.shared && !bad ? this.shared.line(j) : bad || j.status === "off" || !review ? rules.jobState(j) : rules.jobSaid(j) || rules.jobState(j);
+    const said = j.shared && !bad ? this.shared.line(j) : bad || j.status === "off" || !review ? rules.jobState(j) : j.doing || rules.jobSaid(j) || rules.jobState(j);
     view.placed.push(`job-${j.id}`);
     view.rows += 2;
     const line = div().w_full().min_w(0).text_size(12).text_color(bad ? t.blocked : t.muted);

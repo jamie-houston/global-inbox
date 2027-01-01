@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 await import("../core/view.js");
-const { jobs, jobWhen, jobLast, jobRan, jobFacts, jobButtons } = globalThis.viewRules;
+const { jobs, jobWhen, jobLast, jobRan, jobFacts, jobButtons, jobSure } = globalThis.viewRules;
 
 const NOW = new Date(2030, 3, 10, 12, 0).getTime() / 1000;
 const job = (id, more = {}) => ({ id, name: id, group: "tell", what: "w", result: "r", link: "", when: "0 8 * * *", last: NOW - 3600 * 4, status: "ok", error: "", ai: false, cost: null, ...more });
@@ -113,4 +113,58 @@ test("the list as `gi` hands it over is read, and Run now is only on the named j
   assert.deepEqual(Object.fromEntries(own.map((r) => [r.id, jobButtons(r)])), { "mac-check": [], "mac-com.example.weekly-summary": [["run", "Run now"]], "mac-com.example.gone": [] });
   assert.equal(got.line, "2 failed");
   for (const r of rows) assert.ok(jobFacts(r, 2000).every(([, said]) => typeof said === "string"), r.id);
+});
+
+// Run now on a review the front desk starts
+const desk = (id, more = {}) => job(id, { group: "review", press: [], ai: true, ...more });
+const looked = (more = {}, at = NOW - 60) => [{ machine: "mac", at, list: [{ id: "speed-look", group: "look", next: null, ...more }] }];
+const reviewed = (data) => Object.fromEntries(jobs({ server: { at: NOW, list: [desk("speed-look"), desk("monthly-review"), desk("gmail-audit")] }, macs: [], ...data }, NOW)
+  .parts.flatMap((p) => p.rows).map((r) => [r.id, r]));
+
+test("the speed look and the monthly review have their buttons with the price, and ask once more", () => {
+  const got = reviewed({});
+  assert.deepEqual(jobButtons(got["speed-look"]), [["review", "Run now · $5 at most"]]);
+  assert.deepEqual(jobButtons(got["monthly-review"]), [["review", "Run now · $4 to $9"], ["review-tonight", "Run tonight"]]);
+  assert.deepEqual(jobButtons(got["gmail-audit"]), []);
+  assert.deepEqual(jobSure(got["speed-look"], "review"), { ask: "", yes: "Yes, run it · it uses your plan, $5 at most", no: "No" });
+  assert.equal(jobSure(got["monthly-review"], "review-tonight").yes, "Yes, tonight · it uses your plan, $10 at most");
+  assert.equal(Object.fromEntries(jobFacts(got["speed-look"], NOW)).Costs, "not measured yet, $5 at most");
+  assert.equal(Object.fromEntries(jobFacts(got["monthly-review"], NOW)).Costs, "$4 to $9 a run, $10 at most");
+  assert.equal(Object.fromEntries(jobFacts({ ...got["speed-look"], price: "$1.80 the first time" }, NOW)).Costs, "$1.80 the first time");
+});
+
+test("a run of a dollar or more asks, a cheap one says its price on the button", () => {
+  const cheap = job("weekly-checkin", { group: "review", press: ["run"], ai: true, cost: { run: 0.03, month: 0.12 } });
+  assert.deepEqual(jobButtons(cheap), [["run", "Run now · about 3¢"]]);
+  assert.equal(jobSure(cheap, "run"), undefined);
+  assert.equal(jobSure(job("a", { press: ["pause"] }), "pause").yes, "Yes, pause");
+});
+
+test("sent, runs since, planned: said on the row, and nothing to press meanwhile", () => {
+  for (const [state, words] of [[{ desk: "sent" }, "Sent to the front desk"], [{ desk: "runs", since: NOW - 600 }, "Runs since 11:50"], [{ desk: "tonight" }, "Planned for tonight"]]) {
+    const row = reviewed({ macs: looked(state) })["speed-look"];
+    assert.deepEqual([row.doing, jobButtons(row)], [words, []]);
+  }
+  assert.equal(reviewed({ macs: looked({ desk: "runs", since: NOW - 86400 }) })["speed-look"].doing, "Runs since Tuesday, Apr 9 12:00");
+});
+
+test("a Mac that is away isn't said to be running it", () => {
+  const row = reviewed({ macs: looked({ desk: "runs", since: NOW - 9000 }, NOW - 7200) })["speed-look"];
+  assert.equal(row.doing, undefined);
+  assert.equal(jobButtons(row).length, 1);
+});
+
+test("a press on the phone waits for the Mac and says so, and one that wasn't taken says why", () => {
+  const asked = (state, macs = looked()) => reviewed({ asked: { "speed-look": state }, macs })["speed-look"];
+  assert.equal(asked({ state: "waiting" }).doing, "Sent. The Mac takes it within a minute.");
+  assert.equal(asked({ state: "waiting" }, looked({}, NOW - 7200)).doing, "Waits for the Mac. It is sent when the Mac wakes.");
+  assert.deepEqual(jobButtons(asked({ state: "waiting" })), []);
+  assert.equal(asked({ state: "unused", why: "ran" }).doing, "Not sent: it was started meanwhile.");
+  assert.equal(asked({ state: "unused", why: "busy" }).doing, "Not sent: it runs or is sent already.");
+  assert.equal(jobButtons(asked({ state: "unused", why: "busy" })).length, 1);
+  assert.equal(reviewed({ asked: { "speed-look": { state: "waiting" } }, macs: looked({ desk: "runs", since: NOW - 60 }) })["speed-look"].doing, "Runs since 11:59");
+});
+
+test("the day of a dated look still goes onto its job", () => {
+  assert.equal(reviewed({ macs: looked({ next: NOW + 86400, desk: "sent" }) })["speed-look"].next, NOW + 86400);
 });

@@ -158,6 +158,8 @@ def listing(jobs, words, audit, prices, timers, now, vault=None, kept=None):
         if about.get("desk"):
             left = notes(name)
             add(name, about, about.get("when", ""), left[0]["at"] if left else None, "ok" if left else "new", ai=True, before=left)
+            if about.get("price"):  # what a run really cost, once one did
+                out[-1]["price"] = about["price"]
     return out
 
 

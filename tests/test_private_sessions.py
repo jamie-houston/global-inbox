@@ -595,7 +595,7 @@ class EveryCommand(Sessions):
             "snooze": [[f"q:{c}", "day"] for c in cards] + [["t:t11", "day"]], "unsnooze": [[f"q:{c}"] for c in cards] + [["t:t11"]], "snoozes": [["{}"]],
             "ask": [["paint", "Another?"], ["paint", "Another?", "--looked", "the notes"], ["t11", "Another?"], ["paint", "Another?", "--plan", "--summary", "One", "--file", "07-paint"]],
             **{name: [["t11"], ["t12"]] for name in ("start", "open", "doing", "continue", "pause", "link", "done", "not-now", "bring-back", "unattended")}, "leftoff": [["t11", "Half done"]],
-            "waiting": [["t11", "2030-01-01"]], "set": [["t11", "priority", "1"]], "find": [["Paint"]], "request": [["t11", "done"]], "look": [[]], "back": [["said"], ["held"], ["cards"], ["topics"]], "answer-run": [["hall"]], "room": [[]], "room-run": [["hall"]], "room-again": [["nope"]], "room-see": [["nope"]], "person": [[], ["new-link"], ["close", "nope"], ["pictures", project]]}
+            "waiting": [["t11", "2030-01-01"]], "set": [["t11", "priority", "1"]], "find": [["Paint"]], "request": [["t11", "done"]], "look": [[]], "back": [["said"], ["held"], ["cards"], ["topics"]], "answer-run": [["hall"]], "room": [[]], "room-run": [["hall"]], "room-again": [["nope"]], "room-see": [["nope"]], "review-run": [["speed-look", "now"], ["monthly-review", "now"], ["monthly-review", "tonight"]], "person": [[], ["new-link"], ["close", "nope"], ["pictures", project]]}
 
     def scene(self):
         """An ordinary session, a private one, and private words wherever a card can have them."""

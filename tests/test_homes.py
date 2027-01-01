@@ -94,6 +94,7 @@ FILES = {
     "gmail-triage.json": "home: which mails were already sorted",
     "ha-push.log": "log: pushes sent",
     "global-inbox-monthly-review.log": "log: the monthly review's runs",
+    "global-inbox-speed-look.log": "log: the speed look's runs",
     "heartbeat.log": "log: that the jobs run",
     "history.log": "log: alerts raised",
     "jobs.json": "not ours: Hermes's cron jobs",
@@ -200,6 +201,7 @@ LOOKERS = {
                          "waiting_reports", "write_stands", "written"),
     "core/buttons.py": ("task",),
     "core/guest.py": ("look",),
+    "core/reviews.py": ("waits",),
     "core/talks.py": ("talked",),
     "core/topics.py": ("glance", "handed_waits", "holds", "listed"),
 }

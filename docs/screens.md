@@ -236,6 +236,11 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   more) and Turn on again. Which job has which is the `press` word in `hermes/jobs.about.json`; the server decides, whatever a screen sends, and says
   what Hermes said. A paused job stands under Paused. An agent's session is refused a press by `gi`. A Mac's own jobs have none, except Run now on those that the settings name under `jobs` with `"run": true`: it is in the Mac's own list only (what a Mac
   sends the server has no button), and `gi jobs --press mac-LABEL run` starts it there, without a server. Failed, undelivered and late ones come first, and "all went well" is only said when each job that is on is known to have; "Keep it running" and "On the Mac" are folded.
+  **Run now on a review the front desk starts** (`speed-look`: Run now; `monthly-review`: Run now and Run tonight; `core/reviews.py`, with their prices in
+  `core/view.js`): from a dollar on the button asks once more. The press starts nothing itself. It becomes the user's message to the front desk
+  (`task-session review-run`, which refuses a session), saved first, so with the desk closed it waits there; the desk runs `monthly-review`. From the phone it goes
+  by the road (`review`, `review-tonight`), which an older Mac is not given. The row says "Sent", "Planned for tonight" or "Runs since HH:MM", and has no button
+  meanwhile; "Runs" is the review's own lock, so a run that died is no longer said, and a Mac that is away isn't said to run one. A finished one shows its note as before.
   The rows and words are one set of rules in `core/view.js`, for Overview, Details and the phone. Hermes not reached: the Mac says so and shows its
   own, the phone too. A Mac away for five minutes: its part says as of when. No server in the settings: the Mac's own only. The words for a job are
   `hermes/jobs.about.json`, for a Mac's `adapters/jobs_mac.py`: a new job gets a line there, or the Sunday report says so. A job of your own has its words in the settings.

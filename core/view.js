@@ -602,8 +602,31 @@
   // Run now, Pause, Turn on again: what a job's `press` allows, decided on Hermes. Pause asks once more.
   const JOB_BUTTONS = [["run", "Run now"], ["pause", "Pause"], ["resume", "Turn on again"], ["back", "Bring it back"],
     ["hour", "Every hour"], ["day", "Every day"], ["week", "Every week"]]; // how often: the ones it isn't on now
-  const jobButtons = (j) => JOB_BUTTONS.filter(([what]) => j.press?.includes(what));
   const JOB_SURE = { ask: "Pause it? It won't run by itself until you turn it on again.", yes: "Yes, pause", no: "Keep it on" };
+  // The reviews the front desk starts, by their ids (core/reviews.py): from a dollar on a run is asked once more. [the word, the button, the second yes]
+  const REVIEW_RUNS = {
+    "speed-look": { costs: "not measured yet, $5 at most", buttons: [["review", "Run now · $5 at most", "Yes, run it · it uses your plan, $5 at most"]] },
+    "monthly-review": { costs: "$4 to $9 a run, $10 at most", buttons: [["review", "Run now · $4 to $9", "Yes, run it · it uses your plan, $10 at most"],
+      ["review-tonight", "Run tonight", "Yes, tonight · it uses your plan, $10 at most"]] },
+  };
+  const reviewRuns = (j) => REVIEW_RUNS[j.id.split(":").pop()];
+  const priced = (j, what, words) => (what === "run" && j.group === "review" && j.cost ? `${words} · about ${money(j.cost.run)}` : words);
+  const jobButtons = (j) => [...JOB_BUTTONS.filter(([what]) => j.press?.includes(what)).map(([what, words]) => [what, priced(j, what, words)]),
+    ...(reviewRuns(j)?.buttons.filter(([what]) => j.press?.includes(what)).map(([what, words]) => [what, words]) ?? [])];
+  /** What is asked once more before `what` is done: {ask, yes, no}, or nothing. */
+  function jobSure(j, what) {
+    if (what === "pause") return JOB_SURE;
+    const yes = reviewRuns(j)?.buttons.find(([word]) => word === what)?.[2];
+    return yes ? { ask: "", yes, no: "No" } : undefined;
+  }
+
+  /** What is going on with a review that was pressed: what the Mac says of it (`j.desk`), else what waits on the server (`asked`). */
+  function doing(mac, asked, now, away) {
+    if (mac?.desk === "runs") return `Runs since ${jobNext(mac.since, now).replace(/^today /, "")}`;
+    if (mac?.desk) return mac.desk === "tonight" ? "Planned for tonight" : "Sent to the front desk";
+    if (asked?.state === "waiting") return away ? "Waits for the Mac. It is sent when the Mac wakes." : "Sent. The Mac takes it within a minute.";
+    if (asked?.state === "unused") return asked.why === "ran" ? "Not sent: it was started meanwhile." : "Not sent: it runs or is sent already.";
+  }
 
   // the reviews in the order they were planned in; one that isn't here comes after them
   const REVIEW_ORDER = ["weekly-checkin", "gmail-audit", "mac-com.global-inbox.cost-facts", "speed-look", "monthly-review"];
@@ -626,24 +649,33 @@
     const how = JOB_BAD[j.status] ? jobState(j).replace(/^./, (c) => c.toLowerCase()) : j.status === "ok" ? "went well" : "";
     const ai = !j.ai ? "none" : j.cost ? `about ${money(j.cost.run)} a run, ${money(j.cost.month)} a month` : "uses AI, not measured";
     const next = j.status === "off" ? "" : j.next ? jobNext(j.next, now) : j.group === "review" ? "no day set" : "";
-    return [["What for", j.what], ["Next", next], ["Runs", jobWhen(j.when)], ["As of", j.asOf], ["Last run", [jobRan(j, now), how].filter(Boolean).join(", ")], ["Result", j.result], ["AI", ai]].filter(([, said]) => said);
+    const costs = reviewRuns(j) ? ["Costs", j.price || reviewRuns(j).costs] : ["AI", ai];
+    return [["What for", j.what], ["Next", next], ["Runs", jobWhen(j.when)], ["As of", j.asOf], ["Last run", [jobRan(j, now), how].filter(Boolean).join(", ")], ["Result", j.result], costs].filter(([, said]) => said);
   }
 
   /** The list. `server`: {at, list, failed} as Hermes said it last, or null where the settings name none. `macs`: [{machine, at, list}].
    *  The phone gets no `at` of what is fresh, and `read` instead. "All went well" is only said when each job that is on is known to have. */
-  function jobs({ server, macs }, now) {
+  function jobs({ server, macs, asked }, now) {
     const several = (macs ?? []).length > 1; // the same jobs on each
     // what a sleeping Mac said is marked on each of its rows: a review of its own stands among Hermes's, under no "as of" heading
     const own = (macs ?? []).flatMap((m) => (several ? m.list.map((j) => ({ ...j, id: `${m.machine}:${j.id}`, name: `${j.name} · ${m.machine}` })) : m.list)
       .map((j) => (now - (m.at ?? now) > MAC_AWAY ? { ...j, asOf: jobLast(m.at, now) } : j)));
     // a "look" row is only the day of a dated look: it goes onto the job it names, and is no job of its own
-    const days = new Map(own.filter((j) => j.group === "look").map((j) => [j.id.split(":").pop(), j.next]));
-    const there = (server?.list ?? []).map((j) => (days.has(j.id) ? { ...j, next: days.get(j.id) } : j));
+    // it also says how a review that was pressed stands. A Mac that is away can't say it runs: the run may be over, or have died
+    const looks = own.filter((j) => j.group === "look"), named = (j) => j.id.split(":").pop();
+    const days = new Map(looks.filter((j) => j.next).map((j) => [named(j), j.next]));
+    const desk = new Map(looks.filter((j) => j.desk && !(j.desk === "runs" && j.asOf)).map((j) => [named(j), j]));
+    const said = Math.min(...(macs ?? []).map((m) => m.at ?? now), now), away = now - said > MAC_AWAY;
+    const pressed = (j) => {
+      if (!REVIEW_RUNS[j.id]) return j;
+      const words = doing(desk.get(j.id), asked?.[j.id], now, away), busy = desk.has(j.id) || asked?.[j.id]?.state === "waiting";
+      return { ...j, press: busy ? [] : REVIEW_RUNS[j.id].buttons.map(([what]) => what), ...(words ? { doing: words } : {}) };
+    };
+    const there = (server?.list ?? []).map((j) => pressed(days.has(j.id) ? { ...j, next: days.get(j.id) } : j));
     const all = [...(server?.failed ? there.map((j) => ({ ...j, press: [] })) : there), ...own.filter((j) => j.group !== "look")]; // nothing to press on what is from before
     const bad = all.filter((j) => JOB_BAD[j.status]), lost = !!server?.failed, reading = !!server && !lost && !server.at && !server.read;
     const notes = [];
     if (lost) notes.push(server.at && server.list.length ? `Hermes can't be reached. This is from ${jobLast(server.at, now)}.` : "Hermes can't be reached, so only the Mac's own are here.");
-    const said = Math.min(...(macs ?? []).map((m) => m.at ?? now), now), away = now - said > MAC_AWAY;
     const age = away ? ` · as of ${jobLast(said, now)}, the Mac is away` : "";
     const n = (rows, status) => rows.filter((j) => j.status === status).length;
     const rest = (rows) => [[n(rows, "off"), "paused"], [n(rows, "new"), "not run yet"]].filter(([many]) => many).map(([many, what]) => `${many} ${what}`);
@@ -801,5 +833,5 @@
       sitesHead: sites.length > 3 ? `Sites it opened · ${sites.length}` : null, sitesLine: `Sites it opened: ${sites.join(", ")}` };
   }
 
-  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, wholeQueue, stepRows };
+  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, jobSure, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, wholeQueue, stepRows };
 })();

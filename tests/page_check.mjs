@@ -351,6 +351,52 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     assert.ok(await js("document.documentElement.scrollWidth <= innerWidth"), "nothing sticks out");
   });
 
+  test("Run now on a review the front desk starts: the price on the button, asked once more, and how it stands", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const narrow = width;
+    const job = (id, name, more = {}) => ({ id, name, group: "review", what: "A made-up review.", result: "A note", link: "", when: "Sundays", last: null, status: "new", error: "", ai: true, cost: null, next: null, press: [], before: [], ...more });
+    const list = [job("weekly-checkin", "Weekly check-in", { status: "ok", last: now - 7200, press: ["run", "pause"], cost: { run: 0.03, month: 0.12 } }), job("speed-look", "Speed look"), job("monthly-review", "Monthly review")];
+    const shot = async (name) => process.env.SHOTS && writeFileSync(`${process.env.SHOTS}/${width}-${name}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
+    const fits = async () => assert.deepEqual(await js("[...document.querySelectorAll('#list button, #list .job *')].filter((n) => n.offsetParent && (n.getBoundingClientRect().right > innerWidth + 0.5 || (n.tagName === 'BUTTON' && n.scrollWidth > n.clientWidth + 1))).map((n) => n.textContent).concat(document.documentElement.scrollWidth > innerWidth ? ['the page'] : [])"), [], `nothing sticks out at ${width}`);
+    for (const w of process.env.GI_WIDTHS ? WIDTHS : [374, 500, 800, 1200]) {
+      width = w;
+      jobsShown = { server: { at: now, failed: false, list }, macs: [] };
+      jobsPressed = [];
+      await start();
+      await word("Jobs");
+      await press("○ Monthly review");
+      await sleep(600);
+      assert.match((await buttons()).join("|"), /Run now · \$4 to \$9\|Run tonight/);
+      assert.match(await onPage(), /Costs\s+\$4 to \$9 a run, \$10 at most/);
+      await shot("monthly");
+      await fits();
+      await press("Run tonight");
+      assert.match((await buttons()).join("|"), /Yes, tonight · it uses your plan, \$10 at most\|No/);
+      assert.deepEqual(jobsPressed, []);
+      await shot("monthly-sure");
+      await fits();
+      await press("Yes, tonight");
+      for (let i = 0; i < 100 && !jobsPressed.length; i++) await sleep(50);
+      assert.deepEqual(jobsPressed.map((p) => [p.id, p.do]), [["monthly-review", "review-tonight"]]);
+      jobsShown = { asked: { "speed-look": { state: "waiting" } }, server: { at: now, failed: false, list }, macs: [{ machine: "mac", at: now - 7200, list: [] }] };
+      await start();
+      await word("Jobs");
+      assert.match(await onPage(), /Waits for the Mac\. It is sent when the Mac wakes\./);
+      await shot("waiting");
+      await fits();
+      jobsShown = { server: { at: now, failed: false, list }, macs: [{ machine: "mac", at: now, list: [{ id: "speed-look", group: "look", next: null, desk: "runs", since: now - 300 }] }] };
+      await start();
+      await word("Jobs");
+      await press("○ Speed look");
+      await sleep(600);
+      assert.match(await onPage(), /Runs since \d+:\d\d/);
+      assert.doesNotMatch((await buttons()).join("|"), /Run now/);
+      await shot("runs");
+      await fits();
+    }
+    width = narrow;
+  });
+
   test("Ask on a result, a job and an area: the words go with what they are asked on, and the talks on it stand under", async () => {
     const at = new Date().toISOString(), now = Math.floor(Date.now() / 1000);
     const row = (id, kind, on) => ({ id, of: id, box: true, project: null, at, text: `Asked on the ${kind}`, state: "done", reply: `Reply on the ${kind}`, reply_at: at, thing: { kind, id: on, said: on } });

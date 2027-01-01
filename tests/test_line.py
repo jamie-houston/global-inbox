@@ -25,6 +25,7 @@ CROSSES = {
     "adapters/shared_mac.py": ["/.local/share/global-inbox", "/skills/project/bin/launch", "import practice_lock", "import private_rules", "import sessions"],
     "bin/gi": ["/tools"],  # where the lock is
     "bin/items": ["/tools", "import private_rules"],  # which session counts as private is said in one place; that file is on the list as well
+    "core/reviews.py": ["monthly-review", "monthly-review"],  # the id of its row under Jobs, which the program shares; nothing is run
     "core/computer.py": ["/docs/whats-new.md"],  # the release notes, which Settings shows: words that go to the server with `gi`; without them it shows none
 }
 
