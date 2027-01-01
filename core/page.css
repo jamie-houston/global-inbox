@@ -196,7 +196,10 @@ body.wide #side { flex:1; min-width:0; position:sticky; top:0; max-height:100vh;
 #said.bad { background:#5a3f16; }
 #said:empty { display:none; }
 /* the list of jobs */
-.pl.bad .c { color:var(--red); }
+.n.bad { background:var(--red); }
+.pl.jobl.bad .sub { color:var(--red); }
+.jobl .sub { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+.jobl > .c { display:block; }
 .jobshead { padding:0 8px; }
 .jobshead h2 { margin:6px 0 2px; font-size:20px; }
 .job { background:var(--panel); border-radius:9px; margin:2px 0; }
@@ -204,6 +207,8 @@ body.wide #side { flex:1; min-width:0; position:sticky; top:0; max-height:100vh;
 .facts dt { color:var(--dim); }
 .facts dd { margin:0; min-width:0; overflow-wrap:anywhere; }
 .job > .btns, .job > .st { margin:0 8px; padding-bottom:11px; }
+.job > .jobshead { padding-top:4px; } .job > h4, .job > .ran, .job > .more { margin-left:8px; margin-right:8px; }
+.job > .ran { display:flex; gap:12px; font-size:14px; overflow-wrap:anywhere; } .ran .c { flex:0 0 112px; color:var(--dim); } .ran > :last-child { flex:1; min-width:0; } .ran.no > :last-child { color:var(--red); }
 .ed .t { flex:1; min-width:0; } .ed .sub { display:block; color:var(--dim); font-size:14px; }
 .about { padding:0 8px; overflow-wrap:anywhere; }
 .about h3 { margin:16px 0 4px; font-size:16px; }
