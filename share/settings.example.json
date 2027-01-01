@@ -7,9 +7,10 @@
   "local_page": true,
 
   "tasks": "local",
-  "sources": {"github": {"run": "sources/github", "level": "personal", "keep": true}},
+  "sources": {"local": {"run": "sources/local", "level": "personal", "keep": true}, "github": {"run": "sources/github", "level": "personal", "keep": true}},
   "jobs": {"com.example.weekly-summary": {"name": "Weekly summary", "what": "What was done this week.", "result": "A note", "run": true}},
   "shared": {"team": "https://example.com/team/jobs.git"},
+  "news": {"for-work": {"file": "for-work.md"}},
 
   "front_desk": "desk",
   "session_agent": "devin",

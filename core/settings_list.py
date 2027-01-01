@@ -72,12 +72,12 @@ SETTINGS = (
 GROUPS = (
     ("You", ("me", "machine")),
     ("Answering", ("local_page", "page", "page_title", "ask")),
-    ("Your lists and jobs", ("tasks", "sources", "jobs", "shared", "waits")),
+    ("Your lists and jobs", ("tasks", "sources", "jobs", "shared", "news", "waits")),
     ("Sessions and agents", ("front_desk", "session_agent", "agent", "launcher", "routes", "cleared", "project_servers", "may_go", "private")),
     ("Folders", ("vault", "project_folders", "repos_folder", "repos", "repo")),
     ("Server", ("server", "dashboard", "hub", "store", "unusual_weeks")),
 )
-NAMES_ONLY = ("sources", "jobs", "shared", "project_servers", "repos")  # of what is under these, the names are said and nothing else
+NAMES_ONLY = ("sources", "jobs", "news", "project_servers", "repos")  # of what is under these, the names are said and nothing else
 
 
 # --- what was seen -----------------------------------------------------------------------------------------------------------------------

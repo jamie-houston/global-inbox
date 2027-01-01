@@ -227,6 +227,7 @@ class Every(unittest.TestCase):
         names = set(sample) - {"_read_me"}
         self.assertEqual(names, {s["name"] for s in settings_list.SETTINGS if s["where"] != "server"} - {"private"})
         self.assertFalse(names & set(settings.AWAY))
+        self.assertTrue(sample["sources"]["local"]["keep"], "`tasks` needs it")
 
 
 # --- what is told and what is written ----------------------------------------------------------------------------------------------------
