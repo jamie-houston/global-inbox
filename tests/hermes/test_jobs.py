@@ -2,7 +2,7 @@
 
     python3 -m unittest test_jobs      (from this folder)
 """
-import json, os, tempfile, unittest
+import contextlib, json, os, sqlite3, tempfile, unittest, uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -74,7 +74,7 @@ class Listing(unittest.TestCase):
 
     def test_only_named_fields_leave(self):
         for j in listed().values():
-            self.assertEqual(set(j), {"id", "name", "group", "what", "result", "link", "when", "last", "status", "error", "ai", "cost", "press", "next", "before"})
+            self.assertEqual(set(j), {"id", "name", "group", "what", "result", "link", "when", "last", "status", "error", "ai", "cost", "press", "next", "before", "running", "since", "ended", "by", "how", "usual"})
 
     def test_cost(self):
         well = listed()["well"]
@@ -177,6 +177,77 @@ class Listing(unittest.TestCase):
         for wrong in ({**home, "a": {**made, "notes": []}}, {"_reviews": home["_reviews"]}, {**home, "a": {**made, "press": ["pay"]}}):
             with self.assertRaises(AssertionError):
                 self.right(wrong)
+
+
+class ByTheClock(unittest.TestCase):
+    """What the run records say of a job (an earlier story): made-up records in Hermes's shape, and kept outputs. Nothing is written to them."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.db = Path(folder.name), Path(folder.name) / "executions.db"
+        with contextlib.closing(sqlite3.connect(self.db)) as c, c:
+            c.execute("create table executions (id text primary key, job_id text, source text, status text, claimed_at text, started_at text, finished_at text, scheduled_instant text)")
+
+    def run_of(self, name, ago, seconds=20, status="completed", source="builtin", planned=True):
+        began = NOW - timedelta(seconds=ago)
+        with contextlib.closing(sqlite3.connect(self.db)) as c, c:
+            c.execute("insert into executions values (?, ?, ?, ?, ?, ?, ?, ?)",
+                      (uuid.uuid4().hex, f"id-{name}", source, status, began.isoformat(), began.isoformat(),
+                       None if status in ("claimed", "running") else (began + timedelta(seconds=seconds)).isoformat(), began.isoformat() if planned else None))
+
+    def listed(self, *jobs, **more):
+        got = listed(jobs=list(jobs), words={}, db=self.db, **more)
+        return {n: {k: j[k] for k in ("running", "since", "ended", "by", "how", "usual")} for n, j in got.items()}
+
+    def test_one_that_hangs_says_since_when_and_how_long_it_usually_takes(self):
+        for ago, seconds in ((3000, 400), (2500, 80), (2000, 100)):
+            self.run_of("hangs", ago, seconds)
+        self.run_of("hangs", 900, status="running")
+        got = self.listed(job("hangs"))["hangs"]
+        self.assertEqual((got["running"], got["since"], got["by"], got["usual"], got["ended"], got["how"]), (True, NOW.timestamp() - 900, "clock", 100, None, ""))
+
+    def test_how_the_last_one_ended(self):
+        self.run_of("failed", 500, status="failed")
+        self.run_of("gone", 500, status="unknown")
+        self.run_of("stopped", 500, status="cancelled")
+        got = self.listed(job("failed"), job("gone"), job("stopped"))
+        self.assertEqual([(got[n]["how"], got[n]["ended"], got[n]["running"], got[n]["usual"]) for n in ("failed", "gone", "stopped")],
+                         [("failed", NOW.timestamp() - 480, False, None), ("stopped", NOW.timestamp() - 480, False, None), ("cancelled", NOW.timestamp() - 480, False, None)])
+
+    def test_one_pressed_by_hand_whether_it_ran_at_once_or_at_the_next_tick(self):
+        self.run_of("at-once", 60, source="direct")
+        self.run_of("queued", 60, planned=False)
+        got = self.listed(job("at-once"), job("queued"))
+        self.assertEqual([got["at-once"]["by"], got["queued"]["by"]], ["you", "you"])
+
+    def test_one_with_no_runs_yet_and_a_record_that_cannot_be_read_say_nothing(self):
+        empty = {"running": False, "since": None, "ended": None, "by": "", "how": "", "usual": None}
+        self.assertEqual(self.listed(job("fresh", last_run_at=None))["fresh"], empty)
+        self.db.write_text("not a database")
+        self.assertEqual(self.listed(job("fresh"))["fresh"], empty)
+        self.db.unlink()
+        self.assertEqual(self.listed(job("fresh"))["fresh"], empty)
+        self.assertFalse(self.db.exists())  # read only: none is made
+
+    def test_a_daily_job_whose_runs_are_gone_is_timed_by_its_kept_outputs_less_the_planned_start(self):
+        out = self.folder / "output" / "id-daily"
+        out.mkdir(parents=True)
+        for stamp in ("2030-03-07_08-01-00", "2030-03-08_08-00-40", "2030-03-09_08-00-50", "2030-03-09_14-30-00"):  # the last: by hand, or late
+            (out / f"{stamp}.md").write_text("# made up\n")
+        daily = job("daily", schedule={"kind": "cron", "expr": "0 8 * * *"})
+        self.assertEqual(self.listed(daily, kept=self.folder / "output")["daily"]["usual"], 50)
+        often = job("daily", schedule={"kind": "cron", "expr": "*/5 * * * *"})
+        self.assertIsNone(self.listed(often, kept=self.folder / "output")["daily"]["usual"])
+
+    def test_a_timer_says_when_it_goes_next(self):
+        show = ("Id=a.timer\nActiveState=active\nTimersCalendar={ OnCalendar=*-*-* 03:30:00 ; next_elapse=x }\nNextElapseUSecRealtime=Mon 2030-03-11 03:30:00 UTC\n\n"
+                "Id=a.service\nActiveState=activating\nResult=success\nExecMainStartTimestamp=Sun 2030-03-10 11:59:00 UTC\nExecMainExitTimestamp=\n")
+        (timer,) = jobslist.timers_said(show, ("a",))
+        self.assertEqual((timer["next"], timer["since"]), (int(datetime(2030, 3, 11, 3, 30).timestamp()), int(datetime(2030, 3, 10, 11, 59).timestamp())))
+        got = listed(jobs=[], words={}, timers=[timer])["a"]
+        self.assertEqual((got["running"], got["since"], got["next"], got["by"]), (True, timer["since"], timer["next"], ""))
+
 
 
 if __name__ == "__main__":

@@ -487,6 +487,9 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
           one("w2", "works", { title: long, sessions: [{ name: "y", state: "works", step: 2, role: "review" }], time: { left: "1 build left", mins: 75, due: at_ - 1500, after: 30, now: { role: "review", since: at_ - 2460, usual: 16, long: 20 } } }),
           one("d1", "stopped", { title: "Hang the door", after: long, time: { left: "built and reviewed; the tests of everything, then it goes live", mins: 30 } }),
           one("p1", "planned", { title: "Sort the spoons", time: { left: "1 build left", mins: 75 } }), one("p2", "planned", { title: "Paint the shelf", place: 2, time: { left: "1 build left", mins: 75 } })] }];
+      const job = (id, name, more = {}) => ({ id, name, group: "do", status: "ok", when: "30 0 * * *", press: ["run"], next: null, last: null, before: [], ...more });
+      jobsShown = { server: { at: at_, failed: false, list: [job("a", long, { running: true, since: at_ - 900, by: "you", usual: 120 }), job("b", long, { next: at_ + 60, usual: 400, status: "failed" }), job("c", "Sweep", { when: "*/5 * * * *" })] }, macs: [] };
+      projects[0].checks = [[at_, 3], [at_ + 86400, 1]];
       t.after(() => { machineAt = null; return js("localStorage.removeItem('gi-view')").catch(() => {}); });
       const own = width;
       for (width of at < 700 ? [320, at, 430] : [at]) {
@@ -496,10 +499,18 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         if (width < 700) await press("All projects");
         await js("document.querySelector('#list .row[data-id=\"topic:w1\"]').click()");
         const words = await js("document.getElementById('list').innerText.replace(/\\s+/g, ' ')");
-        for (const said of ["3 things run now, one takes longer than usual", "Then 1 more for the desk, about 30 min of work.", "about 15 min left", "Open its page", "waits for its turn", "after A made-up", "1 more", "Small wishes, built together · 12"]) assert.ok(words.includes(said), `${said} in ${words}`);
+        for (const said of ["4 things run now, 2 take longer than usual", "a job, you pressed Run now · 15 min so far, usually about 2 min", "By the clock · next ", "Then 1 more for the desk, about 30 min of work.", "about 15 min left", "Open its page", "waits for its turn", "after A made-up", "1 more", "Small wishes, built together · 12"]) assert.ok(words.includes(said), `${said} in ${words}`);
         assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
         assert.deepEqual(await js("[...document.querySelectorAll('#list *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 80))"), []);
         assert.ok(await js("document.querySelector('.insteps .link').getBoundingClientRect().height >= 40"), "room for a finger");
+        await js("[...document.querySelectorAll('#list .fold')].find((b) => b.innerText.includes('By the clock')).click()");
+        const clock = await js("document.getElementById('list').innerText.replace(/\\s+/g, ' ')");
+        for (const said of ["failed last time · about 7 min", "The desk checks: 3 things on ", "1 small job runs every hour or more often: all well.", "Open Jobs"]) assert.ok(clock.includes(said), `${said} in ${clock}`);
+        assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+        assert.deepEqual(await js("[...document.querySelectorAll('#list *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 80))"), []);
+        assert.deepEqual(await js("[...document.querySelectorAll('button.step, button.row')].map((b) => Math.round(b.getBoundingClientRect().height)).filter((h) => h < 40)"), []);
+        assert.deepEqual(await js("[...document.querySelectorAll('button.step')].map((b) => [getComputedStyle(b).borderTopStyle, b.querySelector('.t').getBoundingClientRect().width >= 90, Math.round(b.getBoundingClientRect().width) > innerWidth / 4])"), [["none", true, true]]);
+        if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/clock-${width}.jpg`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true, format: "jpeg", quality: 40 })).data, "base64"));
         if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/line-up-${width}.jpg`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true, format: "jpeg", quality: 40 })).data, "base64"));
         machineAt = new Date(Date.now() - 3 * 3600e3).toISOString(); // asleep: what was last heard, and nothing counts on
         await start();

@@ -237,16 +237,16 @@
     });
   }
 
-  /** The two lines on top of the queue. `things`: those of the view, runs and all. */
-  function queueHead(things, now) {
-    const running = things.filter((t) => t.status === "works"), desk = things.filter((t) => t.status === "stopped" && !t.run);
-    const isLong = (t) => (t.run ?? queueWords(t, now)).long, long = running.filter(isLong).length, ready = running.filter((t) => t.time?.due && !isLong(t)).map((t) => tillReady(t.time, now));
+  /** The two lines on top of the queue. `things`: those of the view, runs and all. `clocked`: the next job by the clock, in words. */
+  function queueHead(things, now, clocked = "") {
+    const running = things.filter((t) => t.status === "works" && !t.over), desk = things.filter((t) => t.status === "stopped" && !t.run);
+    const isLong = (t) => (t.run ?? queueWords(t, now)).long, long = running.filter(isLong).length, ready = running.filter((t) => t.time?.due && !t.job && !isLong(t)).map((t) => tillReady(t.time, now));
     const timed = desk.filter((t) => t.time?.mins), of = timed.length ? `, ${duration(timed.reduce((sum, t) => sum + t.time.mins, 0))} of work${timed.length < desk.length ? ` for ${timed.length} of them` : ""}` : "";
     const first = running.length || desk.length ? null : things.filter((t) => t.status === "planned" && t.time?.mins).sort((a, b) => a.rank - b.rank)[0];
     const one = running.length === 1;
     return [running.length ? `${running.length} ${one ? "thing runs" : "things run"} now${long ? `, ${long === 1 ? "one takes" : `${long} take`} longer than usual` : ""}` : "Nothing runs now",
       [ready.length && `The first is likely ready in ${duration(Math.min(...ready))}.`, desk.length && `${running.length ? "Then " : ""}${desk.length}${running.length ? " more" : ""} for the desk${of}.`,
-        first && `First is ${first.title}, ${duration(first.time.mins)} of work.`].filter(Boolean).join(" ")];
+        first && `First is ${first.title}, ${duration(first.time.mins)} of work.`, clocked && !running.length && `By the clock: ${clocked}.`].filter(Boolean).join(" ")];
   }
 
   /** In the queue: a working one by when it is ready, and with the desk what can go now, oldest first, then what comes after something else. */
@@ -660,6 +660,54 @@
     };
   }
 
+  // --- the jobs in the line-up: those that run now among what is worked on, and what is next by the clock ---
+
+  const JOB_STAYS = 600; // seconds one that was pressed stays after it ends
+  const JOB_ENDED = { ok: "it ran, and went well", failed: "it failed", stopped: "it stopped before it was done", cancelled: "it was cancelled" };
+  /** Does it run every hour or more often? `when`: a cron line, or Hermes's `every 30m`. */
+  function often(when) {
+    const every = /^(?:\*\/(\d+) |every (\d+)m$)/.exec(when ?? "");
+    return every ? +(every[1] ?? every[2]) <= 60 : /^(\*|\d+|\d+(,\d+)+) \*(\/1)? /.test(when ?? "");
+  }
+  /** How long a job takes, in words; "" where no record says. */
+  const takes = (s) => (s == null ? "" : s <= 60 ? "a minute or less" : s < 3000 ? `about ${Math.round(s / 60)} min` : duration(s / 60));
+  const jobRows = (list) => list.parts.flatMap((p) => p.rows);
+
+  /** The rows of Working now for jobs: one you pressed, also for 10 minutes after it ends, and any other that runs longer than a minute.
+   *  Nothing of what Hermes or a sleeping Mac said before they went away is taken to still run. */
+  function jobThings(got, now) {
+    if (!got) return [];
+    const at = now / 1000;
+    return jobRows(jobs({ ...got, server: got.server?.failed ? null : got.server }, at)).flatMap((j) => {
+      const ran = j.running && j.since ? Math.max(0, at - j.since) : 0, you = j.by === "you";
+      const going = !!j.running && (you || (j.since ? ran > 60 : !often(j.when))), over = !j.running && you && !!j.ended && at - j.ended <= JOB_STAYS;
+      if (j.asOf || !(going || over)) return [];
+      const long = going && j.usual != null && ran > Math.max(j.usual, 60), ago = Math.floor((at - j.ended) / 60);
+      const so = going && j.since && `${ran < 60 ? `${Math.floor(ran)} sec` : `${Math.floor(ran / 60)} min`} so far${j.usual == null ? "" : `, usually ${takes(j.usual)}`}`;
+      const sub = over ? `a job you pressed · ${JOB_ENDED[j.how] ?? "it ended"}, ${ago ? `${ago} min ago` : "just now"}` : [you ? "a job, you pressed Run now" : "a job", so].filter(Boolean).join(" · ");
+      return [{ id: `job:${j.id}`, job: j.id, ...(over && { over }), what: "topic", title: `⟳ ${j.name}`, status: "works", step: "", due: null, deadline: null, at: null, minutes: 0, project: "", area: "", projectName: "",
+        run: { sub, side: long ? "longer than usual" : "", long }, time: going && j.since && j.usual != null ? { due: j.since + j.usual, after: 0 } : undefined }];
+    });
+  }
+
+  /** The part "By the clock", or null where there is nothing to say. `checks`: [[a moment of a day, how many checks of the desk are due then]].
+   *  -> {next, n, rows: [{job, time, name, usual}], checks, small, bad, age}: the jobs that run less often than every hour until tomorrow
+   *  evening, the others in one line, and how old it is where Hermes or the Mac is away. */
+  function byClock(got, checks, now) {
+    if (!got) return null;
+    const at = now / 1000, list = jobs(got, at), all = jobRows(list).filter((j) => j.status !== "off");
+    const today = new Date(now), end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 2).getTime() / 1000;
+    const rows = all.filter((j) => !often(j.when) && j.next && j.next >= at - 60 && j.next < end).sort((a, b) => a.next - b.next)
+      .map((j) => ({ job: j.id, time: clock(new Date(j.next * 1000)), name: j.name, usual: [JOB_BAD[j.status] && "failed last time", takes(j.usual)].filter(Boolean).join(" · ") }));
+    const small = all.filter((j) => often(j.when)), bad = small.filter((j) => JOB_BAD[j.status]), away = all.find((j) => j.asOf);
+    const age = [...list.notes, away && `The Mac's own are as of ${away.asOf}.`].filter(Boolean).join(" ");
+    const n = small.length, said = !n ? "" : bad.length ? `${bad.length} of ${n} small jobs ${bad.length === 1 ? "isn't" : "aren't"} well: ${bad.map((j) => j.name).join(", ")}.`
+      : `${n} small job${n === 1 ? " runs" : "s run"} every hour or more often${age ? "" : ": all well"}.`;
+    const checked = [...(checks ?? [])].sort((a, b) => a[0] - b[0]).map(([when, many], i) => `${i ? many : `${many} thing${many === 1 ? "" : "s"}`} on ${WEEK[new Date(when * 1000).getDay()].slice(0, -1)}`);
+    if (!rows.length && !said && !checked.length && !age) return null;
+    return { next: rows[0]?.time ?? "", n: rows.length, rows, checks: checked.length ? `The desk checks: ${checked.join(", ")}` : "", small: said, bad: bad.length > 0, age };
+  }
+
   // --- a topic, plan or card named in a message is a link to it, the same on the Mac and the phone ---
   /** [[name in small letters, where it leads]] of what has a name; `topics`: [{title, name, private, to}], `cards`: [{title, short, private, to}].
    *  A private one is left out whole, so nothing says it is there. A topic goes before a card; of two topics, or two cards, with one name
@@ -801,5 +849,5 @@
       sitesHead: sites.length > 3 ? `Sites it opened · ${sites.length}` : null, sitesLine: `Sites it opened: ${sites.join(", ")}` };
   }
 
-  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, wholeQueue, stepRows };
+  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, jobThings, byClock, wholeQueue, stepRows };
 })();

@@ -221,7 +221,8 @@ export class Views extends Saved {
     const v = rules.tidy(now), size = view.unfolded.get(MORE) ?? lines.SHOWN, signs = view.unfolded.get(SIGNED) || 0;
     const at = Date.now(), today = lib.localToday(new Date(at));
     const key = JSON.stringify([v, size, signs, view.unfolded.has(MISSED), [...view.unfolded].filter(([k]) => k.startsWith("queue:")), view.whose, [...view.closed], today]);
-    if (this.made?.key === key && this.made.data === data && this.made.glance === glance) return this.made;
+    const jobs = view.jobs?.got;
+    if (this.made?.key === key && this.made.data === data && this.made.glance === glance && this.made.jobs === jobs) return this.made;
     const whole = this.whole();
     if (this.things?.data !== data || this.things.glance !== glance || this.things.what !== v.what) this.things = { data, glance, what: v.what, all: lines.thingsOf(whole, at, rules.kinds(v.what)) };
     const seen = this.things.all.filter(this.seen());
@@ -232,11 +233,11 @@ export class Views extends Saved {
     const d = lines.drawn(seen, v, { data: whole, now: at, today, open: view.unfolded, ...(paged ? { size: lines.DONE_SHOWN, page: size / lib.OPEN_STEP - 1 } : { size }), signs: Math.ceil(signs / lib.OPEN_STEP) }), byId = new Map(seen.map((x) => [x.id, x]));
     const many = missed.length > lib.DUE_SHOWN && { fold: MISSED, name: lib.DUE_GROUP, n: missed.length, open: view.unfolded.has(MISSED) };
     const top = !missed.length ? [] : [many || { sect: lib.DUE_GROUP, n: missed.length }, ...(many && !many.open ? [] : missed.map(line))];
-    return (this.made = { key, data, glance, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id)?.pick).filter(Boolean) });
+    return (this.made = { key, data, glance, jobs, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id)?.pick).filter(Boolean) });
   }
 
   /** What the things of a list here are made of. */
-  whole() { const { view } = this; return { ...view.data, glance: view.topics.data, alone: view.alone, own: view.own }; }
+  whole() { const { view } = this; return { ...view.data, glance: view.topics.data, jobs: view.jobs?.got, alone: view.alone, own: view.own }; }
 
   /** May this thing be seen: "Whose" lets it by, and it wasn't just closed. */
   seen() {
@@ -293,6 +294,8 @@ export class Views extends Saved {
     for (const r of [...got.top, ...d.rows]) {
       const x = r.id && (got.byId.get(r.id) ?? d.runs?.get(r.id));
       if (r.wish) box.child(say(r.wish));
+      else if (r.jobs) box.child(this.press("open-jobs", h_flex().pl(32).py(4).text_size(12).text_color(t.accent).child(r.jobs), (cx) => view.choose("jobs", cx)));
+      else if (r.job) box.child(this.press(`clock-${r.job}`, h_flex().w_full().min_w(0).gap(8).pl(32).pr(10).py(2).text_size(12).text_color(t.muted).child(div().flex_1().min_w(0).truncate().child(r.step)).child(div().flex_none().text_color(t.dim).child(r.side)), (cx) => view.jobs.open(r.job, cx)));
       else if (r.step) box.child(h_flex().w_full().min_w(0).gap(8).pl(32).pr(10).py(2).text_size(12).text_color(r.here ? t.foreground : t.dim).child(div().flex_1().min_w(0).truncate().child(r.step)).child(div().flex_none().child(r.side)));
       else if (r.page) { box.child(this.toPage(got.byId.get(r.page))); view.openHere?.add(`steps:${r.page}`); }
       else box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(x, r));
@@ -336,6 +339,12 @@ export class Views extends Saved {
       .child(narrow ? v_flex().w_full().gap(4).child(h_flex().w_full().child(body)).child(buttons) : h_flex().w_full().gap(10).items_start().child(body).child(buttons)).children(box ? [box] : []);
   }
 
+  /** A line that can be pressed. */
+  press(id, line, go) {
+    const t = theme();
+    return div().id(id).w_full().min_w(0).cursor_pointer().hover((s) => s.bg(t.raised)).child(line).on_click((e, cx) => { if (!(e?.click_count > 1)) go(cx); });
+  }
+
   /** Under a topic's steps in the line-up: the way to its page. */
   toPage(x) {
     const t = theme();
@@ -345,12 +354,13 @@ export class Views extends Saved {
 
   line(x, r) {
     const view = this.view, right = [r.on, r.side].filter(Boolean).join(" · ");
-    if (x.run) { // it has no page, so nothing to press
+    if (x.run) { // a job opens its page; a test run and going live have none
       const t = theme(), words = (s, color) => div().w_full().min_w(0).truncate().text_size(12).text_color(color).child(s);
-      return h_flex().w_full().min_w(0).gap(8).px(10).py(5).items_center()
+      const row = h_flex().w_full().min_w(0).gap(8).px(10).py(5).items_center()
         .child(div().w(lib.COLS.mark).flex_none().child(view.dot(lib.STAND_DOTS[x.status])))
         .child(v_flex().flex_1().min_w(0).child(div().w_full().truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title)).children(r.sub ? [words(r.sub, r.long ? t.blocked : t.muted)] : []))
         .child(div().flex_none().text_size(12).text_color(r.long ? t.blocked : t.dim).child(r.side));
+      return x.job ? this.press(`view-${x.id}`, row, (cx) => view.jobs.open(x.job, cx)) : row;
     }
     if (x.out && !r.flat) return this.over(x, r, right);
     if (x.what === "session") return view.topics.liveLine(x.session, [x.projectName, x.session.topic ?? "on no topic"]);

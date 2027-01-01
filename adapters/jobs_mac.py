@@ -99,8 +99,10 @@ def row(ident, agent, words, run, can_run=False, now=None):
              "stopped before it was done" if not code and "(never exited)" not in got.stdout else "")  # killed: launchd names no exit code
     status = "failed" if error else "ok" if code else "new"
     said, what, result = words
+    going = "state = running" in got.stdout and not agent.get("KeepAlive")  # one that is kept running is always so; launchd names no start
     return {"id": ident, "name": said, "group": "mac", "what": what, "result": result, "link": "", "when": when(agent, can_run), "last": last,
-            "status": status, "error": error, "ai": False, "cost": None, "next": following(agent, now or time.time()), "before": []}
+            "status": status, "error": error, "ai": False, "cost": None, "next": following(agent, now or time.time()), "before": [],
+            **({"running": True} if going else {})}
 
 
 def broken(label, name, why):

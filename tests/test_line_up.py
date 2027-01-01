@@ -1,4 +1,5 @@
 """The desk's line-up in Queue: what runs now and what the desk does next. Made-up data only."""
+import datetime
 import fcntl
 import importlib.machinery
 import importlib.util
@@ -12,7 +13,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core import pace, topics
+from core import feed, looks as record_looks, pace, topics
 
 NOW = 1_800_000_000
 N = {"build": 28, "review": 16, "build_long": 40, "review_long": 20, "builds": 20, "days": 3, "tests": 14}
@@ -190,6 +191,26 @@ class Runs(unittest.TestCase):
                 f.write("### Batch\n\nWords.\n\n7. **A better brush.** More.\n9. **A lamp** (made up)\n\n### After\n\n1. **Not this**\n")
             self.assertEqual(self.ts.small_wishes([{"only": True, "folder": "areas/shed", "label": "shed", "name": "Shed"}]),
                              [{"project": "shed", "n": 7, "title": "A better brush"}, {"project": "shed", "n": 9, "title": "A lamp"}])
+
+
+class Checks(unittest.TestCase):
+    """How many checks the front desk has per day, today and tomorrow. Never their words."""
+
+    def test_counted_by_day_with_the_overdue_ones_today_and_no_topic_s_wait(self):
+        at = lambda day, hour: datetime.datetime(2030, 3, day, hour).timestamp()
+        add = lambda n, due=None, **more: {"look": n, "do": "add", "at": at(1, 9), "words": "Made up", **({"due": due} if due else {}), **more}
+        lines = [add(1, at(8, 9)), add(2, at(10, 23)), add(3, at(11, 9)), add(4, at(12, 9)), add(5, at(11, 9), topic="t", wait="w"),
+                 add(6, times=["08:00", "20:00"], **{"from": "2030-03-10", "until": "2030-03-20"}), add(7, at(11, 9)),
+                 {"look": 7, "do": "ended", "at": at(9, 9), "how": "drop"}]
+        lines[5]["at"] = at(10, 12)
+        self.assertEqual(record_looks.ahead(record_looks.fold(lines), at(10, 13)), [[at(10, 12), 3], [at(11, 12), 2]])
+
+    def test_the_phone_gets_how_many_on_a_project_line(self):
+        seen = {"projects": [{"project": "p", "topics": [], "cards": [], "sessions": [{"id": "x", "name": "n", "role": None, "state": "idle", "step": None}], "queue": False}], "checks": [[5, 2]]}
+        self.assertEqual(topics.views(seen)["project:p"]["checks"], [[5, 2]])
+        line = topics.views(seen)["project:p"]
+        sent = feed.projects([{"ev": "view", "of": "project:p", "what": line}], {}, set(), NOW)  # what Hermes makes of it for the phone
+        self.assertIn('"checks": [[5, 2]]', json.dumps(sent))
 
 
 class Glance(unittest.TestCase):

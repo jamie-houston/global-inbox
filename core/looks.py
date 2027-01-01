@@ -54,6 +54,26 @@ def due(look):
     return next(times(look, look["after"]), None) if look.get("times") else look.get("due")
 
 
+def ahead(looks, now):
+    """[[noon of a day, how many are due then]] for today and tomorrow, of `fold`'s looks. One that is overdue counts today; one that
+    comes more than once a day counts once. A topic's wait is no check."""
+    today = datetime.date.fromtimestamp(now)
+    days = (today, today + datetime.timedelta(days=1))
+    counts = dict.fromkeys(days, 0)
+    for look in looks.values():
+        if look.get("topic"):
+            continue
+        found = {max(datetime.date.fromtimestamp(due(look)), today)}
+        if look.get("times") and look["moved"] is None:
+            for at in times(look, max(due(look), now)):
+                if datetime.date.fromtimestamp(at) > days[-1]:
+                    break
+                found.add(datetime.date.fromtimestamp(at))
+        for day in found & counts.keys():
+            counts[day] += 1
+    return [[moment(day, datetime.time(12)), n] for day, n in counts.items() if n]
+
+
 def latest(look, now):
     """The newest of its times that has come. Several missed are one: only this one is said."""
     at = due(look)

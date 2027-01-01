@@ -19,6 +19,8 @@ PATIENCE, MOST, CUT = 30, 1_000_000, 120  # seconds and bytes a reading may take
 WORDS = ("id", "name", "group", "what", "result", "link", "when")
 STATUS = ("ok", "failed", "undelivered", "behind", "off", "new")
 DOES = ("run", "pause", "resume")
+BY = ("you", "clock")  # who started a job's last run
+HOW = ("ok", "failed", "stopped", "cancelled")  # how it ended
 NOTES = 60  # runs and notes of a job that are passed on
 DOING = 30  # seconds for the dashboard to do what a button asks
 SAME = 600  # seconds in which a press sent again is the same press and is done once
@@ -52,7 +54,10 @@ def job(item):
             "status": item.get("status") if item.get("status") in STATUS else "new", "ai": bool(item.get("ai")),
             "cost": cost if cost and None not in cost.values() else None,
             "press": [do for do in DOES if do in (item.get("press") or [])], "next": number(item.get("next")),
-            "before": [ran(r) for r in (item.get("before") or [])[:NOTES] if isinstance(r, dict)]}
+            "before": [ran(r) for r in (item.get("before") or [])[:NOTES] if isinstance(r, dict)],
+            **{k: v for k, v in (("running", item.get("running") is True), ("by", item.get("by") if item.get("by") in BY else ""),
+                                 ("how", item.get("how") if item.get("how") in HOW else ""),
+                                 *((k, number(item.get(k))) for k in ("since", "ended", "usual"))) if v not in (False, "", None)}}
 
 
 def fetch(url):

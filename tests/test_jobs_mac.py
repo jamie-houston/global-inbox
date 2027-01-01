@@ -199,6 +199,13 @@ class Named(unittest.TestCase):
             self.assertEqual(self.press(named, do, ident)[0], 409, (named, do, ident))
         self.assertEqual(self.kicked(), [])
 
+    def test_one_that_launchd_says_is_running_is_marked_with_no_time(self):
+        self.state = "\tstate = running\n\tlast exit code = 0\n"
+        got, = self.listed({self.LABEL: entry()})
+        self.assertEqual((got.get("running"), got.get("since"), got.get("usual")), (True, None, None))
+        self.state = "\tstate = not running\n\tlast exit code = 0\n"
+        self.assertNotIn("running", self.listed({self.LABEL: entry()})[0])
+
     def test_a_job_that_is_running_is_left_alone(self):
         self.state = "\tstate = running\n"
         self.assertEqual(self.press({self.LABEL: entry()}), (409, "It is running already. Nothing was done."))

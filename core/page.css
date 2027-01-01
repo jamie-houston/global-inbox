@@ -122,6 +122,7 @@ body.old .mark.works, body.old .tick { color:var(--dim); } /* what is shown is o
 .insteps { padding:0 0 4px 18px; } .insteps .link { min-height:44px; padding:0 8px; }
 .step .t, .ses .t { flex:1; min-width:0; }
 .step.d .t { color:var(--dim); }
+button.step { width:100%; background:none; border:none; } button.step .usual { margin-left:8px; } button.step .t { overflow-wrap:anywhere; }
 .ses .sub { display:block; color:var(--dim); font-size:14px; }
 .up { position:sticky; top:0; z-index:1; background:var(--bg); border-bottom:1px solid var(--line); }
 .up { display:flex; justify-content:space-between; gap:10px; }

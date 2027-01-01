@@ -1,9 +1,11 @@
 """Hermes's jobs as one list (global-inbox), for `GET /api/jobs`, and the one rule for a job that isn't well, which the alert
 module `hermes-jobs` uses too. Also `POST /api/jobs`: Run now, Pause and Turn on again (`press`). Read when asked; no copy is kept. The words are `jobs.about.json`, their only home: time, state, model and
 last run come from Hermes's own list, systemd and the usage file."""
+import contextlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -120,12 +122,71 @@ def ran_before(job, notes, kept):
     return [{**r, "line": "", "note": ""} for r in runs(kept, job.get("id"))[:RUNS]] if seldom(job) else []
 
 
-def listing(jobs, words, audit, prices, timers, now, vault=None, kept=None):
+NOT_RUN = {"running": False, "since": None, "ended": None, "by": "", "how": "", "usual": None}
+ENDED = {"completed": "ok", "failed": "failed", "unknown": "stopped", "cancelled": "cancelled"}
+PLANNED_RUN = 3600  # a kept output later than this after its planned start was pressed by hand or made up for: it says nothing of the length
+
+
+def ledger(db):
+    """{job id: its rows, newest first} of Hermes's run records, read only; {} where they can't be read."""
+    out = {}
+    if db is None:
+        return out
+    try:
+        with contextlib.closing(sqlite3.connect(f"{Path(db).resolve().as_uri()}?mode=ro", uri=True, timeout=2)) as c:
+            c.row_factory = sqlite3.Row
+            for row in c.execute("select job_id, source, status, scheduled_instant, claimed_at, started_at, finished_at from executions "
+                                 "where status != 'missed' order by julianday(claimed_at) desc"):
+                out.setdefault(row["job_id"], []).append(row)
+    except sqlite3.Error as e:
+        print(f"the run records weren't read: {type(e).__name__}")
+        return {}
+    return out
+
+
+def middle(spans):
+    return sorted(spans)[len(spans) // 2] if spans else None
+
+
+def from_outputs(job, kept):
+    """How long the last runs of a daily or weekly job took: when its output was kept, less the start its schedule planned."""
+    parts = str((job.get("schedule") or {}).get("expr") or "").split()
+    if kept is None or not seldom(job) or len(parts) != 5:
+        return []
+    spans = []
+    for r in runs(kept, job.get("id")):
+        at = datetime.fromtimestamp(r["at"])
+        took = int((at - at.replace(hour=int(parts[1]), minute=int(parts[0]), second=0)).total_seconds())
+        if not r["failed"] and 0 <= took <= PLANNED_RUN:
+            spans.append(took)
+    return spans[:RUNS]
+
+
+def run_facts(job, rows, kept):
+    """What the records say of a job's runs: is one going and since when, how and when the last ended, who started it (`you`: pressed by
+    hand, at once or at the next tick), and how long it usually takes. Nothing that no record says."""
+    try:
+        done = [moment(r["finished_at"]) - moment(r["started_at"]) for r in rows if r["status"] == "completed" and r["started_at"] and r["finished_at"]]
+        out = {**NOT_RUN, "usual": middle(done[:RUNS] or from_outputs(job, kept))}
+        if rows:
+            last = rows[0]
+            out["by"] = "you" if last["source"] == "direct" or not last["scheduled_instant"] else "clock"
+            if last["status"] in ("claimed", "running"):
+                out.update(running=True, since=moment(last["started_at"] or last["claimed_at"]))
+            else:
+                out.update(ended=moment(last["finished_at"]), how=ENDED.get(last["status"], ""))
+    except (ValueError, TypeError, OverflowError) as e:
+        print(f"a job's run records weren't read: {type(e).__name__}")
+        return dict(NOT_RUN)
+    return out
+
+
+def listing(jobs, words, audit, prices, timers, now, vault=None, kept=None, db=None):
     """One dict a job that is on, or is off and has words. Only these fields leave here. An error is whole: who shows it checks it first,
     and cuts it after (`adapters/jobs_dashboard.py`)."""
     since = min((datetime.fromisoformat(r["ts"].replace("Z", "+00:00")) for r in audit), default=now)
     days = max((now - since) / timedelta(days=1), 1)
-    out = []
+    out, records = [], ledger(db)
 
     where = words.get("_reviews") or {}  # a job's name -> {notes, heading}: where its review leaves them
 
@@ -133,10 +194,10 @@ def listing(jobs, words, audit, prices, timers, now, vault=None, kept=None):
         about = where.get(name) or words.get(name, {})
         return [{**n, "failed": False} for n in job_notes.read(vault and str(vault), about.get("notes"), about.get("heading", ""))]
 
-    def add(ident, about, when, last, status, error="", ai=False, price=None, press=(), next=None, before=()):
+    def add(ident, about, when, last, status, error="", ai=False, price=None, press=(), next=None, before=(), ran=NOT_RUN):
         out.append({"id": ident, "name": about.get("name") or ident, "group": about.get("group") or "do", "what": about.get("what") or "no description yet",
                     "result": about.get("result", ""), "link": about.get("link", ""), "when": when, "last": last, "status": status, "error": error,
-                    "ai": ai, "cost": price, "press": list(press), "next": next, "before": list(before)})
+                    "ai": ai, "cost": price, "press": list(press), "next": next, "before": list(before), **ran})
 
     for j in jobs:
         about, on = words.get(j["name"], {}), j.get("enabled", True)
@@ -148,12 +209,14 @@ def listing(jobs, words, audit, prices, timers, now, vault=None, kept=None):
         price = cost([r for r in audit if r.get("job_id") == j.get("id")], prices, now)
         add(j["name"], about, j.get("schedule_display", ""), moment(j.get("last_run_at")), status, found.get("err") or found.get("deliv") or "",
             bool(not j.get("no_agent") or about.get("ai")), price and {"run": price["run"], "month": price["month"] * 30 / days}, buttons(about, on),
-            moment(j.get("next_run_at")) if on else None, ran_before(j, notes(j["name"]), kept))
+            moment(j.get("next_run_at")) if on else None, ran_before(j, notes(j["name"]), kept),
+            run_facts(j, records.get(j.get("id"), []), kept))
     for t in timers:
         about = words.get(t["name"], {})
         # nobody pauses these: one that is off has stopped
         error = "its timer is off, or can't be asked" if not t["on"] else "its last run failed" if not t["ok"] else ""
-        add(t["name"], about, t["when"], t["last"], "failed" if error else "ok" if t["last"] else "new", error)
+        add(t["name"], about, t["when"], t["last"], "failed" if error else "ok" if t["last"] else "new", error, next=t.get("next"),
+            ran={**NOT_RUN, "running": bool(t.get("since")), "since": t.get("since"), "usual": t.get("usual")})
     for name, about in words.items():  # a review the front desk starts: no timer here, and its next day comes from the Mac's dated look
         if about.get("desk"):
             left = notes(name)
@@ -180,14 +243,22 @@ def timers_said(show, names):
     for block in show.split("\n\n"):
         unit = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
         units[unit.get("Id")] = unit
+    def at(words):
+        found = re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", words)
+        return int(datetime.strptime(found[0], "%Y-%m-%d %H:%M:%S").timestamp()) if found else None
+
     out = []
     for name in names:
         timer, service = units.get(f"{name}.timer", {}), units.get(f"{name}.service", {})  # not there: said as off, not left out
         when = re.search(r"OnCalendar=(.*?) ;", timer.get("TimersCalendar", ""))
-        ran = re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", timer.get("LastTriggerUSec", ""))
+        began, over = at(service.get("ExecMainStartTimestamp", "")), at(service.get("ExecMainExitTimestamp", ""))
+        going = service.get("ActiveState") in ("activating", "active")
         out.append({"name": name, "on": timer.get("ActiveState") == "active", "when": calendar(when[1]) if when else "",
                     "ok": service.get("Result", "success") == "success",
-                    "last": int(datetime.strptime(ran[0], "%Y-%m-%d %H:%M:%S").timestamp()) if ran else None})
+                    "last": at(timer.get("LastTriggerUSec", ""))})
+        more = {"next": at(timer.get("NextElapseUSecRealtime", "")), "since": began if going else None,
+                "usual": over - began if began and over and over >= began and not going else None}
+        out[-1].update({k: v for k, v in more.items() if v is not None})
     return out
 
 
@@ -240,12 +311,13 @@ def read():
         pass
     units = [f"{n}.{kind}" for n in TIMERS for kind in ("timer", "service")]
     try:
-        show = subprocess.run(["systemctl", "--user", "show", *units, "-p", "Id", "-p", "ActiveState", "-p", "LastTriggerUSec", "-p", "TimersCalendar", "-p", "Result"],
+        show = subprocess.run(["systemctl", "--user", "show", *units, "-p", "Id", "-p", "ActiveState", "-p", "LastTriggerUSec", "-p", "TimersCalendar", "-p", "Result", "-p", "NextElapseUSecRealtime",
+                               "-p", "ExecMainStartTimestamp", "-p", "ExecMainExitTimestamp"],
                               capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         show = ""
     return {"at": int(now.timestamp()), "jobs": listing(jobs(), words(), audit, prices(STATE, fetch_prices, now.timestamp()), timers_said(show, TIMERS), now,
-                                                        VAULT, CRON / "output")}
+                                                        VAULT, CRON / "output", CRON / "executions.db")}
 
 
 # --- what is pressed ---

@@ -8623,7 +8623,8 @@ def glance(cover=covered_words, paged=False, numbers=False, labels=None, running
             r["usual"] = record_pace.tests_middle([s for here, s in took if here == (r["here"] or r["kind"] == "queued")])
     seen = record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), labels, cover, paged, numbers,
                                 dead=lambda pid: not app.alive(pid), running=running, desk=HAS_DESK, tests=record_pace.tests_middle([s for _, s in took]),
-                                runs=runs, wishes=small_wishes(notes))
+                                runs=runs, wishes=small_wishes(notes),
+                                checks=record_looks.ahead(looks_kept(), time.time()) if HAS_DESK else ())
     with_items = [t for p in seen["projects"] for t in p["topics"] if t.get("items")]
     if with_items:  # another agent isn't kept from private words by `cover`, and a source may have become stricter since
         place = typist.place() if cover is covered_words else "away"

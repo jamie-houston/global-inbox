@@ -157,3 +157,30 @@ test("with the Mac off nothing counts on: the phone's line-up is as it was last 
   const text = p.run("allProjects().map((i) => i.make())").map((n) => n.textContent).join("\n");
   assert.ok(text.includes("build, 18 min so far, usually 28") && text.includes("This is as it was last heard, ") && !text.includes("longer than usual"), text);
 });
+
+test("the line-up with jobs: what runs among what is worked on, and By the clock folded before what waits, on both", async () => {
+  const at = Date.now() / 1000, job = (id, name, more = {}) => ({ id, name, group: "do", status: "ok", when: "30 0 * * *", press: ["run"], next: null, last: null, before: [], ...more });
+  const jobs = { server: { at, failed: false, list: [job("a", "Made up sweep", { running: true, since: at - 20, by: "you", usual: 30 }), job("b", "Made up order", { next: at + 60, usual: 20 }), job("c", "Made up beat", { when: "*/5 * * * *" })] }, macs: [] };
+  const view = { ...rules.PLAIN, name: "Queue", what: "topic", group: "queue" }, glance = { checks: [[at, 2]], projects: [] };
+  const mac = (open) => lines.drawn([], rules.tidy(view), { data: { glance, jobs }, open: new Map(open) });
+  const shut = mac([]);
+  assert.deepEqual(shut.rows.map((r) => r.sect ?? r.fold ?? r.title), ["Working now", "⟳ Made up sweep", "queue:clock"]);
+  assert.match(shut.rows[2].n, /^next \d+:\d\d · 1$/);
+  assert.equal(shut.runs.get("job:a").job, "a");
+  const opened = mac([["queue:clock", 25]]).rows.slice(3);
+  assert.deepEqual([opened[0].job, opened[0].side], ["b", "a minute or less"]);
+  assert.match(opened[0].step, /^\d+:\d\d  Made up order$/);
+  assert.match(opened[1].wish, /^The desk checks: 2 things on /);
+  assert.deepEqual([opened[2].wish, opened[3].jobs], ["1 small job runs every hour or more often: all well.", "Open Jobs"]);
+  const old = lines.drawn([], rules.tidy(view), { data: { glance, jobs: { ...jobs, server: { ...jobs.server, at: at - 7200, failed: true } } } });
+  assert.match(old.head[1], /Hermes can't be reached\. This is from /);
+
+  const list = { ...LIST, cards: [], views: [view], lines: [{ ...LIST.lines[0], ids: [] }], projects: [{ ...LIST.projects[0], topics: [], runs: [], checks: [[at, 2]] }], jobs };
+  const p = await phone({ list });
+  const text = () => p.run("allProjects().map((i) => i.make())").map((n) => n.textContent).join("\n");
+  await p.press("allProjects().map((i) => i.make())", "Queue");
+  for (const words of ["1 thing runs now", "⟳ Made up sweepa job, you pressed Run now", "By the clock · next "]) assert.ok(text().includes(words), `${words} in ${text()}`);
+  assert.ok(!text().includes("Made up order0") && !text().includes("The desk checks"), text());
+  p.run(`open.add("queue:clock")`);
+  for (const words of ["Made up ordera minute or less", "The desk checks: 2 things on ", "1 small job runs every hour or more often: all well.", "Open Jobs"]) assert.ok(text().includes(words), `${words} in ${text()}`);
+});

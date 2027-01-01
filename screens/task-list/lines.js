@@ -123,7 +123,7 @@ const dayWords = (date, today) => { const n = Math.round((Date.parse(date) - Dat
 
 /** One thing as a line: {id, mark, title, sub, on, side, late}. */
 export function lineOf(t, view, now, today) {
-  if (t.run) return { id: t.id, mark: MARK.session, title: t.title, ...t.run, on: "" }; // a test run or going live
+  if (t.run) return { id: t.id, mark: MARK.session, title: t.title, ...t.run, on: "" }; // a test run, going live or a job
   const dates = [t.due && dayWords(t.due, today), t.deadline && `deadline ${dayWords(t.deadline, today)}`], ago = t.at ? lib.ago(t.at, now) : "";
   const time = (t.time || t.after) && view.group === "queue" ? rules.queueWords(t, now) : null, grouped = ["status", "queue", "work"].includes(view.group);
   const side = time?.side ? [!grouped && rules.statusWord(t.what, t.status), time.side] : t.what === "task" ? [...dates, t.place && placeWords(t.place), t.minutes && `${t.minutes} min`, t.asleep && "put off"]
@@ -138,7 +138,15 @@ const placeWords = (p) => ({ home: "at home", errands: "on errands", phone: "by 
  *  waits for the user's OK, {n, rows} of what has it, those of page `signs` (from 1; 0: none). A group that goes on has its name on the next page too. */
 export function drawn(things, view, { data, now = Date.now(), today = lib.localToday(new Date(now)), page = 0, size = SHOWN, signs = 0, open = new Map() } = {}) {
   // the line-up, in a queue that narrows nothing: what runs on top, test runs among the topics, the small wishes before what waits
-  const lineUp = rules.wholeQueue(view), found = [...things.filter((t) => rules.fits(view, t, today)), ...(lineUp ? rules.runThings(data.glance?.runs, now) : [])], rows = [];
+  const lineUp = rules.wholeQueue(view), found = [...things.filter((t) => rules.fits(view, t, today)), ...(lineUp ? [...rules.runThings(data.glance?.runs, now), ...rules.jobThings(data.jobs, now)] : [])], rows = [];
+  let clock = lineUp ? rules.byClock(data.jobs, data.glance?.checks, now) : null;
+  const clocked = clock?.rows[0] && `${clock.rows[0].name}, ${clock.next}`, age = clock?.age;
+  const clockRows = () => {
+    const key = "queue:clock", to = open.get(key);
+    if (clock && (clock.rows.length || clock.small || clock.checks)) rows.push({ fold: key, name: "By the clock", n: clock.next ? `next ${clock.next} · ${clock.n}` : clock.n, ...(clock.bad && { tail: "one isn't well" }), open: !!to, rows: lib.OPEN_STEP },
+      ...(to ? [...clock.rows.map((r) => ({ job: r.job, step: `${r.time}  ${r.name}`, side: r.usual })), ...[clock.checks, clock.small].filter(Boolean).map((wish) => ({ wish })), { jobs: "Open Jobs" }] : []));
+    clock = null;
+  };
   let wishes = lineUp ? data.glance?.wishes ?? [] : [];
   const wishRows = () => {
     const key = "queue:wishes", to = open.get(key);
@@ -148,7 +156,7 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
   const pages = Math.max(1, Math.ceil(found.length / size)), at = Math.min(page, pages - 1);
   let before = at * size, room = size, tucked = 0;
   for (const g of rules.arrange(view, found, today)) {
-    if (g.name === "Waiting" || g.name === "Done") wishRows();
+    if (g.name === "Waiting" || g.name === "Done") { clockRows(); wishRows(); }
     const line = (t, i) => ({ ...lineOf(t, view, now, today), ...(g.numbered && { nr: i + 1 }) });
     if (g.folded) { // one line until it is opened: it takes no room from the others. A topic has two lines, as on a project's page
       const key = `queue:${g.name}`, n = g.things.length, to = open.get(key) ?? 0, most = to / 2;
@@ -176,6 +184,7 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
     room -= some.length;
     if (!room && !["queue", "work"].includes(view.group)) break;
   }
+  clockRows();
   wishRows();
   const says = rules.words(view, Object.fromEntries(projectsOf(data).map((p) => [p.project, p.name])));
   const over = view.what === "topic" && view.status === "done" ? things.filter((t) => rules.fits({ ...view, status: "signed" }, t, today)) : [];
@@ -185,7 +194,7 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
   const noArea = view.what === "work" && view.area ? things.filter((t) => !t.area).reduce((n, t) => n + (t.what === "session" ? 1 : t.sessions?.length ?? 0), 0) : 0;
   const without = noArea && `${noArea} session${noArea === 1 ? " has no area, so it isn't" : "s have no area, so they aren't"} here.`;
   const why = without || view.group === "queue" && found.map((t) => t.time?.why).find(Boolean);
-  return { says, n: found.length, rows, ...(lineUp && { head: rules.queueHead(found, now), runs: new Map(found.filter((t) => t.run).map((t) => [t.id, t])) }), tucked, ...(why && { why }), signed, page: at, pages, empty: found.length ? "" : says, missing: missing(data, view),
+  return { says, n: found.length, rows, ...(lineUp && { head: ((h) => [h[0], [h[1], age].filter(Boolean).join(" ")])(rules.queueHead(found, now, clocked)), runs: new Map(found.filter((t) => t.run).map((t) => [t.id, t])) }), tucked, ...(why && { why }), signed, page: at, pages, empty: found.length ? "" : says, missing: missing(data, view),
     left: rules.kinds(view.what).some((k) => k === "plan" || k === "question" || k === "try") ? left(data) : "" };
 }
 
