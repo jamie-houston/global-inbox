@@ -7349,7 +7349,7 @@ def handed_off(note, held):
     if bool(note and note.strip()) == bool(held and held.strip()):
         raise Stop('say one: task-session handed-off "NOTE", or task-session handed-off --held "WHY"')
     t, e = next(((t, e) for t in topics_work().values() for e in t["sessions"]
-                 if e["sid"] == sid and e.get("hand") and not (e["hand"].get("note") or e["hand"].get("held"))), (None, None))
+                 if e["sid"] == sid and e.get("hand") and not (e["hand"].get("note") or e["hand"].get("why_not"))), (None, None))
     if not sid or not t:
         raise Stop("nobody pressed Hand off for this session, so nothing is saved. To say what you did: `task-session report`")
     if held:

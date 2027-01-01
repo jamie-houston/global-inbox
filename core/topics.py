@@ -108,7 +108,7 @@ def fold(lines):
         if do == "order":
             t["order"] = e.get("order")
         if do == "hand-off" and e.get("is") == "held":  # `on`: the session's id
-            t["hand_offs"].get(e.get("on"), {})["held"] = e
+            t["hand_offs"].get(e.get("on"), {})["why_not"] = e
         elif do == "hand-off":
             t["hand_offs"][e.get("on")] = {"at": at}
         if do == "room":
@@ -486,7 +486,7 @@ def work(topic_lines, session_lines, card_lines, log):
 
 
 def hand_off_of(t, e, notes):
-    """{"hand": what has come of the Hand off pressed for this open session}, or nothing: `at` the press, `note` the id of its note and `noted` when it came, `held` the line that says why not."""
+    """{"hand": what has come of the Hand off pressed for this open session}, or nothing: `at` the press, `note` the id of its note and `noted` when it came, `why_not` the line that says why not."""
     press = t["hand_offs"].get(e["sid"])
     if not press or e["state"] not in ALIVE:
         return {}
@@ -499,8 +499,8 @@ def hand_stands(e, now):
     h = e.get("hand")
     if not h:
         return None
-    if h.get("note") or h.get("held"):
-        return "held" if h.get("held") else "noted"  # both: it went on after its note
+    if h.get("note") or h.get("why_not"):
+        return "held" if h.get("why_not") else "noted"  # both: it went on after its note
     return "none" if e["state"] == "idle" and now - max(h["at"], e.get("last") or 0) > HAND_QUIET else "waits"
 
 
@@ -579,8 +579,8 @@ def handing_said(e, now, cover, card):
     """What a topic's page says of a Hand off where its button was."""
     stood = hand_stands(e, now)
     if stood == "held":
-        held = e["hand"]["held"]
-        return f"Not handed off: {one_line(cover(held, held.get('why') or ''))}"
+        line = e["hand"]["why_not"]
+        return f"Not handed off: {one_line(cover(line, line.get('why') or ''))}"
     if stood == "none":
         return "No note came. It is still open."
     return "Note saved. It closes once its card is answered." if stood == "noted" and card else "Handing off…"
