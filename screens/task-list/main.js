@@ -17,6 +17,7 @@ import { detailsPage, fold } from "./page.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
+import { newsLine } from "./news.js";
 import { Row } from "./row.js";
 import { InBrowser } from "./in-browser.js";
 
@@ -1416,6 +1417,7 @@ export default class NeedsMe extends View {
     const under = settingsPage.open(this) ? null : pick.line(this);
     const all = v_flex().border_b(1).border_color(t.border).child(bar);
     if (under) all.child(under);
+    if (!settingsPage.open(this) && !this.sought) newsLine(this, all);
     return settingsPage.open(this) ? all.pb(2) : all.child(about);
   }
 

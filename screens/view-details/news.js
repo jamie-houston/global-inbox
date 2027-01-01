@@ -1,0 +1,1 @@
+../task-list/news.js

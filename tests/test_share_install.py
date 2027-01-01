@@ -2,6 +2,7 @@
 `--remove` leaves the person's settings, notes and record."""
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
@@ -213,6 +214,76 @@ class Install(unittest.TestCase):
                 self.assertEqual(self.read("asked"), "local-page off")
                 self.assertEqual("launchctl bootout" in said, not works)
                 self.assertIn("Overview is removed", said)
+
+    def test_the_job_that_looks_for_a_newer_version(self):
+        """A made-up repo, and a stand-in for `launchctl` first on the PATH: the lock has no launchd."""
+        plist = "Library/LaunchAgents/com.global-inbox.news.plist"
+        self.put("fake/launchctl", f"#!/bin/sh\necho \"$1\" >> {self.home}/asked\n", 0o755)
+        path = f"{self.home}/fake:/usr/bin:/bin"
+
+        def git(folder, *args):
+            who = ("-c", "user.name=a", "-c", "user.email=a@b")
+            subprocess.run(["git", "-C", f"{self.home}/{folder}", *who, *args], check=True, capture_output=True, env={"HOME": self.home})
+
+        self.assertIn("came without git", self.run_it(path=path))
+        self.assertFalse(os.path.exists(f"{self.home}/{plist}"))
+        git("overview", "init", "--quiet", "--initial-branch=main")
+        git("overview", "add", "-A")
+        git("overview", "commit", "--quiet", "-m", "one")
+        git(".", "clone", "--quiet", "--bare", "overview", "origin.git")
+        git("overview", "remote", "add", "origin", f"{self.home}/origin.git")
+
+        said = self.run_it(path=path)
+        self.assertIn("once an hour", said)
+        self.assertIn("overview/adapters/news_mac.py", self.read(plist))
+        self.assertIn("bootstrap", self.read("asked"))
+        self.assertNotIn("once an hour", self.run_it(path=path))
+
+        def gi(*args):
+            r = subprocess.run([f"{self.home}/.local/bin/gi", "jobs", "--json", *args], capture_output=True, text=True, cwd="/",
+                               env={"HOME": self.home, "PATH": path, "TMPDIR": os.environ["TMPDIR"], practice_lock.MARK: "1"})
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            return json.loads(r.stdout)
+
+        # somebody else releases a version
+        git(".", "clone", "--quiet", "origin.git", "other")
+        with open(f"{self.home}/other/screens/task-list/preview.js", "a") as f:
+            f.write("// newer\n")
+        git("other", "commit", "--quiet", "-am", "two")
+        git("other", "push", "--quiet")
+        self.assertIsNone(gi().get("news"))
+        job = subprocess.run(plistlib.loads(self.read(plist).encode())["ProgramArguments"], capture_output=True, text=True, cwd="/",
+                             env={"HOME": self.home, "PATH": "/usr/bin:/bin", "TMPDIR": os.environ["TMPDIR"], practice_lock.MARK: "1"})
+        self.assertEqual((job.returncode, job.stderr), (0, ""))
+        got = gi()
+        self.assertEqual(got["news"]["head"], "A new version of Overview: small repairs")
+        self.assertEqual([j["id"] for m in got["macs"] for j in m["list"]], ["mac-news-version"])
+        git("overview", "pull", "--quiet", "--ff-only", "origin", "main")
+        self.assertEqual(gi().get("news")["state"], "not installed")
+        self.run_it(path=path)
+        self.assertIsNone(gi().get("news"))
+
+        pressed = gi("--press", "mac-news-version", "pause")
+        self.assertEqual(pressed, {"ok": True, "said": "Paused"})
+        self.assertFalse(os.path.exists(f"{self.home}/{plist}"))
+        self.run_it(path=path)
+        self.assertFalse(os.path.exists(f"{self.home}/{plist}"), "a second install.sh leaves the pause")
+        ai = subprocess.run([f"{self.home}/.local/bin/gi", "jobs", "--json", "--press", "mac-news-version", "resume"], capture_output=True, text=True,
+                            env={"HOME": self.home, "PATH": path, "TMPDIR": os.environ["TMPDIR"], practice_lock.MARK: "1", "CLAUDECODE": "1"})
+        self.assertFalse(json.loads(ai.stdout)["ok"])
+
+        gi("--press", "mac-news-version", "resume")
+        self.assertTrue(os.path.exists(f"{self.home}/{plist}"))
+        self.run_it("--remove", path=path)
+        for name in (plist, ".local/share/overview"):
+            self.assertFalse(os.path.exists(f"{self.home}/{name}"), name)
+
+    def test_a_home_with_a_server_gets_no_job(self):
+        self.put(".config/gi/settings.json", '{"hub": "made-up"}')
+        said = self.run_it()
+        self.assertNotIn("newer version", said)
+        self.assertNotIn("came without git", said)
+        self.assertFalse(os.path.exists(f"{self.home}/Library"))
 
     def test_a_newer_folder_and_a_moved_one(self):
         self.run_it()

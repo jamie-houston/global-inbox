@@ -10,7 +10,7 @@ import subprocess
 import time
 from datetime import datetime, timedelta
 
-from adapters import job_notes, jobs_dashboard
+from adapters import job_notes, jobs_dashboard, news_mac
 from core import looks as dated_looks
 
 LABEL = "com.global-inbox."
@@ -136,13 +136,16 @@ def reviewed(job, label, vault):
     return {**job, "group": "review", "before": before, "last": job["last"] or (before[0]["at"] if before else None)}
 
 
-def listing(folder=None, run=subprocess.run, named=None, buttons=False, vault=None, looks=None, now=None):
+def listing(folder=None, run=subprocess.run, named=None, buttons=False, vault=None, looks=None, now=None, news=()):
     """The same fields as Hermes's jobs have (`hermes/jobslist.py`). `last`: when its log was last written, where it has one. `named`: the
     setting `jobs`. `buttons`: with each named job's `press`, for this Mac's own screen only: a press from elsewhere goes to the server.
-    `vault`: where a review of ours left its notes. `looks`: {job: when} from the dated looks that name one (`dated`)."""
+    `vault`: where a review of ours left its notes. `looks`: {job: when} from the dated looks that name one (`dated`). `news`: the rows of
+    `adapters/news_mac.py`, whose timer is not a row itself."""
     folder = folder or os.path.expanduser("~/Library/LaunchAgents")
     out = []
     for path in sorted(glob.glob(f"{folder}/{LABEL}*.plist")):
+        if os.path.basename(path) == f"{news_mac.LABEL}.plist":
+            continue
         try:
             with open(path, "rb") as f:
                 agent = plistlib.load(f)
@@ -157,6 +160,7 @@ def listing(folder=None, run=subprocess.run, named=None, buttons=False, vault=No
     for label, entry in (named or {}).items():
         if not label.startswith(LABEL):  # our own are listed above, with our words and no button
             out.append(own(label, entry, folder, run))
+    out += news
     # only the date of a look goes along, on a row of its own group: the screen puts it on the job it names, which Hermes lists
     out += [{**broken(ident, ident, ""), "id": ident, "group": "look", "status": "new", "next": int(at)} for ident, at in (looks or {}).items()]
     return out if buttons else [{k: v for k, v in job.items() if k != "press"} for job in out]
@@ -174,6 +178,8 @@ def dated(lines):
 def press(ident, do, named, folder=None, run=subprocess.run):
     """Run now on a named job: (code, what to say). Only one that has the button on the list as it is read just now. Without `-k`, so a run
     that is going isn't stopped."""
+    if ident == news_mac.ID:
+        return news_mac.press(do, run)
     job = next((j for j in listing(folder, run, named, buttons=True) if j["id"] == ident and do in j.get("press", [])), None)
     if not job:
         return 409, jobs_dashboard.CANT

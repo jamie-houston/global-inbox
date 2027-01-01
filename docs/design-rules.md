@@ -6,6 +6,8 @@ What a change has to keep true. Each rule holds today; the link says how.
   can still be read ([the record](agents.md)).
 - **Code works out where things stand**, because a status that a person or a model has to type goes stale
   ([steps](sessions.md)).
+- **One thing has one name on every screen, Mac and phone, docs too; before a button or a part gets a name, look what the
+  app calls it already**, so that a person learns each word once ([buttons](screens.md)).
 - **A screen draws and runs a command; the work is done behind it**, so that two screens don't come to two answers
   ([panels](screens.md)).
 - **One file per outside thing**, so that it can be replaced alone; `core/` names no agent, store or server, and the ways

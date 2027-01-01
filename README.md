@@ -213,7 +213,14 @@ Where there is none, make it, with this inside the brackets:
 
 ## Bring it up to date, or move it
 
-Put the new folder in the place of the old one (with git: `git -C ~/global-inbox pull`) and run `sh ~/global-inbox/install.sh` again. The same after you move or
+**With git, Overview tells you.** Once an hour it looks whether there is a newer version. If there is, a line on top of the Overview tab says what is new,
+with **Copy the two commands**: paste them into Terminal and press Return. It never installs by itself.
+
+- **What's new** on that line shows the release notes. **Put off** takes the line away for 1 hour, until tomorrow, or until the next update.
+- In **Jobs**, at the foot of Projects, **Is there a new Overview?** says when it last looked. **Run now** looks at once. **Pause** switches it off, and it
+  stays off until you press **Turn on again**. **Every hour**, **Every day** or **Every week** sets how often.
+
+To do it without the line, or to move it: put the new folder in the place of the old one (with git: `git -C ~/global-inbox pull`) and run `sh ~/global-inbox/install.sh` again. The same after you move or
 rename the folder. Your settings, notes, topics and answers stay. An open Overview tab takes the new version by itself; a session that is open goes on as it was.
 
 ## Take it off
@@ -231,8 +238,8 @@ this folder. Delete those yourself if you want.
 ## What isn't here
 
 - Other computers than a Mac with an Apple chip.
-- A task list, mail, a page on your phone, a session that watches the others, or **Jobs** (what runs by itself): their code is here, for a server of your own, but `install.sh` sets up
-  none of it ([docs/code.md](docs/code.md)). Some help texts still name them.
+- A task list, mail, a page on your phone, or a session that watches the others: their code is here, for a server of your own, but `install.sh` sets up
+  none of it ([docs/code.md](docs/code.md)). Some help texts still name them. **Jobs** is there, with what runs on this Mac alone.
 - With an API key and no plan login: the quick replies to **Ask**. It says so and stops. Sessions do work.
 - A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on.
 - Help: nobody promises to answer.

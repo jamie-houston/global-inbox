@@ -26,13 +26,18 @@ def news(most):
             text = f.read()
     except (OSError, UnicodeDecodeError):
         return []
+    return parse(text)[:most]
+
+
+def parse(text):
+    """The text of the notes as [{title, lines}]."""
     out = []
     for line in text.splitlines():
         if line.startswith("## "):
             out.append({"title": plain(line[3:].strip()), "lines": []})
         elif out and line.strip():
             out[-1]["lines"].append(plain(line.strip()))
-    return out[:most]
+    return out
 
 
 def short():

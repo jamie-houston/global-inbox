@@ -716,3 +716,7 @@ share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/your-ow
 docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/LICENSE | this repository's own public address
 share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/LICENSE | the line above, in this list
 docs/index.html | 1.12;letter-spacing:-.02em;margin:0;text-wrap:balance | a line height in the page's own style
+share/install.py | https://github.com/jamie-houston/global-inbox.git | where this repository is, for a folder that came without git
+share/install.py | ~/global-inbox, | where the guide has this folder put
+tests/test_news_mac.py | ~/overview | a made-up path
+tests/test_news_mac.py | ~/overview/install.sh | a made-up path

@@ -50,7 +50,16 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 **If both lists claim one thing:** agreed, the one that has begun keeps it, and the other asks the owner.
 
-## Newest: your jobs patch
+## Newest: Overview tells you about updates. Pull one last time
+
+1. **Once, by hand:** `git pull`, then `sh install.sh`. After that a job looks once an hour, and a line on top of Overview says when there is a newer
+   version and what is new. You needn't be told to pull any more.
+2. **Patch 2 is built here**, all of it: the check and the line are in, "Update now" and the way back come next. Please build none of it, and no
+   setting `update_hours`: how often is chosen on the job.
+3. **Build your patches in a second folder** (`git worktree add ../global-inbox-work`), so the installed one stays on `main` with nothing of its own and
+   can be updated.
+
+## Before that: your jobs patch
 
 1. **Is it in? Not yet.** It came on 12-31 and is being reviewed. What we change in it will stand here. `adapters/jobs_mac.py` and `jobs()` in `bin/gi` are left alone here until then.
 2. **May Outlook mail start from that `main`?** Yes, once the patch is on it: this file will say so. Until then you may read and plan for it, and write your own adapter, which stays there.
