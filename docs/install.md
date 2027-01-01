@@ -275,6 +275,9 @@ wakes.
 
 On Hermes the alert module `system-check` reads that result and looks at the server's own jobs.
 
+`gi alone on` adds one more, for [lookups that start by themselves](agents.md#lookups-that-start-by-themselves). `timer on` never adds it; `timer off` removes it too.
+Before undoing to a number without `gi alone`, type `gi alone off`: the older one can't take the turn, and starts nothing.
+
 macOS keeps a program started by launchd out of a vault in the Documents folder. `gi sync` needs nothing there: it goes by the last good copy of the routes file. The
 other two then use Hermes's synced copy over
 ssh: the check looks at the project labels there (`tools/vault_labels.py`), and `cost-facts` writes its files there. If

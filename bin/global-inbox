@@ -1000,6 +1000,11 @@ def timer(on):
         if r.returncode:
             raise Stop(f"launchctl couldn't load the {name} timer: {r.stderr.strip()}")
         print(f"timer {name}: on ({words}; a missed run goes on waking). Log: {'none' if log == os.devnull else log}")
+    path = f"{HOME}/Library/LaunchAgents/com.global-inbox.lookups.plist"  # `gi alone on`'s: only the person turns it on, `timer off` takes it too
+    if not on and os.path.exists(path):
+        subprocess.run(["launchctl", "bootout", f"{domain}/com.global-inbox.lookups"], capture_output=True)
+        os.remove(path)
+        print("timer lookups: removed.")
     if on:
         print("Remove: global-inbox timer off")
 

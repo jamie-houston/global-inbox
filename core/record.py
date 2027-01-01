@@ -143,7 +143,7 @@ class Record:
         if task["held"]:
             raise NotTaken(held(task["id"]))
         words = next((c for c in card.get("choices") or [] if c.lower() == words.lower()), words)
-        closes = card["kind"] != "question" and card.get("choices") == [CLOSE] and words == CLOSE
+        closes = card["kind"] != "question" and card.get("choices") == [CLOSE] and (words == CLOSE or bool(task["attrs"].get("notice")))  # no work is on a notice's task
         self.add(self.message("answer", sender, to, words, task["id"], re=card["id"], **more), *(self.closing(task, own) if closes else []))
         return task, closes
 
@@ -486,7 +486,7 @@ class State:
 
     def ready(self):
         """Tasks an agent could take now: answered ones first, then in the order they were added."""
-        return sorted((t for t in self.tasks.values() if self.status(t) == "todo"), key=lambda t: not self.unread(t))
+        return sorted((t for t in self.tasks.values() if self.status(t) == "todo" and not t["attrs"].get("notice")), key=lambda t: not self.unread(t))  # a notice is only there for its card
 
     def open_cards(self):
         return [c for c in self.cards.values() if "answer" not in c and not self.tasks[c["task"]]["closed"] and not self.tasks[c["task"]]["held"]]

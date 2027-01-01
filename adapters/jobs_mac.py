@@ -18,7 +18,10 @@ ABOUT = {"com.global-inbox.check": ("Nightly check", "Is everything installed ri
          "com.global-inbox.cost-facts": ("What Claude cost, and what takes time", "A week of Claude sessions, counted and priced. No AI.",
                                         "The note of that week, and the weekly check-in"),
          "com.global-inbox.sync": ("To Hermes and back", "Carries your cards, answers and topics.", ""),
-         "com.global-inbox.look": ("Which sessions work", "Keeps the state of sessions right with Overview closed.", "")}
+         "com.global-inbox.look": ("Which sessions work", "Keeps the state of sessions right with Overview closed.", ""),
+         "com.global-inbox.lookups": ("Lookups by themselves", "Looks up on the web what you marked `agent`, at most five a day. Off: gi alone off.",
+                                      "A card each")}
+ASKS_AI = ("com.global-inbox.lookups",)
 REVIEWS = ("com.global-inbox.cost-facts",)  # ours that are a review; its agent says where its notes are (`ReviewNotes`, written by `global-inbox timer on`)
 
 
@@ -151,6 +154,7 @@ def listing(folder=None, run=subprocess.run, named=None, buttons=False, vault=No
                 agent = plistlib.load(f)
             name = agent["Label"].removeprefix(LABEL)
             job = row(f"mac-{name}", agent, ABOUT.get(agent["Label"], (name, "no description yet", "")), run, now=now)
+            job["ai"] = agent["Label"] in ASKS_AI
             out.append(reviewed(job, agent, vault) if agent["Label"] in REVIEWS else job)
         except Exception:  # whatever is in that file, the list holds
             continue

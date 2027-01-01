@@ -12,6 +12,10 @@ CANT_ENFORCE = "everything"
 SIGN_INS = tuple(filter(None, [os.environ.get("GI_PRETEND_SIGN_IN")]))
 
 
+def build():
+    return os.environ.get("GI_PRETEND_BUILD", "")
+
+
 def start(run):
     return [sys.executable, os.environ["GI_PRETEND"]], dict(os.environ), "Run `job task`."
 

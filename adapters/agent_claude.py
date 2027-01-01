@@ -100,6 +100,16 @@ def look_up(run, folder, program, env):
     return argv, env, words, config, [f"--sites={','.join(sorted(run.get('sites') or []))}"]
 
 
+def build():
+    """Which Claude program a run starts: it changes with every update."""
+    program = os.path.realpath(shutil.which("claude") or "/usr/local/bin/claude")
+    try:
+        at = os.stat(program)
+    except OSError:
+        return program
+    return f"{program} {int(at.st_mtime)} {at.st_size}"
+
+
 def start(run):
     """It says each step as it comes: only so does it say when the plan's limit resets. `run["budget"]`, if it has one: stop at that many dollars."""
     folder = os.path.realpath(run["folder"])

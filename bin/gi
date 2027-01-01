@@ -30,6 +30,8 @@
   gi phone [on|off]             may your cards and messages go to the hub, for its page on your phone? `on` is yours only, typed
   gi try AGENT                  check an agent in a made-up project: it asks, gets an answer, finishes, and can't get out of its folder.
                                 Two short runs of it; run this after the agent was updated
+  gi alone [on|off]             lookups that start by themselves, every 15 minutes while the Mac is awake, at most five runs a day. `on` is
+                                yours only, typed; it is off until you do. Two in a row that can't be done stop it for the day, with a card
   gi fences                     try the fences round the agents and a repo's tests for real, with a plain program: no model, no cost. `install mac` does it too
 
 With a `store` in the settings, `gi run` also takes tasks labelled `agent` (or `agent-NAME`) there: with a repo's label for its code, with no project's as a lookup. Your own
@@ -60,7 +62,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))  # on Hermes
 sys.path[1:1] = [ROOT, f"{ROOT}/tools"]
 import adapters
 from adapters import ask_folder, person
-from core import areas, buttons, cards as asked_of, compare, computer, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, strip, unsaved, views as shaped
+from core import alone as by_itself, areas, buttons, cards as asked_of, compare, computer, feed, guest, job, mixes as saved, page as phone_page, road, room as when_room, said as words_of, snapshots, strip, unsaved, views as shaped
 from core.hub import SENT, Hub, as_sent, copies, ident, named, repaired, split, take as keep
 from core.record import CLOSE, NotTaken, Record, clean, clock, held as is_held, spoken
 from core.routes import Routes
@@ -532,7 +534,85 @@ def start(a, s, record, routes):
     print("Started. `gi status` shows it, `gi stop` stops it.")
 
 
-def run(a, s, record, routes):
+class Alone(Real):
+    """The worker the timer of `gi alone on` starts: lookups only, within the day's limits, and it never waits."""
+    waits = False
+
+    def takes(self, task):
+        return job.lookup(task)
+
+    def go_on(self, name):
+        if by_itself.runs(self.record.refresh().events)[0] >= by_itself.RUNS_A_DAY:
+            self.say(f"  {by_itself.RUNS_A_DAY} runs today: no more until tomorrow.")
+            return False
+        if by_itself.two_cants(self.record):
+            return False
+        agent = self.choose(self.record.state().tasks[name])[0]
+        why = by_itself.check(self.record.folder, os.path.realpath(__file__), agent, getattr(self.adapters(agent), "build", str)())
+        if why:
+            by_itself.stop(self.record, self.routes, self.settings["me"], why)
+        return why is None
+
+
+def turn(s, record, routes):
+    """One turn of the timer. It writes nothing when there is nothing to start."""
+    from adapters import alone_mac
+    if person.inside():
+        raise Refused("that is the timer's own command; `gi run` is yours")
+    if not alone_mac.is_on():
+        print("Off, so nothing starts.")
+        return
+    with contextlib.suppress(OSError):
+        os.utime(f"{record.folder}/alone.log")  # the list of jobs says by it when it last looked
+    if not lock_free(record) or by_itself.read(record.folder).get("stopped") == by_itself.today():
+        return
+    if by_itself.two_cants(record):  # also where the turn that ran them was cut off
+        return by_itself.stop(record, routes, s["me"], by_itself.CANTS)
+    if by_itself.runs(record.refresh().events)[0] >= by_itself.RUNS_A_DAY:
+        return
+    if s["store"]:
+        Link(Record(record.folder, s["machine"]), adapters.store(s["store"], record.folder), s["repos"], routes, lambda text: None).once()
+    state = record.state()
+    look = Alone(record, routes, s, None, adapters.agent, fence, print, by="timer")
+    full = state.out_of_room()
+    ready = any(look.takes(t) and not look.choose(t)[1] and look.choose(t)[0] not in full for t in state.ready())
+    if not ready and not any(t["running"] and job.lookup(t) for t in state.tasks.values()):  # one cut off is put back
+        return
+    run(argparse.Namespace(agent=None, mix=None, via=None), s, record, routes, Alone)
+    if by_itself.two_cants(record):
+        by_itself.stop(record, routes, s["me"], by_itself.CANTS)
+
+
+def alone(a, s, record, routes):
+    from adapters import alone_mac
+    if a.to == "run":
+        return turn(s, record, routes)
+    if a.to == "on":
+        if not person.alone() or any(os.environ.get(k) for k in person.OTHERS):
+            raise Refused("only you turn this on: type `gi alone on` in a terminal")
+        if s["hub"] == HERE:
+            raise Refused("this machine runs no agents")
+        events = record.refresh().events
+        by_itself.write(record.folder, {"since": events[-1]["n"] if events else 0, "build": by_itself.read(record.folder).get("build", "")})
+        try:
+            alone_mac.on(f"{record.folder}/alone.log")
+        except alone_mac.Failed as e:
+            raise Refused(str(e)) from None
+        print(f"On. Every {alone_mac.EVERY // 60} minutes while this Mac is awake, it looks for lookups: at most {by_itself.RUNS_A_DAY} runs a day.\n"
+              "Before the day's first run it tries the fences, and Claude after an update (some cents). `gi alone off` stops it.")
+        return
+    if a.to == "off":
+        alone_mac.off()
+        print("Off. Nothing starts by itself.")
+        return
+    if not alone_mac.is_on():
+        print("Off. `gi alone on` starts it.")
+        return
+    stopped = by_itself.read(record.folder).get("stopped") == by_itself.today()
+    print(f"On. {by_itself.runs(record.refresh().events)[0]} of {by_itself.RUNS_A_DAY} runs today." + (" Stopped for today: a card says why." if stopped else ""))
+
+
+def run(a, s, record, routes, worker=Real):
     mix = find_mix(record, a.mix) if a.mix else None
     if mix and mix["what"] != "tasks":
         raise Refused(f"“{a.mix}” doesn't show tasks, so there is nothing in it to work")
@@ -564,8 +644,8 @@ def run(a, s, record, routes):
         if s["store"]:
             link = Link(Record(record.folder, s["machine"]), adapters.store(s["store"], record.folder), s["repos"], routes, say).start()
         from adapters import awake_mac  # as with the fence: the hub runs no agents
-        by = "session" if person.inside() or os.environ.get("CODEX_THREAD_ID") else "you" if own(a.via) else "program"
-        Real(record, routes, s, agent, adapters.agent, fence, say, link, mix, awake_mac.awake, by).go()
+        by = "timer" if worker is Alone else "session" if person.inside() or os.environ.get("CODEX_THREAD_ID") else "you" if own(a.via) else "program"
+        worker(record, routes, s, agent, adapters.agent, fence, say, link, mix, awake_mac.awake, by).go()
     except KeyboardInterrupt:
         print()
         say("  stopped. Nothing is lost: `gi run` carries on.")
@@ -1608,6 +1688,8 @@ def main():
     c.add_argument("--keep", action="store_true", help="keep the made-up project if it fails")
     c.set_defaults(do="try_agent")
     sub.add_parser("fences")
+    c = sub.add_parser("alone", help="lookups that start by themselves: on, off, or how it stands")
+    c.add_argument("to", nargs="?", choices=("on", "off", "run"), help="run: one turn, which the timer types")
     sub.add_parser("stop")
     sub.add_parser("runs")
     c = sub.add_parser("close")

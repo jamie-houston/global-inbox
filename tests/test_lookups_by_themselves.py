@@ -1,0 +1,159 @@
+"""Lookups that start by themselves: the timer's turn with a pretend agent and a made-up clock. No launchd: what
+`alone_mac` would ask of it is kept in a list."""
+import json
+import os
+import plistlib
+import subprocess
+import sys
+import time
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [HERE, f"{HERE}/tests"]
+import paths  # noqa: E402,F401
+import practice_lock  # noqa: E402
+import test_gi  # noqa: E402
+from adapters import alone_mac  # noqa: E402
+
+practice_lock.require()
+
+FOUND = 'job("end", "done", "Looked it up.")'
+CANT = 'job("end", "cant", "Nothing to find.")'
+
+
+class Turns(unittest.TestCase):
+    for name in ("write", "git", "agent", "call", "gi", "json", "task", "end_workers", "set", "setUp"):
+        locals()[name] = getattr(test_gi.Loop, name)
+
+    def turn(self, fences=0, tried=(0, "pretend passed."), on=True, build="1", day=None):
+        """One turn of the timer, `gi alone run`, in a process of its own with `gi fences` and `gi try` made up. What they were asked."""
+        code = f"""import sys; sys.path.insert(0, {HERE!r}); sys.argv = ['gi', 'alone', 'run']
+import core.alone as a, adapters.alone_mac as m, adapters.person as p
+def ask(program, *args):
+    print('ASKED', args[0])
+    return ({fences}, '') if args[0] == 'fences' else {tried!r}
+a.ask, m.is_on, p.inside = ask, lambda: {on}, lambda: False
+if {day!r}: a.today = lambda: {day!r}
+import importlib.machinery as l, importlib.util as u
+g = l.SourceFileLoader('gi', {HERE!r} + '/bin/gi'); g.exec_module(u.module_from_spec(u.spec_from_loader('gi', g)))"""
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(self.env, GI_PRETEND_BUILD=build), timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return [x.split()[1] for x in r.stdout.splitlines() if x.startswith("ASKED ")]
+
+    def look_up(self, text="What is a made-up thing"):
+        return self.gi("add", text, "--lookup").split()[0]
+
+    def events(self):
+        path = f"{self.home}/state/record.jsonl"
+        with open(path) as f:
+            return [json.loads(x) for x in f]
+
+    def started(self):
+        return [e["task"] for e in self.events() if e["ev"] == "started"]
+
+    def test_a_lookup_comes_back_as_a_card_and_a_code_task_is_never_taken(self):
+        self.agent(FOUND)
+        self.gi("add", "Change the code", "--repo", "made-up")
+        self.look_up()
+        self.assertEqual(self.turn(), ["fences", "try"])
+        self.assertEqual(self.started(), ["t2"])
+        card, = self.json("questions")
+        self.assertEqual((card["kind"], card["task"]), ("finished", "t2"))
+        self.assertEqual([e["by"] for e in self.events() if e["ev"] == "worker"], ["timer"])
+
+    def test_off_or_with_nothing_ready_it_writes_nothing(self):
+        self.agent(FOUND)
+        self.gi("add", "Change the code", "--repo", "made-up")
+        before = len(self.events())
+        self.assertEqual(self.turn(), [])
+        self.look_up()
+        self.assertEqual(self.turn(on=False), [])
+        self.assertEqual(len(self.events()), before + len(self.events()[before:]))
+        self.assertEqual(self.started(), [])
+        self.assertNotIn("worker", [e["ev"] for e in self.events()])
+
+    def test_a_question_doesnt_hold_the_turn_and_the_answer_goes_on_at_the_next(self):
+        self.agent('job("ask", "Which one?") if "Which one" not in task else job("end", "done", "That one.")')
+        self.look_up()
+        self.turn()  # it would never end if it waited for the answer
+        self.gi("answer", "1", "the first")
+        self.assertEqual(self.turn(), [])  # the fences were tried today
+        self.assertEqual(self.started(), ["t1", "t1"])
+
+    def test_the_sixth_run_of_a_day_doesnt_start_and_the_next_day_it_does(self):
+        self.agent(FOUND)
+        for i in range(6):
+            self.look_up(f"Made-up thing {i}")
+        self.turn()  # three a turn, as `gi run`
+        self.turn()
+        self.turn()
+        self.assertEqual(self.started(), ["t1", "t2", "t3", "t4", "t5"])
+        self.turn(day=time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400)))
+        self.assertEqual(self.started()[-1], "t6")
+
+    def test_a_failed_fence_starts_nothing_and_says_so_once(self):
+        self.agent(FOUND)
+        self.look_up()
+        self.assertEqual(self.turn(fences=1), ["fences"])
+        self.assertEqual(self.turn(fences=1), [])
+        self.assertEqual(self.started(), [])
+        card, = self.json("questions")
+        self.assertEqual(card["kind"], "alert")
+        self.assertIn("fences", card["text"])
+        self.gi("answer", str(card["number"]), "ok")  # any answer closes it, and no agent gets it
+        self.assertEqual([t["id"] for t in self.json("queue")], ["t1"])
+
+    def test_claude_is_tried_again_only_after_an_update_and_no_room_says_nothing(self):
+        self.agent(FOUND)
+        self.look_up()
+        self.assertEqual(self.turn(tried=(1, "It can't run now, so this says nothing about it."), build="1"), ["fences", "try"])
+        self.assertEqual((self.started(), self.json("questions")), ([], []))
+        self.assertEqual(self.turn(build="1"), ["fences", "try"])
+        self.look_up("Another")
+        self.assertEqual(self.turn(build="1"), [])
+        self.look_up("A third")
+        self.assertEqual(self.turn(tried=(1, "didn't pass"), build="2"), ["fences", "try"])
+        self.assertEqual(self.started(), ["t1", "t2"])
+
+    def test_two_cants_in_a_row_stop_the_day_with_a_card(self):
+        self.agent(CANT)
+        for i in range(3):
+            self.look_up(f"Made-up thing {i}")
+        self.turn()
+        self.assertEqual(self.started(), ["t1", "t2"])
+        self.assertEqual([c["kind"] for c in self.json("questions")], ["cant", "cant", "alert"])
+        self.assertEqual(self.turn(), [])
+        self.assertEqual(self.started(), ["t1", "t2"])
+
+
+class Switch(unittest.TestCase):
+    for name in ("write", "git", "agent", "call", "gi", "json", "task", "end_workers", "set", "setUp"):
+        locals()[name] = getattr(test_gi.Loop, name)
+
+    def test_a_session_cant_turn_it_on_and_it_is_off_until_someone_does(self):
+        self.assertIn("Off", self.gi("alone"))
+        self.assertIn("only you turn this on", self.gi("alone", "on", code=1))
+        self.env["CLAUDECODE"] = "1"
+        self.assertIn("only you turn this on", self.gi("alone", "on", code=1))
+        self.assertIn("timer's own command", self.gi("alone", "run", code=1))
+        self.assertFalse(os.path.exists(f"{self.home}/Library/LaunchAgents"))
+
+    def test_the_timer_is_there_only_while_it_is_on(self):
+        asked = []
+        done = lambda *a: asked.append(a[0]) or subprocess.CompletedProcess(a, 0, "", "")
+        os.makedirs(f"{self.home}/.local/bin")
+        self.write(".local/bin/gi", "")
+        with mock.patch.dict(os.environ, {"HOME": self.home}), mock.patch.object(alone_mac, "launchctl", done):
+            alone_mac.on(f"{self.home}/alone.log")
+            with open(alone_mac.path(), "rb") as f:
+                plist = plistlib.load(f)
+            self.assertEqual((plist["StartInterval"], plist["ProgramArguments"][1:]), (900, [f"{self.home}/.local/bin/gi", "alone", "run"]))
+            self.assertTrue(alone_mac.is_on())
+            alone_mac.off()
+            self.assertFalse(alone_mac.is_on())
+        self.assertEqual(asked, ["bootout", "bootstrap", "bootout"])
+
+
+if __name__ == "__main__":
+    unittest.main()

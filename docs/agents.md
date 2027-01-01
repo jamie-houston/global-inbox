@@ -403,6 +403,22 @@ card here at the next look, unless it is running. `gi look` does both once, with
 
 `CLAUDECODE` in the environment is how an agent's shell is told from the owner's. That is a guard, not a lock.
 
+### Lookups that start by themselves
+
+`gi alone on`, typed by you, puts a timer on the Mac (`com.global-inbox.lookups`): every 15 minutes while the Mac is awake it reads your list, starts the lookups that
+are ready, and ends. `gi alone off` takes the timer away; `gi alone` says how it stands. It is off until you turn it on; no install does, and no AI session can.
+Turn it on after a few lookups by `gi run` went well.
+
+- **Lookups only.** A task with a repo's label waits for your `gi run`, as before.
+- **It never waits.** A question becomes a card, and your answer goes on at the next turn.
+- **Five runs a day,** one at a time, at most three a turn. Two in a row that couldn't be done stop it for the day, with a card.
+- **Before the day's first run** it tries the fences (`gi fences`), and after an update of Claude also `gi try claude`, which costs some cents. If one fails, nothing
+  starts until tomorrow and a card says which. `gi alone on` tries again at once.
+- macOS keeps a job of launchd out of a vault in the Documents folder: `gi fences` then says "not tried: list the vault" (`global-inbox install mac` does try it), and the
+  routes are the last good copy.
+- `gi stop` stops the run that is going; the next turn may start its task again. To stop for longer: `gi alone off`.
+- It has its line in **Jobs** while it is on. What it printed is in `~/.local/state/gi/alone.log`.
+
 ## The copy on Hermes
 
 With a `hub` in the settings, Hermes keeps a copy of the Mac's record, and an answer typed there comes back. Each machine

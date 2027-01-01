@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Lookups can start by themselves
+
+Type `gi alone on`, and a task you mark `agent` on the phone, with no project's label, comes back as a card with nobody at the Mac. At most five runs a day, only while
+the Mac is awake. It is off until you turn it on; `gi alone off` stops it ([how](agents.md#lookups-that-start-by-themselves)).
+
 ## Jobs is a list of its own on the Mac, with the reviews on top
 
 Press **Jobs**, a word on top or a button at the left. A red number says how many failed. Press a job to see what it is for, what came of it and when it ran before;

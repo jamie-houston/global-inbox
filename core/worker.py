@@ -113,6 +113,15 @@ class Held(Exception):
 
 
 class Worker:
+    waits = True  # for an answer, and for a full plan to reset; False: it takes what is ready and ends
+
+    def takes(self, task):
+        return True
+
+    def go_on(self, name):
+        """Asked before each task is started; False ends the run."""
+        return True
+
     def __init__(self, record, routes, settings, given, adapters, fence, say, link=None, mix=None, awake=contextlib.nullcontext, by=None):
         """`given`: the agent named for this run, or None. `adapters(name)`: how to start that agent, or None. `fence`: (command, env) that
         run a repo's tests; a fourth argument, if given, has paths to let it read as they are named. `say`: prints a line. `link`: the list tasks also come from (core/store.py), or None.
@@ -195,7 +204,7 @@ class Worker:
                     self.say(f"  {agent}'s plan has reset: trying again.")
 
                 def inside(name):
-                    return not self.mix or name in taken or mixes.holds(self.mix, state.tasks[name])
+                    return self.takes(state.tasks[name]) and (not self.mix or name in taken or mixes.holds(self.mix, state.tasks[name]))
 
                 def may(name):
                     if not inside(name):
@@ -210,6 +219,8 @@ class Worker:
                 ready = [t for t in able if not self.unread(t)]
                 if ready:
                     told, task = False, ready[0]["id"]
+                    if not self.go_on(task):
+                        return
                     taken.add(task)
                     with self.awake():
                         how = self.do(task)
@@ -230,6 +241,8 @@ class Worker:
                 if reading or self.link and self.link.reading():
                     time.sleep(POLL / 4)
                     continue
+                if not self.waits:
+                    return self.say("  finished.")
                 waiting = [c for c in state.open_cards() if c["kind"] == "question" and may(c["task"])]
                 if not waiting:
                     due = sorted((at, a) for a, at in back.items() if any(t["id"] in parked[a] for t in state.ready()))
