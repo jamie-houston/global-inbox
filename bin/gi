@@ -583,8 +583,6 @@ def turn(s, record, routes):
     except Refused as e:
         print(e)
         return by_itself.stop(record, routes, s["me"], by_itself.FENCES)
-    if not lock_free(record):  # your own `gi run` began while the list was read
-        return
     run(argparse.Namespace(agent=None, mix=None, via=None), s, record, routes, Alone)
     if by_itself.two_cants(record):
         by_itself.stop(record, routes, s["me"], by_itself.CANTS)
@@ -629,6 +627,8 @@ def run(a, s, record, routes, worker=Real):
     shut_ports()
     held = lock(record.folder)
     if not held:
+        if worker is Alone:  # your own `gi run`, or another turn, began while the list was read
+            return
         raise Refused("a worker is already running on this machine (`gi status`). One at a time.")
 
     def interrupt(*_):
