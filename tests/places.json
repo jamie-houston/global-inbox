@@ -1,5 +1,5 @@
 {
- "topic": {"say": "here", "start": "here", "start-here": "here", "room": "here", "room-now": "here", "room-off": "here", "first": "here", "off": "here", "done": "here", "unblock": "here", "reopen": "here", "ok": "here", "ok-off": "here", "not-right": "here", "show-plan": "here", "go": "session", "reopen-session": "session"},
+ "topic": {"say": "here", "start": "here", "start-here": "here", "hand-off": "here", "room": "here", "room-now": "here", "room-off": "here", "first": "here", "off": "here", "done": "here", "unblock": "here", "reopen": "here", "ok": "here", "ok-off": "here", "not-right": "here", "show-plan": "here", "go": "session", "reopen-session": "session"},
  "card": {"feedback": "here", "off": "here", "back": "here", "see": "here", "pics": "here", "unblock": "here", "show-plan": "here", "approve": "list", "answer": "list", "send": "list", "enough": "list", "took": "list", "again": "session", "go": "session"},
  "message": {"not-right": "here", "enough": "here", "again": "session", "go": "session", "reopen-session": "session"},
  "prompt": {"answer": "session", "feedback": "session", "enough": "here", "go": "session"},

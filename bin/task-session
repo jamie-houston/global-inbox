@@ -105,6 +105,9 @@
     task-session report TEXT [--result "…"] [--left "…"] [--unfinished]   a worker's report to the front desk, saved for later if none
                                        takes it; the two lines are for the user, in plain words: what came out, and what is left. It ticks
                                        the session's step once the session is closed, unless --unfinished says there is more to do on it
+    task-session topic hand-off NAME   the one idle session on it leaves a note and is closed; `topic start` then begins a fresh one with that note.
+                                       The user's own: a session is refused
+    task-session handed-off NOTE | --held WHY   a session's answer to that, and to nothing else: its note, or why it can't be handed over now
     task-session not-right REPORT TEXT the user's "Not right?" on a finished report: to the front desk, held for it if it is closed
     task-session reports [--ids]       the reports no front desk took, with their ids
     task-session reports --taken ID…   these are dealt with
@@ -205,6 +208,11 @@ NO_TASKS = json.dumps({"columns": {name: [] for name in ("backlog", "todo", "doi
                        "facets": {name: [] for name in ("areas", "projects", "topics", "contexts")}, "today": time.strftime("%Y-%m-%d"), "notes": {}, "areas": {}})
 ME = settings.get("me") or (private_rules.at_home.ME if private_rules.at_home else "me")  # the owner's name as it stands in the record
 OWNER, Owner = settings.owner(known=ME), settings.owner(start=True, known=ME)
+HAND_OFF = (f"{Owner} pressed Hand off: a fresh session goes on from your note. Finish only the change you are in, start nothing new, and push and send nothing. "
+            "Then run one of these two and end your turn:\n"
+            '`task-session handed-off "NOTE"`: what you did, what is left, where it is (folder, branch, files) and what to watch for. The fresh session gets only this and the topic.\n'
+            '`task-session handed-off --held "WHY"`: if it can\'t be handed over now, why not: something you started still runs, say. It would end with this session.\n'
+            "This is no yes to anything you are waiting for.")
 VAULT = settings.value("vault")
 REPOS = settings.value("repos_folder")
 
@@ -257,6 +265,8 @@ STATE = os.environ.get("TASK_SESSION_STATE") or os.path.expanduser("~/.local/sta
 MODES = ("default", "acceptEdits", "auto", "plan")  # never one that skips permission checks
 ROLE = os.environ.get("TASK_SESSION_ROLE_LABEL") or "role"  # set it to test without relabelling real terminals
 MAX_UNATTENDED = 2
+AFTER_NOTE = 60  # seconds a session may take to end its turn after its hand-off's note: one that says more later has gone on
+NOTE_MOST = 4000  # characters of a hand-off's note: all of it goes into the next session's first message
 SAVES_NOTHING = ("find", "snoozes")  # these keep no words: what is typed after any other may hold no card number or password
 TAKES_HELD = ("start", "open", "continue", "unattended")  # these hand a task's held answers to a session
 # these start a session or type into one: the same press again, while the first still runs, does nothing
@@ -913,7 +923,7 @@ def no_topic():
     return ". This session is on no topic, so this stands only on the project's page, under On no topic: `task-session topic join NAME` puts what follows on one" if own_id() else ""
 
 
-def report(text, result=None, left=None, unfinished=False):
+def report(text, result=None, left=None, unfinished=False, **more):
     """Send to the live session holding the front desk's label. None takes it: `reports` has it until one does."""
     if not text.strip():
         raise Stop("the report is empty")
@@ -924,7 +934,7 @@ def report(text, result=None, left=None, unfinished=False):
     on, stuck = own_step(), not unfinished and record_topics.is_stuck(text, result, left)
     unfinished = unfinished or stuck
     mid = note_said("report", text.strip(), by=by, project=label if label != "none" else None, topic=own_topic(),
-                    result=result, left=left, private=private, step=on and on["id"], unfinished=unfinished)
+                    result=result, left=left, private=private, step=on and on["id"], unfinished=unfinished, **more)
     kept = "" if not on or not on["n"] else f". {(record_topics.closing_of(on) or '').capitalize() or 'Step ' + str(on['n'])} " + (
         "stays open: the report says it is stuck or that something is missing. If it is finished, report again and leave that out" if stuck else
         "stays open" if unfinished else
@@ -938,7 +948,7 @@ def report(text, result=None, left=None, unfinished=False):
     if ALONE:  # nobody has to take it: it is on its topic's page
         note_passed(mid, "over")
         return f"saved, for Overview{kept}"
-    to = to_front_desk(mid, text, own)
+    to = to_front_desk(mid, f"Handed off, and it waits for {OWNER}'s Go on, so don't start it: {text}" if more.get("handoff") else text, own)
     if to:
         return f"sent to the front desk ({to}){kept}"
     note_passed(mid, "held")
@@ -5344,6 +5354,9 @@ def page_press(press, broke, later):
         return None
     if do == "ok" and row["ended"] > press["at"]:
         return "moved"  # reopened and finished once more since: that one nobody has looked at
+    if do == "hand-off":
+        topic_hand_off(name, later=later)
+        return None
     if do == "start":
         done = {e["press"] for e in book().record.events if e.get("ev") == "taken" and (e.get("how") == "taken" or e.get("why") == "broke") and e["at"] > time.time() - road.CLAIM}
         if any(p.get("ev") == "press" and p.get("do") == "start" and p.get("card") == press["card"] and p.get("id") in done
@@ -5496,7 +5509,7 @@ def tell_talk(m):
 
 TOPICS = "topics.jsonl"  # where topics were kept before they were in the record, and where `back topics` puts them for an older version
 TOPICS_BACK = "topics.back"  # while this is there, an older version uses that file and sessions.json: they are left alone, and nothing is looked at
-TOPIC_VERBS = ("describe", "say", "note", "start", "start-here", "new", "join", "add", "done", "reopen", "step", "steps", "order", "blocked", "unblock", "queue", "take-in", "seen", "put", "ask", "make", "unfile", "change", "room", "ok", "not-right", "result", "picture", "more")
+TOPIC_VERBS = ("describe", "say", "note", "start", "start-here", "hand-off", "new", "join", "add", "done", "reopen", "step", "steps", "order", "blocked", "unblock", "queue", "take-in", "seen", "put", "ask", "make", "unfile", "change", "room", "ok", "not-right", "result", "picture", "more")
 BUILDS = ("impl", "task", "unattended")  # the kinds of session that take up a topic's next step without being told which
 ON_TASK = "on_task.json"  # not in state.json, which an older version's check knows key by key
 LOOKED = "looked.json"  # {session: [state, since when]}: a change between works and idle that hasn't lasted long enough to be written
@@ -5567,7 +5580,7 @@ def private_caller():
 
 def topic_line_of(ident, do, line=None, private=False, **more):
     e = {"ev": "topic", "id": line or uuid.uuid4().hex[:12], "topic": ident, "do": do, "at": time.time(), **{k: v for k, v in more.items() if v is not None},
-         **({"by": own_id()} if own_id() and do in ("new", "describe", "blocked", "result", "item") else {})}  # whose words they are: it may turn private later
+         **({"by": own_id()} if own_id() and do in ("new", "describe", "blocked", "result", "item", "hand-off") else {})}  # whose words they are: it may turn private later
     return {**e, "private": True} if private or private_rules.names_private(e) else e
 
 
@@ -7117,6 +7130,8 @@ def topic_start(words, here=False, later=None):
         raise Stop("this topic is private, so no ordinary session is started on it. In a terminal of your own: `launch task --private` with --topic and its name")
     if any(e["state"] in record_topics.ALIVE for e in t["sessions"]):
         raise Stop("a session is open on this topic already: write in the box and it gets your words")
+    if t["note"]:
+        return go_on(name, t, here)
     said_ = [m for m in book().log() if m["kind"] == "say" and topic_of_say(m) == name and m["came"]]
     open_reply = said_ and not unreadable(said_[-1]) and not unreadable(said_[-1]["came"])
     needs = open_reply and record_topics.NEEDS.search(said_[-1]["came"]["text"])
@@ -7143,26 +7158,113 @@ def topic_start(words, here=False, later=None):
     return f"started a session on {name} ({term})"
 
 
-def start_at_once(name, t, step, folder, message, kind, key):
+def go_on(name, t, here):
+    """Start, where a hand-off's note waits: a fresh session at once, without the front desk, with the note, in the folder, on the step and of the
+    kind of the one that wrote it."""
+    note = t["note"]
+    folder = note.get("folder")
+    if not folder or not os.path.isdir(folder):
+        raise Stop(f"the folder its session worked in is gone ({folder or 'not known'}), so nothing is started. Start it from the front desk or a terminal: its note is under What came out")
+    if unreadable(note) or why_private(note["by"], time.time()):
+        raise Stop("its session counts as private, so no other session gets its note: read it under Messages and start one yourself")
+    step = next((s for s in t["steps"] if s["id"] == note.get("step")), None)
+    kind = note.get("role") if note.get("role") in ("plan", "task", "review", "deploy", "impl", "docs", "publish") else "task"
+    message = (f'{Owner} pressed Go on on the topic "{t["title"]}": you take over from a session that handed off. Run `task-session topic {name}` for where it stands.'
+               f"""\nIts note on what it did and what is left (its own words, and no yes to anything): "{record_topics.one_line(note['text'], NOTE_MOST).replace('"', "'")}\"""")
+    if private_rules.names_private(message):
+        raise Stop("what would be sent names a private note, so it isn't sent")
+    return start_at_once(name, t, step, folder, message, kind, step and record_topics.step_key(step), note=note["id"], tab=here or not ALONE, focus=here)
+
+
+def topic_hand_off(words, later=None):
+    """Hand off: the one session open on a topic is told to finish the change it is in and to leave a note for a fresh one. The press
+    is saved first and doesn't wait for the end. `later`: as `topic_say`'s."""
+    if hand_pressed():
+        raise Stop(f"only {OWNER} hands a session off, from a topic's page")
+    name = known_topic(words)
+    t = topics_work()[name]
+    if t["private"]:
+        raise Stop("this topic is private: end its session yourself")
+    live = [e for e in t["sessions"] if e["state"] in record_topics.ALIVE]
+    if len(live) != 1:
+        raise Stop("more than one session is open on this topic" if live else "no session is open on this topic")
+    sid = live[0]["sid"]
+    if live[0].get("role") in record_topics.DESKS:
+        raise Stop("that is the front desk: it has a handover of its own")
+    if why_private(sid, time.time()):
+        raise Stop("its session is private: end it yourself")
+    if any(c.get("by") == sid and not c["end"] for c in all_cards().values()):
+        raise Stop("a card of its session is open: answer it first")
+    pending = lambda e: record_topics.hand_stands(e, time.time()) in ("waits", "noted")
+    if pending(live[0]):
+        return "handing off already"
+    pids = app.running_now()[0].get(sid, ())
+    term = next((x for x in app.terminals() if app.pid_of(x) in pids), None)
+    if not term:
+        raise Stop("its window isn't one Herdr shows, so nothing can be typed there")
+    if app.state_of(term) not in ("idle", "done"):
+        raise Stop("it waits at a question in its window" if app.state_of(term) in ("blocked", "error") else "it is at work: press again once it is idle")
+    with locked("topics.lock"):  # two presses at once are one
+        if any(e["sid"] == sid and pending(e) for e in topics_work()[name]["sessions"]):
+            return "handing off already"
+        book().add(topic_line_of(t["id"], "hand-off", on=sid))
+
+    def type_it():
+        try:
+            type_into(term["address"], lambda: HAND_OFF)
+        except (Stop, subprocess.TimeoutExpired):
+            book().add(topic_line_of(t["id"], "hand-off", on=sid, why="the words couldn't be typed into its window", **{"is": "held"}))
+            raise
+    if later is not None:
+        later["typed"].append(type_it)
+    else:
+        type_it()
+    return "handing off: it leaves a note and is closed, then press Go on"
+
+
+def handed_off(note, held):
+    """What a session says to a Hand off: its note for the session that takes over, or why it can't be handed over now."""
+    sid = own_id()
+    if bool(note and note.strip()) == bool(held and held.strip()):
+        raise Stop('say one: task-session handed-off "NOTE", or task-session handed-off --held "WHY"')
+    t, e = next(((t, e) for t in topics_work().values() for e in t["sessions"]
+                 if e["sid"] == sid and e.get("hand") and not (e["hand"].get("note") or e["hand"].get("why_not"))), (None, None))
+    if not sid or not t:
+        raise Stop("nobody pressed Hand off for this session, so nothing is saved. To say what you did: `task-session report`")
+    if held:
+        book().add(topic_line_of(t["id"], "hand-off", on=sid, why=record_topics.one_line(held), private=bool(why_private(sid, time.time())), **{"is": "held"}))
+        return "saved: the page says why it wasn't handed off. Go on with what you were doing."
+    if why_private(sid, time.time()):
+        raise Stop('this session counts as private, so no other session gets its words: task-session handed-off --held "it is private"')
+    if len(note) > NOTE_MOST:
+        raise Stop(f"the note is {len(note)} characters: say it in under {NOTE_MOST}")
+    if private_rules.names_private(note):
+        raise Stop("the note names a private note: say it without, as another session gets these words")
+    folder = (session_facts().get(sid) or {}).get("cwd") or os.getcwd()
+    said_ = report(note, unfinished=True, handoff=True, folder=folder, role=e.get("role"))
+    return f"{said_}\nHanded off: end your turn now. This session is closed once it is idle."
+
+
+def start_at_once(name, t, step, folder, message, kind, key, note=None, tab=False, focus=False):
     """Start where there is no front desk. The session begins without a tab and asks on cards; Go to session gives it one. A Devin session keeps its
     tab, as nothing takes the question dialog from it. Its line is in the record before it runs, so the topic shows it at once and a second press starts nothing."""
     message += ("\nThe skill `overview` says how you ask, report and take a step here: use it."
                 f"\nThe press was the go: begin now, and don't ask in the chat whether to start or go on, as {OWNER} isn't reading it. What only {OWNER} can decide goes on a card."
                 + ("" if kind in ("plan", "review") else " If it has no approved plan, make a plan first."))
     sid, devin = str(uuid.uuid4()), settings.get("session_agent") == "devin"
-    argv = [launch(), kind, "--project", t["project"] or "none", "--topic", name, *(["--step", key] if key else []), *([] if devin else ["--dispatched"]), "--session-id", sid, "--", message]
+    argv = [launch(), kind, "--project", t["project"] or "none", "--topic", name, *(["--step", key] if key else []), *([] if devin or tab else ["--dispatched"]), "--session-id", sid, "--", message]
     if devin:  # it picks its own id, so nothing can be written for it yet
-        return f"started a session on {name} ({app.new_tab(t['title'], folder, argv)})"
+        return f"started a session on {name} ({app.new_tab(t['title'], folder, argv, focus=focus or not note)})"
     with locked("topics.lock"):  # two presses at once are one
         if any(e["state"] in record_topics.ALIVE for e in topics_work()[name]["sessions"]):
             raise Stop("a session is open on this topic already")
-        put_session(sid, topic=t["id"], step=step and step["id"], joined=time.time(), started=time.time(), last=time.time(), state="works", status="working", tab=False, role=kind, project=t["project"])
+        put_session(sid, topic=t["id"], step=step and step["id"], joined=time.time(), started=time.time(), last=time.time(), state="works", status="working", tab=False, role=kind, project=t["project"], note=note)
         try:
-            term = app.start_hidden(t["title"], folder, argv)
+            term = app.new_tab(t["title"], folder, argv, focus=focus) if tab else app.start_hidden(t["title"], folder, argv)
         except (Stop, subprocess.TimeoutExpired):
             put_session(sid, state="ended", status=None)
             raise
-    return f"started a session on {name} ({term}), without a tab: Go to session shows it"
+    return f"started a session on {name} ({term})" + ("" if tab else ", without a tab: Go to session shows it")
 
 
 def hand_over(name, t, message, kind, later):
@@ -7934,7 +8036,7 @@ def session_row(sid, before, saved, facts, **now_is):
          "project": project if project != "none" else None, "started": moment(saved.get("started")) or before.get("started") or 0,
          "last": moment(facts.get("last")) or before.get("last") or 0, "helper": bool(facts.get("printed") or before.get("helper")),
          "state": before.get("state") or "ended", "status": before.get("status"), "tab": bool(before.get("tab")),
-         **{k: before.get(k) for k in ("step", "joined", "pid")}, **now_is}
+         **{k: before.get(k) for k in ("step", "joined", "pid", "note")}, **now_is}
     e = {"ev": "session", "id": uuid.uuid4().hex[:12], "sid": sid, "at": time.time(), **{k: v for k, v in e.items() if v is not None}}
     hushed = e.get("topic") in {t["id"] for t in topics_kept()[0].values() if t["private"]}  # a session's name may say what it is on
     hushed = hushed or before.get("private") and before.get("name") == e.get("name")  # and leaving it doesn't tell it
@@ -7963,7 +8065,7 @@ def look(plans=True):
     if os.path.exists(f"{STATE}/{TOPICS_BACK}"):
         return
     failed = None
-    for part_ in (*([plans_again] if plans else []), look_at_sessions, blocks_over, look_at_started):  # one that fails doesn't stop the others
+    for part_ in (*([plans_again] if plans else []), look_at_sessions, blocks_over, look_at_started, close_handed):  # one that fails doesn't stop the others
         try:
             part_()
         except Exception as e:
@@ -7998,6 +8100,32 @@ def look_at_started():
                     app.in_sight(t["address"])
             elif state != "working" and not (tab and tab["active"]) and is_over(sid):
                 app.close_tab(t["address"])
+        except (Stop, subprocess.TimeoutExpired):
+            pass  # the next look tries again
+
+
+def close_handed():
+    """A session that has handed off is closed, once its note is saved and it is idle; not while a session it started still runs, a card
+    of it is open or an answer waits for it, and not once it went on after the note: what it did then is in no note. Only by the person's own commands, as `look_at_started`."""
+    if any_session() or not any(e["do"] == "hand-off" for e in topic_lines()):
+        return
+    asked = {c.get("by") for c in all_cards().values() if not c["end"]}
+    noted = {e["sid"]: (t["id"], e["hand"]["noted"]) for t in topics_work().values() for e in t["sessions"]
+             if record_topics.hand_stands(e, time.time()) == "noted" and e["sid"] not in asked and not held_for_asker(e["sid"], None)}
+    if not noted:
+        return
+    there, pids, facts = app.terminals(HC_WAIT), app.running_now()[0], session_facts()
+    for sid, (topic, at) in noted.items():
+        term = next((t for t in there if app.pid_of(t) in pids.get(sid, ())), None)
+        if not term or app.state_of(term) not in ("idle", "done"):
+            continue
+        if moment((facts.get(sid) or {}).get("last")) > at + AFTER_NOTE:
+            book().add(topic_line_of(topic, "hand-off", on=sid, why="it went on after its note", **{"is": "held"}))
+            continue
+        if any(t.get("parent") == term["address"] and t.get("die_with_parent") for t in there):
+            continue
+        try:
+            app.close_tab(term["address"])
         except (Stop, subprocess.TimeoutExpired):
             pass  # the next look tries again
 
@@ -8932,6 +9060,8 @@ def topic_command(a):
         return topic_say(a.words[1], " ".join(a.words[2:]))
     if verb == "note":
         return topic_note(a.words[1], " ".join(a.words[2:]))
+    if verb == "hand-off":
+        return topic_hand_off(rest)
     if verb in ("start", "start-here"):
         return topic_start(rest, here=verb == "start-here")
     if verb in ("step", "steps", "blocked", "put", "more") and len(a.words) < {"step": 4, "steps": 3, "blocked": 2, "put": 3, "more": 3}[verb]:
@@ -9147,6 +9277,9 @@ def main(argv):
     tl = sub.add_parser("tell")  # a script's line to a session, else the desk
     tl.add_argument("text")
     tl.add_argument("--session")
+    op = sub.add_parser("handed-off")
+    op.add_argument("text", nargs="?")
+    op.add_argument("--held")
     op = sub.add_parser("report")
     op.add_argument("text")
     op.add_argument("--result")
@@ -9494,7 +9627,7 @@ def main(argv):
             return 0
         if a.cmd == "topic":  # its own lock around a change, which checks first and then adds
             # `say` takes the lock itself, only while it writes: typing into a session can take minutes
-            with locked("topics.lock") if a.words[0] in TOPIC_VERBS and a.words[0] not in ("say", "note", "start", "start-here", "ask", "change", "more") and not (a.words[0] == "add" and (a.off or names_item(" ".join(a.words[2:])))) else contextlib.nullcontext():
+            with locked("topics.lock") if a.words[0] in TOPIC_VERBS and a.words[0] not in ("say", "note", "start", "start-here", "hand-off", "ask", "change", "more") and not (a.words[0] == "add" and (a.off or names_item(" ".join(a.words[2:])))) else contextlib.nullcontext():
                 print(topic_command(a))
             return 0
         if a.cmd == "answer-run":  # started by `topic say`, apart from it
@@ -9538,6 +9671,9 @@ def main(argv):
             return 0
         if a.cmd == "tell":  # no lock, as `report`
             print(script_says(a.text, a.session))
+            return 0
+        if a.cmd == "handed-off":
+            print(handed_off(a.text, a.held))
             return 0
         if a.cmd == "report":  # no lock: a send can wait minutes on the user's half-typed line
             print(report(a.text, a.result, a.left, a.unfinished))

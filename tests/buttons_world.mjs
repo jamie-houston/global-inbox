@@ -82,7 +82,7 @@ const TABLE = `
 | Topic | Planned, when there is room | **Start it now** · Not any more | Start it here, in a tab (Mac) · First · Put off · Done |
 | Topic | In progress | **Go to session** (Mac) | none |
 | Topic | A reply to you is owed, and its session is gone | (Its buttons are on the question) | none |
-| Topic | Stopped, its session is still open | **Go to session** (Mac) | Put off · Done |
+| Topic | Stopped, its session is still open | **Go to session** (Mac) · Hand off | Put off · Done |
 | Topic | Stopped, its session has ended | **Start: step 1** | Start it here, in a tab (Mac) · Reopen session (Mac) · When there is room · Put off · Done |
 | Topic | Blocked or put off | **Bring it back** | Start: step 1 · Start it here, in a tab (Mac) · Done |
 | Topic | All steps done, not closed | **Done** | Put off |

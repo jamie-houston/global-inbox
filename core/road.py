@@ -11,11 +11,11 @@ import secrets
 
 from core import unsaved
 
-VERSION = 11  # what the hub must know before the phone may be switched on. Each side tells the other its own (`core/hub.py`), so an older one gets no word it doesn't know
-SINCE = {4: ("show-plan",), 5: ("ok", "ok-off", "not-right"), 6: (), 7: (), 8: (), 9: (), 10: (), 11: ()}  # words on a topic, by the first road that knows them; 6 brought `ON_TALK` and 7 its "desk", 8 the box on Messages and "unfile", and 9 Ask on a result, an area and a job, none on a topic; 10 brought `ON_ORDER`, 11 `ON_JOB`
+VERSION = 12  # what the hub must know before the phone may be switched on. Each side tells the other its own (`core/hub.py`), so an older one gets no word it doesn't know
+SINCE = {4: ("show-plan",), 5: ("ok", "ok-off", "not-right"), 6: (), 7: (), 8: (), 9: (), 10: (), 11: (), 12: ("hand-off",)}  # words on a topic, by the first road that knows them; 6 brought `ON_TALK` and 7 its "desk", 8 the box on Messages and "unfile", and 9 Ask on a result, an area and a job, none on a topic; 10 brought `ON_ORDER`, 11 `ON_JOB`, 12 Hand off
 SHAPE = 7  # raise it when more or less goes of a line the hub may already have: the hub then fetches the whole half again, with no off and on
 # What may be pressed on the page of a topic, in the box of a project and in the box on Messages: these words and no others, on the hub and here
-ON_TOPIC = ("say", "start", "room", "room-now", "room-off", "done", "reopen", "first", "off", "unblock", "show-plan", "ok", "ok-off", "not-right")
+ON_TOPIC = ("say", "start", "room", "room-now", "room-off", "done", "reopen", "first", "off", "unblock", "show-plan", "ok", "ok-off", "not-right", "hand-off")
 ON_PROJECT = ("ask", "new", "room", "ok")  # `ok` carries a time and ids: `all_ok` in core/topics.py
 ON_RESULT = ("not-right", "ask")  # and on something that came out; "ask" since 9
 ON_TALK = ("more", "make", "desk", "unfile")  # and on a talk, by the `of` of its lines: go on with it, make a topic of it (road 6), send it to the front desk (7), or take it off its project (8)
