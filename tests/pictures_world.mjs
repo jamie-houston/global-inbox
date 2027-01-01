@@ -149,6 +149,18 @@ export const macBox = () => {
 
 // --- the two tries, and the views ------------------------------------------------------
 export const view = (name, more) => ({ name, what: "", project: "", area: "", status: "", step: "", due: "", place: "", minutes: 0, show: "", group: "project", order: "", agent: null, filters: [], ...more });
+/** What a lookup found, on its card: `size` characters, with an address as long as shops make them, a word with no space and what a page could forge. */
+const KETTLES = ["# Kettles that are quiet", "**Model A** is the one to take, says [the shop](https://shop.example/a) and <b>so do others</b>.", "", "    Model A    $229    1.7 liters", "    Model B    $189    1.5 liters", "",
+  `The page: https://shop.example/kitchen/kettles/model-a-brushed-steel/${"0123456789abcdef".repeat(8)}?color=steel&size=1.7.`, "W".repeat(70), "Plain: http://plain.example/a"].join("\n");
+export const LOOKUP = (size) => ({ result: size ? `${Array.from({ length: 300 }, (_, i) => `${i + 1}. A made-up line about kettles, as long as one on a page.`).reduce((all, l) => (all.length + l.length > size - 60 ? all : `${all}\n${l}`), KETTLES)}\nThe very last line: https://last.example/end` : "Model A costs the least.",
+  left: ["Pick a color", "Buy it at https://shop.example/kitchen/kettles/model-a-brushed-steel"], sites: ["shop.example", "kettles.example", "last.example", "tests.example"] });
+export const lookupShown = (size, open, more = {}) => {
+  const state = mac.alone({ pick: "q:look", found: open ? ["q:look\nread", "q:look\nsites"] : [], ...more });
+  const q = { number: 9, id: "look", kind: "finished", task: "t77", thread: "look", project: "", title: "Which kettle is quiet and costs under $250?", text: "Best fit: Model A. https://summary.example/a", choices: ["close"], from: { name: "claude", kind: "agent" }, to: { name: "me", kind: "person" },
+    asked: ago(9), stops: null, buttons: buttonsOfCard, short: "Which kettle is quiet?", size: "close", ...LOOKUP(size) };
+  return { ...state, data: { ...state.data, questions: [q] } };
+};
+const buttonsOfCard = { show: [{ id: "answer", label: "Close it", value: "close" }], more: [], say: "" };
 /** Bigger cards with words that try them: long ones with no space, wide letters, a long answer on a button. `width`: the window's. */
 export const cardsTried = (width, page = {}) => { // `page`: what is picked among the topics, as {proj}
   const narrow = width < 700, state = mac.full({ cards: true, narrow, views: { list: views.list, on: "" } }, { inside: narrow, ...page });

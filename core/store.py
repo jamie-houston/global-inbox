@@ -181,7 +181,10 @@ class Link:
         # what it is stays once it ran, and one with code that lost its label isn't suddenly for the web
         web = job.lookup(there) if there and (there["runs"] or not projects) else not projects
         never = item["never"] or (item["lookup"] if web else None if len(projects) == 1 else "it needs the label of exactly one project in the settings (" + ", ".join(sorted(self.repos)) + ")")
-        seen = {"on": True, "title": title, "text": clean(cut(item["text"])), "agent": item["agent"], "never": never, "private": item["private"], "busy": item["busy"], "has": item["has"]}
+        private = item["private"]
+        if web:  # `private` also says what the phone gets. A lookup's words go to the web already, so the missing `via-` label of one typed by hand hides nothing
+            private = private or item["lookup"] if item["lookup"] else None if item.get("typed") else private
+        seen = {"on": True, "title": title, "text": clean(cut(item["text"])), "agent": item["agent"], "never": never, "private": private, "busy": item["busy"], "has": item["has"]}
         if task and not task["closed"]:
             seen = dict(seen, project="" if web else projects[0] if len(projects) == 1 else task["attrs"]["project"])
             if task["runs"]:  # what it says now includes the worker's own lines
