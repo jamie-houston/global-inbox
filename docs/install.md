@@ -122,8 +122,11 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
   takes it, `leave NAME` keeps yours. Adding, switching on, updating, taking off and opening a session on one are yours to do, not an AI session's.
   **A run is fenced by macOS:** it reads and writes what its page says and no more, never your private notes, keys or the keychain. Internet is off unless the job
   says it needs it; then it reaches any address, your home network too, but not this Mac's own ports. A job that may read `~/.claude/projects` reads what was said in
-  your Claude sessions, not only the counts. Jobs that use AI can't be added yet. A line of a file is at most 500 letters. A fence is no proof that a program is
+  your Claude sessions, not only the counts. Jobs that use AI can't be added yet. It makes no links, writes no file that gives an AI
+  session orders (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, hidden ones), and what it leaves running is ended with the run. A fence is no proof that a program is
   harmless: read it.
+  **What a job has to be:** at most 40 files and 200 kB, 500 letters to a line, no letters that don't show, and no two names that a Mac takes for one; a repo has at most
+  60 jobs. Its `reads` name no hidden folder, Library, other home, other disk or temp folder; only `~/.claude/projects` is excepted. What breaks one of these is listed with the reason, and can't be added.
 - `project_folders`: a list of folders in `vault` where projects and plans are looked for, in place of `areas/` and `resources/`. Only for a Mac without a server:
   the server's scripts, `route` and the check of the inbox notes look in `areas/` whatever it says. One that can't be used stops every command that needs it.
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.
