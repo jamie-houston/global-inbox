@@ -3,7 +3,7 @@ decide nothing, the hub and the Mac refuse a press that isn't in it, and nothing
 from core import room, topics
 
 WORDS = {"start": "Start", "room-now": "Start it now", "room-off": "Not any more", "room": "When there is room", "first": "First", "off": "Put off", "done": "Done",
-         "unblock": "Bring it back", "reopen": "Put it back on the list", "show-plan": "Show me the plan", "took": "I've passed it on", "say": "Ask",
+         "unblock": "Bring it back", "hand-off": "Hand off", "reopen": "Put it back on the list", "show-plan": "Show me the plan", "took": "I've passed it on", "say": "Ask",
          "go": "Go to session", "reopen-session": "Reopen session",
          "approve": "Approve", "discuss": "Ask", "feedback": "Send feedback", "send": "Send", "see": "See the change", "pics": "Open the pictures",
          "again": "Send again", "enough": "No answer needed", "not-right": "Send feedback", "back": "Bring it back",
@@ -30,9 +30,9 @@ TABLE = {
     ("topic", "untold"): "|",  # a change to the plan nobody has read: its own card has the button
     ("topic", "planned"): "*start | start-here room first off done",
     ("topic", "room"): "*room-now room-off | start-here first off done",
-    ("topic", "works"): "*go |",
+    ("topic", "works"): "*go hand-off |",
     ("topic", "owed"): "|",  # its session is gone and a question of it waits for a reply to the user: the question's own card has the buttons
-    ("topic", "open"): "*go | off done",
+    ("topic", "open"): "*go hand-off | off done",
     ("topic", "ended"): "*start | start-here reopen-session room off done",
     ("topic", "blocked"): "*unblock | start start-here done",
     ("topic", "card put off"): "|",  # the card has its way back
@@ -92,7 +92,7 @@ def of(kind, thing, alone=False):
     show, more = ([b for word in words(half) if has(word.lstrip("*")) for b in made(kind, state, word, thing)] for half in TABLE[kind, state].split("|"))
     if kind == "prompt":
         show = [{**b, "mac": True} if "id" in b else b for b in show]
-    return {"show": show, "more": more, "say": SAY.get(state, "") if kind == "topic" else ""}
+    return {"show": show, "more": more, "say": SAY.get(state) or thing.get("handing", "") if kind == "topic" else ""}
 
 
 def words(half):
@@ -121,7 +121,7 @@ def made(kind, state, word, thing):
     if kind == "topic":
         if ident == "start":
             step = ahead(thing)
-            out["label"] = f"Start: {step['name']}" if step and step["n"] else "Make a plan"
+            out["label"] = "Go on" if thing.get("note") else f"Start: {step['name']}" if step and step["n"] else "Make a plan"
         if ident in ("go", "reopen-session"):
             out["args"] = door(thing, ident)["args"]
         if ident == "not-right":
@@ -154,6 +154,14 @@ def door(t, ident):
     return next((e for e in found if e["state"] == "waits"), found[0] if found else None)
 
 
+def hands_off(t):
+    """Is there one session open here that Hand off can be pressed for? `task-session` looks once more, at what it does just now."""
+    open_ = [e for e in t["sessions"] if e["state"] in topics.ALIVE]
+    one = open_[0] if len(open_) == 1 else None
+    return bool(one and not t["private"] and (one.get("live") or one["state"]) == "idle" and one.get("role") not in topics.DESKS
+                and not (one.get("shut") or one.get("card")) and one.get("handing") not in ("waits", "noted"))
+
+
 def topic(t, alone):
     state, step, live = t["state"], ahead(t), is_open(t)
     wait = t.get("wait")
@@ -174,6 +182,7 @@ def topic(t, alone):
     free = not t["private"] and not live and bool(step or not t["steps"]) and not (state == "question" and planning)
     can = {"start": free and not t.get("handed"), "start-here": free and not alone, "done": not cards,
            "room": not (alone or t["private"] or live or t.get("room") or not t.get("project"))}
+    can["hand-off"] = hands_off(t)
     can["not-right"], can["reopen"] = not alone, alone  # by itself there is no front desk to read what isn't right
     return state, lambda word: bool(door(t, word)) if word in ("go", "reopen-session") else can.get(word, True)
 

@@ -1663,7 +1663,7 @@ export function newsList(data, shows = () => true, open = null, page = null) {
 export function topicCommand(t, b, now, days) {
   const topic = (...more) => ["topic", ...more.slice(0, -1), "--", more.at(-1), t.name];
   switch (b.id) {
-    case "start": case "start-here": case "done": case "reopen": case "unblock": case "room": return topic(b.id);
+    case "start": case "start-here": case "hand-off": case "done": case "reopen": case "unblock": case "room": return topic(b.id);
     case "first": return topic("order");
     case "room-now": return topic("--now", "room");
     case "room-off": return topic("--off", "room");

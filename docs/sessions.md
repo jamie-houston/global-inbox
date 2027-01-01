@@ -303,6 +303,19 @@ answered at once, so it goes the way of any answer (to the session that has the 
 under `answers`). An old one nobody had yet is marked over. Neither is a plan's (Ask about it), nor anything where the old answer,
 the card, the topic or the new words are private; a new line for one that was private for the phone only stays private.
 
+### Hand off
+
+For a long session that should go on as a fresh one. **Hand off** on a topic's page (`topic hand-off NAME`, only yours, also from the phone) is there while
+exactly one session is open on it, idle, with no card of its own open, not private and not the front desk. It types into that session: finish the change
+you are in, start nothing, push and send nothing, then `task-session handed-off "NOTE"`, or `handed-off --held "WHY"` if it can't be handed over now.
+
+- The note is an unfinished report with a mark: the step stays open and the front desk hears of it. It keeps the session's folder, role and step.
+- The next look closes the session once the note is saved and it is idle, not while a session it started runs or a card of it is open.
+- Held, or idle for three minutes without a note, and it stays open; the page says which, and Hand off can be pressed again.
+- Start is then called **Go on**: a fresh session at once, without the front desk, in the same folder (gone: nothing starts), on the same step and of the
+  same kind, with the whole note in its first message. The note waits until a session has begun from it, or a later report on the step counts.
+- A hand-off is no yes to anything. `handover` is the front desk's own (it moves the role), `pause` a task's.
+
 ### When there is room
 
 The owner hands a topic over (`topic room NAME`: the button in a project's box, or under More on the topic's page, or [the same on the phone](agents.md#pressed-on-a-topic-or-a-project); a session is refused), and it

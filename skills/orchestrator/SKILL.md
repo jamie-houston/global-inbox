@@ -35,6 +35,7 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
    (nobody else is told of those). Deal with each, write its line, then `task-session took KEY…` (the `project` skill's "Decisions are in one place"; of several keys it takes all or none). A hook points both out when a turn ends.
    A topic handed over by Start ("pressed Start on the topic…" in `reports`) is run in the background, without a tab or a go, a plan first when none is approved (one handed over for a review gets a review session and no plan);
    with a session already on it, or put off or done since, leave it. Don't `--taken` it: it is listed until a session is on the topic.
+   A report marked as a hand-off (its topic says "Handed off: it waits for Go on") waits for the owner's Go on: don't start that step yourself.
 1. Invoke the `project` skill. The argument is the project name. With no argument,
    use the name of the current working directory: the repo's folder `global-inbox`
    means `global-inbox`. If no vault folder matches it, ask. Find the project by its folder `<project>/`
