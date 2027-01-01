@@ -34,6 +34,7 @@ FILES = {
     "added.json": "home: of a shared job on this Mac, the repo and commit it came from, what was answered and its files' hashes (`adapters/shared_mac.py`)",
     "newer.json": "home: of a shared job on this Mac, that the repo has a newer version and whether it was left (`adapters/shared_mac.py`)",
     "source.json": "home: of a shared job's folder on this Mac, which job the results in it are of, also after it was taken off (`adapters/shared_mac.py`)",
+    "shared-job.json": "copy: the example of a `job.json` from `shapes/`, laid beside the copy that a session makes of a job to share (`adapters/own_job_mac.py`)",
     "job.json": "copy: what a shared job says of itself, read from its repo (`core/shared.py`)",
     "test_seconds.json": "copy: each test file's usual seconds, in the repo, for splitting a run over machines",
     "desk-told.json": "home: what the front desk was told of an untaken answer or a stopped session, so none is told twice",

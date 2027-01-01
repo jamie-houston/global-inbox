@@ -23,6 +23,8 @@ CROSSES = {
     "adapters/fences.py": ["import practice_lock"],
     # its fence uses the lock, and keeps jobs from what the private guard names; "Let Claude read it" opens a session the way the others are
     "adapters/shared_mac.py": ["/.local/share/global-inbox", "/skills/project/bin/launch", "import practice_lock", "import private_rules", "import sessions"],
+    # the example of a shared job, and the patterns that stop a private word at every commit: one list of them, not two. Both go along with install.sh
+    "adapters/own_job_mac.py": ["/shapes/shared-job.json", "/tools/check-private.py"],
     "bin/gi": ["/tools"],  # where the lock is
     "bin/items": ["/tools", "import private_rules"],  # which session counts as private is said in one place; that file is on the list as well
     "core/reviews.py": ["monthly-review", "monthly-review"],  # the id of its row under Jobs, which the program shares; nothing is run

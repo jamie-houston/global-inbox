@@ -119,6 +119,12 @@ class Hooks(unittest.TestCase):
         self.assertIn(f"word {WORD}", self.commit(f"about {WORD}", code=1))
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
 
+    def test_a_shared_job_is_read_too(self):
+        self.write("shared/count/count.py", f"# for {WORD}\n")
+        self.assertIn(f"shared/count/count.py:1: word {WORD}", self.commit(code=1))
+        self.commit("past the hook", 0, "--no-verify")
+        self.assertIn(f"shared/count/count.py:1: word {WORD}", self.push(code=1))
+
     def test_a_commit_that_a_later_one_repairs_stops_the_push(self):
         self.write("a.txt", f"{WORD}\n")
         self.commit("adds it", 0, "--no-verify")

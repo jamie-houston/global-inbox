@@ -552,7 +552,8 @@ class Shared:
                 "reaches": self.reaches(job), "newer": bool(self.newer(name)) and not self.newer(name).get("left")}
 
     def on_the_list(self, rows):
-        """Give the added jobs of the list of jobs what their page says. {"shared": True} where there are places to add from."""
+        """Give the added jobs of the list of jobs what their page says, and a job of your own that it can be shared. {"shared": True} where
+        there are places to add from and share to."""
         for row in rows:
             if row["id"].startswith(f"mac-{LABEL}"):
                 try:
@@ -560,9 +561,16 @@ class Shared:
                 except Exception:  # whatever is in that folder, the list holds
                     continue
         try:
-            return {"shared": True} if self.settings().get("shared") else {}
+            given = self.settings()
         except Refused:
             return {}
+        if not given.get("shared"):
+            return {}
+        for row in rows:
+            label = row["id"].removeprefix("mac-")
+            if label in given.get("jobs", {}) and not label.startswith((LABEL, jobs_mac.LABEL)):
+                row["mine"] = label
+        return {"shared": True}
 
     # --- Claude reads it with you ---
 
@@ -705,6 +713,15 @@ def arguments():
     for name, words in (("on", "switch it on"), ("off", "switch it off"), ("remove", "take it off this Mac"), ("leave", "keep yours, and say no more of this newer one"),
                         ("run", "what its timer runs")):
         new(name, words).add_argument("name")
+    c = new("mine", "a job of your own that `jobs` names: what would go if you shared it, and what stops it")
+    c.add_argument("label")
+    c.add_argument("--to", metavar="PLACE")
+    new("copy", "open a session that makes the folder to share, or mends it, in a copy (yours only)").add_argument("label")
+    new("words", "put words on your own list, which stop what you share (yours only)").add_argument("--word", action="append", required=True)
+    c = new("send", "send what `mine` showed, as a pull request (yours only)")
+    c.add_argument("label")
+    c.add_argument("--to", required=True, metavar="PLACE")
+    c.add_argument("--shown", required=True, help="what `mine` named")
     return p
 
 
@@ -721,8 +738,42 @@ def main(words, mac=None, out=sys.stdout):
         return 0
 
 
+def session(open_it):
+    """`open_it(launch, tab)` opens a session the way the others are."""
+    import sessions as app
+    from core import settings
+    launch = os.path.expanduser(os.environ.get("TASK_SESSION_LAUNCH") or settings.get("launcher") or f"{ROOT}/skills/project/bin/launch")
+    try:
+        open_it(launch, app.new_tab)
+    except (app.Stop, OSError, subprocess.SubprocessError) as e:
+        raise Refused(f"no session was opened: {e}") from None
+
+
+def mine(page, as_json, say):
+    if as_json:
+        return say(json.dumps({"ok": True, **page}, ensure_ascii=False))
+    say(f"{page['name']}. Nothing has left this Mac.")
+    for p in page["places"]:
+        say(f"Place: {p['place']}, seen by: {p['who']}")
+    for path, text in page["files"].items():
+        say(f"\n== {path}")
+        for line in text.splitlines():
+            say(f"  | {line}")
+    say("")
+    if not page["words"]:
+        say("Your list of words is empty. First: gi shared words --word EMPLOYER --word YOUR-NAME")
+    if not page["files"] and not page["stops"]:
+        say(f"Nothing to send yet. Claude makes it in a copy: gi shared copy {page['id']}")
+    for why in page["stops"]:
+        say(f"Stops it: {why}")
+    if page["shown"]:
+        say(f"Nothing stops it. Sent as {page['as']}. To send it: gi shared send {page['id']} --to {page['to']} --shown {page['shown']}")
+    elif page["files"] and page["words"] and not page["stops"]:
+        say(f"Nothing stops it. Say where to: gi shared mine {page['id']} --to PLACE")
+
+
 def do(a, mac, out):
-    if a.do in ("add", "on", "remove", "run", "update", "leave", "read"):
+    if a.do in ("add", "on", "remove", "run", "update", "leave", "read", "copy", "words", "send"):
         only_you()
     if not mac:
         from core import settings
@@ -768,14 +819,22 @@ def do(a, mac, out):
     elif a.do == "remove":
         done(mac.remove(a.name))
     elif a.do == "read":
-        import sessions as app
-        from core import settings
-        launch = os.path.expanduser(os.environ.get("TASK_SESSION_LAUNCH") or settings.get("launcher") or f"{ROOT}/skills/project/bin/launch")
-        try:
-            mac.read_with(a.job, a.commit, launch, app.new_tab)
-        except (app.Stop, OSError, subprocess.SubprocessError) as e:
-            raise Refused(f"no session was opened: {e}") from None
+        session(lambda launch, tab: mac.read_with(a.job, a.commit, launch, tab))
         done("A session opens with these files. It can only read.")
+    elif a.do in ("mine", "copy", "words", "send"):
+        from adapters import own_job_mac
+        own = own_job_mac.Own(mac)
+        if a.do == "copy":
+            session(lambda launch, tab: own.copy(a.label, launch, tab))
+            done("A session opens and works in a copy, never in your own job. When it is done, look again.")
+        elif a.do == "words":
+            own.add_words(a.word)
+            done("On your list.")
+        elif a.do == "send":
+            words, link = own.send(a.label, a.to, a.shown)
+            say(json.dumps({"ok": True, "said": words, "link": link}) if a.json else f"{words} {link}".strip())
+        else:
+            mine(own.page(a.label, a.to), a.json, say)
     elif a.do == "look":
         mac.look(force=a.now)
         done("Looked.")

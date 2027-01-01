@@ -120,6 +120,8 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
   shows all of one before anything of it runs; that ends with the line that adds it. It is added switched off; `gi shared on NAME` gives it its time, `off` takes that
   away, `remove` takes it off (its results stay in `~/.local/share/global-inbox/shared-jobs/NAME`). `changes NAME` says what a newer version changes, `update NAME`
   takes it, `leave NAME` keeps yours. Adding, switching on, updating, taking off and opening a session on one are yours to do, not an AI session's.
+  One of your own that `jobs` names goes the other way with `gi shared mine LABEL`: what would go and what stops it. `copy LABEL` opens a session that makes it, `words --word WORD` fills
+  your list of words that never go, and `send` is the line that `mine` ends with, yours only ([how](screens.md)).
   **A run is fenced by macOS:** it reads and writes what its page says and no more, never your private notes, keys or the keychain. Internet is off unless the job
   says it needs it; then it reaches any address, your home network too, but not this Mac's own ports. A job that may read `~/.claude/projects` reads what was said in
   your Claude sessions, not only the counts. Jobs that use AI can't be added yet. It makes no links, writes no file that gives an AI

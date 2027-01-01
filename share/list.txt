@@ -6,6 +6,7 @@ README.md
 LICENSE
 install.sh
 your-own-skills.md
+share-your-job.md
 bin/gi
 bin/job
 # `items` and the sources in this repo: what is in your lists elsewhere.
@@ -22,9 +23,12 @@ adapters/*.py
 tools/practice_lock.py
 tools/practice_lock.mjs
 tools/shapes.py
+# What stops a job of your own on its way out (`gi shared send`).
+tools/check-private.py
 tools/locked.py
 shapes/rules.json
 shapes/gi-*.json
+shapes/shared-job.json
 tests/paths.py
 tests/still_running.py
 tests/test_practice_lock.py

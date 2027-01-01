@@ -208,6 +208,7 @@ export class Jobs {
     if (j.link.startsWith("https://")) box.child(h_flex().px(10).pb(6).child(view.button(`open-${j.id}`, "Open the result", (cx) => view.mail.openUrl(lib.openable(j.link), cx))));
     box.child(this.actions(j));
     if (j.shared) this.shared.added(box, j);
+    if (j.mine) this.shared.own.button(box, j);
     const newest = j.group === "review" && j.before?.[0];
     if (newest) {
       view.topics.head(box, "What came of it");

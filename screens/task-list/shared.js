@@ -4,6 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, Input } from "gpui-base";
 import { theme } from "herdr";
 import * as lib from "./lib.js";
+import { OwnJob } from "./own-job.js";
 
 const SHELF = "+shared"; // after `lib.JOBS`: what the places have; with "/PLACE/NAME" after it, one job before it is added
 const ADDED = "mac-com.global-inbox-shared."; // a job's id in the list of jobs, before its name
@@ -20,12 +21,13 @@ export class SharedJobs {
     this.busy = null; // the page a press is under way for
     this.taking = null; // the job whose taking off waits for the second yes
     this.gone = {}; // the id of a job that was taken off -> what was answered
+    this.own = new OwnJob(this); // sharing one of yours
     this.lookedAt = 0;
     this.pressedAt = 0; // a list of jobs asked for before this doesn't know what the press did
   }
 
-  is(id) { return id === SHELF || id.startsWith(`${SHELF}/`); }
-  title(id) { return id === SHELF ? "Shared jobs" : (this.data[id]?.name ?? id.split("/").pop()); }
+  is(id) { return this.own.is(id) || id === SHELF || id.startsWith(`${SHELF}/`); }
+  title(id) { return this.own.is(id) ? this.own.title(id) : id === SHELF ? "Shared jobs" : (this.data[id]?.name ?? id.split("/").pop()); }
 
   /** `gi shared …`: what it answered, as {ok, said, …}. */
   async gi(args) {
@@ -40,6 +42,7 @@ export class SharedJobs {
   /** What a page needs is here: kept, and the boxes it asks in are made (never while drawing). */
   took(key, got) {
     this.data[key] = got;
+    if (this.own.is(key)) this.own.took(got);
     for (const [name, ask] of Object.entries(got.asks ?? {})) this.view.box(`ask:${key}:${name}`, ask.gets === "words" ? "Your words" : "A folder, as ~/…");
   }
 
@@ -51,7 +54,7 @@ export class SharedJobs {
     if (!key || key in this.data || this.loading.has(key)) return;
     this.loading.add(key);
     cx.spawn(async (cx) => {
-      const args = j ? ["changes", j.shared.name] : id === SHELF ? ["list"] : ["show", id.slice(SHELF.length + 1)];
+      const args = this.own.is(id) ? this.own.args(id) : j ? ["changes", j.shared.name] : id === SHELF ? ["list"] : ["show", id.slice(SHELF.length + 1)];
       const got = await this.gi(args).catch((e) => ({ ok: false, said: String(e.message ?? e) }));
       this.loading.delete(key);
       this.took(key, got);
@@ -142,6 +145,7 @@ export class SharedJobs {
 
   /** The open page of what the places have, or of one job there. */
   page(box, id) {
+    if (this.own.is(id)) return this.own.page(box, id);
     const got = this.data[id];
     if (!got) return box.child(this.say(id === SHELF ? "Reading the places in your settings…" : "Reading it…").pt(10));
     if (!got.ok) {

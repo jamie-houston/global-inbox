@@ -221,6 +221,8 @@ It needs jobs to show. They are a server's, timers of this project's own that `i
 
 With the setting `shared`, the Mac's page also has **+ Add a shared job**, a job somebody else wrote ([screens.md](screens.md)). Before you add one, its page shows every line of its program and what it can reach, and under **It asks you** you type what it needs from you. It is added switched off. When its repo has a newer one, its page says **A new version is there**, and yours stays until you take it.
 
+A job of your own that you named in the settings then has **Share** on its page. Claude makes a copy that others can use, you see every line of it and **What stays here**. The first time it asks for your employer's name and your own, under **First: words that must never go**. What stops it stands under **Looked for: keys, addresses, folders with your name, and your own list of words**. **Send as a proposal** makes a pull request of those files and nothing else. Until that press nothing leaves your Mac.
+
 ## In a narrow column
 
 <img src="pictures/overview-column.png" width="340" alt="Overview in a narrow column: one thing at a time">

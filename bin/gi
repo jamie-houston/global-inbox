@@ -13,6 +13,7 @@
                                  This machine's own named jobs (`jobs` in the settings) have Run now, and need no server
   gi shared list|show|add|on|off|remove  jobs that somebody shared, from the repos in the setting `shared`: added switched off, and run
                                  fenced. Adding, switching and taking off are yours only. More: gi shared --help
+  gi shared mine|copy|words|send  share a job of your own (`jobs` in the settings): what would go, and what stops it. Sending is yours only
   gi messages                   everything said, newest first, and what became of what you said
   gi status                     what is running
   gi status --week              the last 7 days of this machine's record, in seven numbers

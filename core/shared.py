@@ -135,12 +135,12 @@ def read(files, ai=(), reserved=None):
     return {**job, "files": texts}
 
 
-def git(folder, *args, text=True):
+def git(folder, *args, text=True, data=None, env=None):
     """git on the fetched copy of a repo, which has nothing checked out; no hook or helper of the repo's runs."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="file:https:ssh")
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="file:https:ssh", **(env or {}))
     try:
         done = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", f"--git-dir={folder}", *args],
-                              capture_output=True, env=env, timeout=120)
+                              capture_output=True, env=env, timeout=120, input=data)
     except subprocess.TimeoutExpired:
         raise Refused("git took too long") from None
     if done.returncode:

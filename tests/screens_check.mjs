@@ -534,6 +534,18 @@ Object.assign(scenarios, { "shared-list": sharedAt("", {}, sharedJob("new")), "s
   "shared-said": sharedAt("mac-com.global-inbox-shared.counted", {}, sharedJob("new"), {}, { said: { "mac-com.global-inbox-shared.counted": ["it changed, look again", true] } }),
   "view-details-shared": detail(null, { jobs: { got: { ...jobsGot, shared: true } }, adds: { data: { "+shared/team/counted": shownJob() } }, topics: { data: topics, open: "jobs:+shared/team/counted" } }) });
 
+// Sharing one of your own: the button, before a copy is made, no words yet, stopped, ready to go, sent
+const mineRow = ownJob("Weekly summary", { id: "mac-my.weekly", mine: "my.weekly", when: "weekdays 15:00", press: ["run"] });
+const mineGot = (more = {}) => ({ ok: true, id: "my.weekly", name: "Weekly summary", words: true, places: [{ place: "team-jobs", who: "only who was let in" }, { place: "global-inbox", who: "may be public" }], to: "", files: {}, stops: [], shown: "", ...more });
+const mineFiles = { "job.json": '{\n "name": "Weekly summary"\n}\n', "summary.py": program };
+const mineAt = (got, more = {}, adds = {}) => sharedAt("+share/my.weekly", got ? { "+share/my.weekly": got } : {}, mineRow, more, adds);
+const ready = mineGot({ files: mineFiles, to: "team-jobs", as: "sam · 12+sam@users.noreply.example.com", shown: "a".repeat(64) });
+Object.assign(scenarios, { "share-button": sharedAt("mac-my.weekly", {}, mineRow), "share-reading": mineAt(null), "share-no-words": mineAt(mineGot({ words: false })), "share-not-made": mineAt(mineGot(), { narrow: true }),
+  "share-stopped": mineAt(mineGot({ files: mineFiles, to: "team-jobs", stops: ["summary.py, line 31: “Acme”, a word on your list", "summary.py, line 40: “sam@shop.example”, email, in a line that is long enough to go on to a second one"] })),
+  "share-ready": mineAt(ready), "share-ready-narrow": mineAt(ready, { narrow: true }), "share-pick": mineAt(mineGot({ files: mineFiles })),
+  "share-sent": mineAt(ready, {}, { said: { "+share/my.weekly": ["Sent to team-jobs as a pull request. Somebody there reads and joins it.", false] } }),
+  "share-refused": mineAt({ ok: false, said: "its plist can't be read" }) });
+
 // Questions from the box on top of Messages: on their way, answered with a long reply not opened yet, failed; and one's own page
 const boxed = (id, state, more = {}) => ({ id, talk: id, kind: "say", at: new Date(now).toISOString(), box: true, state, project: null, text: long, key: null, task: null, session: null,
   from: { name: "jordy", kind: "person" }, to: { name: "answering run", kind: "agent" }, asked: { card: null, topic: null, talk: id }, read: "2000-01-01T00:00:00Z", came: null, ...more });
