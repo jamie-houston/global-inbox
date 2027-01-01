@@ -224,19 +224,31 @@ class Said(unittest.TestCase):
         record.write({"ev": "stop"})
         self.assertEqual(status(), 1)
 
-    def test_forty_thousand_lines_within_half_a_second(self):
+    def test_forty_thousand_lines_in_little_more_than_it_takes_to_read_them(self):
         book, at, rows = self.new.book(), time.time() - DAY, []
         for i in range(20000):
             rows += [{"ev": "said", "id": f"i{i}", "at": at + i, "kind": "report" if i % 9 else "discuss", "text": "word " * 60, "key": None if i % 9 else f"k{i % 50}", "private": i % 2 == 0},
                      {"ev": "passed", "said": f"i{i}", "how": "sent", "at": at + i + .5, "sid": "s", "start": 1}]
         book.add(*rows)
-        took = []
-        for _ in range(3):  # processor time, the best of three: this is about the code, not about what else the Mac does
+        files = book.record.path, book.path
+        del rows, book
+
+        def read():
+            """Processor seconds of only reading the same lines."""
+            start = time.process_time()
+            for path in files:
+                with open(path, "rb") as f:
+                    there = [{**json.loads(line)} for line in f]
+            return time.process_time() - start
+
+        took, reads = 0, [read()]
+        for _ in range(3):  # held against the reading beside it, not against a number of seconds: a busy or a slow Mac is as much slower at both
             self.new.BOOKS.clear()
             start = time.process_time()
             self.assertEqual(len(self.new.book().log()), 20000)
-            took.append(time.process_time() - start)
-        self.assertLess(min(took), 1.5 if os.environ.get("GITHUB_ACTIONS") else 0.5)  # GitHub's Macs are slower: 0.68 was seen
+            took += time.process_time() - start
+            reads.append(read())
+        self.assertLess(took / sum(reads) * 4 / 3, 3)  # 2.0 to 2.4 as it is, also with 30 busy programs beside it; over 4 when it does all of it twice
 
     def test_eight_programs_at_once_lose_nothing(self):
         env = {"HOME": self.state, "PATH": "/usr/bin:/bin", "TASK_SESSION_STATE": self.state}

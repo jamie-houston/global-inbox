@@ -2,7 +2,7 @@
 
     python3 -m unittest test_jobs_press      (from this folder)
 """
-import json, os, stat, sys, tempfile, time, unittest
+import json, os, stat, subprocess, sys, tempfile, time, unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -28,7 +28,10 @@ if do == "run":
         if how == "slow":
             j["fire_claim"] = {{"at": "2030-03-10T12:00:00+00:00"}}
             (here / "jobs.json").write_text(json.dumps(data))
-        time.sleep(1.5)
+        (here / ("waits-" + ident)).touch()
+        for _ in range(600):  # until the test is over
+            if (here / "over").exists(): break
+            time.sleep(.1)
     print("Triggered job: x")
     print("  " + {{"": "Ran now: succeeded.", "slow": "Ran now: succeeded.", "silent": "Ran now: succeeded.", "bad": "Ran now: failed.",
                    "busy": "Job is already running (a scheduler tick or another manual run is executing it); not started again.",
@@ -43,10 +46,23 @@ elif how != "deaf":
     (here / "jobs.json").write_text(json.dumps(data))
 """
 
+WAITS = subprocess.Popen.wait
 WORDS = {"digest": {"press": ["run", "pause"]}, "sorter": {"press": ["run"]}, "asker": {"press": ["pause"]}, "keeper": {}}
 
 
 class Press(unittest.TestCase):
+    def wait(self, going, timeout=None):
+        """`WAIT` counts from when the stand-in has ended or waits itself: on a busy Mac it took longer than that only to start."""
+        end = time.monotonic() + 60
+        while timeout and going.poll() is None and not (self.at / f"waits-{going.args[-1]}").exists() and time.monotonic() < end:
+            time.sleep(.01)
+        return WAITS(going, timeout)
+
+    def over(self):
+        (self.at / "over").touch()
+        for going in jobslist.RUNNING.values():
+            going.wait()
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -59,6 +75,10 @@ class Press(unittest.TestCase):
             patch = mock.patch.object(jobslist, name, value)
             patch.start()
             self.addCleanup(patch.stop)
+        patch = mock.patch.object(subprocess.Popen, "wait", lambda going, timeout=None: self.wait(going, timeout))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(self.over)
 
     def jobs(self, *jobs):
         (self.at / "jobs.json").write_text(json.dumps({"jobs": list(jobs)}))

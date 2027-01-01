@@ -1,5 +1,5 @@
 """A made-up private word in every kind of thing that holds words, and then every place words come out: what a command prints to an ordinary session, the record, what goes to the phone and what its page makes of that. Each word is marked
-with its kind, so a failure says which one got out and where. The phone is on, which `test_private_sessions` never has; its `EveryCommand` gives
+with its kind, so a failure says which one got out and where. The phone is on, which `test_private_commands` never has; its `EveryCommand` gives
 the list of `task-session` commands, so a new one is named there and only there. `gi`'s commands and the other programs are named here.
 
 A new kind of thing that holds words goes in `scene`."""
@@ -19,7 +19,7 @@ import practice_lock
 
 practice_lock.require()
 import still_running
-import test_private_sessions as ps
+import test_private_commands as ps
 import test_road
 from core import feed, hub, local_page, record, road, settings
 

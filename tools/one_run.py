@@ -28,8 +28,8 @@ ALONE_SIDE = 1  # how many of `ALONE` at a time. Two were tried: on a busy Mac t
 # after the others, with none of those beside them: they start many programs of their own, or their limits are in seconds
 ALONE = ("test_gi.py", "test_gi_hub.py", "test_gi_page.py", "test_private_guard.py", "test_road.py", "test_said.py")
 # the slowest go first, so none of them is what the others end up waiting for. Only speed depends on this list
-SLOW = ("test_global_inbox.py", "test_compare.py", "test_hermes_apply.py", "test_private_sessions.py", "test_private_word.py", "test_gi_store.py", "test_shapes.py",
-        "test_task_session.py")
+SLOW = ("test_global_inbox.py", "test_compare.py", "test_hermes_apply.py", "test_private_word.py", "test_private_commands.py", "test_private_sessions.py", "test_private_shown.py",
+        "test_gi_store.py", "test_shapes.py", "test_task_session.py")
 LIMIT = 600  # seconds for one file
 COUNTS = 24 * 3600  # how long a passed whole run counts for the same files
 # what decides how a run runs: a pass counts only for an install whose own are the same

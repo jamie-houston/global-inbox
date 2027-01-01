@@ -477,7 +477,7 @@ lock. It stops mistakes, not intent. Words a private session passes on by hand a
   these gets the words. In `reports` a private session's report keeps its own sentence, below.
 - A card is private in the same way: its question, choices and name are in `private.jsonl`, and a session sees its id, which works as its key.
   An ordinary card's answer can be private, and so can the reason it was settled: then those are there too, and the card isn't.
-- A new command goes in `EveryCommand` in `tests/test_private_sessions.py`, which runs each one beside private cards and looks for their words.
+- A new command goes in `EveryCommand` in `tests/test_private_commands.py`, which runs each one beside private cards and looks for their words.
   `tests/test_private_word.py` runs the same list with the phone on, a marked word in every kind of thing, and looks in what goes to the phone too.
   A new kind of thing that holds words goes in its `scene`; a new `gi` command or program in `bin/` is named there, or it fails.
   One that stood in a note with nobody known to have written it (`moved`) is still shown. To a session, a private session's title is "a private session" in `cards`, `projects`, `topics` and
