@@ -125,6 +125,131 @@ class Listed(unittest.TestCase):
             self.assertTrue(s["screen"] or s["add"], s["name"])
 
 
+class Every(unittest.TestCase):
+    """All that counts on this computer, as the screen and `task-session setting` say it."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder)
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "CODEX_THREAD_ID")}
+        for patch in (mock.patch.dict(os.environ, {**env, "GI_CONFIG": self.folder}, clear=True),
+                      mock.patch.object(settings_list.news_mac, "made", lambda: f"{self.folder}/made")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.file = f"{self.folder}/settings.json"
+
+    def write(self, text):
+        with open(self.file, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def text(self):
+        with open(self.file, encoding="utf-8") as f:
+            return f.read()
+
+    def rows(self):
+        return {r["name"]: r for g in settings_list.every()["groups"] for r in g["rows"]}
+
+    def press(self, name, shown, value):
+        return settings_list.press(f"mac-setting-turn-{name}", json.dumps([shown, value]))
+
+    def test_every_name_is_in_one_group(self):
+        grouped = [n for _, names in settings_list.GROUPS for n in names]
+        self.assertEqual(sorted(grouped), sorted(s["name"] for s in settings_list.SETTINGS))
+
+    def test_a_mac_without_a_server_is_shown_what_counts_there(self):
+        self.write('{"vault": "~/notes", "sources": {"orchard": {"run": "x", "token": "made-up"}}}')
+        rows = self.rows()
+        self.assertNotIn("page", rows)
+        self.assertEqual((rows["vault"]["now"], rows["vault"]["add"]), ("~/notes", ""))
+        self.assertEqual(rows["sources"]["now"], "orchard")
+        self.assertNotIn("made-up", json.dumps(settings_list.every()))
+        self.assertEqual(rows["front_desk"]["add"], '"front_desk": "desk"')
+        self.assertEqual([c["on"] for c in rows["local_page"]["choices"]], [True, False])
+
+    def test_nothing_of_a_server_is_said(self):
+        self.write('{"server": {"hosts": ["sam@made.up"]}, "dashboard": "https://made.up:1"}')
+        self.assertNotIn("made.up", json.dumps(settings_list.every()))
+        self.assertEqual(self.rows()["dashboard"]["now"], "set")
+        self.assertNotIn("local_page", self.rows())
+
+    def test_what_isnt_followed_or_cant_be_written_has_no_switch(self):
+        self.write('{"server": {}, "local_page": true, "tasks": "local", "ask": "made.up", "waits": "/made.up", "page_title": "made.up"}')
+        rows = self.rows()
+        for name in ("local_page", "tasks"):
+            self.assertEqual((rows[name]["now"], rows[name]["choices"], rows[name]["add"]), ("not followed on a Mac with a server", [], ""))
+        self.assertNotIn("made.up", json.dumps(settings_list.every()))
+        self.write('{"tasks": null}')  # a name in the file, so no press that says "not set" gets through
+        self.assertEqual(self.rows()["tasks"]["choices"], [])
+
+    def test_odd_layout_and_notes_in_the_file_stay(self):
+        for before, after in (
+                ('\n{ "_why" : "a \\"tasks\\": {note}" ,\r\n\t"tasks":"local" , "x": {"tasks": "local"},\r\n\r\n "me":"s\u00e4m" }\n\n',
+                 '\n{ "_why" : "a \\"tasks\\": {note}" , "x": {"tasks": "local"},\r\n\r\n "me":"s\u00e4m" }\n\n'),
+                ('{\n  "tasks": "local",\n  "_why": "note"\n}', '{\n  "_why": "note"\n}')):
+            with open(self.file, "w", encoding="utf-8", newline="") as f:
+                f.write(before)
+            self.assertEqual(self.press("tasks", "local", None), (200, "Saved"))
+            with open(self.file, encoding="utf-8", newline="") as f:
+                self.assertEqual(f.read(), after)
+
+    def test_a_switch_goes_on_and_off_again_and_the_rest_stays(self):
+        self.write('{\n  "me":  "sam",\n  "local_page": false\n}\n')
+        self.assertEqual(self.press("local_page", False, True), (200, "Saved"))
+        self.assertEqual(self.text(), '{\n  "me":  "sam",\n  "local_page": true\n}\n')
+        self.assertEqual(self.press("local_page", True, False), (200, "Saved"))
+        self.assertEqual(self.text(), '{\n  "me":  "sam",\n  "local_page": false\n}\n')
+
+    def test_a_choice_of_nothing_takes_the_line_out(self):
+        for before in ('{"tasks": "local", "me": "sam"}', '{"me": "sam", "tasks": "local"}'):
+            self.write(before)
+            self.assertEqual(self.press("tasks", "local", None), (200, "Saved"))
+            self.assertEqual(json.loads(self.text()), {"me": "sam"}, before)
+        self.write('{"tasks": "local"}')
+        self.assertEqual(self.press("tasks", "local", None)[0], 200)
+        self.assertEqual(json.loads(self.text()), {})
+
+    def test_what_changed_since_it_was_shown_is_not_written_over(self):
+        self.write('{"local_page": true}')
+        for shown in (None, False):
+            self.assertEqual(self.press("local_page", shown, False)[0], 409)
+        self.assertEqual(self.text(), '{"local_page": true}')
+
+    def test_a_value_it_cant_be_is_left_alone(self):
+        self.write('{"local_page": "yes"}')
+        self.assertEqual(self.rows()["local_page"]["choices"], [])
+        self.assertEqual(self.press("local_page", "yes", True)[0], 409)
+
+    def test_a_file_that_doesnt_read_is_said(self):
+        self.write("{")
+        self.assertIsNone(settings_list.every()["groups"])
+
+    def command(self, *args, **env):
+        return subprocess.run([sys.executable, "-B", f"{ROOT}/bin/task-session", "setting", *args], capture_output=True, text=True, timeout=60,
+                              env={**os.environ, **env})
+
+    def test_the_command_lists_changes_and_refuses(self):
+        self.write('{"me": "sam"}')
+        got = self.command()
+        self.assertIn("local_page: off.", got.stdout, got.stderr)
+        self.assertEqual(self.command("local_page", "on").stdout.strip(), "Saved")
+        self.assertIs(json.loads(self.text())["local_page"], True)
+        got = self.command("vault", "/tmp")
+        self.assertEqual(got.returncode, 1)
+        self.assertIn('"vault": "FOLDER"', got.stderr)
+        self.assertEqual(self.command("no_such").returncode, 1)
+        got = self.command("local_page", "off", CLAUDECODE="1")
+        self.assertEqual(got.returncode, 1)
+        self.assertIs(json.loads(self.text())["local_page"], True)
+
+    def test_the_sample_names_what_is_there_and_switches_no_server_on(self):
+        with open(f"{ROOT}/share/settings.example.json", encoding="utf-8") as f:
+            sample = json.load(f)
+        names = set(sample) - {"_read_me"}
+        self.assertEqual(names, {s["name"] for s in settings_list.SETTINGS if s["where"] != "server"} - {"private"})
+        self.assertFalse(names & set(settings.AWAY))
+        self.assertTrue(sample["sources"]["local"]["keep"], "`tasks` needs it")
+
+
 # --- what is told and what is written ----------------------------------------------------------------------------------------------------
 
 def made_up(name, default=None, screen=False, where="both", values=()):

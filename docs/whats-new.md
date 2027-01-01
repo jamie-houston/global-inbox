@@ -7,6 +7,11 @@ Newest first.
 A job's page has **What starts it**: Turn off and Turn on, and **Change** for every few minutes, hour, day, weekday, week or month, with the times. It says what that costs a month
 where it uses AI, and **Back to how it came** undoes it. On the Mac and the phone ([how](screens.md)).
 
+## Every setting on the Settings screen
+
+**All settings** shows each one in its group, with what holds now. `local_page` and `tasks` switch with a press; for the others it says the line to add to your
+file. In a terminal: `task-session setting`.
+
 ## Hear about news for this computer
 
 With the setting `news`, a job looks every ten minutes whether a file of the public repo changed, and asks you on a card. Yes starts one session that reads the

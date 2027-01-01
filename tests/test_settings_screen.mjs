@@ -54,6 +54,20 @@ test("a way to talk is picked with one press; with a soul.md there is none to pr
   assert.ok(own.text().includes("soul.md"));
 });
 
+test("every setting is there in its group, and a switch sends what was shown", async () => {
+  const row = (name, more) => ({ name, what: `what ${name} is`, now: "off", note: "", shown: null, choices: [], add: "", ...more });
+  const choices = [{ value: true, label: "On", on: false }, { value: false, label: "Off", on: true }];
+  const all = { file: "~/made-up.json", groups: [{ name: "Folders", rows: [row("vault", { add: '"vault": "FOLDER"' })] }, { name: "Answering", rows: [row("local_page", { choices })] }] };
+  const p = await tab({ all }), text = p.text();
+  for (const words of ["All settings", "Folders", "what vault is", '"vault": "FOLDER"', "~/made-up.json"]) assert.ok(text.includes(words), words);
+  p.click("all-local_page-1");
+  await p.settle();
+  assert.ok(!p.ran.some((r) => r.includes("--press")), "what is on already is not sent");
+  p.click("all-local_page-0");
+  await p.settle();
+  assert.ok(p.ran.includes("jobs --json --press mac-setting-turn-local_page [null,true]"), p.ran.join("\n"));
+});
+
 test("Done closes it", async () => {
   const p = await tab();
   p.click("edit-done");

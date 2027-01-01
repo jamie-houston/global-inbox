@@ -9,8 +9,8 @@ State of 01-01-2027. It is changed when something here starts or ends. **Your ne
 
 - **Log of a job** and **Pause all, Close, Orchestrate** wait for nothing now: you may plan them. Pause all is Hand off for every session and Reopen is its Go on, with
   no second way to write where a session stopped. Orchestrate starts through `launch`.
-- **Settings on the screen is yours,** and we leave that screen and `core/settings_list.py` alone until your patch comes. Jobs that start on news, on `main`,
-  added two lines to that list (the setting `news`): build on them.
+- **Your patch "All settings" is in.** What was changed in it is under question 3 below. **Its next step, the folders on the screen, is yours too:** until that patch
+  comes we leave the screen and `core/settings_list.py` alone.
 - **Copy link and `task-session url` without a server are yours.** You read it right: without `page` the command stops and the button isn't there. And `page` itself
   makes the Mac count as one with a server, so setting it is no way round.
 
@@ -18,8 +18,10 @@ State of 01-01-2027. It is changed when something here starts or ends. **Your ne
 |---|---|
 | Updates by themselves; regular reviews and upkeep in Jobs; sharing a job of your own, and adding one somebody shared; the cache countdown | Live |
 | Hand off with Go on; the right pane leaves; jobs that start on news | On `main` |
-| Next, in this order: more agents; other agents do real work; demo video; data sources shared as jobs are; one way to move about, and switches that lost go; docs match the app; how often a job runs; the walk-through | Planned, but for the video and the walk-through |
-| Two places to update from; more than one line in a box; a word about a settings file that doesn't read; your gripes 3 and 6 to 10 | On our small list, not started |
+| Next, in this order: more agents; other agents do real work; demo video; data sources shared as jobs are; one way to move about, and switches that lost go; docs match the app; the walk-through | Planned, but for the video and the walk-through |
+| Two places to update from; more than one line in a box; a word about a settings file that doesn't read; the page in the browser says where Start is; your gripes 3 and 6 to 10 | On our small list, not started |
+| How often a job runs | Being built |
+| Start when it can | Its plan is being written |
 
 ## News from here by itself
 
@@ -64,7 +66,13 @@ and what Update now runs.
 - A value that can't be used mostly counts as not there; an unknown name is ignored.
 - **A file that is there already:** add what is missing, change nothing.
 
-**On the screen: yes, all of them there.** It may also write `vault`, `repos_folder` and `project_folders`. That changes what we said on 12-30 (never a folder):
+**On the screen: all of them are there now, by your patch.** The button id of its own for a switch is right, and stays. Changed in it:
+
+- `news` came to `main` after your patch: it is in a group, and in the sample. The sample also has the source `local`, which `tasks` needs.
+- Of every setting that belongs to a server only "set" is said, not only of the addresses.
+- With a server, `local_page` and `tasks` say that they aren't followed there; they read as on. `"tasks": null` has no switch: each press on it was refused.
+
+**The folders are the next step, and yours.** The screen may also write `vault`, `repos_folder` and `project_folders`. That changes what we said on 12-30 (never a folder):
 
 - only by a person's own press, refused to an AI session;
 - only a folder that exists, and never one that is the private part;
@@ -77,6 +85,15 @@ and beside `tasks` that it moves your tasks.
 ### 5. More than one line in a box (Shift+Enter)
 
 **Wanted, and we build it.**
+
+### 6. Start on the page in this Mac's own browsers
+
+**Start stays off that page,** as it begins a program. **We build what you ask for in its place:** the page says where Start is, with a button that opens the topic in Overview.
+
+### 7. Start when it can
+
+**It gets a plan here, and we build it.** The plan starts from your four wishes: a limit as a setting, one after the other in the same repo or for the whole test run, a topic that waits
+goes on waiting after the press, and the queue shows who was pressed, with a way back. Until then Start begins at once, however many are running.
 
 ## Outlook mail may start
 

@@ -81,6 +81,10 @@ each file. Keep that list for as long as those numbers can be undone to.
 
 ## Settings
 
+The Settings screen shows every one of them that counts on this computer, in groups, with what holds now. A switch is there for `local_page` and `tasks`; for
+the others it says the line for the file. `task-session setting` says the same in a terminal, and `task-session setting NAME VALUE` changes one of those two,
+for you only. Of a server both say only that it is set. [`share/settings.example.json`](../share/settings.example.json) has made-up lines to copy from: never copy the whole of it.
+
 Where things are is in `~/.config/gi/settings.json`, beside what `gi` reads there (`core/settings.py`). Nothing is built in: what is
 missing is named where it is used, and `global-inbox check` lists it. It isn't in git, so copy it aside before changing it. No secrets in it.
 A Mac with no server names none of the last three below, nor a `hub` or `store`: then nothing is asked of one ([screens.md](screens.md)).

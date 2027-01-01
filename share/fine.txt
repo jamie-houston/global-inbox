@@ -740,3 +740,13 @@ adapters/own_job_mac.py | ~/ | how a path in a plist's program may start
 share-your-job.md | ~/Downloads | macOS's own folder name, the same on every Mac
 tests/test_own_job.py | ~/Downloads | macOS's own folder name, the same on every Mac
 adapters/own_job_mac.py | ~/{name} | macOS's own folder names, the same on every Mac
+share/settings.example.json | /Users/sam/bin/my-launcher | a made-up person's program in the sample
+share/settings.example.json | /Users/sam/bin/may-go | the same
+share/settings.example.json | ~/notes/routes.json | a made-up file in the sample
+share/settings.example.json | ~/notes | a made-up notes folder in the sample
+share/settings.example.json | ~/src | a made-up code folder in the sample
+share/settings.example.json | ~/src/garden | the same
+share/settings.example.json | ~/src/global-inbox | the same
+tests/test_settings_list.py | sam@made.up | a made-up server in a test
+tests/test_settings_list.py | https://made.up:1 | the same
+tests/test_settings_screen.mjs | ~/made-up.json | a made-up settings file in a test

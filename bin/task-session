@@ -9344,9 +9344,38 @@ def this_computer():
     from core import settings_list  # only for the screen
     soul = desk_soul()
     now = None if soul else tones.on(ROOT)[0]
-    return {**computer.here(), "news": computer.news(100), "settings": settings_list.fresh(),
+    return {**computer.here(), "news": computer.news(100), "settings": settings_list.fresh(), "all": settings_list.every(),
             "tones": {"soul": bool(soul), "own": not soul and now is None,
                       "ready": [{"name": n, "on": n == now, "sounds": [computer.plain(x) for x in tones.ready(ROOT, n)[1].splitlines() if x.strip()]} for n in tones.NAMES]}}
+
+
+def setting(name, value):
+    """`task-session setting`: every setting and what holds now; with NAME VALUE one is changed, by the person only (core/settings_list.py)."""
+    from core import settings_list
+    got = settings_list.every()
+    if got["groups"] is None:
+        raise Stop(f"{got['file']} doesn't read, so nothing is said of it")
+    if name is None:
+        out = [f"In {got['file']}:"]
+        for group in got["groups"]:
+            out += ["", group["name"], *(f"  {r['name']}: {r['now']}. {r['what']}" for r in group["rows"])]
+        return "\n".join(out)
+    entry = settings_list.entry_of(name)
+    row = next((r for group in got["groups"] for r in group["rows"] if r["name"] == name), None)
+    if not entry or not row:
+        raise Stop(f"there is no setting `{name}` here; `task-session setting` lists them")
+    if value is None:
+        return f"{name}: {row['now']}. {row['what']}"
+    if not row["choices"]:
+        how = f"put {entry['add']}" if entry["add"] else "mend it"
+        raise Stop(f"`{name}` isn't changed from here: {how} in {got['file']}")
+    words = {label.lower(): v for v, label in entry["values"]} | {v: v for v, _ in entry["values"] if isinstance(v, str)}
+    if value.lower() not in words:
+        raise Stop(f"`{name}` takes: {', '.join(label for _, label in entry['values'])}")
+    code, said = settings_list.press(settings_list.TURN + name, json.dumps([row["shown"], words[value.lower()]]))
+    if code != 200:
+        raise Stop(said)
+    return said
 
 
 def main(argv):
@@ -9552,6 +9581,9 @@ def main(argv):
     zp.add_argument("when", choices=tuple(record_cards.SNOOZE))
     sub.add_parser("unsnooze").add_argument("item")
     sub.add_parser("this-computer")  # what Overview's Settings screen shows: version, server, sources, release notes
+    sp = sub.add_parser("setting")  # every setting and what holds now; NAME VALUE changes one, for the person only
+    sp.add_argument("name", nargs="?")
+    sp.add_argument("value", nargs="?")
     pp = sub.add_parser("personality")  # how the front desk talks: the four, or NAME to pick one
     how = pp.add_mutually_exclusive_group()
     how.add_argument("name", nargs="?")
@@ -9575,6 +9607,13 @@ def main(argv):
         return 0
     if a.cmd == "this-computer":  # nor here: the screen only reads
         print(json.dumps(this_computer()))
+        return 0
+    if a.cmd == "setting":
+        try:
+            print(setting(a.name, a.value))
+        except (Stop, OSError) as e:
+            print(f"task-session: {e}", file=sys.stderr)
+            return 1
         return 0
     if a.cmd == "personality":  # nor here: the desk waits for it as it starts
         try:
