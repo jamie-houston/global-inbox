@@ -18,7 +18,7 @@ from adapters import jobs_dashboard
 
 AGENT = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GI_JOB")
 JOB = {"id": "made-up", "name": "Made up", "group": "do", "what": "Does a made-up thing.", "result": "Nowhere", "link": "", "when": "0 8 * * *",
-       "last": 1000, "status": "ok", "error": "", "ai": True, "cost": {"run": 0.5, "month": 2}, "press": ["run", "pause"]}
+       "last": 1000, "status": "ok", "error": "", "ai": True, "cost": {"run": 0.5, "month": 2}, "press": ["run", "pause"], "next": None, "before": []}
 
 
 class Server(http.server.BaseHTTPRequestHandler):
@@ -191,6 +191,8 @@ class Jobs(unittest.TestCase):
             got = self.asked("--server", self.url, env={"HOME": home, "GI_CONFIG": config, "PATH": f"{tools}:{os.environ['PATH']}"})
         shapes.check("gi-jobs", got)
         got["macs"][0]["at"] = 2000
+        for j in got["macs"][0]["list"]:
+            j["next"] = j["next"] and 3000  # from the clock
         self.assertEqual(got, shapes.load("gi-jobs"))  # all of it is made up, so the words are the same too
 
 

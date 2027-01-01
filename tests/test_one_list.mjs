@@ -36,8 +36,8 @@ async function tab(lists = {}, shared, word = "needs") {
   return { ...p, now: now_, again, rows, ran };
 }
 
-test("the words on top are Projects, Messages and Mail; a view left on Questions or Needs you opens all projects", async () => {
-  assert.deepEqual(list.WORDS.map(([, label]) => label), ["Projects", "Messages", "Mail"]);
+test("the words on top are Projects, Messages, Mail and Jobs; a view left on Questions or Needs you opens all projects", async () => {
+  assert.deepEqual(list.WORDS.map(([, label]) => label), ["Projects", "Messages", "Mail", "Jobs"]);
   for (const word of ["questions", "needs"]) {
     const p = await tab({}, { "needs-me.view": { word, proj: "bandroom", topic: "paint" } }); // what was picked under Projects before
     assert.deepEqual([p.view.word, p.view.topics.needsMe], ["topics", true]);

@@ -25,6 +25,9 @@ ENTITY = "todo.for_jordy"
 PROJECTS = [("porch-lights", "areas/home/Porch Lights.md"), ("nest", "areas/personal/Nest/Nest.md")]
 
 
+PUSH = fr.push  # the tests below stand in for it
+
+
 class Fake(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -138,7 +141,7 @@ class Script(Fake):
         self.add("Call today")
         with mock.patch.object(wn, "key", lambda: "k"), mock.patch.object(fr, "LISTS", {ENTITY: "Robin"}), \
                 mock.patch.object(fr, "push", side_effect=OSError("boom")), \
-                mock.patch.object(fr.subprocess, "run"), contextlib.redirect_stdout(io.StringIO()):
+                contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(fr.main(), 1)
         self.assertTrue(fr.load_state()[ENTITY]["items"]["u0"]["push"])
 
@@ -245,20 +248,15 @@ class Elsewhere(Fake):
             self.assertEqual(sweep.main(), 0)
         self.assertEqual((written, out.getvalue()), ([], ""))
 
-    def test_dashboard_group_escapes_the_senders_words(self):
-        import ast, html
-        tree = ast.parse((HERE / "dashboard-build.py").read_text())  # the script builds pages on import
-        parts = [n for n in tree.body if getattr(n, "name", "") == "family_html"
-                 or isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "REQUEST_BTNS"]
-        ns = {"e": html.escape, "sh": lambda t, n: t, "family": [
-            {"id": "T1", "content": "<script>x</script>", "description": "From: Robin\nSent: now"}]}
-        exec(compile(ast.Module(parts, []), "dashboard", "exec"), ns)
-        out = ns["family_html"]()
-        self.assertNotIn("<script>", out)
-        self.assertIn("From Robin", out)
-        self.assertEqual(out.count("data-req="), 4)
-        ns["family"] = []
-        self.assertEqual(ns["family_html"](), "")
+
+class Push(unittest.TestCase):
+    def test_it_opens_the_phones_page_and_without_it_the_task(self):
+        alerts = mock.Mock()
+        alerts.phone_page.side_effect = ["https://box.invalid:8444", ""]
+        with mock.patch.dict(sys.modules, {"alertlib": alerts}), mock.patch.object(sys, "path", list(sys.path)):
+            PUSH("Robin", "T1", "Hang the shelf")
+            PUSH("Robin", "T1", "Hang the shelf")
+        self.assertEqual([c.kwargs["url"] for c in alerts.nudge.call_args_list], ["https://box.invalid:8444", fr.LINK + "T1"])
 
 
 if __name__ == "__main__":

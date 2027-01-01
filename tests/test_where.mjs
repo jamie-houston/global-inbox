@@ -233,11 +233,11 @@ test("the view pressed on a project's page is on again when Back comes to it", a
   assert.deepEqual([p.view.topics.proj, p.view.views.there], [P, { key: P, name: "Plans to approve" }]);
 });
 
-test("from a project's page to Jobs in the wide column, and Back", async () => {
+test("from a project's page to a job in the wide column, and Back", async () => {
   const p = await tab();
   p.view.topics.show(null, p.cx, P, true);
-  p.click("project-jobs");
-  assert.equal(p.view.topics.open, lib.JOBS);
+  p.view.topics.show(`${lib.JOBS}n`, p.cx);
+  assert.equal(p.view.topics.open, `${lib.JOBS}n`);
   await press(p, "", "topics-back");
   assert.deepEqual([p.view.topics.open, p.view.topics.proj, p.view.topics.trail.length], [null, P, 0]);
 });

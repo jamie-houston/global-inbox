@@ -518,6 +518,7 @@
      "cards": [],
      "sessions": [],
      "room": "waits",
+     "handed": true,
      "decided": [],
      "page": {
       "next": "No plan yet",

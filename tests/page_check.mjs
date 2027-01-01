@@ -288,6 +288,21 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await until("document.getElementById('list').innerText.includes('Runs by itself') && !document.getElementById('list').innerText.includes('What for')");
   });
 
+  test("the jobs with the reviews: a group of their own, open and first after what failed, and what the page doesn't show yet does no harm", async () => {
+    const now = Math.floor(Date.now() / 1000), note = (line, more = {}) => ({ at: now - 7200, line, note: "made-up/review-1", failed: false, ...more });
+    const job = (name, group, more = {}) => ({ id: name, name, group, what: `What ${name} is for.`, result: "A note", link: "", when: "0 8 * * *", last: now - 7200, status: "ok", error: "", ai: false, cost: null, next: null, before: [], ...more });
+    jobsShown = { vault: "made-up", server: { at: now, failed: false, list: [job("Morning note", "tell"), job("Weekly check-in", "review", { next: now + 86400, before: [note("A made-up line"), note("", { failed: true })] }),
+      job("Speed look", "review", { when: "Sundays 19:00, the front desk", last: null, status: "new" })] }, macs: [{ machine: "mac", at: now, list: [job("What it cost", "review", { before: [note("")] }), job("Nightly check", "mac")] }] };
+    await start();
+    await press("Jobs");
+    const words = await onPage(), at = (w) => { assert.ok(words.includes(w), `${w}: ${words}`); return words.indexOf(w); };
+    assert.ok(at("Reviews") < at("Weekly check-in") && at("Weekly check-in") < at("Tell you something"), words);
+    at("Speed look"); at("What it cost");
+    await press("● Weekly check-in");
+    assert.match(await onPage(), /What Weekly check-in is for\./);
+    assert.ok(await js("document.documentElement.scrollWidth <= innerWidth"), "nothing sticks out");
+  });
+
   test("Ask on a result, a job and an area: the words go with what they are asked on, and the talks on it stand under", async () => {
     const at = new Date().toISOString(), now = Math.floor(Date.now() / 1000);
     const row = (id, kind, on) => ({ id, of: id, box: true, project: null, at, text: `Asked on the ${kind}`, state: "done", reply: `Reply on the ${kind}`, reply_at: at, thing: { kind, id: on, said: on } });

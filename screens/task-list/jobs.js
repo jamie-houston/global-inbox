@@ -1,12 +1,14 @@
-// The jobs that run by themselves: a line at the foot of Projects, and their page, at the right or in Details. `gi jobs`
+// The jobs that run by themselves: their list, under the word or button Jobs, and one job at the right or in Details. `gi jobs`
 // reads them, Hermes's from its dashboard (the setting `dashboard`) and this Mac's own; order and words are core/view.js's, as on the phone.
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, readTextFile, theme } from "herdr";
 import * as lib from "./lib.js";
 
 const AGAIN = 60000; // ms before they are read anew
 const NAMES = 90; // the width of a fact's name
+const SHOWN = 3; // what ran before, until "Show all"
+const SAID = 70; // letters of what came of a review that fit two lines of the list
 
 export class Jobs {
   constructor(view) {
@@ -14,7 +16,8 @@ export class Jobs {
     this.got = null; // {server, macs}, as `gi jobs --json` said them last
     this.error = null;
     this.askedAt = 0;
-    this.unfolded = new Set(); // the parts and jobs that were pressed open
+    this.unfolded = new Set(); // the folded parts that were pressed open, and the jobs that show all they ran
+    this.scroll = ScrollHandle.new(); // the list's
     this.url = null; // the dashboard's address
     this.said = {}; // a job's id -> [what Hermes answered to the last press, it wasn't done]
     this.sure = null; // the job whose Pause waits for the second yes
@@ -62,7 +65,7 @@ export class Jobs {
   /** An opened job's buttons and what the last press was answered with. */
   actions(j) {
     const t = theme(), rules = globalThis.viewRules, [text, bad] = this.said[j.id] ?? [];
-    const out = v_flex().w_full().gap(5).px(10).pb(8).pl(10 + lib.COLS.mark + 8);
+    const out = v_flex().w_full().gap(5).px(10).pb(8);
     const row = (...list) => out.child(h_flex().gap(6).flex_wrap().children(list));
     const press = (what, words, onClick, strong) => this.view.button(`job-${what}-${j.id}`, words, onClick, strong);
     if (this.sure === j.id && j.press.includes("pause")) {
@@ -75,9 +78,6 @@ export class Jobs {
     return out;
   }
 
-  /** The jobs that are pressed open, by id. */
-  opened() { return [...this.unfolded].filter((k) => k.startsWith("job:")).map((k) => k.slice(4)); }
-
   /** What the screen says of the job that is asked on: its name, how it stands and its facts. Nothing for another thing. */
   about(name) {
     const rules = globalThis.viewRules, j = name.startsWith(lib.onThing("job", "")) && this.list()?.parts.flatMap((p) => p.rows).find((j) => lib.onThing("job", j.id) === name);
@@ -86,62 +86,117 @@ export class Jobs {
 
   list() { return this.got && globalThis.viewRules.jobs(this.got, Date.now() / 1000); }
 
-  asks(j) {
-    const box = v_flex().w_full().pb(8).pl(lib.COLS.mark + 8);
-    this.view.topics.thingFoot(box, lib.onThing("job", j.id));
-    return box;
+  all() { return this.list()?.parts.flatMap((p) => p.rows) ?? []; }
+  find(id) { return this.all().find((j) => j.id === id); }
+  named(id) { return this.find(id)?.name ?? "Job"; }
+  /** How many failed: the number on the button and the word. */
+  failed() { return this.list()?.parts.find((p) => p.key === "failed")?.rows.length ?? 0; }
+
+  /** The word Jobs: the list, and beside it the job that is open. With details in the main pane only the list is here; in a narrow
+   *  window the job takes its place. */
+  draw(root) {
+    const view = this.view, id = view.topics.open?.startsWith(lib.JOBS) && view.topics.open.slice(lib.JOBS.length);
+    const body = h_flex().flex_1().min_h(0);
+    const right = () => {
+      const out = v_flex().id("job").flex_1().min_w(0).h_full().min_h(0);
+      const list = v_flex().id("job-rows").size_full().overflow_y_scrollbar().track_scroll(view.topics.scroll).gap(2).pb(12);
+      if (id) this.one(list, id);
+      else list.child(div().p(14).text_size(13).text_color(theme().dim).child("Press a job to read it here."));
+      return out.child(list);
+    };
+    if (view.narrow && id && !view.main) return root.child(view.backBar("‹ Jobs", (cx) => view.topics.back(cx))).child(body.child(right()));
+    const list = v_flex().id("job-list").size_full().overflow_y_scrollbar().track_scroll(this.scroll).pb(10);
+    this.listed(list);
+    const column = view.narrow || view.main ? v_flex().id("jobs-left").flex_1().min_w(0) : v_flex().id("jobs-left").w("33%").min_w(280).max_w(480).flex_none();
+    body.child(column.h_full().min_h(0).child(list));
+    if (!view.narrow && !view.main) body.child(right().border_l(1).border_color(theme().border));
+    return root.child(body);
   }
 
-  /** The foot of the left side. */
-  line(box, picked) {
-    const got = this.list();
-    if (!this.error && (!got || got.line === "none")) return;
-    this.view.topics.head(box, "Runs by itself");
-    box.child(this.view.topics.row("project-jobs", picked, this.error || got.bad ? "red" : "", "Jobs", "", this.error ? "can't be read" : got.line, (cx) => this.view.topics.show(lib.JOBS, cx, null)));
-  }
+  say(words, color = theme().dim, px = 12) { return div().w_full().min_w(0).px(10).text_size(px).text_color(color).child(words); }
 
-  page(box) {
+  listed(box) {
     const t = theme(), got = this.list(), now = Date.now() / 1000;
-    const say = (words, color = t.dim, px = 12) => div().w_full().min_w(0).px(10).text_size(px).text_color(color).child(words);
-    box.child(say("Jobs", t.foreground, 17).pt(10).font_semibold());
-    if (this.error) box.child(say(`Can't read the jobs: ${lib.plain(this.error, false)}`, t.blocked));
-    if (!got) return this.error ? undefined : box.child(say("Loading…"));
-    if (!this.error) box.child(say(got.head)); // else what is below is from before
-    for (const why of got.notes) box.child(say(why, t.blocked));
+    if (this.error) box.child(this.say(`Can't read the jobs: ${lib.plain(this.error, false)}`, t.blocked).pt(8));
+    if (!got) return this.error ? undefined : box.child(this.say("Loading…").pt(8));
+    if (!this.error) box.child(this.say(got.head).pt(8)); // else what is below is from before
+    for (const why of got.notes) box.child(this.say(why, t.blocked));
     for (const part of got.parts) {
       const key = `part:${part.key}`, shut = part.folded && !this.unfolded.has(key);
-      this.view.topics.head(box, part.name);
+      if (part.key === "failed") box.child(this.say(part.name, t.blocked, 11.5).pt(10).pb(2).font_semibold());
+      else this.view.topics.head(box, part.name);
       if (part.folded) box.child(h_flex().px(10).py(2).child(this.view.button(`jobs-${part.key}`, shut ? `${part.fold} · show` : "hide", (cx) => this.toggle(key, cx))));
       if (!shut) for (const j of part.rows) box.child(this.row(j, now));
     }
   }
 
   toggle(key, cx) {
-    const id = key.startsWith("job:") ? key.slice(4) : null;
-    if (id) delete this.said[id];
-    if (this.sure === id) this.sure = null;
     if (!this.unfolded.delete(key)) this.unfolded.add(key);
-    if (this.view.data) this.view.makeBoxes(); // its Ask: never made while drawing
     cx.notify();
   }
 
+  open(id, cx) {
+    delete this.said[id];
+    this.sure = null;
+    this.view.topics.show(lib.JOBS + id, cx, null, true);
+  }
+
+  /** A job in the list. A review's second line is what came of it. */
   row(j, now) {
-    const t = theme(), rules = globalThis.viewRules, key = `job:${j.id}`, open = this.unfolded.has(key);
+    const t = theme(), rules = globalThis.viewRules, view = this.view;
+    const on = (view.main ? view.there?.topic : view.topics.open) === lib.JOBS + j.id;
     const dot = j.status === "off" || j.status === "new" ? "ring" : j.status === "ok" ? "green" : "red";
+    const review = j.group === "review", bad = dot === "red";
+    const said = bad || j.status === "off" || !review ? rules.jobState(j) : rules.jobSaid(j) || rules.jobState(j);
+    view.placed.push(`job-${j.id}`);
+    view.rows += 2;
+    const line = div().w_full().min_w(0).text_size(12).text_color(bad ? t.blocked : t.muted);
     const words = v_flex().flex_1().min_w(0)
       .child(div().w_full().truncate().text_size(13).font_semibold().text_color(t.foreground).child(j.name))
-      .child(div().w_full().truncate().text_size(12).text_color(t.muted).child(rules.jobState(j)));
-    const head = h_flex().id(key).w_full().items_center().gap(8).px(10).py(5).cursor_pointer().hover((s) => s.bg(t.raised))
-      .child(div().w(lib.COLS.mark).flex_none().child(this.view.dot(dot))).child(words)
+      .child(review && !bad ? line.child(lib.clip(said, SAID)) : line.truncate().child(said));
+    if (j.asOf && review) words.child(div().w_full().truncate().text_size(11).text_color(t.dim).child(`as of ${j.asOf}`));
+    return h_flex().id(`job-${j.id}`).w_full().items_center().gap(8).px(10).py(5).cursor_pointer().bg(on ? t.selected : t.background).hover((s) => s.bg(on ? t.selected : t.raised))
+      .child(div().w(lib.COLS.mark).flex_none().child(view.dot(dot))).child(words)
       .child(div().flex_none().text_size(12).text_color(t.dim).child(rules.jobRan(j, now)))
-      .on_click((e, cx) => { if (!(e?.click_count > 1)) this.toggle(key, cx); });
-    if (!open) return head;
-    const facts = v_flex().w_full().gap(3).px(10).pb(8).pl(10 + lib.COLS.mark + 8);
+      .on_click((e, cx) => { if (!(e?.click_count > 1)) this.open(j.id, cx); });
+  }
+
+  note(note, cx) { this.view.topics.openNote({ vault: this.got.vault, note }, cx); }
+
+  /** One job: what it is for, when, its buttons, what came of it and what ran before, and the box to ask about it. */
+  one(box, id) {
+    const t = theme(), view = this.view, rules = globalThis.viewRules, now = Date.now() / 1000, j = this.find(id);
+    if (this.error) box.child(this.say(`Can't read the jobs: ${lib.plain(this.error, false)}`, t.blocked).pt(8));
+    if (!j) {
+      const words = !id ? "Press a job in the list to read it here." : this.got ? "That job isn't there any more." : this.error ? "" : "Loading…";
+      return box.child(this.say(words).pt(10));
+    }
+    const bad = j.status !== "ok" && j.status !== "off" && j.status !== "new";
+    box.child(this.say(j.name, t.foreground, view.big(15)).pt(10).font_semibold());
+    if (bad || j.status === "off") box.child(this.say(rules.jobState(j), bad ? t.blocked : t.muted, view.big(13)));
+    const facts = v_flex().w_full().gap(3).px(10).py(6);
     for (const [name, said] of rules.jobFacts(j, now)) {
       facts.child(h_flex().w_full().items_start().gap(8).text_size(12)
         .child(div().w(NAMES).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).text_color(t.foreground).child(said)));
     }
-    if (j.link.startsWith("https://")) facts.child(h_flex().child(this.view.button(`open-${j.id}`, "Open the result", (cx) => this.view.mail.openUrl(lib.openable(j.link), cx))));
-    return v_flex().w_full().bg(t.surface).child(head).child(facts).child(this.actions(j)).child(this.asks(j));
+    box.child(facts);
+    if (j.link.startsWith("https://")) box.child(h_flex().px(10).pb(6).child(view.button(`open-${j.id}`, "Open the result", (cx) => view.mail.openUrl(lib.openable(j.link), cx))));
+    box.child(this.actions(j));
+    const newest = j.group === "review" && j.before?.[0];
+    if (newest) {
+      view.topics.head(box, "What came of it");
+      box.child(this.say(rules.jobSaid(j), newest.failed ? t.blocked : t.foreground, view.big(13)));
+      if (newest.note && this.got.vault) box.child(h_flex().px(10).py(4).child(view.button(`note-${j.id}`, "Open the note", (cx) => this.note(newest.note, cx))));
+    }
+    const before = rules.jobBefore(j, now), key = `before:${j.id}`, whole = this.unfolded.has(key);
+    if (before.length) view.topics.head(box, "Before");
+    for (const [n, b] of (whole ? before : before.slice(0, SHOWN)).entries()) {
+      const line = h_flex().id(`ran-${n}`).w_full().items_start().gap(8).px(10).py(2).text_size(12)
+        .child(div().w(NAMES).flex_none().text_color(t.dim).child(b.when)).child(div().flex_1().min_w(0).text_color(b.failed ? t.blocked : t.foreground).child(b.words));
+      if (b.note && this.got.vault) line.cursor_pointer().hover((s) => s.bg(t.raised)).on_click((e, cx) => { if (!(e?.click_count > 1)) this.note(b.note, cx); });
+      box.child(line);
+    }
+    if (before.length > SHOWN) box.child(h_flex().px(10).py(2).child(view.button(`all-${j.id}`, whole ? "Show fewer" : `Show all ${before.length}`, (cx) => this.toggle(key, cx))));
+    view.topics.thingFoot(box, lib.onThing("job", j.id));
   }
 }

@@ -86,8 +86,8 @@ class Callers(unittest.TestCase):
         for given, want in ((2, 7), (21, 21)):
             row = {"kind": "judgment", "changes": {"deadline": "2027-01-20", "lead": given}}
             self.assertEqual(cp.clean(row, {"recurring": False})["changes"]["lead"], want)
-        self.assertIn("start-by 2027-01-13", cp.change_text({"deadline": "2027-01-20"}, {"labels": []}))
         with mock.patch.object(cp, "datetime", FixedDay):
+            self.assertIn("start-by 2027-01-13", cp.change_text({"deadline": "2027-01-20"}, {"labels": []}))
             self.assertIn("start-by 2026-12-22", cp.change_text({"deadline": "2026-12-25"}, {"labels": []}))
 
 

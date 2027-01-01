@@ -175,6 +175,13 @@ class Waiting(test_reaching.Base):
         self.assertEqual(self.look(), [])
         self.assertEqual(self.created, [])
 
+    def test_the_pages_address_is_given_only_while_it_is_on(self):
+        self.assertEqual(alertlib.phone_page(), "")
+        self.listed()
+        self.assertEqual(alertlib.phone_page(), URL)
+        self.listed(age=11)
+        self.assertEqual(alertlib.phone_page(), "")
+
     def test_the_runner_reads_its_header(self):
         meta = alertlib.read_header(HERE / "alerts/modules/phone-waiting.py")
         self.assertEqual((meta["every"], meta["tier"], meta["closes"]), ("5m", "nudge", ""))

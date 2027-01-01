@@ -84,13 +84,13 @@ class MonthlyReview(unittest.TestCase):
 
     def test_tonight_is_planned_once_and_off_takes_it_back(self):
         self.addCleanup(self.run_it, "off")
-        r = self.run_it("tonight", "23:30", GI_NOW="2027-01-05T14:00")
+        r = self.run_it("tonight", "23:30", GI_NOW="2099-01-05T14:00")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("2027-01-05 23:30", r.stdout)
+        self.assertIn("2099-01-05 23:30", r.stdout)
         first = self.alive(PLANNED)
         self.assertTrue(first)
-        r = self.run_it("tonight", GI_NOW="2027-01-05T14:00")  # again: the one plan moves
-        self.assertIn("2027-01-05 22:00", r.stdout)
+        r = self.run_it("tonight", GI_NOW="2099-01-05T14:00")  # again: the one plan moves
+        self.assertIn("2099-01-05 22:00", r.stdout)
         self.assertNotIn(self.alive(PLANNED), (first, None))
         with self.assertRaises(ProcessLookupError):
             os.kill(first, 0)
@@ -109,7 +109,7 @@ class MonthlyReview(unittest.TestCase):
 
     def test_an_hour_that_has_passed_is_tomorrows(self):
         self.addCleanup(self.run_it, "off")
-        self.assertIn("2027-02-01 01:00", self.run_it("tonight", "01:00", GI_NOW="2027-01-31T21:00").stdout)
+        self.assertIn("2099-02-01 01:00", self.run_it("tonight", "01:00", GI_NOW="2099-01-31T21:00").stdout)
 
     def test_a_planned_run_waits_for_its_hour_and_leaves_no_plan_behind(self):
         at = dt.datetime.now() + dt.timedelta(seconds=1.5)
@@ -121,7 +121,7 @@ class MonthlyReview(unittest.TestCase):
     def test_now_says_that_one_is_also_planned(self):
         self.addCleanup(self.run_it, "off")
         self.assertNotIn("planned", self.run_it("now").stdout)
-        self.run_it("tonight", GI_NOW="2027-01-05T14:00")
+        self.run_it("tonight", GI_NOW="2099-01-05T14:00")
         self.assertIn("planned", self.run_it("now").stdout)
 
     def test_the_review_can_not_push_install_or_start_helpers(self):

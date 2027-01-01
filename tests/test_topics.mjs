@@ -217,7 +217,7 @@ test("the number on Projects is the same whichever project is picked", async () 
   const before = p.text().match(/Projects \d+/)[0];
   p.click("project-garden");
   assert.equal(p.text().match(/Projects \d+/)[0], before);
-  assert.equal(lib.WORDS.map(([, w]) => w).join(" "), "Projects Messages Mail");
+  assert.equal(lib.WORDS.map(([, w]) => w).join(" "), "Projects Messages Mail Jobs");
 });
 
 test("Hermes away: the list is there and says how old Todoist's lines are; an unread list says why, an old one stays", async () => {

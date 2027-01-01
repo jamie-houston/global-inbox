@@ -14,7 +14,7 @@ import practice_lock
 
 practice_lock.require()
 
-START = ["topics", "sessions", "tasks", "messages", "mail"]
+START = ["topics", "sessions", "tasks", "messages", "mail", "jobs"]
 
 
 class Buttons(unittest.TestCase):
@@ -64,10 +64,10 @@ class Buttons(unittest.TestCase):
         self.assertIsNone(self.file(), "looking writes nothing")
 
     def test_add_move_take_off_and_the_whole_row_each_with_its_way_back(self):
-        for args, want in ((["--add", "Work", "--place", "2"], ["topics", "Work", "sessions", "tasks", "messages", "mail"]),
+        for args, want in ((["--add", "Work", "--place", "2"], ["topics", "Work", "sessions", "tasks", "messages", "mail", "jobs"]),
                            (["--add", "Due today", "--place", "1"], ["Due today", *START]),
-                           (["--add", "Mail", "--place", "2"], ["topics", "mail", "sessions", "tasks", "messages"]),
-                           (["--take-off", "Messages"], ["topics", "sessions", "tasks", "mail"]),
+                           (["--add", "Mail", "--place", "2"], ["topics", "mail", "sessions", "tasks", "messages", "jobs"]),
+                           (["--take-off", "Messages"], ["topics", "sessions", "tasks", "mail", "jobs"]),
                            (["Overview", "Work", "Due today"], ["topics", "Work", "Due today"])):
             before = self.row()
             out = self.gi("buttons", *args)

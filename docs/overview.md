@@ -60,7 +60,7 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 ![A picked project, its list of projects open, and what waits elsewhere](pictures/overview-pick.png)
 
-**Buttons at the left?** **⚙ Settings** has **Buttons at the left: Off or On**. On puts **Overview, Sessions, Tasks, Messages** and **Mail** in a narrow strip in place of the words on top. **Tasks** is all your tasks, or the picked project's. A red number says how many there need you. Sessions is there only with **All live sessions** on. Without a server there is no **Mail**, and **Tasks** has only those of the agent that works alone (or your own list, if you turned one on). It takes a little room, so drag the column wider if titles break too soon.
+**Buttons at the left?** **⚙ Settings** has **Buttons at the left: Off or On**. On puts **Overview, Sessions, Tasks, Messages, Mail** and **Jobs** in a narrow strip in place of the words on top. **Tasks** is all your tasks, or the picked project's. A red number says how many there need you. Sessions is there only with **All live sessions** on. Without a server there is no **Mail**, and **Tasks** has only those of the agent that works alone (or your own list, if you turned one on). It takes a little room, so drag the column wider if titles break too soon.
 
 **Your own buttons?** Any view can be one. **Edit**, at the foot of the strip, adds a button, moves it with the arrows or takes it off (nothing is deleted; Overview stays), and **Back to the starting buttons** puts the row as it was. Every change has **Undo**. After **Save as a view** there is **Put it at the left**. A view with a button leaves the row over the list, and while you have one pressed that row is gone: **Overview** has it, **Filter** stays. Renaming or deleting a view takes its button along. The same from a terminal: `gi buttons`, `gi buttons --add Work --place 2`, `gi buttons --take-off Messages`, `gi buttons --reset`.
 
@@ -213,9 +213,9 @@ Type a word at the top right. It looks in topics, questions, plans, messages and
 
 ## Jobs: what runs by itself
 
-At the foot of Projects, under **Runs by itself**, the line **Jobs** says how they are: "all fine", or how many failed. Press it for the list: what failed or is late comes first. Press a job to see what it does, when it runs and how it went. Some of the server's jobs have **Run now**, **Pause** (it asks once more) and **Turn on again**, on the Mac and the phone alike.
+**Jobs** is a word on top, or a button at the left, with a red number if some failed. (On the phone it is still a line at the foot of Projects, under **Runs by itself**.) Press it for the list: what failed or is late comes first, then the reviews. Press a job to see what it is for, when it runs, what came of it and when it ran before. It opens where topics do; in a narrow column **‹ Jobs** brings the list back. A review's notes open in Obsidian. Some of the server's jobs have **Run now**, **Pause** (it asks once more) and **Turn on again**, on the Mac and the phone alike.
 
-It needs jobs to show. They are a server's, timers of this project's own that `install.sh` doesn't set up, and jobs of your own that you name in the settings ([install.md](install.md#settings)). So on a Mac without a server there is no such line until you name one. Yours can have **Run now**, on the Mac only.
+It needs jobs to show. They are a server's, timers of this project's own that `install.sh` doesn't set up, and jobs of your own that you name in the settings ([install.md](install.md#settings)). So on a Mac without a server the list can be empty until you name one. Yours can have **Run now**, on the Mac only.
 
 ## In a narrow column
 

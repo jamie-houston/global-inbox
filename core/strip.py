@@ -5,7 +5,7 @@ import os
 
 from core import mixes
 
-FIXED = {"topics": "Overview", "sessions": "Sessions", "tasks": "Tasks", "messages": "Messages", "mail": "Mail"}
+FIXED = {"topics": "Overview", "sessions": "Sessions", "tasks": "Tasks", "messages": "Messages", "mail": "Mail", "jobs": "Jobs"}
 START = list(FIXED)
 HOME = "topics"  # Overview: always there
 

@@ -21,7 +21,9 @@
     "press": [
      "run",
      "pause"
-    ]
+    ],
+     "next": null,
+     "before": []
    },
    {
     "id": "other",
@@ -36,7 +38,9 @@
     "status": "failed",
     "ai": false,
     "cost": null,
-    "press": []
+    "press": [],
+     "next": null,
+     "before": []
    }
   ],
   "failed": false
@@ -58,7 +62,9 @@
      "status": "ok",
      "error": "",
      "ai": false,
-     "cost": null
+     "cost": null,
+     "next": 3000,
+     "before": []
     },
     {
      "id": "mac-com.example.weekly-summary",
@@ -73,6 +79,8 @@
      "error": "",
      "ai": false,
      "cost": null,
+     "next": 3000,
+     "before": [],
      "press": [
       "run"
      ]
@@ -90,6 +98,8 @@
      "error": "no plist of that name in LaunchAgents",
      "ai": false,
      "cost": null,
+     "next": null,
+     "before": [],
      "press": []
     }
    ]

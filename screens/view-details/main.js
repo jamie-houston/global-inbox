@@ -56,6 +56,7 @@ export default class Details extends Overview {
       this.began = from.began;
       this.topics.data = from.topics.data;
       this.jobs.got = from.jobs?.got; // at an install this may be the newer of the two
+      [this.jobs.url, this.jobs.error] = [from.jobs?.url, from.jobs?.error]; // a press here goes where Overview's reading came from
       for (const k of ["last", "boardError", "status", "alone", "page", "heard", "error"]) this[k] = from[k];
       // 0: a linked card that isn't in it may be newer than it; only a reading of its own says that it isn't there
       cx.spawn(async (cx) => { await this.arrived(0, cx); cx.notify(); });
@@ -182,7 +183,7 @@ export default class Details extends Overview {
     if (this.cardRow.draw(root)?.cur === "end") return root;
     if (this.topics.open) {
       const list = { kids: [], child(x) { this.kids.push(x); return this; } };
-      if (this.topics.open === lib.JOBS) this.jobs.page(list);
+      if (this.topics.open.startsWith(lib.JOBS)) this.jobs.one(list, this.topics.open.slice(lib.JOBS.length));
       else this.topics.one(list, this.topics.open, false);
       root.child(sheet("rows", list.kids.map((x) => h_flex().w_full().child(v_flex().w_full().min_w(0).max_w(WIDE).pl(8).child(x)))).track_scroll(this.topics.scroll).gap(2).pb(12));
       return this.planFoot(root, this.inPlace);

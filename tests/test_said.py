@@ -236,7 +236,7 @@ class Said(unittest.TestCase):
             start = time.process_time()
             self.assertEqual(len(self.new.book().log()), 20000)
             took.append(time.process_time() - start)
-        self.assertLess(min(took), 0.5)
+        self.assertLess(min(took), 1.5 if os.environ.get("GITHUB_ACTIONS") else 0.5)  # GitHub's Macs are slower: 0.68 was seen
 
     def test_eight_programs_at_once_lose_nothing(self):
         env = {"HOME": self.state, "PATH": "/usr/bin:/bin", "TASK_SESSION_STATE": self.state}

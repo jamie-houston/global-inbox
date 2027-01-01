@@ -11,7 +11,7 @@ Blue is what you touch. Yellow is the memory. Green does the work. Purple is the
 | **Claude sessions** | Tabs you can talk to. They ask on a card, and report when they are done |
 | **The worker** (`gi`) | Gives a task to an agent that works alone, in a copy of the code. Nothing it makes goes in by itself |
 | **The hub** | A copy of the record on Hermes, so the phone works. The Mac calls it once a minute; it never calls the Mac |
-| **Hermes** | Your server. Its jobs sort mail and voice, build the dashboard and send the pushes |
+| **Hermes** | Your server. Its jobs sort mail and voice and send the pushes |
 | **Todoist** | Holds the tasks. Only Hermes has the key, so the Mac asks Hermes |
 
 ## One answer, from start to end

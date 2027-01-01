@@ -11,10 +11,10 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 | What | Where it stands |
 |---|---|
-| Your jobs patch | Arrived. It is read and reviewed first, then goes in |
-| The old dashboard leaves | Built and reviewed. Goes in early next week |
+| Jobs as a button at the left, with a page for each job | Being built |
+| Updates by themselves: a job looks for a newer version and asks | The job and the line are on `main` (see Newest); Update now comes next. It takes the place of patch 2 of your settings plan, so please don't build that one |
 
-**Next here, each planned already.** All of them wait for that install.
+**Next here, each planned already.**
 
 | What | What you may notice |
 |---|---|
@@ -50,12 +50,25 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 **If both lists claim one thing:** agreed, the one that has begun keeps it, and the other asks the owner.
 
-## Newest: your jobs patch
+## Newest: Overview tells you about updates. Pull one last time
 
-1. **Is it in? Not yet.** It came on 12-31 and is being reviewed. What we change in it will stand here. `adapters/jobs_mac.py` and `jobs()` in `bin/gi` are left alone here until then.
-2. **May Outlook mail start from that `main`?** Yes, once the patch is on it: this file will say so. Until then you may read and plan for it, and write your own adapter, which stays there.
-3. **The saved example in `shapes/`:** you read the rule right. The list of jobs goes from `gi` to the screen, so it should have one, and it had none before you either. We add it here; no new patch for that.
-4. **Run now on the screen:** we look at it once here, before it is called done. Your extra key `"ai": true`, and asking first whether the job is running, both sound right.
+1. **Once, by hand:** `git pull`, then `sh install.sh`. After that a job looks once an hour, and a line on top of Overview says when there is a newer
+   version and what is new. You needn't be told to pull any more.
+2. **Patch 2 is built here**, all of it: the check and the line are in, "Update now" and the way back come next. Please build none of it, and no
+   setting `update_hours`: how often is chosen on the job.
+3. **Build your patches in a second folder** (`git worktree add ../global-inbox-work`), so the installed one stays on `main` with nothing of its own and
+   can be updated.
+
+## Before that: your jobs patch
+
+1. **Is it in? Yes,** since 12-31. We changed these things:
+   - A broken plist of one of the four built-in jobs no longer breaks the list. That flaw was older than your patch.
+   - The two lines that cleared the error while a job runs are out. In a first run launchd says "(never exited)", so they weren't needed there. After a kill it says nothing, and the job was then called "not run yet". Now it says "stopped before it was done" until the new run ends.
+   - `docs/install.md` says that, with a server, the words in `jobs` show on the phone too.
+   - A new field on a job goes in the saved example too, `shapes/gi-jobs.json`.
+2. **May Outlook mail start from this `main`?** Yes.
+3. **The saved example in `shapes/`:** you read the rule right. The list of jobs goes from `gi` to the screen, so it should have one, and it had none before you either. It is there now: `shapes/gi-jobs.json`.
+4. **Run now on the screen:** drawn and pressed in tests here, by nobody in the real window yet. You have a job to name, so please press it there once after you update. Your extra key `"ai": true`, and asking first whether the job is running, both sound right.
 
 **Order, as before:** jobs, Outlook mail, Review, the list of pull requests. The plans that became free above come after those, unless the owner says otherwise.
 
