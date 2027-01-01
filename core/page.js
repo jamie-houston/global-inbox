@@ -1675,7 +1675,7 @@ function projectView(l) {
 // Which buttons a topic has, and their words, are the server's (`t.buttons`), and both it and the Mac refuse any other. Here: what was pressed, in words.
 const PUT_OFF = [["1", "Put off till tomorrow"], ["7", "Put off a week"], ["30", "Put off a month"]];
 const PRESSED = { box: "You: ", unfile: "Not this project", say: "You: ", ask: "You: ", more: "You: ", make: "Make it a topic", new: "New topic", start: "Start", room: "When there is room", "room-now": "Start it now", "room-off": "Not any more", done: "Done",
-  reopen: "Put it back on the list", first: "First", off: "Put off", unblock: "Bring it back", "show-plan": "Show me the plan", "not-right": "Not right", ok: "OK", "ok-off": "Take the OK back", order: "Save this order" };
+  reopen: "Put it back on the list", first: "First", off: "Put off", unblock: "Bring it back", "show-plan": "Show me the plan", "not-right": "Not right", ok: "OK", "ok-off": "Take the OK back", "hand-off": "Hand off", order: "Save this order" };
 const sentFrom = {}; // a box's key -> how often its words were saved: it is drawn anew then, and so empty
 const names = new Map(); // a press with no reply keeps its name, so pressed again it is the same press: {name, at}
 /** Not for ever: pressed again much later it is meant anew, and the old name would be passed over as done. */

@@ -61,6 +61,7 @@ class EveryButton(test_phone_press.Base):
         {"start": lambda: ts.topic_start("shed"), "start-here": lambda: ts.topic_start("shed", here=True), "done": lambda: ts.topic_done("shed"), "reopen": lambda: ts.topic_reopen("shed"), "unblock": lambda: ts.topic_unblock("shed"),
          "room": lambda: ts.topic_room("shed"), "room-now": lambda: ts.topic_room("shed", now=True), "room-off": lambda: ts.topic_room("shed", off=True),
          "first": lambda: ts.topic_order(["shed"]), "off": lambda: ts.topic_blocked("shed", "Put off", until=day),
+         "hand-off": lambda: ts.topic_hand_off("shed"),
          "show-plan": lambda: ts.ask_plan("proj", "Plan for: Shed", ["Read it"], "70-search", topic="shed"),
          "ok": lambda: ts.topic_ok("shed"), "ok-off": lambda: ts.topic_ok("shed", off=True), "not-right": lambda: ts.topic_not_right("shed", "It leans")}[b["id"]]()
 
@@ -81,7 +82,7 @@ class EveryButton(test_phone_press.Base):
                             self.later(1)
                             self.press(b, value)
                             now = self.row()
-                            seen = lambda t: (t["state"], t["line"], t["place"], len(t["cards"]), t.get("signed"), t.get("handed"))
+                            seen = lambda t: (t["state"], t["line"], t["place"], len(t["cards"]), t.get("signed"), t.get("handed"), t.get("handing"))
                             self.assertTrue(self.opened if b["id"] == "start-here" else seen(was) != seen(now), (state, b, seen(was)))
 
     def test_done_is_not_offered_while_a_card_of_it_is_open(self):
