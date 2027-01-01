@@ -22,7 +22,8 @@ export function newsLine(view, box) {
   }
   const press = (id, words, what, strong) => view.button(id, words, (cx) => jobs.press(n.id, what, cx), strong);
   const copy = (strong) => press("news-copy", n.commands.length > 1 ? "Copy the two commands" : "Copy the command", "copy", strong);
-  const buttons = (n.act ?? []).map(([what, words], i) => press(`news-do-${i}`, words, what, i === 0));
+  // Choose opens Settings, with the new settings on top: nothing is pressed
+  const buttons = (n.act ?? []).map(([what, words], i) => what === "choose" ? view.button("news-do-0", words, (cx) => view.editButtons(cx), true) : press(`news-do-${i}`, words, what, i === 0));
   if (!n.act) buttons.push(n.commands.length ? copy(true) : press("news-run", "Run now", "run", true));
   else if (n.copy) buttons.push(copy(false));
   if (n.notes.length) buttons.splice(1, 0, view.button("news-open", view.newsOpen ? "Less" : "What's new", () => (view.newsOpen = !view.newsOpen)));

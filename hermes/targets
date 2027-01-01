@@ -94,6 +94,7 @@ gi-areas:../core/areas.py:/home/hermes/.local/share/gi/core/areas.py:644
 gi-strip:../core/strip.py:/home/hermes/.local/share/gi/core/strip.py:644
 gi-core:../core/__init__.py:/home/hermes/.local/share/gi/core/__init__.py:644
 gi-computer:../core/computer.py:/home/hermes/.local/share/gi/core/computer.py:644
+gi-settings-list:../core/settings_list.py:/home/hermes/.local/share/gi/core/settings_list.py:644
 gi-alone:../core/alone.py:/home/hermes/.local/share/gi/core/alone.py:644
 gi-alone-mac:../adapters/alone_mac.py:/home/hermes/.local/share/gi/adapters/alone_mac.py:644
 gi-whats-new:../docs/whats-new.md:/home/hermes/.local/share/gi/docs/whats-new.md:644

@@ -11,7 +11,7 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 | What | Where it stands |
 |---|---|
-| Updates by themselves: a job looks for a newer version and asks | The job, the line, Update now and the way back are on `main` (see Newest); new and changed settings come next. It takes the place of patch 2 of your settings plan, so please don't build that one |
+| Updates by themselves: a job looks for a newer version and asks | The job, the line, Update now and the way back are on `main` (see Newest); new and changed settings are built too: the list (`core/settings_list.py`) and "New since your update" on top of Settings; your command and "This computer" stay yours. It takes the place of patch 2 of your settings plan, so please don't build that one |
 
 **Next here, each planned already.**
 

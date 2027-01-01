@@ -26,6 +26,11 @@ def inside():
     return "CLAUDECODE" in os.environ or devin_marks()
 
 
+def agent():
+    """Is any agent's session behind this command? For a press only the person may make, from a screen or a terminal."""
+    return inside() or any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", *OTHERS))
+
+
 def typed():
     """Surely a person at a keyboard: a terminal, and no Claude or Devin session."""
     return sys.stdin.isatty() and not inside()

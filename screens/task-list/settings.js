@@ -61,9 +61,49 @@ export function draw(view, root) {
   if (view.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(view.notice));
   const page = v_flex().id("settings").flex_1().min_h(0).w_full().overflow_y_scrollbar().track_scroll(view.settingsScroll).gap(14).px(10).py(6).pb(16);
   const head = (box, words) => box.child(div().text_size(12).font_semibold().child(words));
+  if (view.computer?.settings?.length) page.child(fresh(view, head, t));
   for (const part of shaping.sections(head, t)) page.child(part);
   page.child(look(view, head, t)).child(computer(view, head, t)).child(news(view, head, t));
   return root.child(page);
+}
+
+/** A press on a new setting (core/settings_list.py). `gi` says what it did; then the screen and the line are read anew. */
+function choose(view, name, what, cx) {
+  if (view.busy.has("setting")) return;
+  view.busy.set("setting", name);
+  view.settingSaid = null;
+  cx.notify();
+  cx.spawn(async (cx) => {
+    try {
+      const got = JSON.parse((await view.gi(["jobs", "--json", "--press", `mac-setting-${name}`, what], 45000)).stdout);
+      view.settingSaid = got.ok ? null : got.said;
+    } catch {
+      view.settingSaid = "No reply, so it may have been saved. Look again before you press.";
+    }
+    view.busy.delete("setting");
+    read(view, cx);
+    view.jobs.read(cx, true);
+    cx.notify();
+  });
+}
+
+/** What an update brought, until it is chosen. */
+function fresh(view, head, t) {
+  const box = v_flex().id("new-settings").w_full().gap(8);
+  head(box, "New since your update");
+  const line = (words, color = t.dim) => div().w_full().min_w(0).text_size(11.5).text_color(color).child(words);
+  for (const row of view.computer.settings) {
+    const one = v_flex().w_full().min_w(0).gap(3).child(line(row.name, t.foreground)).child(line(row.what, t.foreground))
+      .child(line(row.head === "changed" ? `The default changed: was ${row.was}, is now ${row.now}` : `Now: ${row.now}`));
+    if (row.note) one.child(line(row.note));
+    if (row.add) one.child(line(row.add));
+    const buttons = row.choices.length
+      ? row.choices.map((c, i) => view.button(`set-${row.name}-${i}`, c.label, (cx) => choose(view, row.name, JSON.stringify([null, c.value]), cx), c.on))
+      : [view.button(`got-${row.name}`, "Got it", (cx) => choose(view, row.name, "got", cx))];
+    box.child(one.child(h_flex().flex_wrap().gap(6).children(buttons)));
+  }
+  if (view.settingSaid) box.child(line(view.settingSaid, t.blocked));
+  return box;
 }
 
 /** The switches, and the front desk's way to talk. */

@@ -2,6 +2,11 @@
 
 Newest first.
 
+## You are told about a new setting
+
+After an update the top line says so, with **Choose**, and Settings has it on top under **New since your update**: what it does, what holds now, and the values to pick
+from, or the line to add to your settings file. Nothing waits for it, and what you set yourself isn't changed.
+
 ## Update Overview with a press
 
 The line that tells you about a newer version has **Update now**. Afterwards it says what is new, with **Go back to the version before**. Nothing of
