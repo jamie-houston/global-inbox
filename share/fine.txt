@@ -738,3 +738,5 @@ tests/test_update_mac.py | ~/overview/.git/index.lock | a made-up path
 tests/pictures_world.mjs | ~/overview | a made-up path
 adapters/own_job_mac.py | ~/ | how a path in a plist's program may start
 share-your-job.md | ~/Downloads | macOS's own folder name, the same on every Mac
+tests/test_own_job.py | ~/Downloads | macOS's own folder name, the same on every Mac
+adapters/own_job_mac.py | ~/{name} | macOS's own folder names, the same on every Mac

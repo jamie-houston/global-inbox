@@ -1,5 +1,5 @@
 // Share a job of your own (`gi shared mine`): where to, every line that goes, what stops it, and the press that sends it. The folder is
-// made by a session in a copy. Nothing leaves this Mac before "Send".
+// made by a session in a copy. Nothing is sent before "Send".
 import { div } from "gpui-kit";
 import { h_flex, Input } from "gpui-base";
 import { theme } from "herdr";
@@ -20,7 +20,7 @@ export class OwnJob {
   title(id) { return `Share: ${this.shared.data[id]?.name ?? "a job of yours"}`; }
   args(id) { return ["mine", id.slice(SHARE.length), ...(this.to[id] ? ["--to", this.to[id]] : [])]; }
 
-  button(box, j) { this.shared.buttons(box, this.view.button("own-share", "Share", (cx) => this.view.jobs.open(SHARE + j.mine, cx))); }
+  button(box, j) { this.shared.buttons(box, this.view.button("own-share", "Share", (cx) => { delete this.link[SHARE + j.mine]; this.view.jobs.open(SHARE + j.mine, cx); })); }
 
   /** The page was read: the boxes it asks in are made now, never while drawing. */
   took(got) { if (got.words === false) for (const key of Object.keys(ASKED)) this.view.box(`own:${key}`, ASKED[key]); }
@@ -48,12 +48,12 @@ export class OwnJob {
       const link = this.link[id];
       return shared.buttons(box, ...(link ? [view.button("own-open", "Open the pull request", (cx) => view.mail.openUrl(lib.openable(link), cx), true)] : []), back);
     }
-    box.child(shared.say("Nothing has left this Mac."));
+    box.child(shared.say("Nothing has been sent."));
     if (!got.words) return this.words(box, id, busy);
     shared.head(box, "Where to");
     shared.buttons(box, ...got.places.map((p) => view.button(`own-to-${p.place}`, `${p.place} · ${p.who}`, (cx) => { if (!busy) { this.to[id] = p.place; this.again(id, cx); } }, p.place === got.to)));
     if (!files.length && !got.stops.length) {
-      box.child(shared.say("Claude makes the folder that goes: it copies the program and turns your folders and names into questions. Your own job isn't touched.", t.foreground).pt(6));
+      box.child(shared.say("Claude makes the folder that goes: it reads a copy of the program, with the keys it knows taken out, and turns your folders and names into questions. Your own job isn't touched.", t.foreground).pt(6));
     }
     if (files.length) {
       const count = files.map(([, text]) => text.replace(/\n$/, "").split("\n").length);
@@ -74,7 +74,9 @@ export class OwnJob {
         view.placed.push(why);
         box.child(shared.say(why, t.foreground));
       }
-      if (got.as) box.child(shared.say(`Sent as ${got.as}, as a pull request that somebody there reads and joins.`));
+      if (got.instead) box.child(shared.say(`${got.to} has a job in the folder ${got.folder} already: this takes its place.`, t.blocked));
+      if (got.away) box.child(shared.say(`${got.to} can't be read now: ${got.away}`, t.blocked));
+      else if (got.as) box.child(shared.say(`Goes to ${got.at} as ${got.as}: a pull request that somebody there reads and joins.`));
       else if (!got.stops.length) box.child(shared.say("Pick where to, above.", t.foreground));
     }
     if (!busy) {
@@ -92,7 +94,7 @@ export class OwnJob {
   words(box, id, busy) {
     const { view, shared } = this, t = theme();
     shared.head(box, "First: words that must never go");
-    box.child(shared.say("They stay on this Mac, in your own list, and stop whatever you share.", t.foreground));
+    box.child(shared.say("They stay on this Mac, in your own list, and stop whatever you share. With a * in front, as *acme, one is found inside longer words too.", t.foreground));
     for (const key of Object.keys(ASKED)) {
       const input = view.inputs.get(`own:${key}`);
       box.child(shared.say(ASKED[key], t.foreground));

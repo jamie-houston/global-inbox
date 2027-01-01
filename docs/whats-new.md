@@ -5,7 +5,7 @@ Newest first.
 ## Share a job of your own
 
 With the setting `shared`, the page of a job you named in `jobs` has **Share**. Claude makes a copy for others, you see every line and what stops it (keys, addresses, your own list
-of words), and one press sends it as a pull request. Nothing leaves your Mac before that ([how](screens.md)).
+of words), and one press sends it as a pull request. Nothing is sent before that ([how](screens.md)).
 
 ## Jobs somebody shared
 

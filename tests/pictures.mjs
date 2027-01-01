@@ -74,7 +74,7 @@ const DARK = "c:q:recipe-site:dark", going = (cur, w) => ({ ...mac.alone({ pick:
 for (const w of [374, 1180]) for (const cur of [NOTES, "end"]) MAC[`try-row-${cur === "end" ? "end-" : ""}${w}`] = [w, TALL, "task-list", () => going(cur, w)];
 // Sharing a job of your own: what stops it, ready to go, and the words it asks for first
 const SHARE = "+share/my.weekly";
-const shares = { stopped: { stops: ["summary.py, line 3: “Acme”, a word on your list"] }, ready: { as: "sam · noreply@localhost", shown: "x" }, words: { words: false } };
+const shares = { stopped: { stops: ["summary.py, line 3: “Acme”, a word on your list"] }, ready: { at: "github.example/garden-club/team-jobs", as: "sam · noreply@localhost", shown: "x" }, words: { words: false } };
 for (const w of [374, 800]) for (const [name, more] of Object.entries(shares)) MAC[`try-share-${name}-${w}`] = [w, TALL, "task-list", () => ({ ...mac.alone({ ...(w < 700 && { column: true, narrow: true }) }, { open: `jobs:${SHARE}` }), word: "jobs",
   jobs: { got: { server: null, shared: true, macs: [{ machine: "mac", at: Date.now() / 1000, list: [{ id: "mac-my.weekly", name: "Weekly summary", group: "mac", what: "What was done this week.", result: "A note", link: "", when: "Mon 8:30", last: null, status: "ok", error: "", ai: false, cost: null, press: ["run"], mine: "my.weekly" }] }] } },
   adds: { data: { [SHARE]: { ok: true, id: "my.weekly", name: "Weekly summary", words: true, places: [{ place: "team-jobs", who: "only who was let in" }, { place: "global-inbox", who: "everyone" }], to: "team-jobs", stops: [], shown: "",

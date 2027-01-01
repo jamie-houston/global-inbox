@@ -21,8 +21,9 @@ import time
 
 try:
     import at_home  # the owner's name and folders: only on the owner's Mac, where this file stands beside it
-except ImportError:
-    at_home = None
+    LOST = False
+except ImportError as e:
+    at_home, LOST = None, isinstance(e, ModuleNotFoundError)  # the file is gone; any other ImportError is its word that this Mac never had an owner's values
 NOTHING = r"(?!)"  # a pattern that matches nowhere
 WORDS = "~/.local/share/global-inbox/private-words.txt"
 # joined to more letters (a home folder, a handle) it stops; a handle with a surname stops on the surname
@@ -36,7 +37,7 @@ STOPS = {
     "web address": r"https?://(?!127\.0\.0\.1|localhost\b)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s\"'`)<>\\]*",
     "server by its short name": r"(?<![\w.+-])[\w.+-]+@(?!localhost\b)[A-Za-z][\w-]+(?![\w.-]*\.)(?![\w-])|https?://(?!127\.0\.0\.1|localhost\b)[A-Za-z][A-Za-z0-9-]*(?![A-Za-z0-9.-])[^\s\"'`)<>\\]*",
     "private network name": r"(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.(?:ts\.net|local|lan)\b(?!\.?\w)",
-    "key": r"(?<![A-Za-z0-9_-])(?:sk-|pk_|ghp_|gho_|xox[bap]-|AKIA|AIza)[-_A-Za-z0-9]{12,}|BEGIN [A-Z ]*PRIVATE KEY|Bearer [A-Za-z0-9._-]{12,}",
+    "key": r"(?<![A-Za-z0-9_-])(?:sk-|pk_|sk_live_|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|AKIA|AIza)[-_A-Za-z0-9]{12,}|(?<![A-Za-z0-9_-])eyJ[-_A-Za-z0-9]{5,}\.[-_A-Za-z0-9]{5,}\.|BEGIN [A-Z ]*PRIVATE KEY|Bearer [A-Za-z0-9._-]{12,}",
     "phone": r"(?<![A-Za-z0-9.-])(?:\+?1[-. ]?)?(?:\(\d{3}\)[-. ]?|\d{3}[-. ])\d{3}[-. ]\d{4}(?![A-Za-z0-9-])",
     "id with dashes": r"(?i)(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])",
     "key with / or +": r"(?<![A-Za-z0-9+/])(?=[A-Za-z0-9+/]*[A-Z])(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*\d)(?=[A-Za-z0-9/]*\+|[A-Za-z0-9+]*/)[A-Za-z0-9+/]{32,}={0,2}",
@@ -67,7 +68,7 @@ def cant(why):
     sys.exit(2)
 
 
-if not at_home and os.path.lexists(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "bin", "global-inbox")):
+if LOST and os.path.lexists(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "bin", "global-inbox")):
     cant("tools/at_home.py is missing, so the owner's name and folders can't be told")
 
 

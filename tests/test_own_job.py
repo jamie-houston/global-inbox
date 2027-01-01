@@ -3,6 +3,7 @@ import json
 import os
 import plistlib
 import subprocess
+import sys
 import types
 import unittest
 from unittest import mock
@@ -135,6 +136,82 @@ class Share(unittest.TestCase):
         os.symlink(self.program, f"{self.job}/link.py")
         self.assertIn("is a link", self.stops())
 
+    def test_written_another_way_it_stops_too(self):
+        """What the review got past the check: a name joined or taken apart, other letters for the same, codes, and keys of other kinds."""
+        self.own.add_words(["Acme", "Sam Sample", "M\u00fcller"])
+        for text in ("# samsample", "sam_sample = 1", "# Sam  Sample", "# Sam\n# Sample", "# ask Sam", "# Mu\u0308ller", "# \uff21cme", "# \u0410cme", "s = '\\x41cme'", "s = '\\u0041cme'",
+                     "s = '%41cme'", "s = '&#x41;cme'", "s = '&#65;cme'", "s = 'Zm9yIEFjbWU='", "export API_TOKEN=ab-cd-ef-gh-12-34", "T = 'github_" + "pat_11ABCDE_abcdefghijkABC'", "T = 'eyJ" + "hbGciOi.eyJzdWIi.abc'",
+                     "curl -u jo:hunter2 x", "at = 'ftp://jo:pw1234" "@host'", "at = 'smb://nas/share'", "'-Us" + "ers-zed-work'", "'C:\\Us" + "ers\\zed'", "'a4:83:e7:12" + ":34:56'", "'+44 20 7946" + " 0958'"):
+            with self.subTest(text):
+                self.made(text + "\n")
+                self.assertIn("count.py, line 1: ", self.stops())
+        for name in ("M\u0075\u0308ller.py", ".env", "my.pem"):
+            with self.subTest(name):
+                self.made()
+                self.write(f"{self.job}/{name}", "x\n")
+                self.assertIn(", its name: ", self.stops())
+                os.remove(f"{self.job}/{name}")
+        self.made("import datetime\nprint(f'{1:%H:%M}', 'date -u +%H:%M', 'sklearn.preprocessing', '5 \u03bcs', 'token = None')  # mark the same\n", reads=["~/Downloads", "~/.claude/projects"], by="Sam Sample")
+        self.assertEqual(self.stops(), "")
+
+    def test_gits_own_folder_never_goes(self):
+        self.own.add_words(["Acme"])
+        self.made()
+        os.makedirs(f"{self.job}/a/.git")
+        self.write(f"{self.job}/a/.git/config", "x\n")
+        self.assertIn("git's own", self.stops())
+
+    def test_a_folder_that_is_a_link_isnt_read(self):
+        self.own.add_words(["Acme"])
+        os.rmdir(self.job)
+        hidden = f"{self.home}/notes/private"
+        self.write(f"{hidden}/diary.txt", "hush\n")
+        os.symlink(hidden, self.job)
+        page = self.own.page(LABEL)
+        self.assertEqual(page["files"], {})
+        self.assertIn("is a link", page["stops"][0])
+
+    def test_it_says_when_it_takes_the_place_of_a_job_there(self):
+        self.own.add_words(["Acme"])
+        self.made()
+        self.assertFalse(self.own.page(LABEL)["instead"])
+        self.made(name="Count")
+        page = self.own.page(LABEL)
+        self.assertTrue(page["instead"])
+        self.publish("print(3)\n")  # somebody changed that one meanwhile
+        with self.assertRaisesRegex(shared.Refused, "it changed, look again"):
+            self.own.send(LABEL, "team", page["shown"])
+
+    def test_a_repo_that_cant_be_read(self):
+        self.own.add_words(["Acme"])
+        self.made()
+        shown = self.own.page(LABEL)["shown"]
+        os.rename(self.repo, f"{self.repo}-gone")
+        page = self.own.page(LABEL)
+        self.assertEqual((page["shown"], page["stops"]), ("", []))
+        self.assertTrue(page["away"])
+        with self.assertRaisesRegex(shared.Refused, "nothing was sent"):
+            self.own.send(LABEL, "team", shown)
+
+    def test_the_words_never_make_this_look_like_the_owners_mac(self):
+        """tools/at_home.py takes `private-words.txt` for a sign of the owner's Mac: made anywhere else, it would stop every session there."""
+        self.own.add_words(["Acme"])
+        self.assertIn("words-that-stay.txt", os.listdir(self.mac.data))
+        self.assertNotIn("private-words.txt", os.listdir(self.mac.data))
+        self.write(f"{self.mac.data}/private-words.txt", "Sample\n")
+        self.assertEqual(own_job_mac.Own(self.mac).words_file, f"{self.mac.data}/private-words.txt")
+
+    def test_in_a_clone_on_somebody_elses_mac_the_check_loads(self):
+        copy = f"{self.top}/clone"
+        for name in ("bin/global-inbox", "tools/check-private.py", "tools/at_home.py"):
+            os.makedirs(os.path.dirname(f"{copy}/{name}"), exist_ok=True)
+            with open(f"{ROOT}/{name}", encoding="utf-8") as f:
+                self.write(f"{copy}/{name}", f.read().replace("pwd.getpwuid(os.getuid()).pw_dir", repr(self.home)))
+        load = lambda: subprocess.run([sys.executable, f"{copy}/tools/check-private.py", "--help"], capture_output=True, text=True)
+        self.assertEqual(load().returncode, 0, load().stderr)
+        os.remove(f"{copy}/tools/at_home.py")
+        self.assertIn("at_home.py is missing", load().stderr)
+
     def test_github(self):
         """Who sees it, the no-reply address and the pull request, all from `gh`. Nothing goes to GitHub here: the push is caught."""
         self.own.add_words(["Acme"])
@@ -145,7 +222,8 @@ class Share(unittest.TestCase):
         self.assertEqual(self.own.who(address), "only who was let in")
         self.assertEqual(self.own.repo("git@github.example:made-up/team.git"), ("github.example", "made-up/team"))
         self.assertIsNone(self.own.repo(f"file://{self.repo}"))
-        base, pushed = self.mac.fetched("team"), []
+        base, pushed = self.mac.fetched("team")[1], []
+        os.rename(f"{self.mac.data}/shared/team", f"{self.mac.data}/shared/hub")
         real = shared.git
 
         def git(folder, *args, **more):
@@ -153,14 +231,15 @@ class Share(unittest.TestCase):
                 return real(folder, *args, **more)
             pushed.append(args)
             return ""
-        with mock.patch.object(self.mac, "places", lambda: {"team": address}), mock.patch.object(self.mac, "fetched", lambda _: base), mock.patch.object(shared, "git", git):
+        with mock.patch.object(self.mac, "places", lambda: {"hub": address}), mock.patch.object(shared, "fetch", lambda *_: base), mock.patch.object(shared, "git", git):
             page = self.own.page(LABEL)
             self.assertEqual(page["as"], "samsam · 12+samsam@users.noreply.github.example")
-            said, link = self.own.send(LABEL, "team", page["shown"])
+            said, link = self.own.send(LABEL, "hub", page["shown"])
+        self.assertEqual(page["at"], "github.example/made-up/team")
         self.assertEqual(link, "https://github.example/made-up/team/pull/7")
         self.assertEqual(pushed[0][-2], address)
         commit = pushed[0][-1].split(":")[0]
-        self.assertEqual(real(base[0], "show", "-s", "--format=%ae %ce", commit), " ".join(["12+samsam@users.noreply.github.example"] * 2))
+        self.assertEqual(real(f"{self.mac.data}/shared/hub", "show", "-s", "--format=%ae %ce", commit), " ".join(["12+samsam@users.noreply.github.example"] * 2))
         self.assertEqual(self.asked_gh[-1][:4], ["pr", "create", "--repo", "github.example/made-up/team"])
 
     def test_the_copy(self):
@@ -173,6 +252,8 @@ class Share(unittest.TestCase):
         self.assertIn("NOTES_AT", about)
         self.assertNotIn("hush-hush", about)
         self.assertEqual(sorted(os.listdir(f"{folder}/from")), ["1-weekly.py.txt", "about.txt"])
+        with open(f"{folder}/from/1-weekly.py.txt", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "KEY = 'KEY-TAKEN-OUT'\n")  # Claude reads this
         self.assertEqual(opened[0][1], folder)
         self.assertIn("--tools=Read,Glob,Grep,Write,Edit", opened[0][2])
         with open(self.program, encoding="utf-8") as f:

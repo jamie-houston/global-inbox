@@ -539,10 +539,10 @@ const mineRow = ownJob("Weekly summary", { id: "mac-my.weekly", mine: "my.weekly
 const mineGot = (more = {}) => ({ ok: true, id: "my.weekly", name: "Weekly summary", words: true, places: [{ place: "team-jobs", who: "only who was let in" }, { place: "global-inbox", who: "may be public" }], to: "", files: {}, stops: [], shown: "", ...more });
 const mineFiles = { "job.json": '{\n "name": "Weekly summary"\n}\n', "summary.py": program };
 const mineAt = (got, more = {}, adds = {}) => sharedAt("+share/my.weekly", got ? { "+share/my.weekly": got } : {}, mineRow, more, adds);
-const ready = mineGot({ files: mineFiles, to: "team-jobs", as: "sam · 12+sam@users.noreply.example.com", shown: "a".repeat(64) });
+const ready = mineGot({ files: mineFiles, to: "team-jobs", at: "github.example/garden-club/team-jobs", as: "sam · 12+sam@users.noreply.example.com", shown: "a".repeat(64) });
 Object.assign(scenarios, { "share-button": sharedAt("mac-my.weekly", {}, mineRow), "share-reading": mineAt(null), "share-no-words": mineAt(mineGot({ words: false })), "share-not-made": mineAt(mineGot(), { narrow: true }),
   "share-stopped": mineAt(mineGot({ files: mineFiles, to: "team-jobs", stops: ["summary.py, line 31: “Acme”, a word on your list", "summary.py, line 40: “sam@shop.example”, email, in a line that is long enough to go on to a second one"] })),
-  "share-ready": mineAt(ready), "share-ready-narrow": mineAt(ready, { narrow: true }), "share-pick": mineAt(mineGot({ files: mineFiles })),
+  "share-ready": mineAt(ready), "share-ready-narrow": mineAt(ready, { narrow: true }), "share-pick": mineAt(mineGot({ files: mineFiles })), "share-instead": mineAt({ ...ready, instead: true, folder: "weekly-summary" }), "share-away": mineAt({ ...ready, shown: "", away: "git took too long" }),
   "share-sent": mineAt(ready, {}, { said: { "+share/my.weekly": ["Sent to team-jobs as a pull request. Somebody there reads and joins it.", false] } }),
   "share-refused": mineAt({ ok: false, said: "its plist can't be read" }) });
 

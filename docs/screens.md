@@ -255,9 +255,9 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - Share a job of your own (`screens/task-list/own-job.js`, `adapters/own_job_mac.py`). With the setting `shared`, the page of a job you named in `jobs` has **Share**, on the
   Mac only. Its page says where to and who can see it there ("may be public" when GitHub's `gh` can't tell), every line that goes, what stays, and what stops it. **Make it with
   Claude** opens a session that has files only, in a copy, and goes by [share-your-job.md](../share-your-job.md); your own job isn't touched. The check has the patterns of
-  `tools/check-private.py` and your own words (`~/.local/share/global-inbox/private-words.txt`; empty, it first asks for your employer's name and your own). It finds words, not
-  meaning. **Send as a proposal** is there once nothing stops it: one commit with exactly what was shown, on a branch `share/NAME-…`, and a pull request if `gh` is there and signed in, else it
-  names the branch. Anything changed since it was shown sends nothing. The commit has your no-reply address, never your mail address. You need the right to push a branch there.
+  `tools/check-private.py` and your own words (`~/.local/share/global-inbox/words-that-stay.txt`, or the owner's `private-words.txt` where that is; empty, it first asks for your employer's name and your own),
+  also joined, written as codes or in base64. It finds words, not meaning. A program's keys that it knows are taken out of the copy before Claude reads it. **Send as a proposal** is there once nothing stops it: one commit with exactly what was shown, on a branch `share/NAME-…`, and a pull request if `gh` is there and signed in, else it
+  names the branch. Anything changed since it was shown sends nothing, and it says so when a job of that name there would be replaced. The commit has your no-reply address, never your mail address. You need the right to push a branch there.
 - **A newer version**, on a Mac without a server that has Overview as a git clone: a line on top of Overview, "A new version of Overview: 3 things new"
   with the newest title. It is no card and isn't counted among what waits on you. **Update now**, **What's new** and **Put off** (1 hour, Tomorrow,
   Until the next update); a folder with changes, commits or a branch of its own gets the reason in place of the commands. It is told at the look that

@@ -33,7 +33,7 @@ test("nothing can be sent before a place is picked, and the press sends exactly 
   const files = { "job.json": "{}\n", "count.py": "print(1)\n" };
   const t = await page((verb, args) => (verb === "send" ? { ok: true, said: "Sent to team as a pull request.", link: "https://example.com/pull/7" }
     : args.includes("--to") ? got({ files, to: "team", as: "sam · noreply@localhost", shown: "abc" }) : got({ files })));
-  assert.match(t.text(), /Nothing has left this Mac\.[\s\S]*team · only who was let in[\s\S]*all · everyone[\s\S]*What goes: 2 files, nothing else[\s\S]*print\(1\)/);
+  assert.match(t.text(), /Nothing has been sent\.[\s\S]*team · only who was let in[\s\S]*all · everyone[\s\S]*What goes: 2 files, nothing else[\s\S]*print\(1\)/);
   assert.equal(t.find("own-send"), undefined);
   await t.press("own-to-team");
   assert.deepEqual(t.ran.at(-1), ["mine", "my.weekly", "--to", "team"]);

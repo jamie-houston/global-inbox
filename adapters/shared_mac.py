@@ -752,7 +752,7 @@ def session(open_it):
 def mine(page, as_json, say):
     if as_json:
         return say(json.dumps({"ok": True, **page}, ensure_ascii=False))
-    say(f"{page['name']}. Nothing has left this Mac.")
+    say(f"{page['name']}. Nothing has been sent.")
     for p in page["places"]:
         say(f"Place: {p['place']}, seen by: {p['who']}")
     for path, text in page["files"].items():
@@ -761,13 +761,17 @@ def mine(page, as_json, say):
             say(f"  | {line}")
     say("")
     if not page["words"]:
-        say("Your list of words is empty. First: gi shared words --word EMPLOYER --word YOUR-NAME")
+        say("Your list of words is empty. First: gi shared words --word EMPLOYER --word YOUR-NAME   (*WORD is found inside longer words too)")
     if not page["files"] and not page["stops"]:
         say(f"Nothing to send yet. Claude makes it in a copy: gi shared copy {page['id']}")
     for why in page["stops"]:
         say(f"Stops it: {why}")
-    if page["shown"]:
-        say(f"Nothing stops it. Sent as {page['as']}. To send it: gi shared send {page['id']} --to {page['to']} --shown {page['shown']}")
+    if page["instead"]:
+        say(f"{page['to']} has a job in the folder {page['folder']} already: this takes its place.")
+    if page["away"]:
+        say(f"{page['to']} can't be read now: {page['away']}")
+    elif page["shown"]:
+        say(f"Nothing stops it. Sent to {page['at']} as {page['as']}. To send it: gi shared send {page['id']} --to {page['to']} --shown {page['shown']}")
     elif page["files"] and page["words"] and not page["stops"]:
         say(f"Nothing stops it. Say where to: gi shared mine {page['id']} --to PLACE")
 
