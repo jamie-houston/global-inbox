@@ -1286,7 +1286,7 @@ async function pressJob(id, what, more) {
   } catch {
     jobSaid[id] = ["No reply, so it may have been done. Look at the job before you press again.", true];
   }
-  [jobBusy, movedAt] = [null, Date.now()]; // a paused job moves to Paused: a tap meant for what stood there does nothing
+  [jobBusy, movedAt] = [null, Date.now()]; // a job turned off moves to Off: a tap meant for what stood there does nothing
   draw();
   load();
 }

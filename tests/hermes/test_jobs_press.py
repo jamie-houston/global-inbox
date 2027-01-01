@@ -1,4 +1,4 @@
-"""Run now, Pause and Turn on again (an earlier story), on made-up jobs and a stand-in for `hermes` that keeps them in a file.
+"""Run now, Turn off, Turn on and how often, on made-up jobs and a stand-in for `hermes` that keeps them in a file.
 
     python3 -m unittest test_jobs_press      (from this folder)
 """
@@ -198,6 +198,7 @@ class Buttons(unittest.TestCase):
         jobs_ = {n for n in words if n != "_reviews"}
         self.assertEqual({n for n, w in words.items() if "pause" in w.get("press", [])}, jobs_ - guards)
         self.assertEqual({n for n in guards if n in words and words[n].get("often")}, set())
+        self.assertNotIn("often", words["now-push"])  # a second push of a day, or one after two nudges, is not sent, and its held lines are cleared
         for name, w in words.items():
             if w.get("often"):
                 usual = jobslist.often.read(w["usual"])
@@ -228,7 +229,7 @@ class HowOften(unittest.TestCase):
         after = self.held()
         self.assertEqual(after["schedule"]["expr"], "30 7,19 * * *")
         differ = {k for k in before if before[k] != after[k]}
-        self.assertEqual(differ, {"schedule", "schedule_display", "next_run_at"} & differ)
+        self.assertEqual(differ, {"schedule", "schedule_display", "next_run_at"})
         self.assertEqual(self.calls(), ["edit id-digest"])
 
     def test_one_that_is_off_is_saved_and_stays_off(self):

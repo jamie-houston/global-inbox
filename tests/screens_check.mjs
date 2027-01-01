@@ -513,7 +513,7 @@ const startsAt = (more = {}, extra = {}) => ({ ...jobsAt(extra, [], "Sort new ma
 const editing = { id: "Sort new mail", was: "15 7,12,17 * * *", draft: { ...day, hours: [7, 9, 12, 17] } };
 Object.assign(scenarios, { "job-starts": startsAt(), "job-off-sure": startsAt({ sure: ["Sort new mail", "pause"] }), "job-often": startsAt({ edit: editing }),
   "job-often-narrow": startsAt({ edit: { ...editing, sure: true } }, { narrow: true }) });
-Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly news" }), "job-said": pressAt({ said: { "Morning note": ["Paused.", false] } }, {}, "Morning note"),
+Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly news" }), "job-said": pressAt({ said: { "Morning note": ["Off.", false] } }, {}, "Morning note"),
   "job-buttons-narrow": pressAt({ said: { "Weekly news": ["Not done. Hermes didn't take it.", true] } }, { narrow: true }) });
 
 // Shared jobs: the button, what the places have, one before it is added, an added one and its new version

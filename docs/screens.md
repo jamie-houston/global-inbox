@@ -240,7 +240,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   (`often`, `mins`, `only_day`), every few minutes, every hour, day, weekday, week or month, with the times; nobody types cron. The price a month is from what a run
   cost; from $5 more a month Save asks once more with the amount on the button. **Back to how it came** (`usual`) is one press. A time no choice stands for is
   shown "(as it is now)". The server takes a choice only against the time the screen showed, makes the cron line itself (`core/often.py`), gives Hermes nothing but the
-  schedule and reads the list again before it says "Saved". The guards can't be turned off; Backup and the update check have no time to pick yet. A Mac's own jobs have none, except Run now on those that the settings name under `jobs` with `"run": true`: it is in the Mac's own list only (what a Mac
+  schedule and reads the list again before it says "Saved". The guards can't be turned off; Backup and the update check have no time to pick yet. A Mac's own jobs have no buttons, except Run now on those that the settings name under `jobs` with `"run": true`: it is in the Mac's own list only (what a Mac
   sends the server has no button), and `gi jobs --press mac-LABEL run` starts it there, without a server. Failed, undelivered and late ones come first, and "all went well" is only said when each job that is on is known to have; "Keep it running" and "On the Mac" are folded.
   **Run now on a review the front desk starts** (`speed-look`: Run now; `monthly-review`: Run now and Run tonight; `core/reviews.py`, with their prices in
   `core/view.js`): from a dollar on the button asks once more. The press starts nothing itself. It becomes the user's message to the front desk
