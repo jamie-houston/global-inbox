@@ -9,10 +9,10 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 
 | Folder | What it shows | Runs |
 |---|---|---|
-| `tasks` | the task board, with a box to add a task; with `"view": "projects"`, the project list | `task-session`; the dashboard server for the add box. Pause shows for a task in Doing with a session, and for one the front desk has or whose session is open |
+| `tasks` | the old Tasks and Projects panels: the task board with a box to add a task, or with `"view": "projects"` the project list. No longer in the layout, as Overview has both; installed until they are taken out | `task-session`; the dashboard server for the add box. Pause shows for a task in Doing with a session, and for one the front desk has or whose session is open |
 | `task-cards` | the front desk, projects and everything waiting, as cards | `task-session cards` and its buttons |
 | `task-list` | "Overview" (first called "Needs me"): the projects with what needs the owner and every task, messages, and mail to decide under "Mail" | `gi`, `task-session`; the dashboard server for mail |
-| `email-review` | the email Review; also the header with the tabs above the Tasks column | the dashboard server |
+| `email-review` | the old email Review, with the tabs of the old column in its header. No longer in the layout, as Mail is in Overview; installed until it is taken out | the dashboard server |
 | `questions` | questions waiting, recorded ones and live ones | `task-session`, `hc` |
 | `task-asks` | the old Asks pane. No longer in the layout, as Overview has a session's questions; installed until it is taken out | `hc`, `task-session` |
 | `view-details` | "Details": one question, plan, topic or task, large, in the main pane | what Overview runs for it, less `presses` and `room` |
