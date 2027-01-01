@@ -57,7 +57,7 @@ def job(item):
             "press": [do for do in DOES if do in (item.get("press") or [])], "next": number(item.get("next")),
             "before": [ran(r) for r in (item.get("before") or [])[:NOTES] if isinstance(r, dict)],
             **({"desk": item["desk"], "since": number(item.get("since"))} if item.get("desk") in AT_DESK else {}),  # a review pressed here
-            **({"price": clean(item["price"])[:CUT]} if item.get("price") else {})}
+            **({"price": clean(item["price"])[:CUT]} if item.get("price") else {}),
             **{k: v for k, v in (("running", item.get("running") is True), ("by", item.get("by") if item.get("by") in BY else ""),
                                  ("how", item.get("how") if item.get("how") in HOW else ""),
                                  *((k, number(item.get(k))) for k in ("since", "ended", "usual"))) if v not in (False, "", None)}}
