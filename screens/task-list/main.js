@@ -451,6 +451,7 @@ export default class NeedsMe extends View {
     this.picking = s.picking ?? false;
     this.menu2 = s.menu2 ?? null;
     this.busy = new Map(Object.entries(s.busy ?? {}));
+    this.foundOpen = new Set(s.found ?? []);
     this.asCards = !!s.cards;
     const { shaping, ...views } = s.views ?? {};
     Object.assign(this.views, { list: null, error: null, strip: null, reds: null, on: "", draft: s.word === "tasks" && !views.on ? TASKS : null, ...views });
@@ -1803,7 +1804,7 @@ export default class NeedsMe extends View {
     const small = (words) => div().w_full().min_w(0).text_size(this.big(11.5)).child(words);
     const words = (id, text) => TextView.markdown(id, lib.madeWords(text)).raw_html(false).selectable(true)
       .on_link_click((url, cx) => { const to = lib.webOnly(url); if (to) this.mail.openUrl(to, cx); });
-    const folding = (id) => h_flex().child(this.button(id, f.fold, flip(read)));
+    const folding = (id) => h_flex().child(this.button(id, f.fold, (cx) => { lib.madeWords(f.result); flip(read)(cx); })); // its words are made ready at the press: a draw has little time
     if (f.long && this.foundOpen.has(read)) side.child(folding("found-fold-top"));
     const box = v_flex().w_full().min_w(0).gap(4).border_l(3).border_color(ORANGE).pl(8).text_size(this.big(12.5));
     box.child(small(globalThis.viewRules.FOUND_HEAD).text_color(ORANGE));

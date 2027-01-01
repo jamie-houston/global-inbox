@@ -11,6 +11,7 @@ import { ITEMS, answer, item } from "./mail_fixture.mjs";
 import { heard, sendOne, sendTwo } from "./guest_fixture.mjs";
 import { big } from "./plans_fixture.mjs";
 import { both, cards, lostCards, makeBoard, manySaid, queue, questions, said, shape, status, topics, glanceShape } from "./needs_fixture.mjs";
+import { lookupShown } from "./pictures_world.mjs";
 import * as lib from "../screens/task-list/lib.js";
 const real = both;
 const board = makeBoard(150);
@@ -163,6 +164,7 @@ const aloneStates = {
   search: alone({ search: "a" }), mail: alone({ word: "mail" }), column: alone({ column: true }), "column-project": alone({ column: true, topics: { data: topics, proj: "bandroom" } }), "column-tasks": alone({ column: true, word: "tasks" }),
 };
 const scenarios = {
+  ...Object.fromEntries([["short", 0], ["long", 1600], ["most", 12000]].flatMap(([k, size]) => [["", false], ["-open", true]].flatMap(([o, open]) => [["", {}], ["-narrow", { narrow: true, column: true }]].map(([w, more]) => [`lookup-${k}${o}${w}`, lookupShown(size, open, more)])))),
   ...Object.fromEntries(Object.entries(aloneStates).map(([k, v]) => [`alone-${k}`, v])),
   ...Object.fromEntries(Object.entries(columnStates).map(([k, v]) => [`column-${k}`, v])),
   ...Object.fromEntries(Object.entries(messages).map(([k, v]) => [`messages-${k}`, v])),

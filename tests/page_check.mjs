@@ -14,6 +14,7 @@ import { counts } from "../screens/task-list/lib.js";
 import { answered, browser, goesWithMe, myTurn } from "./browser.mjs";
 import { heard, sendOne, sendTwo } from "./guest_fixture.mjs";
 import { PLANS } from "./plans_fixture.mjs";
+import { LOOKUP } from "./pictures_world.mjs";
 import { AGENT, CARDS, OFF, P, SAID, TASKS, TOPICS, WANTED, phone } from "./buttons_world.mjs";
 
 const CHROME = browser();
@@ -1084,6 +1085,22 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         await sleep(200);
         assert.equal(sent.at(-1).words, c.choices[0]);
       }
+    });
+
+    test("the longest result of a lookup: nothing cut off at the side, its last line can be reached, and the buttons come after it", async () => {
+      const { result, left, sites } = LOOKUP(12000);
+      cards = [card("a", { rec: false, from: "claude", kind: "finished", title: "Which kettle is quiet?", text: "Best fit: Model A. https://summary.example/a", choices: ["close"], result, left, sites })];
+      await start();
+      await openCard("Best fit: Model A.");
+      await press("Read all of it");
+      assert.equal(await js("document.documentElement.scrollWidth - document.documentElement.clientWidth"), 0);
+      const seen = await js(`(() => { const box = document.querySelector(".made"), res = box.querySelector(".res"), r = (e) => e.getBoundingClientRect(), last = [...res.querySelectorAll("a")].at(-1);
+        last.scrollIntoView({ block: "center" });
+        const at = r(last), b = [...document.querySelectorAll("#list button")].filter((b) => b.offsetParent && r(b).top >= r(box).bottom).map((b) => b.innerText.trim());
+        return { wide: [box, res, ...res.querySelectorAll("a")].filter((e) => e.scrollWidth > e.clientWidth && e.clientWidth || r(e).right > innerWidth + 1).length, there: last.contains(document.elementFromPoint(at.left + 5, at.top + 5)),
+          last: last.href, ends: res.textContent.endsWith(last.textContent), b, links: [...document.querySelectorAll("#list .card a, .made a")].map((a) => a.href).filter((h) => !h.startsWith("https://") || h.includes("summary")) }; })()`);
+      assert.deepEqual({ ...seen, b: null }, { wide: 0, there: true, last: "https://last.example/end", ends: true, b: null, links: [] });
+      assert.ok(seen.b.some((w) => w.startsWith("Copy the result")) && seen.b.some((w) => /^close/i.test(w)), seen.b.join(" | "));
     });
 
     test("a choice doesn't go while words are in the box, and does once it is cleared", async () => {

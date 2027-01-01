@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 
 import { CLOCK } from "./pictures_clock.mjs"; // before the world, which reads the clock
 import { browser, goesWithMe, myTurn } from "./browser.mjs";
-import { cardsTried, mac, macBox, overOnes, ownShown, phone, phoneBox, picking, sessionsShown, view, views, workShown } from "./pictures_world.mjs";
+import { cardsTried, lookupShown, mac, macBox, overOnes, ownShown, phone, phoneBox, picking, sessionsShown, view, views, workShown } from "./pictures_world.mjs";
 
 const code = new URL("..", import.meta.url).pathname, OUT = `${code}docs/pictures`, MOST = 200_000, TALL = 900; // bytes, window px
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), run = promisify(execFile);
@@ -64,6 +64,10 @@ for (const w of [280, 300, 374, 600, 1100]) MAC[`try-work-${w}`] = [w, TALL, "ta
 const MANY = Array.from({ length: 24 }, (_, i) => view(i % 2 ? `WWWWMMMM WWWWMMMM and more ${i}` : `Plans of the garden ${i}`, { what: "plan" }));
 for (const w of [280, 374, 600]) MAC[`try-own-${w}`] = [w, TALL, "task-list", () => ({ ...ownShown(w === 374 ? MANY.slice(0, 5) : MANY), column: true, narrow: true })];
 MAC["try-own-edit"] = [1100, TALL, "task-list", () => ({ ...ownShown(MANY.slice(0, 2)), views: { ...ownShown(MANY.slice(0, 2)).views, on: "", shaping: { box: "edit", part: "buttons" } } })];
+// What a lookup found: its beginning, opened, and as long as it gets
+for (const w of [280, 374, 1180]) for (const [name, size, open] of [["", 1600, false], ["open-", 1600, true], ["most-", 12000, true]])
+  MAC[`try-lookup-${name}${w}`] = [w, TALL, "task-list", () => lookupShown(size, open, w < 700 ? { column: true, narrow: true } : {})];
+for (const w of [280, 374]) MAC[`try-lookup-end-${w}`] = MAC[`try-lookup-most-${w}`]; // the same, its end
 // Cards one after another, wide and narrow: the second one with the first's Undo, and the end
 const DARK = "c:q:recipe-site:dark", going = (cur, w) => ({ ...mac.alone({ pick: cur === "end" ? null : cur, ...(w < 700 && { column: true, narrow: true }) }),
   row: { from: { at: "all" }, ids: [DARK, NOTES], cur, done: { [DARK]: "answered" }, skipped: cur === "end" ? [NOTES] : [], sent: [[DARK, { what: "answer", words: "Approved" }]] } });
@@ -111,7 +115,9 @@ async function macs(names) {
       execFileSync("cp", ["-RL", `${code}screens/${panel}`, `${app}/mods/${name}`]); // its links as real files: Herdr follows none out of a panel
       const main = `${app}/mods/${name}/main.js`, was = readFileSync(main, "utf8");
       // Herdr's own word for "only draw": the panel then shows preview.js and runs nothing. One without the word gets its state in place of `init`
-      const drawn = was.replace("import { checking, ", "const checking = () => true;\nimport { ");
+      const drawn = was.replace("import { checking, ", "const checking = () => true;\nimport { ")
+        // nothing scrolls a picture: its card stands on its foot, so the end is what shows
+        .replaceAll('.overflow_y_scrollbar().track_scroll(this.cardScroll).gap(8)', (was) => (name.includes("-end-") ? ".overflow_hidden().justify_end().gap(8)" : was));
       if (drawn === was && !how) throw new Error(`${panel}/main.js no longer takes \`checking\` first from herdr: mend this line`);
       writeFileSync(`${app}/mods/${name}/clock.js`, CLOCK);
       writeFileSync(main, `import "./clock.js";\n${how ? `import preview from "./preview.js";\n${drawn}\n${how}\n` : drawn}`);

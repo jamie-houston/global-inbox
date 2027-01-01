@@ -83,7 +83,7 @@ class Asks(Base):
         self.assertEqual((self.minute(), self.spawned), (3, ["shed"]))
         self.assertEqual(self.minute(), 0)
         self.runs()
-        self.assertEqual([c["argv"][-1].splitlines()[-1].replace("Jordy writes now: ", "") for c in self.calls()], ["One?", "Two?", "Three?"])
+        self.assertEqual([c["argv"][-1].splitlines()[-1].replace(f"{ts.Owner} writes now: ", "") for c in self.calls()], ["One?", "Two?", "Three?"])
         self.assertEqual(["--resume" in c["argv"] for c in self.calls()], [False, False, False])  # each is a question of its own: only a reply goes on
         self.carry()
         self.assertEqual([(x["text"], x["state"]) for x in self.the_topic("Shed")["page"]["talk"]], [("One?", "done"), ("Two?", "done"), ("Three?", "done")])
@@ -118,8 +118,8 @@ class Asks(Base):
         typed = [a[-1] for a in self.typed()]
         self.assertEqual(len(typed), 3)
         for words in typed:
-            self.assertTrue(words.startswith('Jordy wrote in the topic "Shed"'))
-            self.assertEqual([x[:12] for x in words.splitlines()[1:]], ["Jordy says: "])
+            self.assertTrue(words.startswith(f'{ts.Owner} wrote in the topic "Shed"'))
+            self.assertEqual([x.split(": ")[0] for x in words.splitlines()[1:]], [f"{ts.Owner} says"])
 
 
 class Older(Base):
@@ -491,7 +491,7 @@ class Reviewed(Base):
                 raise ValueError("odd")
         with mock.patch.object(ts, "type_into", typed):
             self.minute()
-        self.assertEqual([x.splitlines()[-1] for x in tried], ["Jordy says: One?", "Jordy says: Two?"])
+        self.assertEqual([x.splitlines()[-1] for x in tried], [f"{ts.Owner} says: One?", f"{ts.Owner} says: Two?"])
 
     def test_a_broken_file_of_projects_is_written_anew(self):
         self.carry()
