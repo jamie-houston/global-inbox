@@ -134,6 +134,11 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.
 - `local_page`: `true` for the page in this Mac's own browsers. Only on a Mac without a server ([screens.md](screens.md#the-page-in-this-macs-own-browsers) has how it is kept shut,
   and how to try it). Without it, or with a server, nothing listens.
+- `news`: a file of Overview's repo that a job looks at for you, with a name for each look: `{"for-work": {"file": "for-work.md"}}`. A plain file of the
+  repo is the one kind there is; nothing in it is ever run. Only on a Mac without a server; run `sh install.sh` again after adding it. Every ten minutes the
+  job fetches `main` (nothing is pulled) and, where the file has changed since its first look, files one card with the two versions' ids. **Yes** starts one
+  session that reads the difference and tells you what is asked of this computer ([its brief](../share/news-brief.md)); **Not now** is quiet until
+  something newer comes. Without the setting there is no such job.
 - `project_servers`: `{"LABEL": "NAME"}`. A session started for that project also gets your MCP server NAME (one you added for yourself, `~/.claude.json`): a lane leaves
   your own settings out, and its servers didn't come with it. The server's address goes into a file only you can read. A run
   that only reads, or that nobody watches (`unattended`), doesn't get it.
@@ -331,7 +336,10 @@ their own skills need to work with it. `tests/test_own_skills.py` runs that page
   `install.sh` adds one timer, `com.global-inbox.news`, noted in `made.json`. It runs `git fetch` of `main`, asks nothing and changes no file in the
   folder; what it saw, Pause, how often and what is put off are in `~/.local/share/overview/news.json`. Not reached: it tries again after 1 and 5 minutes, as a Mac that just woke
   has no network yet. Anywhere else there is no job and no line.
-  `--remove` takes both away. Another look goes into the same program and the same file.
+  `--remove` takes both away.
+- **A look for news** (the setting [`news`](#settings)) is in the same program, timer and file, with one fetch for all that are due; with one on, the timer
+  fires every ten minutes and the look for a newer version waits for its own time. What it sees goes to `task-session news-look`, which files the card and,
+  on a yes, starts the session. A yes is marked as taken before the start, and a version a session was started for starts none again.
 - **Update now** (`adapters/update_mac.py`) is a process of its own under `~/.local/share/overview/update.lock`, started only by a person's press. It
   moves the folder by a fast-forward, or back by `git reset --keep`, never over a changed file or one of yours where the version makes a file, and then
   runs `install.sh` with the `PATH` of the terminal that installed it last (`path` in `made.json`). What it is about to do is in `news.json` first.

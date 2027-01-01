@@ -61,6 +61,8 @@ SETTINGS = (
     _("unusual_weeks", "Weeks that `cost-facts` never compares with.", "text", where="server", add='"none"'),
     _("tasks", "Overview's task list on a Mac without a server.", "choice", holds="off", where="alone", values=((None, "Off"), ("local", "On this Mac")),
       note="Changes where your tasks are kept: a file on this Mac, which your sessions are shown too. It needs the source “local” in the same file first."),
+    _("news", "What a job looks at for news, and asks you about: a name for each look.", "widens", holds="no job looks for news", where="alone",
+      add='{"for-work": {"file": "for-work.md"}}', note="Run install.sh again afterwards, so that it looks every ten minutes."),
     _("local_page", "A page in this Mac's own browsers, to answer from.", "switch", False, "off", where="alone", values=SWITCH,
       note="Opens a port on this Mac, for this Mac only."),
 )

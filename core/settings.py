@@ -5,6 +5,7 @@ Except on a machine that has no server (`alone`): nothing about one is asked for
 import datetime
 import json
 import os
+import re
 import sys
 
 FOLDERS, ADDRESSES = ("vault", "repos_folder"), ("dashboard", "page")
@@ -62,6 +63,24 @@ def tasks():
     except (OSError, ValueError):
         return None
     return given.get("tasks") if isinstance(given, dict) else None
+
+
+def news():
+    """{name: file} of the looks for news that `news` asks for (adapters/news_mac.py), each `{"file": "a file of Overview's repo"}`; None for an entry
+    that isn't that. The one kind there is: nothing here is ever run."""
+    try:
+        with open(file(), encoding="utf-8") as f:
+            given = dict(json.load(f).get("news") or {})
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+    out = {}
+    for name, entry in given.items():
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", name) or name == "version":
+            continue
+        path = entry["file"] if isinstance(entry, dict) and list(entry) == ["file"] else None
+        ok = isinstance(path, str) and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", p) and p.lower() != "private" for p in path.split("/"))
+        out[name] = path if ok else None
+    return out
 
 
 def local_page():

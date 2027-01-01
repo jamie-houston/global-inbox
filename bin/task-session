@@ -163,7 +163,7 @@ import private_rules  # what is private, and what counts as asking for it
 import room_change
 import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of its sessions are reached only through it
 from sessions import Stop, local_time, records, run
-from adapters import jobs_dashboard, own_tasks
+from adapters import jobs_dashboard, news_mac, own_tasks
 from core import answers as record_answers
 from core import areas
 from core import at_hand
@@ -271,7 +271,7 @@ SAVES_NOTHING = ("find", "snoozes")  # these keep no words: what is typed after 
 TAKES_HELD = ("start", "open", "continue", "unattended")  # these hand a task's held answers to a session
 # these start a session or type into one: the same press again, while the first still runs, does nothing
 USES_CARDS = ("ask", "questions", "cards", "read", "url", "topics", "topic", "projects-at-a-glance", "answer", "answers", "took", "decide", "decided", "told", "talk", "talk-task", "reply", "settle", "later", "snooze", "unsnooze", "board", "projects",
-              "presses", "person", "private", "messages", "linked", "review", "start", "open", "continue", "unattended", "back")  # these first take in what is still in a note
+              "presses", "person", "private", "messages", "linked", "review", "start", "open", "continue", "unattended", "back", "news-look")  # these first take in what is still in a note
 ONCE = ("start", "open", "continue", "pause", "unattended", "again", "answer", "talk", "talk-task", "discuss", "review", "handover", "begin", "resume")
 # what an unattended run may never do, on top of being told: send mail, close or delete a task, or
 # click, type, upload or run script in Chrome (it may open and read pages)
@@ -1901,6 +1901,7 @@ def answered_questions():
     log, live = {m["id"]: m for m in said_log()}, app.running_ids()
     return [{**shown_card(c), "answer": log[c["said"]]["text"]} for c in all_cards().values()
             if c["end"] and c["end"]["how"] == "answered" and c["said"] in log and not log[c["said"]]["over"] and not log[c["said"]].get("hermes")
+            and not (c.get("news") and log[c["said"]]["text"] in NEWS_CHOICES)  # the news job's own
             and untaken(log[c["said"]], live)]
 
 
@@ -2543,7 +2544,7 @@ def save_answer(card, text, mid=None, after=(), pressed=False):
         return said["id"], None, None, None, False
     try:
         t = task_of(card)
-        gets = hears(card, t)
+        gets = None if card.get("news") and text in NEWS_CHOICES else hears(card, t)  # a yes is the news job's, and starts its own
         private = gets is not None and bool(why_private(gets, time.time()))
     except (Stop, subprocess.TimeoutExpired) as e:  # who gets it can't be told
         away, private = e, True
@@ -2556,6 +2557,8 @@ def save_answer(card, text, mid=None, after=(), pressed=False):
     held = [passed_line(said["id"], "held")] if gets is not None or away else []  # in the same write: cut off after it, somebody still hears it
     if card.get("choices") == ROOM_CHOICES and text == ROOM_CHOICES[1]:
         held = [passed_line(said["id"], "over")]  # what a look proposed is left: nobody has anything to do with that
+    if card.get("news") and text == NEWS_CHOICES[1]:
+        held = [passed_line(said["id"], "over")]  # quiet: nobody has anything to do with that
     if record_room.asks(card):
         does, over = change_answered(card, text, bool(said.get("private")))
         held = [*does, *([passed_line(said["id"], "over")] if over else held)]
@@ -2569,7 +2572,15 @@ def save_answer(card, text, mid=None, after=(), pressed=False):
 def answer(key, text):
     card = find_card(key)
     text = " ".join(text.split())
+    if card.get("news") and typist.agent():  # a yes starts a session, so it is the person's own press
+        raise Stop(f"only {OWNER} answers this one, in Overview")
+    if card.get("news") and text == NEWS_CHOICES[0] and not (news_mac.there() and card["news"]["look"] in news_mac.on()):
+        raise Stop("this look for news isn't in the settings any more, so a yes would start nothing. Not now puts the card away")
     mid, gets, t, away, mine = save_answer(card, text)
+    if card.get("news") and text in NEWS_CHOICES:  # the job reads it: no session is told
+        if text != NEWS_CHOICES[0]:
+            return "saved."
+        return "saved. " + ("It starts now." if news_mac.kickstart() else "The job starts it at its next look.")
     if for_hermes(card, text):
         send_asks()
         return "saved. Hermes gets it; what it did stands under your answer in Messages."
@@ -2607,6 +2618,121 @@ def later(key, when):
     day = (datetime.date.today() + datetime.timedelta(days={"tomorrow": 1, "week": 7}[when])).isoformat()
     put_off(key, midnight(day))
     return f"hidden until {day}"
+
+
+# --- news that a job found (adapters/news_mac.py looks; what follows asks, and starts on a yes) ---
+
+NEWS_CHOICES = ("Yes", "Not now")
+NEWS_BRIEF = "share/news-brief.md"
+
+
+def news_ask(name, file, old, new, stands=None):
+    """The card: fixed words, the file's name from the settings and two ids. Nothing of what the file says."""
+    found = asking_project("global-inbox")
+    text = (f"**News for this computer in {file}: read it?** It changed ({old[:7] or 'new'} → {new[:7]}). Yes starts a session that reads the "
+            "difference and tells you what is asked of this computer. It changes nothing by itself.")
+    q = {**shape(text, "choose", list(NEWS_CHOICES)), "topic": None, "title": None, "news": {"look": name, "old": old, "new": new}}
+    return new_question(q, card_place(found) if found else "overview", None, numbered(f"news-{name}"), stands=stands)
+
+
+def news_cards(name):
+    return sorted((c for c in all_cards().values() if (c.get("news") or {}).get("look") == name and (c["end"] or {}).get("how") != "replaced"),
+                  key=lambda c: c["at"])
+
+
+def news_start(name, file, kept, off):
+    """Each yes that nobody took: marked as taken first, then one session. `kept["started"]`: {card: its session, or why there is none}."""
+    log = {m["id"]: m for m in said_log()}
+    for card in news_cards(name):
+        m = log.get(card["said"])
+        if not m or m["over"] or m["text"] != NEWS_CHOICES[0] or not m.get("screen"):
+            continue
+        started, ids = kept.setdefault("started", {}), card["news"]
+        twice = ids["new"] in kept.setdefault("read", [])
+        if not off and not twice:
+            try:
+                app.terminals()  # Herdr isn't open: it waits for the next look
+            except (Stop, OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+                return
+        note_passed(m["id"], "over")
+        if off or twice:
+            started[card["id"]] = "switched off" if off else "a session read this version already"
+            continue
+        sid = str(uuid.uuid4())
+        message = (f"Read {news_mac.ROOT}/{NEWS_BRIEF} and do what it says. File: {file}. Was: {ids['old'] or 'none'}. Now: {ids['new']}.")
+        try:
+            argv = [launch(), "task", *claude_only(), "--project", "none", "--permission-mode", "default", "--session-id", sid, "--", message]
+            app.new_tab(f"News in {file}", news_mac.ROOT, argv, focus=False)
+        except (Stop, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
+            started[card["id"]] = f"couldn't start: {gist_of(e) if isinstance(e, Stop) else type(e).__name__}"
+            continue
+        kept["read"] = [*kept["read"], ids["new"]][-50:]
+        started[card["id"]] = sid
+
+
+def news_five(name, kept):
+    """The last five that set it off, as the job's page says them: what was said and what came of it."""
+    log, out = said_log(), []
+    said = {m["id"]: m for m in log}
+    for card in reversed(news_cards(name)[-5:]):
+        how, m, got = (card["end"] or {}).get("how"), said.get(card["said"]), kept.get("started", {}).get(card["id"])
+        failed = False
+        if not how:
+            words = "not answered yet"
+        elif how != "answered" or not m:
+            words = "put away, not read"
+        elif m["text"] != NEWS_CHOICES[0]:
+            words = f"you said {NEWS_CHOICES[1]}" if m["text"] == NEWS_CHOICES[1] else "you wrote something else"
+        else:
+            if got and UUID.fullmatch(got):
+                report = next((r for r in reversed(log) if r["kind"] == "report" and r["by"] == got and r.get("result")), None)
+                came = f"a session was started: {one_line(report['result'], 150)}" if report and not why_private(got, time.time()) else "a session was started"
+            else:
+                came = got or ("not started" if stands(m, ())[0] == "dealt" else "starts at the next look")
+                failed = came.startswith(("couldn't", "not started"))
+            words = f"you said {NEWS_CHOICES[0]} · {came}"
+        old, new = card["news"]["old"], card["news"]["new"]
+        out.append({"at": card["at"], "line": f"{old[:7] or 'new'} → {new[:7]} · {words}", "note": "", "failed": failed})
+    return out
+
+
+def news_look(name, blob=None, off=False):
+    """What the job saw of one look. `blob`: the file's id on the fetched `main`, "" if it isn't there; None: not fetched, so only a yes is started.
+    What was seen is written with the card's key, in one write; cut off before it, the card in the record says what was asked already."""
+    if any_session():
+        raise Stop("that is the news job's own: a session doesn't run it")
+    file = news_mac.news().get(name)
+    if not file:
+        raise Stop(f"no look {name!r} in the setting `news`")
+    with news_mac.changing() as looks:  # one at a time
+        kept = looks[name]
+        off = off or bool(kept.get("paused"))  # switched off while this look was on its way
+        cards = news_cards(name)
+        open_, last = next((c for c in cards if not c["end"]), None), cards[-1] if cards else None
+        seen = kept.get("seen")
+        if off:
+            if open_:
+                close_card(open_, "settled", why="the look for news was switched off")
+                kept["seen"] = open_["news"]["old"]  # turned on again, it asks
+        elif blob is not None and seen is None and not last:
+            kept["seen"] = blob  # the first look only remembers
+        elif blob is not None and open_:
+            old, new = open_["news"]["old"], open_["news"]["new"]
+            if blob in (old, "", *kept.get("read", [])):  # a session read that version: a yes would start none
+                close_card(open_, "settled", why="there is nothing new to read any more")
+            elif blob != new:
+                news_ask(name, file, old, blob, stands=open_["key"])
+            kept["seen"] = blob or old
+        elif blob:
+            how = last and last["end"]["how"]
+            asked = last and (how == "answered" and last["news"]["new"] == blob or how == "settled" and last["news"]["old"] == blob) or blob in kept.get("read", [])
+            if blob != seen and seen is not None and not asked:
+                news_ask(name, file, seen, blob)
+            kept["seen"] = blob
+        news_start(name, file, kept, off)
+        kept["open"] = any(not c["end"] for c in news_cards(name))
+        kept["five"] = news_five(name, kept)
+    return "looked"
 
 
 def answers(where=None, ids=False):
@@ -2726,7 +2852,7 @@ def kept_private(card, m=None):
 
 def owes(card, m):
     """Must what came of this answer be written down? Not of a private one, nor of one that Hermes carries out."""
-    return not card.get("hermes") and record_decided.owes(card, m["text"]) and not kept_private(card, m)
+    return not card.get("hermes") and not card.get("news") and record_decided.owes(card, m["text"]) and not kept_private(card, m)
 
 
 def answered_here(p):
@@ -3399,7 +3525,7 @@ HIDDEN = "(private: read it on the Mac)"
 HIDE = False  # `main` sets it: one of those, run by a session that may not read private words. The others send the words on, and need them
 STARTING = 60  # seconds a session gets to register itself before it counts as ended
 # these don't look at the sessions first: asked by the hook or a terminal many times over, or going back to an older version. `topics` looks itself
-NO_LOOK = ("project-of", "main", "snoozes", "find", "back", "topics", "answer-run", "room", "room-run", "room-again", "room-see")
+NO_LOOK = ("project-of", "main", "snoozes", "find", "back", "topics", "answer-run", "room", "room-run", "room-again", "room-see", "news-look")
 
 
 def log(event, file, **more):
@@ -4048,7 +4174,7 @@ def new_card(q, key, there, project, n, cards, writers, **more):
     title = q["task"] and (q.get("title") or next((t["title"] for items in ((load_cache()["tasks"] or {}).get("columns") or {}).values() for t in items if t["id"] == q["task"]), None))
     names = names_note(q) or private_rules.names_private([key, title or "", q.get("looked") or "", ANSWER.split(more.get("was") or "")[0]])  # its name and its other lines are kept too
     card = {"ev": "card", "id": made_up("card", key, card_words(q), n), "at": at or time.time(), "key": key, "ask": q["kind"], "text": q["text"], "choices": q["choices"],
-            "recommended": q["recommended"], "summary": q.get("summary"), "note": q.get("file"), "project": project, "todo": q["task"], "title": title, "topic": q.get("topic"), "by": sid, "change": q.get("change"), "send": q.get("send"), "looked": q.get("looked"), **more}
+            "recommended": q["recommended"], "summary": q.get("summary"), "note": q.get("file"), "project": project, "todo": q["task"], "title": title, "topic": q.get("topic"), "by": sid, "change": q.get("change"), "send": q.get("send"), "news": q.get("news"), "looked": q.get("looked"), **more}
     card = {k: v for k, v in card.items() if v is not None and v != []}
     if not more.get("answered") and q.get("file"):
         card.update(plan_fields(q["file"]))
@@ -9274,6 +9400,10 @@ def main(argv):
     sub.add_parser("looked")  # a button press in the panel: the user has seen the queue
     sub.add_parser("review")
     sub.add_parser("release")
+    nl = sub.add_parser("news-look")  # the news job's (adapters/news_mac.py)
+    nl.add_argument("name")
+    nl.add_argument("--blob")
+    nl.add_argument("--off", action="store_true")
     tl = sub.add_parser("tell")  # a script's line to a session, else the desk
     tl.add_argument("text")
     tl.add_argument("--session")
@@ -9555,6 +9685,9 @@ def main(argv):
             return 0
         if a.cmd == "questions":
             print(questions())
+            return 0
+        if a.cmd == "news-look":  # its own lock
+            print(news_look(a.name, a.blob, a.off))
             return 0
         if a.cmd == "answers":  # no lock: it only reads
             print(passed_on() if a.passed else answers(a.project, a.ids))

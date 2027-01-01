@@ -265,6 +265,9 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   since); where the install failed, that you have the version you had, and the installer's words, with **Try again**; cut off halfway, **Finish**, and where git left a lock, what to do and the command for it. In Jobs the row **Is there a new Overview?** has **Run now** (looks at once and brings the line back), **Bring it back** where it is put off,
   **Pause** or **Turn on again**, and **Every hour**, **Every day**, **Every week**. Overview reads what the look wrote; it fetches nothing itself. Not on
   the phone or the browser page.
+- With the setting [`news`](install.md#settings), Jobs has a row **News in FILE** for each look. Its page has the last look (or since when the repo wasn't
+  reached), **Run now**, **Off** (which also puts its open card away) or **Ask me**, and the last five that set it off: time, the two ids, your answer and what
+  came of it. The card says which file changed and the two ids, never a word of the file; only you can answer it, not a session.
 - `questions` needs a second, 0 px block with `"engine": true`, which notices questions while the tab is closed.
 - In `task-list`, a new attribute of a task shows by itself; making it changeable takes a line in the panel and in `task-session set`.
   `preview.js` there is empty when live; `tests/screens_check.mjs` writes made-up states into a throwaway copy.

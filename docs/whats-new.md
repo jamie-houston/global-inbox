@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Hear about news for this computer
+
+With the setting `news`, a job looks every ten minutes whether a file of the public repo changed, and asks you on a card. Yes starts one session that reads the
+difference and tells you what is asked of this computer; it changes nothing by itself ([how](install.md)).
+
 ## Share a job of your own
 
 With the setting `shared`, the page of a job you named in `jobs` has **Share**. Claude makes a copy for others, you see every line and what stops it (keys, addresses, your own list

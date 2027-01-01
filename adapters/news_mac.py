@@ -1,11 +1,13 @@
-"""Is there a new Overview? One launchd timer, `com.global-inbox.news`, starts this file on a Mac without a server. It fetches `main` once and then
-asks each look that is on; so far there is one, `version`. It changes no file in the folder and installs nothing; a person's press does, by
+"""Is there a new Overview, or other news? One launchd timer, `com.global-inbox.news`, starts this file on a Mac without a server. It fetches `main`
+once and then asks each look that is on: `version`, and one for each file that the setting `news` names, which runs every ten minutes. What such a
+look saw goes to `task-session news-look`, which asks on a card and starts a session on a yes. A look changes no file in the folder and installs nothing; a person's press does, by
 `adapters/update_mac.py`. `install.sh` adds and removes the timer,
 the job's buttons and the line on Overview come from here, and what was seen is in one state file beside `made.json`.
 
 A look is paused and timed by itself; the timer runs as often as the most frequent look that is on, and with none on there is no timer.
 What the repo says is text from outside: cut in length, control characters dropped, no link opened."""
 import contextlib
+import datetime
 import fcntl
 import json
 import os
@@ -24,8 +26,9 @@ if ROOT not in sys.path:  # launchd starts this file by itself
 from core import computer, share_list  # noqa: E402
 
 LABEL = "com.global-inbox.news"
-ID = "mac-news-version"
-LOOKS = ("version",)
+ONE = "mac-news-"  # before a look's name: its row in Jobs
+ID = ONE + "version"
+TEN = "ten"  # how often the timer runs with a look for news on
 EVERY = {"hour": 3600, "day": 86400, "week": 7 * 86400}  # the most frequent first
 AT = {"hour": {"Minute": 0}, "day": {"Hour": 9, "Minute": 0}, "week": {"Weekday": 1, "Hour": 9, "Minute": 0}}
 CRON = {"hour": "0 * * * *", "day": "0 9 * * *", "week": "0 9 * * 1"}
@@ -65,14 +68,24 @@ def there():
     return settings.alone()
 
 
+def news():
+    """{name: file in the repo, or None where its entry is wrong}: the looks the setting `news` names."""
+    try:
+        from core import settings  # not on Hermes
+    except ImportError:
+        return {}
+    return settings.news()
+
+
 def state():
-    """{look: what is kept of it}"""
+    """{look: what is kept of it}, also of one that the settings don't name just now: a slip in that file forgets no Off."""
+    names = ("version", *(name for name, file in news().items() if file))
     try:
         with open(state_file(), "rb") as f:
             looks = json.load(f)["looks"]
-        return {name: dict(looks.get(name) or {}) for name in LOOKS}
+        return {name: dict(looks.get(name) or {}) for name in (*names, *(n for n in looks if n not in names))}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return {name: {} for name in LOOKS}
+        return {name: {} for name in names}
 
 
 @contextlib.contextmanager
@@ -290,13 +303,107 @@ def line(now=None):
     return told("new", f"A new version of Overview: {many(got)}", first, got, commands, act=press, off=True)
 
 
+# --- a look for news: a file of the repo ---
+
+def blob(file):
+    """The id of this file on the fetched `main`; "" if it isn't there, None if git couldn't say."""
+    code, out = git("ls-tree", "refs/remotes/origin/main", "--", file)
+    words = out.split()
+    return None if code else words[2] if len(words) > 2 and words[1] == "blob" else ""
+
+
+def desk(name, *options):
+    """`task-session news-look`: the card, the answer and the session are its work. True: it did it."""
+    try:
+        with open(f"{made()}/made.json", "rb") as f:
+            noted = json.load(f).get("path")  # of the terminal that installed it: launchd's own lacks `hc` and the person's python
+    except (OSError, ValueError, AttributeError):
+        noted = None
+    env = {**os.environ, "PATH": f"{noted}:{os.environ.get('PATH', os.defpath)}"} if noted else None
+    try:
+        return subprocess.run([f"{ROOT}/bin/task-session", "news-look", name, *options], env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=120).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def watch(names, now, reached):
+    """These looks, after the one fetch. Not reached: nothing counts as seen."""
+    ok = True
+    for name in names:
+        with changing() as looks:
+            kept = looks[name]
+            kept["looked"] = now
+            kept.setdefault("since", now)
+            if reached:
+                kept["reached"] = now
+        if reached:
+            file = news().get(name)
+            now_at = blob(file) if file else None
+            ok = now_at is not None and desk(name, f"--blob={now_at}") and ok
+    return ok
+
+
+def on():
+    """The looks for news that are on."""
+    kept = state()
+    return [name for name, file in news().items() if file and not kept[name].get("paused")]
+
+
+def look_row(name, file, now):
+    head = {"id": f"{ONE}{name}", "name": f"News in {file or name}", "group": "mac", "link": "", "ai": False, "cost": None, "next": None,
+            "what": "Looks every ten minutes whether the file changed in the public repo, and asks you. It starts a session only on your yes. Looking is free."}
+    if not file:
+        return {**head, "what": "", "result": "", "when": "", "last": None, "status": "failed", "error": "its entry in the settings is wrong",
+                "before": [], "press": []}
+    kept = state()[name]
+    paused, reached, looked = bool(kept.get("paused")), kept.get("reached"), kept.get("looked")
+    lost = looked and reached != looked
+    silent = lost and now - (reached or kept.get("since", now)) >= SILENT
+    five = kept.get("five") or []
+    result = "" if not looked else "Waits for your answer" if kept.get("open") else "Your yes started no session" if five and five[0]["failed"] else "Nothing new"
+    if lost:
+        result = f"Not reached since {time.strftime('%b %-d %-H:%M', time.localtime(reached or kept.get('since', now)))}"
+    return {**head, "result": result, "when": "*/10 * * * *", "last": looked,
+            "status": "off" if paused else "failed" if silent else "ok" if looked else "new",
+            "error": "not reached for a week" if silent and not paused else "", "before": five, "press": ["ask"] if paused else ["run", "off"]}
+
+
+def press_look(name, do, run, now):
+    if name not in news() or not news()[name] or do not in ("run", "off", "ask"):
+        return 409, "Not done: there is no such button here."
+    if do == "run":
+        if state()[name].get("paused"):
+            return 409, "Not done: it is off."
+        new = fetch()
+        done = watch([name], int(now or time.time()), new is not None)
+        if new is None:
+            return 502, "Looked, and couldn't reach it. Are you online?"
+        if not done:
+            return 502, "Looked, but what it saw couldn't be kept."
+        return 200, "Looked: there is a card for you." if state()[name].get("open") else "Looked: nothing new."
+    with changing() as looks:
+        looks[name]["paused"] = do == "off"
+    if do == "off" and not desk(name, "--off"):
+        return 502, "Off, but its card may still be open: put it away on the card."
+    if not arm(run):
+        return 502, "Saved, but launchd didn't take the timer. Run install.sh again."
+    return 200, "Off: it doesn't look" if do == "off" else "On: it asks you"
+
+
+def kickstart(run=subprocess.run):
+    """Start the timer's program now, where there is one."""
+    return os.path.exists(plist_file()) and launchctl(run, "kickstart", f"gui/{os.getuid()}/{LABEL}") == 0
+
+
 # --- the job ---
 
 def row(now=None):
-    """The look as a job, with its buttons; [] where there is none."""
+    """The looks as jobs, with their buttons; [] where there are none."""
     if not there():
         return []
     now = now or time.time()
+    others = [look_row(name, file, now) for name, file in news().items()]
     kept = state()["version"]
     how, about, _ = stands(kept)
     each, paused = every(kept), bool(kept.get("paused"))
@@ -314,11 +421,13 @@ def row(now=None):
     return [{"id": ID, "name": "Is there a new Overview?", "group": "mac", "what": "Looks for a newer version and tells you. It never installs by itself.",
              "result": result if kept.get("looked") else "", "link": "", "when": CRON[each], "last": kept.get("looked"),
              "status": "off" if paused else "failed" if silent else "ok" if kept.get("looked") else "new",
-             "error": "not reached for a week" if silent and not paused else "", "ai": False, "cost": None, "next": None, "before": [], "press": press}]
+             "error": "not reached for a week" if silent and not paused else "", "ai": False, "cost": None, "next": None, "before": [], "press": press}, *others]
 
 
-def press(do, run=subprocess.run, now=None):
-    """A button, on the job or the line: (code, what to say). Who may press is seen to by `gi`."""
+def press(do, run=subprocess.run, now=None, ident=ID):
+    """A button, on a job or the line: (code, what to say). Who may press is seen to by `gi`."""
+    if ident != ID:
+        return press_look(ident.removeprefix(ONE), do, run, now) if there() else (409, "Not done: there is no such button here.")
     update = do.startswith("update-")
     if not there() or not (update or do in ("run", "pause", "resume", "copy", "back", "finish", "go-back", "ok", *PUT_OFF, *EVERY)):
         return 409, "Not done: there is no such button here."
@@ -366,14 +475,28 @@ def press(do, run=subprocess.run, now=None):
 
 def plist(folder, each):
     return plistlib.dumps({"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", "-B", f"{folder}/adapters/news_mac.py"],
-                           "StartCalendarInterval": AT[each], "RunAtLoad": True, "ProcessType": "Background",
+                           "StartCalendarInterval": [{"Minute": m} for m in range(0, 60, 10)] if each == TEN else AT[each], "RunAtLoad": True, "ProcessType": "Background",
                            "StandardOutPath": os.devnull, "StandardErrorPath": os.devnull})
 
 
 def wanted():
-    """How often the timer runs: as the most frequent look that is on; None with none on."""
-    on = [every(kept) for kept in state().values() if not kept.get("paused")]
-    return min(on, key=EVERY.get, default=None)
+    """How often the timer runs: every ten minutes with a look for news on, else as `version` is; None with none on."""
+    if on():
+        return TEN
+    kept = state()["version"]
+    return None if kept.get("paused") else every(kept)
+
+
+def due(each, looked, now):
+    """Has a time of `CRON` passed since the last look?"""
+    at = datetime.datetime.fromtimestamp(now).replace(minute=0, second=0, microsecond=0)
+    if each != "hour":
+        at = at.replace(hour=9)
+        if each == "week":
+            at -= datetime.timedelta(days=at.weekday())
+        if at.timestamp() > now:
+            at -= datetime.timedelta(days=1 if each == "day" else 7)
+    return (looked or 0) < at.timestamp()
 
 
 def launchctl(run, *args):
@@ -425,18 +548,24 @@ def installed():
 
 
 def main(now=None, wait=time.sleep):
-    """What the timer starts: each look that is on and due. One that runs less often than the timer waits for its time."""
+    """What the timer and a yes start: each look that is on and due, after one fetch. `version` waits for its time where the timer runs more often."""
     if not there():  # a server came to this Mac after the timer
         return
-    now = now or time.time()
-    timer = wanted()
-    for name, kept in state().items():
-        each = every(kept)
-        if name == "version" and not kept.get("paused") and (each == timer or now - kept.get("looked", 0) >= EVERY[each] * 0.9):
-            for seconds in (*AGAIN, None):
-                if look(now) or not seconds:
-                    break
-                wait(seconds)
+    now = int(now or time.time())
+    names = on()
+    for name in names:
+        desk(name)  # a yes that waits starts before anything is fetched
+    kept = state()["version"]
+    reached = None
+    if not kept.get("paused") and (due(every(kept), kept.get("looked"), now) if names else
+                                   every(kept) == wanted() or now - kept.get("looked", 0) >= EVERY[every(kept)] * 0.9):
+        for seconds in (*AGAIN, None):
+            reached = look(now)
+            if reached or not seconds:
+                break
+            wait(seconds)
+    if names:
+        watch(names, now, fetch() is not None if reached is None else reached)
 
 
 if __name__ == "__main__":

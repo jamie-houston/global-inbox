@@ -1593,7 +1593,7 @@ def jobs(a, s, record, routes):
     """The jobs that run by themselves, for the Mac's screen: the server's, as its dashboard says them, and this machine's own."""
     from adapters import jobs_dashboard, jobs_mac
     if a.press:  # a person's button: a session says what should run, and the person presses
-        if person.inside() or any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")):
+        if person.agent():
             code, said = 403, "Only you can press this, on the screen or the phone."
         elif a.press[0].startswith("mac-"):  # one of this machine's own: no server is in it
             code, said = jobs_mac.press(*a.press, s.get("jobs"))
