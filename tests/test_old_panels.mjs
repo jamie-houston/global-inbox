@@ -1,5 +1,5 @@
-// Overview beside the old Cards and Tasks panels: the same commands, words and address. Apart from Overview's own tests, as
-// those go to others and the old panels don't. It leaves with the panels.
+// Overview beside the old Cards panel: the same commands. And what it took over from the Tasks panel, kept as it was there. Apart
+// from Overview's own tests, as those go to others and the old panels don't. It leaves with the panels.
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,7 +7,6 @@ import { test } from "node:test";
 import { open } from "./mail_harness.mjs"; // stands in for Herdr
 import * as list from "../screens/task-list/lib.js";
 import * as livePanel from "../screens/task-cards/lib.js";
-import * as panel from "../screens/tasks/lib.js";
 import { both, cards as todaysCards } from "./needs_fixture.mjs";
 
 const here = new URL("..", import.meta.url).pathname;
@@ -25,14 +24,11 @@ test("every button runs exactly what the live Cards panel runs for the same card
   }
 });
 
-test("the commands match the Tasks panel's: done and waiting take the same arguments, the same date words", () => {
-  const src = readFileSync(`${here}screens/tasks/main.js`, "utf8");
-  assert.match(src, /\["done", t\.id\]/);
-  assert.match(src, /\["waiting", t\.id, day\]/);
-  assert.match(src, /YYYY-MM-DD/);
-  assert.equal(list.WAIT_BAD, "type the date as YYYY-MM-DD");
+test("what came from the Tasks panel stays as it was there: the date words, the add box's words and address", () => {
   assert.match(readFileSync(`${here}bin/task-session`, "utf8"), /hermes\("todoist-ops\.py", "demote"/); // not-now
-  for (const k of ["SORTING", "LATE", "MAYBE", "ADDED_SHOWN", "GIVE_UP"]) assert.equal(list[k], panel[k], k);
+  const was = { SORTING: "Saved. Sorting, about 2 min.", LATE: "Not sorted yet: still in the Inbox",
+    MAYBE: "May have been saved: check the Todoist Inbox before sending again.", ADDED_SHOWN: 3, GIVE_UP: 600000 };
+  for (const [k, value] of Object.entries(was)) assert.equal(list[k], value, k);
   const base = "https://box.example:8443";
   assert.equal(list.captureRequest("x", base).url, `${base}/api/capture`);
 });
