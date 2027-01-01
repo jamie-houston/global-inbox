@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 if ROOT not in sys.path:  # launchd starts this file by itself
     sys.path.insert(0, ROOT)
 
-from core import computer, settings, share_list  # noqa: E402
+from core import computer, share_list  # noqa: E402
 
 LABEL = "com.global-inbox.news"
 ID = "mac-news-version"
@@ -58,7 +58,10 @@ def ours():
 
 def there():
     """Is there a job and a line here: never on a Mac with a server."""
-    return ours() and settings.alone()
+    if not ours():
+        return False
+    from core import settings  # not on Hermes, which loads this file for `gi jobs`
+    return settings.alone()
 
 
 def state():
