@@ -232,7 +232,7 @@ export class Views extends Saved {
     const d = lines.drawn(seen, v, { data: whole, now: at, today, open: view.unfolded, ...(paged ? { size: lines.DONE_SHOWN, page: size / lib.OPEN_STEP - 1 } : { size }), signs: Math.ceil(signs / lib.OPEN_STEP) }), byId = new Map(seen.map((x) => [x.id, x]));
     const many = missed.length > lib.DUE_SHOWN && { fold: MISSED, name: lib.DUE_GROUP, n: missed.length, open: view.unfolded.has(MISSED) };
     const top = !missed.length ? [] : [many || { sect: lib.DUE_GROUP, n: missed.length }, ...(many && !many.open ? [] : missed.map(line))];
-    return (this.made = { key, data, glance, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id).pick).filter(Boolean) });
+    return (this.made = { key, data, glance, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id)?.pick).filter(Boolean) });
   }
 
   /** What the things of a list here are made of. */
@@ -289,9 +289,11 @@ export class Views extends Saved {
     if (queued && this.move) return drawMove(this, box);
     if (queued) box.child(h_flex().px(10).py(2).child(view.button("move", "Move", (cx) => { this.move = starting(); cx.notify(); })));
     if (d.why) box.child(say(d.why, t.dim));
+    if (d.head) box.child(v_flex().w_full().px(10).py(4).child(say(d.head[0], t.foreground)).children(d.head[1] ? [say(d.head[1])] : []));
     for (const r of [...got.top, ...d.rows]) {
-      const x = r.id && got.byId.get(r.id);
-      box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(x, r));
+      const x = r.id && (got.byId.get(r.id) ?? d.runs?.get(r.id));
+      if (r.wish) box.child(say(r.wish));
+      else box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(x, r));
       for (const e of x?.sessions ?? []) box.child(div().w_full().min_w(0).pl(14).child(view.topics.liveLine(e))); // under its topic, for "work"
     }
     if (got.paged) this.pages(box, MORE, d.n, d.page + 1);
@@ -334,6 +336,12 @@ export class Views extends Saved {
 
   line(x, r) {
     const view = this.view, right = [r.on, r.side].filter(Boolean).join(" · ");
+    if (x.run) { // it has no page, so nothing to press
+      const t = theme(), words = (s, color) => div().w_full().min_w(0).truncate().text_size(12).text_color(color).child(s);
+      return h_flex().w_full().min_w(0).gap(10).px(10).py(5).items_start()
+        .child(v_flex().flex_1().min_w(0).child(div().w_full().truncate().text_size(13).text_color(t.foreground).child(r.title)).children(r.sub ? [words(r.sub, r.long ? t.blocked : t.muted)] : []))
+        .child(div().flex_none().text_size(12).text_color(r.long ? t.blocked : t.dim).child(r.side));
+    }
     if (x.out && !r.flat) return this.over(x, r, right);
     if (x.what === "session") return view.topics.liveLine(x.session, [x.projectName, x.session.topic ?? "on no topic"]);
     if (x.open) {

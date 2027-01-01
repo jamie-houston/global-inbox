@@ -44,11 +44,14 @@ test("the Mac and the phone say the same words for the same topic, and fold what
     topic("t3", "The roof", "needs", 3, { line: "Which tiles?", time: { side: "your answer" } })];
 
   const mac = lines.thingsOf({ glance: { projects: [{ project: "paint", topics }] } }, Date.now(), ["topic"]);
-  const view = rules.tidy({ what: "topic", group: "queue" }), got = lines.drawn(mac, view, { data: { glance: { projects: [] } } });
+  const view = rules.tidy({ what: "topic", group: "queue" }), shut = lines.drawn(mac, view, { data: { glance: { projects: [] } } });
+  assert.deepEqual(shut.rows.filter((r) => r.id || r.more).map((r) => r.title ?? r.words), ["The window", "1 more"]); // of the planned the first, until pressed
+  const got = lines.drawn(mac, view, { data: { glance: { projects: [] } }, open: new Map([["queue:planned", lib.OPEN_STEP]]) });
   const shown = got.rows.filter((r) => r.id);
   assert.deepEqual(shown.map((r) => [r.nr, r.title, r.sub, r.side]), [[1, "The window", "1 build left · about 1½ hours of work", "tomorrow"], [2, "The door", "1 build left · about 1½ hours of work", "tomorrow"]]);
   assert.deepEqual(got.rows.filter((r) => r.fold).map((r) => [r.name, r.n, r.open]), [["Needs you", 1, false]]);
   assert.equal(got.tucked, 1);
+  assert.deepEqual(got.head, ["Nothing runs now", ""]); // these have no minutes
 
   const list = { ...LIST, cards: [], lines: [{ ...LIST.lines[0], ids: [] }], views: [{ ...rules.PLAIN, name: "Queue", what: "topic", group: "queue" }], projects: [{ ...LIST.projects[0], topics }] };
   const p = await phone({ list }), text = (code) => p.run(code).map((n) => n.textContent).join("\n");
@@ -91,7 +94,7 @@ test("an opened group is 25 topics of two lines, what is done too, so a full lis
   assert.equal(done.length, 25);
   assert.ok(done.every((r) => r.flat), "not the tall one with its buttons");
   assert.equal(2 * lines.SHOWN + lib.OPEN_STEP, lib.ROWS_MOST);
-  assert.equal(draw([["queue:Done", 2 * lib.OPEN_STEP]]).find((r) => r.more).words, "10 more");
+  assert.equal(draw([["queue:Done", 2 * lib.OPEN_STEP]]).find((r) => r.more === "queue:Done").words, "10 more");
 });
 
 test("a topic listed under Planned says so on its page too, in one word", () => {
@@ -99,4 +102,29 @@ test("a topic listed under Planned says so on its page too, in one word", () => 
   assert.equal(top({ list: "planned", line: "The page" }).head, "Planned: The page");
   assert.deepEqual(top({ list: "planned", line: "No plan yet", act: "nothing yet: no next step is written down" }), { turn: "planned", head: "Planned: No plan yet", sub: "" });
   assert.equal(top({ list: "blocked", line: "a dry week" }).head, "Waiting: a dry week");
+});
+
+test("the line-up on All projects: what runs on top, test runs among the topics, the first planned, the small wishes; only that the Mac is off when it is", async () => {
+  const t = (id, title, state, place, time) => ({ ...LIST.projects[0].topics[0], id, name: title, title, state, place, time, line: "", steps: [], tasks: [], page: { next: "", waits: "", answers: [], came: [], talk: [], since: null, new: 0, new_at: null } });
+  const topics = [t("t1", "The door", "planned", 2, { mins: 60 }), t("t2", "The window", "planned", 1, { mins: 60 })];
+  const runs = [{ kind: "tests", for: ["The roof"], since: Date.now() / 1000 - 300, usual: 14 }], wishes = [{ project: "paint", n: 7, title: "A better brush" }];
+  const view = { ...rules.PLAIN, name: "Queue", what: "topic", group: "queue" };
+  const list = { ...LIST, cards: [], views: [view], lines: [{ ...LIST.lines[0], ids: [] }], projects: [{ ...LIST.projects[0], topics, runs, wishes }] };
+  const shown = async (l) => {
+    const p = await phone({ list: l });
+    const text = () => p.run("allProjects().map((i) => i.make())").map((n) => n.textContent).join("\n");
+    await p.press("allProjects().map((i) => i.make())", "Queue");
+    return { p, text };
+  };
+  const { p, text } = await shown(list);
+  const first = text();
+  for (const words of ["1 thing runs now", "The first is likely ready in about 10 min.", "Tests of everythingfor The roof · 5 min so far, usually 14", "The window", "1 more", "Small wishes, built together · 1"]) assert.ok(first.includes(words), `${words} in ${first}`);
+  assert.ok(!first.includes("The door") && !first.includes("A better brush"), first);
+  p.run(`open.add("queue:planned"); open.add("queue:wishes")`);
+  assert.ok(text().includes("The door") && text().includes("A better brush"), text());
+  const off = (await shown({ ...list, machines: [{ name: "mac", at: "2026-01-01T00:00:00Z", saved: 0 }] })).text();
+  assert.ok(off.includes("Your Mac is off or asleep") && !off.includes("Tests of everything") && !off.includes("runs now"), off);
+  const mac = lines.drawn(lines.thingsOf({ glance: { projects: [{ project: "paint", topics }] } }, Date.now(), ["topic"]), rules.tidy(view), { data: { glance: { runs, wishes, projects: [] } }, open: new Map([["queue:wishes", 25]]) });
+  assert.equal(mac.head[0], "1 thing runs now");
+  assert.deepEqual(mac.rows.map((r) => r.sect ?? r.fold ?? r.more ?? r.wish ?? r.title), ["Working now", "Tests of everything", "Planned, in this order", "The window", "queue:planned", "queue:wishes", "A better brush"]);
 });

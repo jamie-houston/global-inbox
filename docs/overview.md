@@ -120,6 +120,8 @@ Every topic in one list, by where it stands: the planned ones are numbered, in o
 
 It is a view you make once: press **Filter**, pick **What: topics** and **Group: as a queue**, then **Save as a view**. From a terminal: `gi view Queue what=topic group=queue`.
 
+**What runs now, and what next?** Over all projects the queue says it in two lines on top. Test runs and going live stand among the topics worked on, the planned ones show the first and how many more, and small wishes built together are one line to press.
+
 **Another order?** Press **Move** above the list, then **Top**, **▲** or **▼**. It says which days change, and what waits for a topic you moved down. Nothing changes until **Save this order**; **Cancel** leaves it as it was. If the order changed in the meantime, nothing is saved and **Show it with my moves** puts your moves on the new one. **Move** is on the phone's page too, where the days may come only after you save.
 
 ## A project

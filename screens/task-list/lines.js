@@ -41,7 +41,7 @@ export function thingsOf(data, now = Date.now(), kinds = Object.keys(KIND).filte
   const topics = [], topicOf = new Map();
   for (const p of data.glance?.projects ?? []) for (const t of p.topics) {
     const came = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply"), last = came[came.length - 1];
-    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : lib.deskWords(t) || t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }),
+    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, after: t.after, since: t.since, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : lib.deskWords(t) || t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }),
       text: () => [t.about, t.steps.length ? `Steps: ${t.steps.map((s) => `${s.done ? "✓" : "○"} ${s.name}`).join("  ")}` : "", rules.doneOf(t).out ?? (last ? `Last result: ${last.text}` : NOTHING), rules.doneOf(t).see && `See it: ${t.came_out.see}`].filter(Boolean).join("\n\n"), where: "its topic page in Overview", open: { name: t.name, key: p.project ?? "" } });
     topics.push(it); topicOf.set(t.name, it);
   }
@@ -123,8 +123,9 @@ const dayWords = (date, today) => { const n = Math.round((Date.parse(date) - Dat
 
 /** One thing as a line: {id, mark, title, sub, on, side, late}. */
 export function lineOf(t, view, now, today) {
+  if (t.run) return { id: t.id, mark: MARK.session, title: t.title, ...t.run, on: "" }; // a test run or going live
   const dates = [t.due && dayWords(t.due, today), t.deadline && `deadline ${dayWords(t.deadline, today)}`], ago = t.at ? lib.ago(t.at, now) : "";
-  const time = t.time && view.group === "queue" ? rules.timeWords(t.time, t.status, now) : null, grouped = ["status", "queue", "work"].includes(view.group);
+  const time = (t.time || t.after) && view.group === "queue" ? rules.queueWords(t, now) : null, grouped = ["status", "queue", "work"].includes(view.group);
   const side = time?.side ? [!grouped && rules.statusWord(t.what, t.status), time.side] : t.what === "task" ? [...dates, t.place && placeWords(t.place), t.minutes && `${t.minutes} min`, t.asleep && "put off"]
     : t.what === "topic" || t.what === "project" ? [!grouped && rules.statusWord(t.what, t.status), ago] : t.what === "message" || t.what === "result" ? [ago] : [t.size || KIND[t.what], ago];
   if (t.out) side.splice(1, 1, t.status === "signed" ? `OK ${lib.dayWords(Date.parse(t.at))}` : lib.dayWords(Date.parse(t.at)));
@@ -136,10 +137,18 @@ const placeWords = (p) => ({ home: "at home", errands: "on errands", phone: "by 
 /** What to draw: {says, n, rows: [{sect, n, ok} | line], signed, page, pages, empty, left, missing}. `ok`: "OK to all". `signed`: of a list of what is done and
  *  waits for the user's OK, {n, rows} of what has it, those of page `signs` (from 1; 0: none). A group that goes on has its name on the next page too. */
 export function drawn(things, view, { data, now = Date.now(), today = lib.localToday(new Date(now)), page = 0, size = SHOWN, signs = 0, open = new Map() } = {}) {
-  const found = things.filter((t) => rules.fits(view, t, today)), rows = [];
+  // the line-up, in a queue that narrows nothing: what runs on top, test runs among the topics, the small wishes before what waits
+  const lineUp = rules.wholeQueue(view), found = [...things.filter((t) => rules.fits(view, t, today)), ...(lineUp ? rules.runThings(data.glance?.runs, now) : [])], rows = [];
+  let wishes = lineUp ? data.glance?.wishes ?? [] : [];
+  const wishRows = () => {
+    const key = "queue:wishes", to = open.get(key);
+    if (wishes.length) rows.push({ fold: key, name: "Small wishes, built together", n: wishes.length, open: !!to, rows: lib.OPEN_STEP }, ...(to ? wishes.map((w) => ({ wish: w.title })) : []));
+    wishes = [];
+  };
   const pages = Math.max(1, Math.ceil(found.length / size)), at = Math.min(page, pages - 1);
   let before = at * size, room = size, tucked = 0;
   for (const g of rules.arrange(view, found, today)) {
+    if (g.name === "Waiting" || g.name === "Done") wishRows();
     const line = (t, i) => ({ ...lineOf(t, view, now, today), ...(g.numbered && { nr: i + 1 }) });
     if (g.folded) { // one line until it is opened: it takes no room from the others. A topic has two lines, as on a project's page
       const key = `queue:${g.name}`, n = g.things.length, to = open.get(key) ?? 0, most = to / 2;
@@ -153,10 +162,16 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
     if (!some.length) continue;
     const ok = g.name && rules.allOk(some, things);
     if (g.name) rows.push({ sect: g.name, n: g.things.length, ...(ok && { ok }) });
-    rows.push(...some.map((t, i) => line(t, from + i)));
+    const first = lineUp && g.numbered && !open.has("queue:planned") && some.length > 1; // of the planned the first, the rest on a press
+    rows.push(...(first ? some.slice(0, 1) : some).map((t, i) => line(t, from + i)));
+    if (first) {
+      tucked += some.length - 1;
+      rows.push({ more: "queue:planned", words: `${g.things.length - 1} more`, to: lib.OPEN_STEP });
+    }
     room -= some.length;
     if (!room && !["queue", "work"].includes(view.group)) break;
   }
+  wishRows();
   const says = rules.words(view, Object.fromEntries(projectsOf(data).map((p) => [p.project, p.name])));
   const over = view.what === "topic" && view.status === "done" ? things.filter((t) => rules.fits({ ...view, status: "signed" }, t, today)) : [];
   const log = { ...view, status: "signed", group: "none", order: "new" };
@@ -165,7 +180,7 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
   const noArea = view.what === "work" && view.area ? things.filter((t) => !t.area).reduce((n, t) => n + (t.what === "session" ? 1 : t.sessions?.length ?? 0), 0) : 0;
   const without = noArea && `${noArea} session${noArea === 1 ? " has no area, so it isn't" : "s have no area, so they aren't"} here.`;
   const why = without || view.group === "queue" && found.map((t) => t.time?.why).find(Boolean);
-  return { says, n: found.length, rows, tucked, ...(why && { why }), signed, page: at, pages, empty: found.length ? "" : says, missing: missing(data, view),
+  return { says, n: found.length, rows, ...(lineUp && { head: rules.queueHead(found, now), runs: new Map(found.filter((t) => t.run).map((t) => [t.id, t])) }), tucked, ...(why && { why }), signed, page: at, pages, empty: found.length ? "" : says, missing: missing(data, view),
     left: rules.kinds(view.what).some((k) => k === "plan" || k === "question" || k === "try") ? left(data) : "" };
 }
 

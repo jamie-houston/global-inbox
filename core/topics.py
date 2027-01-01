@@ -837,7 +837,7 @@ def queues(topic_lines):
 
 
 def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=lambda e, text: text, paged=False, numbers=False,
-           dead=lambda pid: False, running=None, desk=True, tests=0):
+           dead=lambda pid: False, running=None, desk=True, tests=0, runs=(), wishes=()):
     """Each project with its topics and where each one stands, the most pressing first. `card_lines`: the cards (`core/cards.py`), `log`: the messages
     (`core/said.py`), both whole: what shows is worked out from the real words, and `cover(line, text)` says what may be printed of them.
     `labels`: {the name a card has for its project: the project's label}. `paged`: each topic with its `page`. `numbers`: steps as a command
@@ -1023,7 +1023,10 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             project(label)["sessions"] = [{"id": e["sid"], "name": called(e), "role": e.get("role"), "state": e["state"], "step": None,
                                           **({"kept": "Yours, on no topic", "turn": KEPT_TURN["Yours, on no topic"]} if e["state"] in ALIVE else {})} for e in found]
     also = {} if running is None else {"running": [running_one(e, called) for sid, e in sessions(session_lines).items() if sid in running]}
-    return {"projects": arrange(out.values()), "open": list(OPEN), **also}
+    # test runs and going live, for the line-up: which topics each is for, by the session that started it; no private one is named
+    of = lambda sid: [seen(t, t["title"], None) for t in topics.values() if sid and not t["private"] and any(e["sid"] == sid for e in t["sessions"])]
+    rows = [{"kind": r["kind"], "for": [x for x in of(r.get("sid")) if x], "since": r.get("since"), "usual": tests if r["kind"] == "tests" else pace.INSTALL} for r in runs]
+    return {"projects": arrange(out.values()), "open": list(OPEN), **also, "runs": rows, "wishes": list(wishes)}
 
 
 def running_one(e, called):
@@ -1133,6 +1136,13 @@ def views(seen, boxes=(), less=(), ask=False):
         line["box"] = True
     if ask:
         out["box"] = {"kind": "box", "project": None, "quick": briefed(sorted(asked, key=lambda x: x["at"]))}
+    # the line-up's test runs and small wishes ride on a project's line: a hub that is older passes both over
+    home = next((w for w in out.values() if w["kind"] == "project"), None)
+    if home and seen.get("runs"):
+        home["runs"] = seen["runs"]
+    for wish in seen.get("wishes", ()):
+        if line := out.get(f"project:{wish['project']}"):
+            line.setdefault("wishes", []).append(wish)
     if unnamed:
         out["project:Private"] = {"kind": "project", "project": "Private", "queue": False, "cards": [], "sessions": unnamed, "open": list(OPEN)}
     return out

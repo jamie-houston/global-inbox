@@ -170,6 +170,7 @@ from core import decided as record_decided
 from core import feed as record_feed
 from core import guest, hub, on_topics, one_view, road
 from core import local_page as local
+from core import pace as record_pace
 from core import looks as record_looks
 from core import chats, prompts
 from core import computer
@@ -8515,11 +8516,58 @@ def note_views(idents):
     return out
 
 
+def tests_took():
+    """Seconds of each whole run of the tests that passed here, oldest first (`keep_seconds` in tools/one_run.py)."""
+    found = []
+    with contextlib.suppress(OSError), open(os.path.join(STATE, "whole-runs.jsonl")) as f:
+        for line in f:
+            with contextlib.suppress(ValueError, KeyError, TypeError):
+                found.append(float(json.loads(line)["seconds"]))
+    return found
+
+
+def going_now():
+    """The test runs and the branches going live of `global-inbox`, from the notes those hold while they run (`WAITS` there). A note whose lock
+    is free is a run that died, and doesn't count. `kind`: "tests", "live", or "waits" for one that goes live once its run has passed."""
+    folder, out = os.path.join(STATE, TEST_WAITS), []
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if not name.endswith(".json"):
+            continue
+        with contextlib.suppress(OSError, ValueError), open(os.path.join(folder, name)) as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                continue
+            except BlockingIOError:
+                pass
+            note = json.load(f)
+            kind = "live" if name.startswith("going-") else "waits" if note.get("live") else "tests"
+            began = re.match(r"(\d{8}-\d{6})-", name) if kind == "tests" else None
+            out.append({"kind": kind, "sid": note.get("sid"), "since": int(time.mktime(time.strptime(began[1], "%Y%m%d-%H%M%S"))) if began else None})
+    return out
+
+
+def small_wishes():
+    """The small wishes that are built together: of each project's `stories/README.md`, the part "Batch", each one's number and bold title.
+    One with a private word in it is left out."""
+    out = []
+    for p in project_notes():
+        if not p["only"]:
+            continue
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            text = read(os.path.join(p["folder"], "stories", "README.md"))
+            part = re.search(r"^### Batch[ \t]*\n(.*?)(?=^#{1,3} |\Z)", text, re.M | re.S)
+            for n, title in re.findall(r"^(\d+)\. \*\*(.+?)\*\*", part[1] if part else "", re.M):
+                if not private_rules.names_private(title):
+                    out.append({"project": p["label"] or p["name"], "n": int(n), "title": title.rstrip(".")})
+    return out
+
+
 def glance(cover=covered_words, paged=False, numbers=False, labels=None, running=None):
     """Every project with its topics and where each one stands, from the record alone."""
     labels = labels if labels is not None else {os.path.basename(p["folder"]): p["label"] or p["name"] for p in project_notes() if p["only"]}
     seen = record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), labels, cover, paged, numbers,
-                                dead=lambda pid: not app.alive(pid), running=running, desk=HAS_DESK)
+                                dead=lambda pid: not app.alive(pid), running=running, desk=HAS_DESK, tests=record_pace.tests_middle(tests_took()),
+                                runs=going_now(), wishes=small_wishes())
     with_items = [t for p in seen["projects"] for t in p["topics"] if t.get("items")]
     if with_items:  # another agent isn't kept from private words by `cover`, and a source may have become stricter since
         place = typist.place() if cover is covered_words else "away"
