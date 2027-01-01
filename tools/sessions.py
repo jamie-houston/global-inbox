@@ -484,29 +484,29 @@ def transcript(sid):
     return bool(history(sid))
 
 
-TAIL = 256 * 1024  # of a history: the newest call is in there
-
-
 def cache_end(sid):
-    """When the cache of this session's newest call ends, as a time, or None if that isn't known. An hour or five minutes, as it was billed; from
-    when the call was sent. Only Claude's: nothing is known of another agent's."""
+    """`cache_in` of a session's transcript, or None. Only Claude's: nothing is known of another agent's."""
     path = next(iter(glob.glob(f"{PROJECTS}/*/{sid}.jsonl")), None)
-    if not path:
-        return None
     try:
-        with open(path, "rb") as f:
+        with open(path or os.devnull, "rb") as f:
             f.seek(max(0, os.fstat(f.fileno()).st_size - TAIL))
-            lines = f.read().split(b"\n")
+            return cache_in(d for line in reversed(f.read().split(b"\n")) for d in records(line))
     except OSError:
         return None
-    call = seconds = sent = None  # from the end back: the newest call, its kind, and the last thing before its first record
-    for d in (d for line in reversed(lines) for d in records(line)):
+
+
+def cache_in(newest_first):
+    """When the cache of the newest call in these records ends, as a time, or None if that isn't known. An hour or five minutes, as it was billed;
+    from when the call was sent."""
+    call = seconds = sent = None  # from the end back: the newest call, its kind, and when it was sent
+    for d in newest_first:
         if d.get("isSidechain"):
             continue
         if not call and (d.get("isCompactSummary") or d.get("subtype") == "compact_boundary"):
             return None  # summed up since: the next call reads something else
-        if d.get("type") != "assistant":
+        if d.get("type") in ("user", "api-request"):  # the other kinds are also written while a call runs
             sent = sent or d.get("timestamp")
+        if d.get("type") != "assistant":
             continue
         m = d.get("message") or {}
         usage = m.get("usage")
@@ -608,7 +608,8 @@ def read_session(path, vault, owner, old=None, tops=("areas",)):
         custom = d.get("customTitle") or custom
         if first and cwd:
             break
-    for d in records(tail):
+    tail = list(records(tail))
+    for d in tail:
         title = d.get("aiTitle") or title
         custom = d.get("customTitle") or custom
         if d.get("type") in ("user", "assistant") and d.get("timestamp"):
@@ -619,8 +620,8 @@ def read_session(path, vault, owner, old=None, tops=("areas",)):
     if seen:
         private, edited = private or old["private"], edited | set(old["edited"])
         typed |= set(old["typed"])
-    return facts(os.path.basename(path).removesuffix(".jsonl"), cwd, size, local_time(last) if last else "", custom or title, custom,
-                 first, private, edited, typed, entry, vault, owner)
+    return {**facts(os.path.basename(path).removesuffix(".jsonl"), cwd, size, local_time(last) if last else "", custom or title, custom,
+                    first, private, edited, typed, entry, vault, owner), "cache": cache_in(reversed(tail))}
 
 
 def facts(sid, cwd, size, last, title, custom, first, private, edited, typed, entry, vault, owner):

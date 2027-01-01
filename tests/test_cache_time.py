@@ -54,6 +54,17 @@ class CacheEnd(unittest.TestCase):
     def test_several_records_of_one_call_count_from_before_the_first(self):
         self.assertEqual(self.end(user(0), reply(30, "a", five=9), user(40), reply(50, "a", five=9)), 300)
 
+    def test_what_is_written_while_the_call_runs_doesnt_move_when_it_was_sent(self):
+        for kind in ("call-started", "queue-operation", "attachment"):
+            self.assertEqual(self.end(user(0), {"type": "api-request", "timestamp": at(1)}, {"type": kind, "timestamp": at(90)}, reply(91, "a", five=9)), 301, kind)
+
+    def test_a_reading_of_the_transcript_keeps_it_with_the_other_facts(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(real, "PROJECTS", d):
+            os.makedirs(f"{d}/p")
+            with open(f"{d}/p/{SID}.jsonl", "w") as f:
+                f.write("".join(json.dumps(r) + "\n" for r in (user(0), reply(20, "a", five=9))))
+            self.assertEqual(real.read_session(f"{d}/p/{SID}.jsonl", d, "Sam")["cache"] - T0, 300)
+
     def test_a_helpers_call_and_a_made_up_one_dont_count(self):
         self.assertEqual(self.end(user(0), reply(1, "a", five=9), user(50, isSidechain=True), reply(60, "h", hour=9, isSidechain=True), reply(70, "s", hour=9, model="<synthetic>")), 300)
 
@@ -118,7 +129,7 @@ class Screens(test_steps.Base):
     def test_the_macs_goes_by_herdrs_state_and_the_phones_gets_the_end_alone(self):
         self.begins(A)
         end = time.time() + 200
-        with mock.patch.object(ts.app, "cache_end", lambda sid: end):
+        with mock.patch.object(ts, "cache_ends", lambda sid, facts: end):
             for status, live, cache in (("working", "works", None), ("done", "idle", end), ("blocked", "waits", end)):
                 self.status[1] = status
                 [e] = ts.overview()["running"]
@@ -127,6 +138,22 @@ class Screens(test_steps.Base):
             ts.look()
             shown = ts.shown_there(set(), 8)[0]
         self.assertIn(str(end), json.dumps(shown))
+
+    def test_facts_an_older_copy_kept_have_it_read(self):
+        with mock.patch.object(ts.app, "cache_end", lambda sid: 7):
+            self.assertEqual([ts.cache_ends(A, facts) for facts in ({A: {"size": 1}}, {A: {"cache": None}}, {A: {"cache": 9}})], [7, None, 9])
+
+    def test_no_transcript_is_read_again_for_it(self):
+        """Its end is kept with the facts, which are read again only when the transcript changed."""
+        self.begins(A)
+        self.status[1] = "done"
+        end, read = time.time() + 200, ts.app.read_session
+        with mock.patch.object(ts.app, "read_session", lambda *a: {**read(*a), "cache": end}), mock.patch.object(ts.app, "cache_end", side_effect=AssertionError("read again")):
+            self.speaks(A, "user", "go on")
+            [e] = ts.overview()["running"]
+            self.assertEqual(e["cache"], end)
+            ts.look()
+            ts.shown_there(set(), 8)
 
 
 if __name__ == "__main__":

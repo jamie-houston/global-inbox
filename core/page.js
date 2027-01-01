@@ -1599,10 +1599,10 @@ function sessionNode(s, steps) {
     put(el("span", s.name, "t"), el("span", words, "sub")));
 }
 
-/** Sessions as words: the live ones, the rest folded. */
 /** What the lines of these sessions say of time now: a part of a list that shows them is made anew when this changes. */
 const timesSaid = (list) => list.map((s) => viewRules.sessionTimes(s, Date.now()));
 
+/** Sessions as words: the live ones, the rest folded. */
 function sessions(key, list, steps = []) {
   const live = list.filter((s) => !(s.state in { ended: 1, paused: 1 })), old = list.filter((s) => !live.includes(s)), shown = open.has(key);
   return put(el("div"), ...live.map((s) => sessionNode(s, steps)), ...(shown ? old.map((s) => sessionNode(s, steps)) : []),
