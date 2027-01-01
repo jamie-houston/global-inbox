@@ -73,7 +73,7 @@ class Mac(unittest.TestCase):
         for day, text in (("2026-01-04", "# Cost\n\n**In one line:** 12 sessions, a quiet week\n"), ("2026-01-11", "# Cost\n\nNo such line.\n")):
             with open(f"{vault}/_hermes/logs/cost/{day}.md", "w") as f:
                 f.write(text)
-        self.agent("cost-facts", StartInterval=60)
+        self.agent("cost-facts", StartInterval=60, ReviewNotes=["_hermes/logs/cost/????-??-??.md"])
         job, = jobs_mac.listing(self.folder, run, vault=vault)
         self.assertEqual((job["group"], [(n["line"], n["note"]) for n in job["before"]]),
                          ("review", [("", "_hermes/logs/cost/2026-01-11"), ("12 sessions, a quiet week", "_hermes/logs/cost/2026-01-04")]))

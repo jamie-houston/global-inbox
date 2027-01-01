@@ -19,7 +19,7 @@ ABOUT = {"com.global-inbox.check": ("Nightly check", "Is everything installed ri
                                         "The note of that week, and the weekly check-in"),
          "com.global-inbox.sync": ("To Hermes and back", "Carries your cards, answers and topics.", ""),
          "com.global-inbox.look": ("Which sessions work", "Keeps the state of sessions right with Overview closed.", "")}
-REVIEWS = {"com.global-inbox.cost-facts": ("_hermes/logs/cost/????-??-??.md",)}  # ours that are a review -> where its notes are, in the vault
+REVIEWS = ("com.global-inbox.cost-facts",)  # ours that are a review; its agent says where its notes are (`ReviewNotes`, written by `global-inbox timer on`)
 
 
 DAYS = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
@@ -129,9 +129,9 @@ def own(label, entry, folder, run):
     return {**job, "ai": flags[1], "press": ["run"] if flags[0] and job["error"] != "launchd doesn't run it" else []}
 
 
-def reviewed(job, label, vault):
+def reviewed(job, agent, vault):
     """A review of ours, with the notes it left: `before`, and `last` where no log says it."""
-    notes = job_notes.read(vault, list(REVIEWS[label]))
+    notes = job_notes.read(vault, agent.get("ReviewNotes"))
     before = [{**n, "line": jobs_dashboard.clean(n["line"]), "failed": False} for n in notes]
     return {**job, "group": "review", "before": before, "last": job["last"] or (before[0]["at"] if before else None)}
 
@@ -148,7 +148,7 @@ def listing(folder=None, run=subprocess.run, named=None, buttons=False, vault=No
                 agent = plistlib.load(f)
             name = agent["Label"].removeprefix(LABEL)
             job = row(f"mac-{name}", agent, ABOUT.get(agent["Label"], (name, "no description yet", "")), run, now=now)
-            out.append(reviewed(job, agent["Label"], vault) if agent["Label"] in REVIEWS else job)
+            out.append(reviewed(job, agent, vault) if agent["Label"] in REVIEWS else job)
         except Exception:  # whatever is in that file, the list holds
             continue
     if named is not None and not isinstance(named, dict):
