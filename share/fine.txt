@@ -720,3 +720,5 @@ share/install.py | https://github.com/jamie-houston/global-inbox.git | where thi
 share/install.py | ~/global-inbox, | where the guide has this folder put
 tests/test_news_mac.py | ~/overview | a made-up path
 tests/test_news_mac.py | ~/overview/install.sh | a made-up path
+tests/test_jobs_mac.py | ~/vault | a made-up path
+tests/test_jobs_mac.py | ~/… | the comment beside that made-up path
