@@ -65,6 +65,8 @@ FILES = {
     "ask.json": "settings: the folder shared with Dana's page",
     "page.json": "settings: the phone page's address and phones",
     "worker.log": "log: `gi`'s worker",
+    "alone.json": "home: of lookups that start by themselves, since when they are on, the Claude that passed `gi try`, the day the fences held and the day they stopped; how many ran is counted from the record",
+    "alone.log": "log: their timer",
     # Dana's page
     "questions.json": "copy: the questions for Dana's page, written by `gi` from the record",
     "answers.json": "home: what was answered on Dana's page, until `gi` takes it in",
