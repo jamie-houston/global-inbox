@@ -20,6 +20,8 @@ WORDS = ("id", "name", "group", "what", "result", "link", "when")
 STATUS = ("ok", "failed", "undelivered", "behind", "off", "new")
 DOES = ("run", "pause", "resume")
 AT_DESK = ("sent", "tonight", "runs")  # what `core/reviews.py` says of a review
+BY = ("you", "hand", "clock")  # who started a job's last run; `hand`: a session or a command
+HOW = ("ok", "failed", "stopped", "cancelled")  # how it ended
 NOTES = 60  # runs and notes of a job that are passed on
 DOING = 30  # seconds for the dashboard to do what a button asks
 SAME = 600  # seconds in which a press sent again is the same press and is done once
@@ -56,6 +58,9 @@ def job(item):
             "before": [ran(r) for r in (item.get("before") or [])[:NOTES] if isinstance(r, dict)],
             **({"desk": item["desk"], "since": number(item.get("since"))} if item.get("desk") in AT_DESK else {}),  # a review pressed here
             **({"price": clean(item["price"])[:CUT]} if item.get("price") else {})}
+            **{k: v for k, v in (("running", item.get("running") is True), ("by", item.get("by") if item.get("by") in BY else ""),
+                                 ("how", item.get("how") if item.get("how") in HOW else ""),
+                                 *((k, number(item.get(k))) for k in ("since", "ended", "usual"))) if v not in (False, "", None)}}
 
 
 def fetch(url):

@@ -98,6 +98,7 @@ FILES = {
     "heartbeat.log": "log: that the jobs run",
     "history.log": "log: alerts raised",
     "jobs.json": "not ours: Hermes's cron jobs",
+    "executions.db": "not ours: Hermes's record of its runs, only read",
     "made.json": "home: what install.sh made on this Mac, and whether the timer that looks for a newer version is among it",
     "news.json": "home: what that look saw, whether it is paused, how often it looks and what was put off",
     "settings-seen.json": "home: which settings and built-in defaults were seen, so what an update brings is told once; no value of the owner's",

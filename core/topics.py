@@ -857,7 +857,7 @@ def queues(topic_lines):
 
 
 def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=lambda e, text: text, paged=False, numbers=False,
-           dead=lambda pid: False, running=None, desk=True, tests=0, runs=(), wishes=()):
+           dead=lambda pid: False, running=None, desk=True, tests=0, runs=(), wishes=(), checks=()):
     """Each project with its topics and where each one stands, the most pressing first. `card_lines`: the cards (`core/cards.py`), `log`: the messages
     (`core/said.py`), both whole: what shows is worked out from the real words, and `cover(line, text)` says what may be printed of them.
     `labels`: {the name a card has for its project: the project's label}. `paged`: each topic with its `page`. `numbers`: steps as a command
@@ -1048,7 +1048,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
     # test runs and going live, for the line-up: which topics each is for, by the session that started it; no private one is named
     of = lambda sid: [seen(t, t["title"], None) for t in topics.values() if sid and not t["private"] and any(e["sid"] == sid for e in t["sessions"])]
     rows = [{"kind": r["kind"], "for": [x for x in of(r.get("sid")) if x], "since": r.get("since"), "usual": r.get("usual") or (tests if r["kind"] in ("tests", "queued") else pace.INSTALL)} for r in runs]
-    return {"projects": arrange(out.values()), "open": list(OPEN), **also, "runs": rows, "wishes": list(wishes)}
+    return {"projects": arrange(out.values()), "open": list(OPEN), **also, "runs": rows, "wishes": list(wishes), "checks": list(checks)}
 
 
 def running_one(e, called, turned_at):
@@ -1162,6 +1162,8 @@ def views(seen, boxes=(), less=(), ask=False):
     home = next((w for w in out.values() if w["kind"] == "project"), None)
     if home and seen.get("runs"):
         home["runs"] = seen["runs"]
+    if home and seen.get("checks"):  # how many per day; the desk's words stay on the Mac
+        home["checks"] = seen["checks"]
     for wish in seen.get("wishes", ()):
         if line := out.get(f"project:{wish['project']}"):
             line["wishes"] = line.get("wishes", 0) + 1

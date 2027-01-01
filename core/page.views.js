@@ -303,9 +303,18 @@ const phoneViews = (() => {
     return of.every(([p]) => p.id) ? put(el("span", undefined, "all"), signButton(key, ok.label, of.map(([p, until]) => [p.id, until]), false, of.flatMap(([p]) => p.pressed ?? [])), signs.get(key)?.why ? el("span", signs.get(key).why, "st no") : null) : null;
   }
 
-  /** A test run or going live: it has no page, so nothing to press. */
-  const runLine = (x) => fixed(`view:${x.id}`, [x.title, x.run], () => put(el("div", undefined, "row"), el("span", "●", `mark ${x.status}`),
+  /** A job, which a press unfolds, or a test run or going live: nothing to press. */
+  const openJob = (id) => level(null, null, { id, type: "job" }, wide.matches);
+  const folding = (b, key) => { b.setAttribute("aria-expanded", open.has(key)); return b; };
+  const runLine = (x) => fixed(`view:${x.id}`, [x.title, x.run, x.job && open.has(stepsKey(x))], () => put(x.job ? folding(button(undefined, toggle(stepsKey(x)), "row"), stepsKey(x)) : el("div", undefined, "row"), el("span", "●", `mark ${x.status}`),
     put(el("span", undefined, "t"), el("span", x.title), x.run.sub ? el("span", x.run.sub, x.run.long ? "sub long" : "sub") : null), el("span", x.run.side, "s")));
+
+  /** By the clock: one folded line. In it the jobs until tomorrow evening, how many checks the desk has, and the small jobs in one line. */
+  const clockLines = (c) => (c && (c.rows.length || c.small || c.checks) ? foldLine("queue:clock", "By the clock", c.next ? `next ${c.next} · ${c.n}` : `${c.n}`, c.tail, () => [
+    fixed("queue:clock:rows", c, () => put(el("div", undefined, "insteps"),
+      c.rows.length ? el("p", "Until tomorrow evening", "st") : null,
+      ...c.rows.flatMap((r) => [r.day ? el("p", r.day, "st") : null, put(button(undefined, () => openJob(r.job), "step"), el("span", r.time, "st"), put(el("span", undefined, "t"), el("span", r.name), r.usual ? el("span", r.usual, "st usual") : null))]),
+      ...[c.checks, c.small].filter(Boolean).map((words) => el("p", words, "st")), link("Open Jobs", () => { place = "jobs"; level(null, null, null, true); })))]) : []);
 
   /** The small wishes: one folded line. Only how many there are comes here, never their names. */
   const wishLines = (n) => foldLine("queue:wishes", "Small wishes, built together", n, "", () => [empty(`Their names are ${ON_MAC}.`)]);
@@ -313,9 +322,11 @@ const phoneViews = (() => {
   /** What the queue counts from: now, or when the Mac was last heard from, so nothing counts on while it is off. */
   const clock = () => Date.parse(data.machines?.find(away)?.at) || Date.now();
 
-  /** In the line-up a press shows the topic's steps under its line, and the way to its page. A private one has no steps here. */
-  const stepsKey = (x) => `steps:${x.raw.id}`, unfolds = (x) => x.what === "topic" && !x.run && !x.raw.private && x.raw.steps.length > 0;
+  /** In the line-up a press shows the topic's steps, or what is known of a job's run, under its line, and the way to its page. A private one has no steps here. */
+  const stepsKey = (x) => `steps:${x.raw?.id ?? x.id}`, unfolds = (x) => x.what === "topic" && !x.run && !x.raw.private && x.raw.steps.length > 0;
   function withSteps(x, v, nr) {
+    if (x.job) return [runLine(x), ...(open.has(stepsKey(x)) ? [fixed(stepsKey(x), [x.facts, x.note], () => put(el("div", undefined, "insteps"),
+      ...x.facts.map(([name, words]) => put(el("div", undefined, "step"), el("span", name, "t"), el("span", words, "st"))), x.note ? el("p", x.note, "st") : null, link("Open its page", () => openJob(x.job))))] : [])];
     const row = line(x, v, nr, unfolds(x));
     if (!unfolds(x) || !open.has(stepsKey(x))) return [row];
     const steps = rules.stepRows(x.raw, clock());
@@ -399,14 +410,17 @@ const phoneViews = (() => {
     if (why) out.push(empty(why));
     // the line-up: on top what runs and how long, test runs among the topics, and the small wishes before what waits
     const lineUp = !page && rules.wholeQueue(v), shut = lineUp && !!data.machines?.some(away);
-    const found = lineUp && !shut ? [...got.found, ...rules.runThings(projects().flatMap((p) => p.runs ?? []), Date.now())] : got.found;
+    // jobs run on Hermes, so they are shown also with the Mac off; the Mac's own then count as from before
+    const found = lineUp ? [...got.found, ...(shut ? [] : rules.runThings(projects().flatMap((p) => p.runs ?? []), Date.now())), ...rules.jobThings(data.jobs, Date.now())] : got.found;
+    let clocked = lineUp ? rules.byClock(data.jobs, projects().find((p) => p.checks)?.checks, Date.now()) : null;
     let wishes = lineUp ? projects().reduce((n, p) => n + (p.wishes ?? 0), 0) : 0;
     if (lineUp) {
-      const head = shut ? ["Your Mac is off or asleep", `This is as it was last heard, ${when(new Date(clock()).toISOString())}.`] : rules.queueHead(found, Date.now());
+      const said = shut ? ["Your Mac is off or asleep", `This is as it was last heard, ${when(new Date(clock()).toISOString())}.`] : rules.queueHead(found, Date.now(), clocked?.first);
+      const head = [said[0], [said[1], clocked?.age].filter(Boolean).join(" ")];
       out.push(fixed("queue:head", head, () => put(el("div"), el("p", head[0]), head[1] ? el("p", head[1], "st") : null)));
     }
     for (const g of rules.arrange(v, found, got.today)) {
-      if (wishes && (g.name === "Waiting" || g.name === "Done")) { out.push(...wishLines(wishes)); wishes = 0; }
+      if (g.name === "Waiting" || g.name === "Done") { out.push(...clockLines(clocked), ...wishLines(wishes)); clocked = null; wishes = 0; }
       if (g.folded) {
         const key = `queue:${g.name}`;
         tucked += g.things.length;
@@ -422,7 +436,7 @@ const phoneViews = (() => {
       if (first) out.push(fixed("queue:planned", g.things.length, () => put(el("div", undefined, "more"), link(`${g.things.length - 1} more`, toggle("queue:planned")))));
       room -= some.length;
     }
-    out.push(...wishLines(wishes));
+    out.push(...clockLines(clocked), ...wishLines(wishes));
     const shown = most.get(MORE) ?? TASKS_SHOWN;
     if (got.found.length - tucked > shown) out.push(fixed("more:view", got.found.length - tucked - shown, () => put(el("div", undefined, "more"), link(`${got.found.length - tucked - shown} more`, () => { most.set(MORE, shown + TASKS_SHOWN); draw(); }))));
     if (!got.found.length) {

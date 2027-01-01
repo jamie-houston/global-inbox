@@ -61,6 +61,13 @@ class Jobs(unittest.TestCase):
         self.assertTrue(first["error"])
         self.assertEqual((len(second["error"]), second["status"], second["cost"]), (120, "new", None))
 
+    def test_what_the_run_records_say_of_a_job_passes_and_nothing_else_under_those_names(self):
+        said = {"running": True, "since": 500, "ended": 400, "by": "you", "how": "failed", "usual": 20}
+        got = jobs_dashboard.job({"id": "a", **said})
+        self.assertEqual({k: got[k] for k in said}, said)
+        got = jobs_dashboard.job({"id": "a", "running": "yes", "since": "x", "ended": [1], "by": "someone", "how": "words", "usual": {}})
+        self.assertFalse(set(said) & set(got))  # what can't be right isn't there, and an older server says none of them
+
     def test_no_address_channel_or_token_in_an_error_also_where_it_is_cut(self):
         for what in ("made.up@example.com", "discord:1234567890123456789", "https://made-up.example/a?b=c", "10.20.30.40", "/home/madeup/notes/x.md", "Zx9" * 9):
             Server.body = {"at": 2000, "jobs": [{**JOB, "status": "failed", "error": f"no reply from {what} today"}]}
