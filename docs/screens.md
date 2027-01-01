@@ -224,7 +224,12 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   That is a settings file that reads and names no `server`, `dashboard`, `page`, `hub` or `store` (`alone` in `lib.js` and `core/settings.py`: one
   rule, held together by `test_alone.mjs`). A file that is gone, doesn't read or names part of it is a broken setup, and says so. Except a lost `hub` or `store`
   beside the rest: `gi status` says "No hub.", Overview doesn't yet.
-- "Jobs", the line at the foot of Projects, is what runs by itself: Hermes's jobs from `/api/jobs`, asked through `gi jobs --json
+- "Jobs" (`jobs.js`) is a list of its own on the Mac, a word on top or the button `jobs` at the left, with how many failed in red. A press opens the job as the topic
+  `jobs:ID`: beside the list, in Details, or under 700 px in the list's place with "‹ Jobs". One that is gone while open says so. A button row somebody kept isn't changed:
+  they add Jobs under Edit. The phone still has it as the line at the foot of Projects. Reviews come first (`review` in `JOB_GROUPS`), with one line from their newest note: its "In one line",
+  or the first sentence under the heading named for it, else "open the note" (`adapters/job_notes.py`, which opens nothing under `private/`). Earlier runs of other jobs are times only: no word of a job's kept output leaves
+  Hermes. Which notes: `_reviews`, and `notes` of a review the front desk starts (`desk`), in the home's `jobs.about.home.json`; `ReviewNotes` in a Mac job's agent.
+  It is what runs by itself: Hermes's jobs from `/api/jobs`, asked through `gi jobs --json
   --server`, and each Mac's own from launchd. Some of Hermes's jobs have buttons, the same on the Mac and the phone: Run now, Pause (asks once
   more) and Turn on again. Which job has which is the `press` word in `hermes/jobs.about.json`; the server decides, whatever a screen sends, and says
   what Hermes said. A paused job stands under Paused. An agent's session is refused a press by `gi`. A Mac's own jobs have none, except Run now on those that the settings name under `jobs` with `"run": true`: it is in the Mac's own list only (what a Mac

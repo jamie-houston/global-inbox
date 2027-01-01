@@ -217,7 +217,7 @@ Where there is none, make it, with this inside the brackets:
 with **Copy the two commands**: paste them into Terminal and press Return. It never installs by itself.
 
 - **What's new** on that line shows the release notes. **Put off** takes the line away for 1 hour, until tomorrow, or until the next update.
-- In **Jobs**, at the foot of Projects, **Is there a new Overview?** says when it last looked. **Run now** looks at once. **Pause** switches it off, and it
+- In **Jobs**, **Is there a new Overview?** says when it last looked. **Run now** looks at once. **Pause** switches it off, and it
   stays off until you press **Turn on again**. **Every hour**, **Every day** or **Every week** sets how often.
 
 To do it without the line, or to move it: put the new folder in the place of the old one (with git: `git -C ~/global-inbox pull`) and run `sh ~/global-inbox/install.sh` again. The same after you move or

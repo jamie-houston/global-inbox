@@ -151,13 +151,32 @@ class Listing(unittest.TestCase):
         self.assertEqual((len(by["b"]["before"]), by["b"]["next"]), (5, int(datetime(2026, 2, 1, 3, tzinfo=timezone.utc).timestamp())))
         self.assertEqual((by["by-desk"]["status"], by["by-desk"]["next"], by["none"]["status"]), ("ok", None, "new"))
 
-    def test_the_words_file(self):
-        words = json.loads((HERE / "jobs.about.json").read_text())
+    def right(self, words):
+        """The file as an install joins it: the repo's words and the home's. A review nobody here starts says so (`desk`); `_reviews` has only where others leave notes."""
+        review = {"notes", "heading"}
         for name, w in words.items():
-            self.assertLessEqual(set(w), {"name", "group", "what", "result", "link", "press", "ai"}, name)
+            if name == "_reviews":
+                self.assertEqual(w.get("group"), "review")
+                for job, where in w.items():
+                    if job != "group":
+                        self.assertIn(job, words)
+                        self.assertLessEqual(set(where), review, job)
+                continue
+            self.assertLessEqual(set(w), {"name", "group", "what", "result", "link", "press", "ai"} | (review | {"desk", "when"} if w.get("desk") else set()), name)
             self.assertIn(w["group"], ("review", "tell", "do", "keep"), name)
             self.assertTrue(w["name"] and w["what"], name)
             self.assertLessEqual(set(w.get("press", [])), {"run", "pause"}, name)
+
+    def test_the_words_file(self):
+        self.right(json.loads((HERE / "jobs.about.json").read_text()))
+
+    def test_the_words_with_a_home_s_reviews_in_it(self):
+        made = {"name": "Made up", "group": "review", "what": "Made up."}
+        home = {"a": made, "by-desk": {**made, "desk": True, "when": "Sundays", "notes": ["made-up/*.md"], "heading": "Up"}, "_reviews": {"group": "review", "a": {"notes": ["made-up/*.md"]}}}
+        self.right(home)
+        for wrong in ({**home, "a": {**made, "notes": []}}, {"_reviews": home["_reviews"]}, {**home, "a": {**made, "press": ["pay"]}}):
+            with self.assertRaises(AssertionError):
+                self.right(wrong)
 
 
 if __name__ == "__main__":

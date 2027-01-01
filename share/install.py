@@ -222,7 +222,7 @@ def updates(new):
         print("launchd didn't take the timer that looks for updates. Run this again, or pull by hand as before.")
     elif first:
         print("Overview now looks once an hour for a newer version and tells you; it never installs by itself. "
-              "To switch that off: Jobs, at the foot of Projects, then Pause.")
+              "To switch that off: Jobs, in Overview, then Is there a new Overview?, then Pause.")
 
 
 def remove():

@@ -2,6 +2,12 @@
 
 Newest first.
 
+## Jobs is a list of its own on the Mac, with the reviews on top
+
+Press **Jobs**, a word on top or a button at the left. A red number says how many failed. Press a job to see what it is for, what came of it and when it ran before;
+a review opens its notes. The line at the foot of Projects is gone from the Mac; the phone keeps it for now.
+**If you chose your own buttons at the left, Jobs isn't among them yet:** press **Edit** there and add it.
+
 ## Overview tells you when there is a newer version
 
 On a Mac without a server, once an hour. A line on top says what is new, with **Copy the two commands**; it never installs by itself.
