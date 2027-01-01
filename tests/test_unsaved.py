@@ -149,7 +149,7 @@ class Commands(test_private_sessions.Sessions):
 
     def tried(self, *args, given=""):
         r = subprocess.run([sys.executable, f"{ROOT}/bin/task-session", *args], input=given, capture_output=True, text=True, cwd=self.vault, timeout=60,
-                           env={"HOME": self.home, "PATH": f"{self.home}/.local/bin:/usr/bin:/bin", "TMPDIR": self.home, "TASK_SESSION_NO_FOCUS": "1"})
+                           env={"HOME": self.home, "PATH": f"{self.home}/.local/bin:/usr/bin:/bin", "TMPDIR": self.home, "TASK_SESSION_NO_FOCUS": "1", **test_private_sessions.COMPILED})
         self.assertNotIn("Traceback", r.stderr, args)
         return r
 
