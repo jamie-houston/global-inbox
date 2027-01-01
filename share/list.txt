@@ -52,6 +52,8 @@ skills/project/bin/launch
 skills/project/bin/stories.py
 share/skills/overview/SKILL.md
 share/install.py
+# Lines to copy into one's own settings.
+share/settings.example.json
 # How a front desk talks: the four ready ones and the rules that follow any of them (`task-session personality`).
 share/personalities/*
 # The brief of a session that a yes to news starts (bin/task-session).

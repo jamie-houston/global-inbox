@@ -1,5 +1,5 @@
 // The Settings screen, behind the gear (at the foot of the buttons at the left, or beside Refresh): the buttons at the left, the views, how
-// Overview looks and the front desk talks, what this computer has on, and what is new. It takes the place of what is under the words on top.
+// Overview looks and the front desk talks, every setting of the file, what this computer has on, and what is new. It takes the place of what is under the words on top.
 // Whether it is open is `shaping.box === "edit"` (list-shaping.js), which also draws the first two parts. What this computer has and the
 // release notes are `task-session this-computer`'s, read when the screen opens and at Refresh.
 import { div } from "gpui-kit";
@@ -63,19 +63,19 @@ export function draw(view, root) {
   const head = (box, words) => box.child(div().text_size(12).font_semibold().child(words));
   if (view.computer?.settings?.length) page.child(fresh(view, head, t));
   for (const part of shaping.sections(head, t)) page.child(part);
-  page.child(look(view, head, t)).child(computer(view, head, t)).child(news(view, head, t));
+  page.child(look(view, head, t)).child(all(view, head, t)).child(computer(view, head, t)).child(news(view, head, t));
   return root.child(page);
 }
 
-/** A press on a new setting (core/settings_list.py). `gi` says what it did; then the screen and the line are read anew. */
-function choose(view, name, what, cx) {
+/** A press on a setting (core/settings_list.py). `gi` says what it did; then the screen and the line are read anew. */
+function choose(view, name, what, cx, id = "mac-setting-") {
   if (view.busy.has("setting")) return;
   view.busy.set("setting", name);
   view.settingSaid = null;
   cx.notify();
   cx.spawn(async (cx) => {
     try {
-      const got = JSON.parse((await view.gi(["jobs", "--json", "--press", `mac-setting-${name}`, what], 45000)).stdout);
+      const got = JSON.parse((await view.gi(["jobs", "--json", "--press", `${id}${name}`, what], 45000)).stdout);
       view.settingSaid = got.ok ? null : [name, got.said];
     } catch {
       view.settingSaid = [name, "No reply, so it may have been saved. Look again before you press."];
@@ -104,6 +104,32 @@ function fresh(view, head, t) {
     one.child(h_flex().flex_wrap().gap(6).children(buttons));
     if (asked === row.name) one.child(line(said, t.blocked)); // at what was pressed
     box.child(one);
+  }
+  return box;
+}
+
+/** Every setting that counts on this computer, in groups; a switch where the screen may write, else the line for the file. */
+function all(view, head, t) {
+  const box = v_flex().id("all-settings").w_full().gap(8), got = view.computer?.all;
+  head(box, "All settings");
+  const line = (words, color = t.dim) => div().w_full().min_w(0).text_size(11.5).text_color(color).child(words);
+  if (!got?.groups) return box.child(line(!view.computer ? "Reading…" : `Can't read ${got?.file ?? "the settings"}.`));
+  box.child(line(`What has no buttons is changed in ${got.file}.`));
+  const [asked, said] = view.settingSaid ?? [];
+  for (const group of got.groups) {
+    box.child(div().pt(4).text_size(12).text_color(t.muted).child(group.name));
+    for (const row of group.rows) {
+      const one = v_flex().w_full().min_w(0).gap(2).child(line(row.what, t.foreground))
+        .child(line(`${row.name} · ${lib.clip(row.now, 80)}${row.add ? ` · to set it: ${row.add}` : ""}`));
+      if (row.choices.length) {
+        if (row.note) one.child(line(row.note));
+        const buttons = row.choices.map((c, i) => view.button(`all-${row.name}-${i}`, c.label,
+          (cx) => { if (!c.on) choose(view, row.name, JSON.stringify([row.shown, c.value]), cx, "mac-setting-turn-"); }, c.on));
+        one.child(h_flex().flex_wrap().gap(6).children(buttons));
+      }
+      if (asked === row.name && row.choices.length) one.child(line(said, t.blocked));
+      box.child(one);
+    }
   }
   return box;
 }

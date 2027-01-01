@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Every setting on the Settings screen
+
+**All settings** shows each one in its group, with what holds now. `local_page` and `tasks` switch with a press; for the others it says the line to add to your
+file. In a terminal: `task-session setting`.
+
 ## Hear about news for this computer
 
 With the setting `news`, a job looks every ten minutes whether a file of the public repo changed, and asks you on a card. Yes starts one session that reads the
