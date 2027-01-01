@@ -54,15 +54,19 @@ PATTERNS = [  # (where, what a read looks like)
 
 
 def code():
-    """(name, text) of every file of the code, a link once."""
+    """(name, text) of every file of the code, a link once: a run's copy has files in their place."""
+    had = set()
     for top in ("adapters", "ask", "bin", "core", "room", "screens", "share", "skills", "sources", "tools", "install.sh"):
         top = f"{ROOT}/{top}"
-        files = [top] if os.path.isfile(top) else [f"{d}/{n}" for d, _, names in os.walk(top) for n in names]
+        files = [top] if os.path.isfile(top) else [f"{d}/{n}" for d, _, names in sorted(os.walk(top)) for n in names]
         for path in files:
             if os.path.islink(path) or path.endswith((".md", ".txt", ".pyc", ".png", ".svg")) or "__pycache__" in path or "/test_" in path:
                 continue
             with open(path, encoding="utf-8", errors="replace") as f:
-                yield os.path.relpath(path, ROOT), f.read()
+                text = f.read()
+            if text not in had:
+                had.add(text)
+                yield os.path.relpath(path, ROOT), text
 
 
 def read_in_code():
