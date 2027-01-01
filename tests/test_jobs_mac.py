@@ -51,6 +51,14 @@ class Mac(unittest.TestCase):
         said = lambda *_, **__: types.SimpleNamespace(returncode=0, stdout="\truns = 2\n\tlast exit reason = JETSAM_REASON_MADE_UP\n")
         self.assertEqual([(j["status"], j["error"]) for j in jobs_mac.listing(self.folder, said)], [("failed", "stopped before it was done")])
 
+    def test_one_of_the_built_in_that_can_t_be_read_leaves_the_rest(self):
+        self.agent("check", StartInterval=60)
+        self.agent("look", StartInterval="soon")
+        for name, text in (("sync", '<?xml version="1.0"?><plist><dict><key>'), ("cost-facts", '<plist version="1.0"><array/></plist>')):
+            with open(f"{self.folder}/com.global-inbox.{name}.plist", "w") as f:
+                f.write(text)
+        self.assertEqual(list(self.listed()), ["mac-check"])
+
     def test_a_mac_with_none(self):
         self.assertEqual(self.listed(), {})
         self.assertEqual(jobs_mac.listing(f"{self.folder}/not-there", run), [])
@@ -142,6 +150,14 @@ class Named(unittest.TestCase):
         self.state = "\tstate = running\n"
         self.assertEqual(self.press({self.LABEL: entry()}), (409, "It is running already. Nothing was done."))
         self.assertEqual(self.kicked(), [])
+
+    def test_one_that_runs_after_it_was_killed_is_not_called_new(self):
+        self.state = "\tstate = running\n\truns = 3\n"  # launchd names no exit code then, as tried; in a first run it says "(never exited)"
+        got, = self.listed({self.LABEL: entry()})
+        self.assertEqual((got["status"], got["error"]), ("failed", "stopped before it was done"))
+        self.state = "\tstate = running\n\truns = 1\n\tlast exit code = (never exited)\n"
+        got, = self.listed({self.LABEL: entry()})
+        self.assertEqual((got["status"], got["error"]), ("new", ""))
 
     def test_a_refusal_and_a_hang(self):
         self.kick = 113

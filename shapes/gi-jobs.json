@@ -1,0 +1,98 @@
+{
+ "server": {
+  "at": 2000,
+  "list": [
+   {
+    "id": "made-up",
+    "name": "Made up",
+    "group": "do",
+    "what": "Does a made-up thing.",
+    "result": "Nowhere",
+    "link": "",
+    "when": "0 8 * * *",
+    "error": "",
+    "last": 1000,
+    "status": "ok",
+    "ai": true,
+    "cost": {
+     "run": 0.5,
+     "month": 2
+    },
+    "press": [
+     "run",
+     "pause"
+    ]
+   },
+   {
+    "id": "other",
+    "name": "Other",
+    "group": "do",
+    "what": "Does a made-up thing.",
+    "result": "Nowhere",
+    "link": "",
+    "when": "0 8 * * *",
+    "error": "no answer",
+    "last": null,
+    "status": "failed",
+    "ai": false,
+    "cost": null,
+    "press": []
+   }
+  ],
+  "failed": false
+ },
+ "macs": [
+  {
+   "machine": "mac",
+   "at": 2000,
+   "list": [
+    {
+     "id": "mac-check",
+     "name": "Nightly check",
+     "group": "mac",
+     "what": "Is everything installed right, and do Mac, Hermes and phone agree?",
+     "result": "An alert if not",
+     "link": "",
+     "when": "0 8 * * *",
+     "last": 1000,
+     "status": "ok",
+     "error": "",
+     "ai": false,
+     "cost": null
+    },
+    {
+     "id": "mac-com.example.weekly-summary",
+     "name": "Weekly summary",
+     "group": "mac",
+     "what": "What was done this week.",
+     "result": "A note",
+     "link": "",
+     "when": "0 8 * * *",
+     "last": 1000,
+     "status": "ok",
+     "error": "",
+     "ai": false,
+     "cost": null,
+     "press": [
+      "run"
+     ]
+    },
+    {
+     "id": "mac-com.example.gone",
+     "name": "Gone",
+     "group": "mac",
+     "what": "",
+     "result": "",
+     "link": "",
+     "when": "",
+     "last": null,
+     "status": "failed",
+     "error": "no plist of that name in LaunchAgents",
+     "ai": false,
+     "cost": null,
+     "press": []
+    }
+   ]
+  }
+ ]
+}

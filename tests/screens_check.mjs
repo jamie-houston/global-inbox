@@ -480,6 +480,9 @@ Object.assign(scenarios, { "foot-result": { ...scenarios["not-right"], topics: {
 Object.assign(scenarios, { "jobs": jobsAt(), "jobs-open": jobsAt({}, ["job:Sort new mail", "job:Read the statements", "part:keep", "part:mac"]), "jobs-narrow": jobsAt({ narrow: true }),
   "jobs-away": { ...jobsAt(), jobs: { got: { server: { at: null, failed: true, list: [] }, macs: jobsGot.macs } } }, "jobs-unread": { ...jobsAt(), jobs: { got: null, error: "made up: gi didn't answer" } },
   "view-details-jobs": detail(null, { jobs: { got: jobsGot, unfolded: ["job:Sort new mail"] }, topics: { data: topics, open: "jobs:" } }) });
+const ownJob = (name, more) => oneJob(name, "mac", { id: `mac-com.example.${name}`, press: [], ...more });
+Object.assign(scenarios, { "jobs-own": jobsAt({}, ["part:mac", "job:mac-com.example.Weekly summary", "job:mac-com.example.Gone"]) });
+scenarios["jobs-own"].jobs.got = { server: null, macs: [{ machine: "mac", at: ran + 7200, list: [ownJob("Weekly summary", { when: "weekdays 15:00", press: ["run"] }), ownJob("Gone", { status: "failed", error: "no plist of that name in LaunchAgents", when: "", last: null })] }] };
 const pressable = { ...jobsGot, server: { ...jobsGot.server, list: jobsGot.server.list.map((j) => ({ ...j, press: j.status === "off" ? ["resume"] : j.group === "keep" ? [] : ["run", "pause"] })) } };
 const pressAt = (more, extra = {}) => ({ ...jobsAt(extra), jobs: { got: pressable, unfolded: ["job:Weekly check-in", "job:Morning note"], ...more } });
 Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly check-in", said: { "Morning note": ["Paused.", false] } }), "job-buttons-narrow": pressAt({ said: { "Weekly check-in": ["Not done. Hermes didn't take it.", true] } }, { narrow: true }) });

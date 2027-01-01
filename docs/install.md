@@ -107,7 +107,7 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
   the tasks stay in their file.
 - `jobs`: your own launchd jobs for the list of jobs, by launchd's label (its plist is `~/Library/LaunchAgents/LABEL.plist`). Only what is named shows:
   `"jobs": {"com.example.weekly-summary": {"name": "Weekly summary", "what": "What was done this week.", "result": "A note", "run": true}}`.
-  `"run": true` gives it **Run now** on this Mac's own screen; `"ai": true` says that it uses AI. There is no command in the settings: Run now is
+  `"run": true` gives it **Run now** on this Mac's own screen; `"ai": true` says that it uses AI. With a server, what you write there shows on the phone too, without the button. There is no command in the settings: Run now is
   `launchctl kickstart` of that label, which leaves a run that is going alone. Only you can press it. "Last run" is when the file in the plist's
   `StandardOutPath` was last written, so write there only on a real run. A job of launchd may not read Documents and other guarded folders, though
   a run by hand can: try it through launchd.

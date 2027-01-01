@@ -65,8 +65,6 @@ def row(ident, agent, words, run, can_run=False):
     last = int(os.path.getmtime(log)) if log != os.devnull and os.path.isfile(log) and code else None
     error = ("launchd doesn't run it" if got.returncode else f"exit code {code[1]}" if code and code[1] != "0" else
              "stopped before it was done" if not code and "(never exited)" not in got.stdout else "")  # killed: launchd names no exit code
-    if not got.returncode and not code and "state = running" in got.stdout:
-        error = ""  # its first run, or the first since it was killed: nothing to say of it yet
     status = "failed" if error else "ok" if code else "new"
     said, what, result = words
     return {"id": ident, "name": said, "group": "mac", "what": what, "result": result, "link": "", "when": when(agent, can_run), "last": last,
@@ -113,7 +111,7 @@ def listing(folder=None, run=subprocess.run, named=None, buttons=False):
                 agent = plistlib.load(f)
             name = agent["Label"].removeprefix(LABEL)
             out.append(row(f"mac-{name}", agent, ABOUT.get(agent["Label"], (name, "no description yet", "")), run))
-        except (OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.TimeoutExpired):
+        except Exception:  # whatever is in that file, the list holds
             continue
     if named is not None and not isinstance(named, dict):
         out.append(broken("jobs", "Your own jobs", "`jobs` in the settings is wrong"))

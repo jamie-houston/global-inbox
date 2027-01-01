@@ -363,6 +363,17 @@ test("the jobs: the line under Projects opens their page, a press on a job shows
   assert.equal(p.view.topics.open, null);
 });
 
+test("Run now on a job of the Mac's own, without a server: no address goes along", async () => {
+  const row = { id: "mac-com.example.weekly-summary", name: "Weekly summary", group: "mac", what: "", result: "", link: "", when: "0 15 * * 5", last: 1, status: "ok", error: "", ai: false, cost: null, press: ["run"] };
+  const p = await tab({ jobs: { server: null, macs: [{ machine: "mac", at: Math.floor(Date.now() / 1000), list: [row, { ...row, id: "mac-check", name: "Nightly check", press: undefined }] }] } });
+  for (const id of ["project-jobs", "jobs-mac", `job:${row.id}`, "job:mac-check"]) p.click(id);
+  assert.ok(!p.find("job-run-mac-check"), "none on one of ours");
+  p.view.jobs.url = null; // as settings without `dashboard` leave it
+  p.click(`job-run-${row.id}`);
+  await p.settle();
+  assert.deepEqual(globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "jobs" && a.includes("--press")), [["jobs", "--json", "--press", row.id, "run"]]);
+});
+
 test("a card, then Jobs, then Back lands on the card", async () => {
   const row = { id: "n", name: "Morning note", group: "tell", what: "A made-up job.", result: "Messages", link: "", when: "0 8 * * *", last: 1, status: "ok", error: "", ai: false, cost: null };
   const p = await tab({ jobs: { server: { at: Math.floor(Date.now() / 1000), failed: false, list: [row] }, macs: [] } });
