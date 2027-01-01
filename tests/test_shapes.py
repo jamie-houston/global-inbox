@@ -603,7 +603,7 @@ def phone_pushes(m):
     finally:
         with open(push, "w") as f:
             f.write(stand_in)
-    calls = json.loads(json.dumps(calls).replace(f"127.0.0.1:{m.dash}", "hermes.example"))
+    calls = json.loads(json.dumps(calls).replace(f"127.0.0.1:{m.dash}", "hermes.example").replace(f"127.0.0.1:{m.port}", "todoist.example"))
     return {"calls": calls, "sent": kept([f"{work}/push", *calls["alert"]], "sent")}
 
 

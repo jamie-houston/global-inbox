@@ -2,6 +2,11 @@
 
 Newest first.
 
+## The server's old web pages are gone, all but two
+
+**Alerts** and **Email** stay. The start page, Tasks, Board, Projects, Activity and System lead to Alerts: what they showed is in Overview and on the phone's page.
+The answer to a question you asked opens the phone's page, or its task in Todoist.
+
 ## Your own jobs in Jobs, with Run now
 
 Name your launchd jobs under `jobs` in `~/.config/gi/settings.json` ([how](install.md#settings)) and they stand in **Jobs**, at the foot of Projects, with what each

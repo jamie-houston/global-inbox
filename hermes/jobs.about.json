@@ -14,7 +14,6 @@
  "task-completion-sweep": {"name": "Write down what got done", "group": "do", "what": "Each finished task gets a line in its project's note.", "result": "The project's note", "ai": true},
  "alert-runner": {"name": "Alert checks", "group": "keep", "what": "Runs the checks. Their switches are on the Alerts page.", "result": "The Alerts page"},
  "ha-heartbeat": {"name": "Sign of life", "group": "keep", "what": "Without it the house tells your phone that Hermes is down.", "result": ""},
- "dashboard-build": {"name": "Old dashboard's pages", "group": "keep", "what": "Rebuilds the old dashboard. It goes with those pages.", "result": "The old dashboard"},
  "room-notes": {"name": "Notes for the closed-off room", "group": "keep", "what": "Sends changed project notes there. Does nothing until the room is switched on.", "result": ""},
  "log-archive": {"name": "Old log lines away", "group": "keep", "what": "Lines older than four weeks go to the archive.", "result": ""},
  "hermes-backup": {"name": "Backup", "group": "keep", "what": "A copy of Hermes, kept elsewhere.", "result": "The backup folder"},

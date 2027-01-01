@@ -106,7 +106,7 @@ p(f"- family requests not acted on={len(requests)}")
 p(f"- missing a time label (m.10/m.30/m.60/m.240)={len(untimed)}" + "".join(f"\n  - {t['content'][:90]}" for t in untimed[:8]))
 p(f"- @waiting with no follow-up date={sum(1 for t in tasks if 'waiting' in t.get('labels', []) and not t.get('due'))}")
 
-# 5. Alerts sent, sync, resources, dashboard
+# 5. Alerts sent, sync, resources
 p("\n## Alerts, sync, resources")
 pl = HOME / ".hermes/logs/ha-push.log"
 pushes = [l.split("\t") for l in (pl.read_text().splitlines() if pl.exists() else [])]
@@ -116,10 +116,6 @@ conf = [str(f.relative_to(VAULT)) for d in ("areas", "resources", "_hermes", "no
 p(f"- Syncthing conflict files={len(conf)}" + "".join(f"\n  - {c}" for c in conf[:5]))
 mem = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo")}
 p(f"- container memory available={mem['MemAvailable'] / 1048576:.1f} GB of {mem['MemTotal'] / 1048576:.1f}; load={open('/proc/loadavg').read().split()[:3]}")
-dash = HOME / "dashboard/index.html"
-if dash.exists():
-    age = (NOW - datetime.fromtimestamp(dash.stat().st_mtime).astimezone()).total_seconds() / 60
-    p(f"- dashboard last built {age:.0f} min ago")
 
 # 6. Last week's adjustments, to judge follow-through
 wk = sorted((VAULT / "_hermes/logs/weekly-checkin").glob("*.md")) if (VAULT / "_hermes/logs/weekly-checkin").exists() else []

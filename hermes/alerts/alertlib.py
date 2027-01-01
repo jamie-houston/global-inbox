@@ -30,7 +30,7 @@ owner's; it may override a header line, and the check gets it as JSON in $ALERT_
 of its own: the program is looks/<look>.py, the header lines are fields of the entry (name, every, tier …), and it wins over a
 module file with the same id.
 """
-import fcntl, html, json, os, re, subprocess, sys, urllib.parse, uuid
+import fcntl, html, json, os, pwd, re, stat, subprocess, sys, urllib.parse, uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -191,6 +191,28 @@ def read_header(path):
         if m:
             meta["name" if m[1] == "alert-name" else m[1]] = m[2].strip()
     return meta
+
+
+def gi_waits(now):
+    """The list the phone's page writes for the push (`write_push_list` in bin/gi): its address, ids and times. None without one to trust."""
+    path = os.environ.get("GI_WAITS") or "/tmp/gi-waits.json"
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd) as f:
+            info = os.fstat(f.fileno())
+            owner = os.environ.get("GI_WAITS_OWNER") or "gi"  # /tmp is everyone's: only a list this user wrote counts
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != pwd.getpwnam(owner).pw_uid or now - info.st_mtime > 600:
+                return None  # older is from a page that is off: a push would open nothing
+            return json.load(f)
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def phone_page():
+    """The address of the phone's page, or "" while it is off."""
+    got = gi_waits(now().timestamp())
+    url = got.get("url") if isinstance(got, dict) else None
+    return url if isinstance(url, str) and url.startswith("https://") else ""
 
 
 def load_json(path, default):

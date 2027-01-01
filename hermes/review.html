@@ -1,0 +1,269 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1d1f1d" media="(prefers-color-scheme: dark)">
+<title>Review · Hermes</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet"><style>
+:root{--bg:#f4f3ef;--card:#fff;--ink:#1b1c1a;--muted:#5f625c;--line:#e3e1da;--line2:#eeece6;--accent:#2f6f5e;--accent-ink:#1f5446;--accent-soft:#e4efea;
+--btn:#2f6f5e;--red:#b42318;--red-ink:#8e1c13;--red-soft:#fbeae8;--amber:#8a5a00;--amber-ink:#5c3d00;--amber-soft:#fbf3e2;--amber-line:#ebd6a8;
+--chip:#efede7;--field:#fbfaf7;--fieldline:#d6d3ca;--ring:#8e918a}
+@media (prefers-color-scheme:dark){:root{--bg:#141514;--card:#1d1f1d;--ink:#ececE8;--muted:#a3a69f;--line:#2e302d;--line2:#272926;--accent:#6fc2a8;--accent-ink:#8fd6bf;
+--accent-soft:#1e3530;--red:#ff7b72;--red-ink:#ffa198;--red-soft:#3a1f1d;--amber:#e3b341;--amber-ink:#e8c37a;--amber-soft:#2e2615;--amber-line:#4a3b1c;
+--chip:#2a2c29;--field:#181a18;--fieldline:#3a3d39;--ring:#7c8079}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--accent-ink);text-decoration:none}a:hover{text-decoration:underline}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1200px;margin:0 auto;padding-inline:24px}
+.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.top .wrap{display:flex;align-items:center;gap:8px 20px;min-height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;color:var(--ink);height:44px}.brand:hover{text-decoration:none}
+.brand i{width:28px;height:28px;border-radius:8px;background:var(--btn);color:#fff;display:grid;place-items:center;font-style:normal;font-size:14px}
+.tabs{display:flex;gap:2px;flex:1;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tabs a{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:8px;color:var(--muted);font-weight:500;white-space:nowrap}
+.tabs a:hover{text-decoration:none;color:var(--ink)}.tabs a.on{background:var(--accent-soft);color:var(--accent-ink)}
+.tabs svg{width:18px;height:18px;flex:none}
+.tabs a{position:relative}.tabs .n{font-size:11px;font-weight:600;padding:0 5px;border-radius:99px;background:var(--chip)}.tabs .n:empty{display:none}
+.rbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.card{max-width:680px}.card h2{margin:8px 0 2px;font-size:18px;overflow-wrap:anywhere}.card h2 a{color:var(--ink)}.card p{margin:10px 0 0;overflow-wrap:anywhere}
+.card ul{margin-top:8px;max-height:220px;overflow-y:auto;overflow-wrap:anywhere}
+.card .do{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.card .do .btn{height:48px}.card .do .primary{flex:1 0 100%}
+.card input{width:100%;height:48px;margin-top:12px;padding:0 14px;border:1px solid var(--fieldline);border-radius:10px;background:var(--field);color:var(--ink);font-size:16px}
+kbd{font:11px 'IBM Plex Mono',ui-monospace,monospace;opacity:.7;margin-left:6px}@media (max-width:700px){kbd{display:none}}
+.pill{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:99px;background:var(--accent-soft);color:var(--accent-ink);font-size:13px;font-weight:500;white-space:nowrap}
+.pill:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}.pill:hover{text-decoration:none}
+.pill.bad{background:var(--red-soft);color:var(--red-ink);font-weight:600}.pill.bad:before{background:var(--red)}
+.head{padding-top:28px}.head h1{margin:0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.01em}.head p{margin:6px 0 0;color:var(--muted)}
+main{padding-block:20px 32px;display:flex;flex-direction:column;gap:20px}
+.cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.col-main{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:20px}
+.col-side{flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:20px}
+.grid2{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(min(400px,100%),1fr));align-items:start}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+section.warnbox{background:var(--amber-soft);border-color:var(--amber-line)}section.warnbox h2,section.warnbox .meta,section.warnbox a.more{color:var(--amber-ink)}
+.sh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}
+h2{font-size:16px;font-weight:600;margin:0}h2 small{color:var(--muted);font-weight:400;font-size:15px;margin-left:4px}
+a.more{font-size:14px;font-weight:500;white-space:nowrap}
+a.showmore{display:flex;align-items:center;justify-content:center;height:44px;border-top:1px solid var(--line2);font-size:14px;font-weight:500}
+p.note{margin:8px 0 0;font-size:13px;color:var(--muted)}
+ul{list-style:none;margin:0;padding:0}li{padding:10px 0;border-top:1px solid var(--line2)}ul>li:first-child{border-top:0}
+h3.grp{margin:14px 0 0;padding-bottom:4px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+h3.grp.over{color:var(--red)}h3.grp:first-of-type{margin-top:8px}
+.muted,.empty{color:var(--muted)}.empty{margin:8px 0}.warn{color:var(--amber)}
+.when{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+li.task{display:flex;align-items:center;gap:4px;padding:0}li.task.notick{padding-left:4px}
+.tick{width:44px;height:48px;flex:none;display:grid;place-items:center;background:none;border:0;padding:0;margin-left:-10px;cursor:pointer}
+.tick span{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--ring);display:grid;place-items:center}
+.tick svg{width:13px;height:13px;stroke:#fff;stroke-width:3;opacity:0}.tick:hover span{border-color:var(--accent)}
+li.over .tick span{border-color:var(--red)}
+li.task.done .tick span{background:var(--btn);border-color:var(--btn)}li.task.done .tick svg{opacity:1}
+li.task.done .body>a{text-decoration:line-through;color:var(--muted)}li.task.done .badges{display:none}
+.task .body{flex:1;min-width:0;padding:8px 0}.task .body>a{color:var(--ink);font-weight:500}
+.meta{font-size:13px;color:var(--muted)}
+.badges{display:flex;gap:6px;flex:none;align-items:center}
+.badge{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.badge.over,.badge.p1{background:var(--red-soft);color:var(--red-ink)}.badge.today{background:var(--accent-soft);color:var(--accent-ink)}
+.badge.p2{background:var(--amber-soft);color:var(--amber-ink)}
+.btn{height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--fieldline);background:var(--card);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer}
+.btn.primary{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600}.btn.ghost{border-color:transparent;background:none;color:var(--muted)}
+.btn.sm{height:32px;padding:0 10px;font-size:13px;flex:none}.btn:disabled{opacity:.6}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;align-items:center}
+.chip{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--muted)}
+.chips .btn{height:28px;padding:0 10px;font-size:12px;border-radius:99px}
+.chip.over{color:#fff;background:var(--red)}.chip.today{color:var(--accent-ink);background:var(--accent-soft)}.chip.p1{color:var(--red-ink)}.chip.p2{color:var(--amber-ink)}
+.chip.time{color:var(--accent-ink)}.chip.warn{color:var(--amber-ink);background:var(--amber-soft)}
+.lbl{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.filters button{height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--fieldline);background:var(--card);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.filters button.on{background:var(--btn);border-color:var(--btn);color:#fff}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid var(--fieldline);background:var(--card);color:var(--ink)}
+.nfil{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}.nfil select{width:100%;min-width:0}.nfil .ph{display:none}
+form.add{display:flex;gap:8px;margin:0}
+form.add input{flex:1 1 240px;min-width:0;height:48px;padding:0 14px;border:1px solid var(--fieldline);border-radius:10px;background:var(--field);font-size:16px}
+form.add .btn{height:48px;padding:0 22px;border-radius:10px}
+#addmsg{font-size:13px;margin-top:8px;min-height:1em;color:var(--muted)}
+li.ev{display:flex;gap:12px;padding:7px 0}li.ev .when{flex:none;width:72px;padding-top:1px}
+details.fold{margin-top:4px}details.fold>summary{display:flex;align-items:center;justify-content:space-between;height:44px;border-top:1px solid var(--line2);
+color:var(--accent-ink);font-size:14px;font-weight:500;cursor:pointer;list-style:none}details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary:after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:-4px 6px 0 0}
+details.fold[open]>summary:after{transform:rotate(-135deg);margin-top:4px}
+li.proj .row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}li.proj .row a{color:var(--ink);font-weight:500}
+li.proj .area,li.proj .pn{flex:none;font-size:12px;color:var(--muted)}li.proj .row a.pn{color:var(--muted);font-weight:400;text-decoration:underline}.next{font-size:13px;color:var(--muted);margin-top:2px}.next a{color:inherit;text-decoration:underline}
+.next.warn{color:var(--amber);font-weight:500}.tag{font-size:11px;padding:0 6px;border-radius:99px;background:var(--chip)}
+li.act{display:flex;gap:10px}.kind{flex:none;min-width:48px;text-align:center;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;background:var(--chip);color:var(--muted);align-self:flex-start;margin-top:1px}
+.kind.done{background:var(--accent-soft);color:var(--accent-ink)}.kind.alert{background:var(--red-soft);color:var(--red-ink)}.kind.triage{background:var(--amber-soft);color:var(--amber-ink)}
+li.act .body{min-width:0}li.act .when,li.al .when{font-size:12px}
+li.al .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}li.al .src{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--muted)}
+li.al>div:last-child{margin-top:3px;font-size:14px}
+.col-side li.al>div:last-child,.col-side li.act .body>div:first-child{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ans{margin-top:12px;padding:14px;border-radius:10px;background:var(--bg)}.ans .q{font-weight:600;margin-top:4px}
+.ans .a{margin-top:6px;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.ans.open .a{display:block}
+.ans .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+li.bad{color:var(--red)}
+pre{white-space:pre-wrap;font:13px/1.5 'IBM Plex Mono',ui-monospace,monospace;margin:8px 0 0}summary{cursor:pointer;font-weight:500}
+.alert{padding:12px 0;border-top:1px solid var(--line2)}.alert:first-child{border-top:0}
+.alert .top{display:flex;align-items:center;gap:10px;justify-content:space-between}.alert .ctl{display:flex;gap:8px;align-items:center;flex-shrink:0}
+.sw{position:relative;width:44px;height:26px;flex-shrink:0}.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;background:var(--fieldline);border-radius:99px;transition:.15s;cursor:pointer}
+.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.sw input:checked+span{background:var(--btn)}.sw input:checked+span:before{transform:translateX(18px)}
+.subtabs{max-width:1200px;margin:0 auto;padding:16px 24px 0;display:flex;gap:8px;flex-wrap:wrap}
+.subtabs button{height:40px;border:1px solid var(--fieldline);background:var(--card);color:var(--ink);border-radius:99px;padding:0 16px;font-size:14px;font-weight:500;cursor:pointer}
+.subtabs button.on{background:var(--btn);color:#fff;border-color:var(--btn)}
+.st-ok{color:var(--accent-ink)}.st-fired{color:var(--amber-ink)}.st-error{color:var(--red)}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:start}
+.board section{padding:12px}.board section.drop{border-color:var(--accent);background:var(--accent-soft)}
+.board li{overflow-wrap:anywhere}.board li[draggable=true]{cursor:grab}.board li a{color:var(--ink);font-weight:500}
+.board li select{height:28px;font-size:12px;margin-top:4px}.board li.pending{opacity:.5}
+@media (max-width:900px){.board{grid-template-columns:minmax(0,1fr)}}
+.foot{padding-bottom:32px;text-align:center;font-size:13px;color:var(--muted)}
+@media (max-width:700px){
+ .wrap{padding-inline:16px}.top .wrap{flex-wrap:wrap;gap:0 12px;min-height:0;padding-top:6px}.brand{margin-right:auto}.pill{height:32px}
+ .tabs{order:3;flex:1 0 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:2px -16px 0}
+ .tabs a{flex-direction:column;justify-content:center;gap:2px;height:52px;padding:0;border-radius:0;font-size:11px;border-bottom:2px solid transparent}
+ .tabs .n{position:absolute;top:2px;left:calc(50% + 4px);font-size:10px}
+ .tabs a.on{background:none;border-bottom-color:var(--accent);font-weight:600}.tabs svg{width:20px;height:20px}
+ .head{padding-top:18px}.head h1{font-size:22px}main{padding-block:14px 24px;gap:12px}.cols,.col-main,.col-side,.grid2{gap:12px}
+ section{padding:12px 14px}.filters.scroll{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px 8px;padding:0 14px 2px;scrollbar-width:none}
+ .nowpills{display:none}.nfil{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}.nfil .ph{display:block}
+ .filters.scroll::-webkit-scrollbar{display:none}.filters.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.filters.seg button{border-radius:10px}
+ .subtabs{padding:12px 16px 0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.subtabs button{flex-shrink:0}
+ .alert .top{flex-wrap:wrap}}
+</style></head><body>
+<header class="top"><div class="wrap"><a class="brand" href="alerts.html"><i>H</i>Hermes</a>
+<nav class="tabs" aria-label="Dashboard sections"><a href="alerts.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/></svg>Alerts</a><a href="review.html" class=on aria-current=page><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Email<b class="n"></b></a></nav></div></header>
+<div class="wrap head"><h1>Review</h1></div>
+<main class="wrap"><div id="rv"><p class="muted">Loading…</p></div><section id="learned" hidden></section></main>
+<script>const post=(p,b)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/json','X-Dash':'1'},body:JSON.stringify(b||{})});
+document.addEventListener('click',ev=>{const a=ev.target.closest('a');if(a&&a.origin!==location.origin){a.target='_blank';a.rel='noopener';}},true);
+
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const kind=new URLSearchParams(location.search).get('kind')||'email',box=document.getElementById('rv');
+const LAB={done:'Done',task:'Make a task',skip:'Skip',trash:'Trash',keep:'Keep',ok:'OK',restore:'Put back'};
+const GRP={followup:'Follow up',delete:'To delete',archived:'Archived',dated:'Dated (task already made)',sender:'Unsubscribe'};
+const REC={archive:'Archive',read:'I’ve read it, archive',trash:'Trash',task:'Make a task',keep:'Keep in inbox',made:'Keep the task'};
+const HINT={done:'Already out of your inbox. This only clears the card.',read:'Worth reading first: click the title.',task:'Adds a backlog task. The email stays where it is.',made:'The task is already in Todoist. Drop closes it there as “dropped”, not done, and archives the email.'};
+const APPROVE={archive:'archive',read:'archive',trash:'trash',task:'task',keep:'keep',made:'ok'};
+const OTHER=[['archive','Archive','e'],['trash','Trash','#'],['task','Make a task','m'],['keep','Keep in inbox','i']];
+const RANK={now:0,know:1,routine:2},LVL={now:['Now','over'],know:['Worth knowing','today'],routine:['Routine','']};
+let cards=[],past=[],note='',queue=Promise.resolve(),pending=0,list=kind!=='email';
+const count=()=>{const n=document.querySelector('.tabs .n');if(n&&kind==='email')n.textContent=cards.reduce((t,c)=>t+c.items.length,0)||''};
+// Repeats share a card: one sender with the same subject (numbers and Re:/Fwd: ignored), or one thread. Routine mail
+// from one sender with one recommendation shares one too. An email that already has its task is one card with it.
+const subj=t=>t.toLowerCase().replace(/^ *((re|fw|fwd) *: *)+/,'').replace(/[^a-z]+/g,' ').trim();
+function build(d){const items=d.groups.flatMap(g=>g.items.map(i=>({...i,group:g.group}))),at=i=>Date.parse(i.sent||i.added)||0,by={},dated={};
+ items.sort((a,b)=>RANK[a.level]-RANK[b.level]||at(b)-at(a));cards=[];
+ for(const i of items)if(i.group==='dated')cards.push(dated[i.id]={items:[i]});
+ for(const i of items){if(i.group==='dated')continue;const own=dated['dated:'+i.id];if(own){own.items.push(i);continue}
+  const s=subj(i.title),keys=['thread '+i.link];
+  if(i.addr&&s)keys.push('subject '+i.addr+' '+s);
+  if(i.addr&&i.level==='routine')keys.push('routine '+i.addr+' '+i.rec);
+  let c=keys.map(k=>by[k]).find(Boolean);if(c)c.items.push(i);else cards.push(c={items:[i]});
+  for(const k of keys)by[k]=by[k]||c}
+ const top=c=>c.items[0];cards.sort((a,b)=>RANK[top(a).level]-RANK[top(b).level]||at(top(b))-at(top(a)))}
+// Unsubscribe shows what the sender supports. No key: it cannot be undone.
+function unsub(c){const has=k=>c.items.find(x=>x.unsub&&x.unsub.kind===k);
+ if(c.items.some(x=>x.unsub&&x.unsub.done))return '<span class="chip today">Unsubscribed</span>';
+ const one=has('oneclick'),link=has('page')||has('mail');
+ if(one)return `<button class="btn" data-unsub="${esc(one.id)}" ${c.unsubbing?'disabled':''}>${c.unsubbing?'Unsubscribing…':'Unsubscribe'}</button>`;
+ return link?`<a class="btn" style="display:inline-flex;align-items:center" href="${esc(link.unsub.url)}" target="_blank" rel="noopener noreferrer">${link.unsub.kind==='mail'?'Unsubscribe by email':'Unsubscribe page ↗'}</a>`:''}
+function unsubscribe(id){const c=cards[0];if(!c||c.unsubbing)return;c.unsubbing=true;note='';render();pending++;
+ queue=queue.then(async()=>{let msg='';try{const r=await post('/api/review',{kind,id,action:'unsub'}),j=await r.json();msg=j.error||(j.errors||[]).join('; ')}catch(e){msg=e.message}
+  pending--;c.unsubbing=false;
+  if(msg)note=esc(msg);else{const who=c.items.find(x=>x.id===id).addr;for(const o of cards)for(const x of o.items)if(x.id===id||(who&&x.addr===who))x.unsub.done=true}
+  render()})}
+// An override asks whether it is a standing rule. The decision is already on its way; only the rule waits.
+const ALWAYS={archive:n=>'archive '+n,trash:n=>'trash '+n,task:n=>'make a task for '+n,keep:n=>'keep '+n+' in the inbox'};
+const BUCKET={archive:'Archive',delete:'Trash',flag:'Make a task',keep:'Keep in inbox'};
+let asking=null;
+function ask(h,action){const i=h.card.items[0];asking={h,action,i,mode:'',titles:null,
+  text:(t=>t.split(/ *[^ ]*[0-9…]/)[0].trim().length>2?t.split(/ *[^ ]*[0-9…]/)[0].trim():t.trim())(i.title.replace(/^ *((re|fw|fwd) *: *)+/i,''))};
+ const a=asking;fetch('/api/rules?id='+encodeURIComponent(i.id)).then(r=>r.json()).then(j=>{if(j.error)throw new Error(j.error);a.titles=j.titles})
+  .catch(e=>{a.error=e.message}).finally(()=>{if(asking===a)render()})}
+function preview(){const a=asking,q=a.text.trim().toLowerCase(),by=a.mode==='subject';
+ if(a.error)return `<p class="warn">Could not look up this sender: ${esc(a.error)}</p>`;if(!a.titles)return '<p class="muted">Looking…</p>';
+ const hit=by?a.titles.filter(t=>t.toLowerCase().includes(q)):a.titles;
+ return `<p>Last 30 days: <b>${hit.length}</b> of ${a.titles.length} reviewed from this sender match.</p><ul>${hit.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`
+  +`<p class="meta">${by?'Mail':'Urgent mail and mail'} with a deadline still comes to you.</p>`}
+const askOk=()=>asking.titles&&(asking.mode==='sender'||(asking.text.trim().length>2&&asking.i.title.toLowerCase().includes(asking.text.trim().toLowerCase())));
+function askCard(){const a=asking;return `<section class="card"><div class="meta">${esc(a.i.title)}</div><h2>${a.mode?'Always '+ALWAYS[a.action]('these')+'?':'Always '+ALWAYS[a.action]('emails like this')+'?'}</h2>
+  <div class="meta">${esc(a.i.addr)}</div>`
+ +(a.mode?(a.mode==='subject'?`<p><label for="rsub">When the subject contains</label></p><input id="rsub" maxlength="120" value="${esc(a.text)}">`:'')+`<div id="rprev">${preview()}</div><div class="do">`
+   +btn('primary',`data-do="rule" ${askOk()?'':'disabled'}`,'enter','Yes, always','Enter')+btn('ghost','data-do="back"','escape','Back','Esc')
+  :'<div class="do">'+btn('primary','data-do="once"','enter','Just this one','Enter')+btn('','data-do="sender"','1','Always for this sender','1')
+   +btn('','data-do="subject"','2','Only when the subject contains…','2'))+'</div></section>'}
+function answer(rule){const a=asking;asking=null;note='';if(rule)a.h.rule=true;render();pending++;
+ queue=queue.then(async()=>{let msg='';if(!a.h.failed||rule)try{
+   const r=await (rule?post('/api/rules',{id:a.i.id,action:a.action,subject:a.mode==='subject'?a.text.trim():null}):post('/api/review',{kind,ids:a.h.card.items.map(i=>i.id),action:'correct'})),j=await r.json();
+   if(!r.ok)msg=j.error||String(r.status)}catch(e){msg=e.message}
+  pending--;if(msg){a.h.rule=false;if(!a.h.undone)note=(rule?'The rule was not saved: ':'The correction was not logged: ')+esc(msg)}if(rule)learned();render()})}
+function learned(){if(kind!=='email')return;const el=document.getElementById('learned');
+ fetch('/api/rules').then(r=>r.json()).then(d=>{if(d.error)throw new Error(d.error);el.hidden=!d.rules.length;
+  el.innerHTML=`<div class="sh"><h2>What I’ve learned <small>${d.rules.length}</small></h2></div><ul>${d.rules.map(x=>`<li><b>${BUCKET[x.bucket]}</b> · ${esc(x.addr)}${x.subject_contains?' · subject contains “'+esc(x.subject_contains)+'”':''}
+   <div class="muted" style="font-size:13px">${esc((x.added||'').slice(0,10))} · from “${esc(x.example)}”</div><button class="btn" data-rule="${esc(x.id)}">Remove</button></li>`).join('')}</ul>`})
+ .catch(e=>{el.hidden=false;el.innerHTML='<p class="warn">Could not load the learned rules: '+esc(e.message)+'</p>'})}
+document.getElementById('learned').addEventListener('click',async ev=>{const b=ev.target.closest('button[data-rule]');if(!b)return;b.disabled=true;
+ try{const r=await fetch('/api/rules/'+encodeURIComponent(b.dataset.rule),{method:'DELETE',headers:{'X-Dash':'1'}});if(!r.ok)throw new Error((await r.json()).error);learned()}
+ catch(e){b.disabled=false;b.insertAdjacentHTML('afterend',' <span class="warn">'+esc(e.message)+'</span>')}});
+const btn=(cls,attr,key,label,cap)=>`<button class="btn ${cls}" ${attr} data-key="${key}">${label}<kbd>${cap}</kbd></button>`;
+function render(){if(list)return;count();const c=cards[0],f=document.activeElement&&document.activeElement.id==='rsub'?document.activeElement.selectionStart:-1;
+ let h=`<div class="rbar"><b>${cards.length} left</b><span>${past.length?btn('ghost','data-do="undo"','z','Undo','z'):''} <button class="btn" data-do="list">List</button></span></div>`
+  +(note?`<p class="warn">${note}</p>`:'');
+ if(asking)h+=askCard();else if(!c)h+='<p class="empty">All clear.</p>';else{const i=c.items[0],dated=i.group==='dated',many=c.items.length>1&&!dated;
+  const done=i.rec==='archive'&&c.items.every(x=>x.group==='archived'),lv=LVL[i.level]||LVL.know,when=i.sent?new Date(i.sent).toLocaleDateString([],{month:'short',day:'numeric'}):'';
+  const link=(x,t)=>`<a href="${esc(x.link)}" target="_blank" rel="noopener" ${x===i?'data-key="o"':''}>${t}</a>`;
+  h+=`<section class="card"><div class="chips"><span class="chip ${lv[1]}">${lv[0]}</span><span class="meta">${esc(i.sender||i.addr)}${when?' · '+when:''}</span></div>`
+   +(c.error?`<p class="warn">That did not work: ${esc(c.error)}</p>`:'')
+   +(many?`<h2>${esc(i.sender||i.addr)} · ${c.items.length}</h2><div class="meta">${esc(i.addr)}</div><ul>${c.items.map(x=>`<li>${link(x,esc(x.title))}</li>`).join('')}</ul>${i.summary?`<p>Latest: ${esc(i.summary)}</p>`:''}`
+     :`<h2>${link(i,esc(i.title))}</h2><div class="meta">${esc(i.addr)}</div>${i.summary?`<p>${esc(i.summary)}</p>`:''}${dated?`<p>${esc(i.detail)}</p>`:''}`)
+   +(i.why?`<p class="meta">Why: ${esc(i.why)}</p>`:'')+'<div class="do">'
+   +btn('primary',`data-a="${APPROVE[i.rec]}"`,['enter',...OTHER.filter(o=>o[0]===APPROVE[i.rec]).map(o=>o[2])].join(' '),done?'Leave archived':REC[i.rec],'Enter')
+   +(dated?'<button class="btn" data-a="drop">Drop the task, archive</button>':OTHER.filter(o=>o[0]!==APPROVE[i.rec]).map(o=>btn('',`data-a="${o[0]}"`,o[2],o[1],o[2])).join(''))
+   +btn('ghost','data-do="later"','l','Later','l')+unsub(c)+'</div>'+(HINT[done?'done':i.rec]?`<p class="meta">${HINT[done?'done':i.rec]}</p>`:'')+'</section>'}
+ box.innerHTML=h;const el=document.getElementById('rsub');if(el&&f>=0){el.focus();el.setSelectionRange(f,f)}}
+box.addEventListener('input',e=>{if(e.target.id!=='rsub')return;asking.text=e.target.value;document.getElementById('rprev').innerHTML=preview();
+ box.querySelector('[data-do="rule"]').disabled=!askOk()});
+function send(items,action,done){pending++;queue=queue.then(async()=>{let failed=items,msg='',tasks=[];
+ try{const r=await post('/api/review',{kind,ids:items.map(i=>i.id),action}),j=await r.json();
+  if(j.failed){failed=items.filter(i=>j.failed.includes(i.id));msg=j.errors.join('; ');tasks=j.tasks}else msg=j.error||String(r.status)}
+ catch(e){msg=e.message}
+ pending--;done(failed,msg,tasks);render()})}
+function decide(action){const c=cards.shift();if(!c)return;const h={card:c};past.push(h);note='';delete c.error;
+ if(c.items[0].addr&&c.items[0].group!=='dated'&&action!==APPROVE[c.items[0].rec])ask(h,action);render();
+ send(c.items,action,(failed,msg)=>{if(!failed.length||h.undone)return;h.failed=failed.length===c.items.length;
+  if(h.failed&&asking&&asking.h===h)asking=null;
+  if(h.failed)past=past.filter(x=>x!==h);else c.items=c.items.filter(i=>!failed.includes(i));
+  if(msg.startsWith('no open'))note='Already dealt with elsewhere, so it was dropped.';
+  else cards.splice(Math.min(1,cards.length),0,{items:failed,error:msg})})}  // next in line, never under the finger
+function undo(){const h=past.pop();if(!h)return;h.undone=true;asking=null;note=h.rule?'The rule stays. Remove it under “What I’ve learned” below.':'';cards.unshift(h.card);render();
+ send(h.card.items,'undo',(failed,msg,tasks)=>{if(failed.length&&!h.failed){cards=cards.filter(c=>c!==h.card);note='Undo failed: '+esc(msg)}
+  if(tasks.length)note='The task was not deleted: '+tasks.map(t=>`<a href="@TASK@${encodeURIComponent(t)}" target="_blank" rel="noopener">open it</a>`).join(', ')})}
+function load(){return fetch('/api/review?kind='+encodeURIComponent(kind)).then(r=>r.json()).then(d=>{if(!d.groups)return box.textContent=d.error;
+ if(list)draw(d);else{build(d);render()}}).catch(e=>box.textContent='Could not load: '+e)}
+const view=v=>{list=v;past=[];asking=null;note='';box.innerHTML='<p class="muted">Loading…</p>';queue=queue.then(load)};
+box.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||ev.detail>1)return;  // a double-click must not decide the next card
+ if(b.dataset.do==='list')view(true);else if(b.dataset.do==='cards')view(false);else if(list)return;
+ else if(b.dataset.unsub)unsubscribe(b.dataset.unsub);else if(b.dataset.do==='undo')undo();
+ else if(b.dataset.do==='once')answer(false);else if(b.dataset.do==='rule')answer(true);
+ else if(['sender','subject','back'].includes(b.dataset.do)){asking.mode=b.dataset.do==='back'?'':b.dataset.do;render();const el=document.getElementById('rsub');if(el)el.focus()}
+ else if(b.dataset.do==='later'){note='';cards.push(cards.shift());render()}else if(b.dataset.a)decide(b.dataset.a)});
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),t=e.target;
+ if(list||e.metaKey||e.ctrlKey||e.altKey||e.repeat||(t.closest('input,select,textarea')&&!(t.id==='rsub'&&/^(enter|escape)$/.test(k)))||(k==='enter'&&t.closest('a,button'))||!/^(enter|escape|[emjkilzo#12])$/.test(k))return;
+ if((k==='j'||k==='k')&&!asking){e.preventDefault();if(cards.length){note='';k==='j'?cards.push(cards.shift()):cards.unshift(cards.pop());render()}return}  // vim: next / back, no decision
+ const el=box.querySelector(`[data-key~="${k}"]`);if(el){e.preventDefault();el.click()}});
+window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=''}});
+const act=async(id,action,btn)=>{btn.disabled=true;btn.textContent='…';
+ try{const r=await post('/api/review',{kind,id,action}),j=await r.json();if(!r.ok&&!j.groups)throw new Error(j.error||r.status);
+  draw(j);if(j.errors&&j.errors.length)box.insertAdjacentHTML('afterbegin','<p class="warn">'+esc(j.errors.join('; '))+'</p>')}
+ catch(e){btn.disabled=false;btn.textContent=LAB[action];box.insertAdjacentHTML('afterbegin','<p class="warn">'+esc(e.message)+'</p>')}};
+function draw(d){document.title=d.title||'Review';
+ const gs=d.groups.filter(g=>g.items.length),bar=kind==='email'?'<div class="rbar"><span></span><button class="btn" data-do="cards">Cards</button></div>':'';
+ if(!gs.length){box.innerHTML=bar+'<p class="empty">Nothing to review. The Todoist task closes itself.</p>';return}
+ box.innerHTML=bar+gs.map(g=>`<section><div class="sh"><h2>${esc(GRP[g.group]||g.label)} <small>${g.items.length}</small></h2>
+  ${g.actions.includes('trash')?'<button class="btn" data-all="trash">Trash all</button>':g.actions.includes('ok')&&g.items.length>1?'<button class="btn" data-all="ok">OK all</button>':''}</div>
+  <ul>${g.items.map(i=>`<li data-id="${esc(i.id)}"><a href="${esc(i.link)}" target="_blank" rel="noopener"><b>${esc(i.title)}</b></a>
+  <div class="muted" style="font-size:13px">${esc(i.detail)}</div><div class="chips">${g.actions.map(a=>`<button class="btn" data-a="${a}">${LAB[a]}</button>`).join('')}</div></li>`).join('')}</ul></section>`).join('');
+ box.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>act(b.closest('li').dataset.id,b.dataset.a,b));
+ box.querySelectorAll('button[data-all]').forEach(b=>b.onclick=()=>act('all',b.dataset.all,b))}
+load();learned();
+</script></body></html>

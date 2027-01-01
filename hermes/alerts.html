@@ -1,0 +1,201 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1d1f1d" media="(prefers-color-scheme: dark)">
+<title>Alerts · Hermes</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet"><style>
+:root{--bg:#f4f3ef;--card:#fff;--ink:#1b1c1a;--muted:#5f625c;--line:#e3e1da;--line2:#eeece6;--accent:#2f6f5e;--accent-ink:#1f5446;--accent-soft:#e4efea;
+--btn:#2f6f5e;--red:#b42318;--red-ink:#8e1c13;--red-soft:#fbeae8;--amber:#8a5a00;--amber-ink:#5c3d00;--amber-soft:#fbf3e2;--amber-line:#ebd6a8;
+--chip:#efede7;--field:#fbfaf7;--fieldline:#d6d3ca;--ring:#8e918a}
+@media (prefers-color-scheme:dark){:root{--bg:#141514;--card:#1d1f1d;--ink:#ececE8;--muted:#a3a69f;--line:#2e302d;--line2:#272926;--accent:#6fc2a8;--accent-ink:#8fd6bf;
+--accent-soft:#1e3530;--red:#ff7b72;--red-ink:#ffa198;--red-soft:#3a1f1d;--amber:#e3b341;--amber-ink:#e8c37a;--amber-soft:#2e2615;--amber-line:#4a3b1c;
+--chip:#2a2c29;--field:#181a18;--fieldline:#3a3d39;--ring:#7c8079}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--accent-ink);text-decoration:none}a:hover{text-decoration:underline}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1200px;margin:0 auto;padding-inline:24px}
+.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.top .wrap{display:flex;align-items:center;gap:8px 20px;min-height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;color:var(--ink);height:44px}.brand:hover{text-decoration:none}
+.brand i{width:28px;height:28px;border-radius:8px;background:var(--btn);color:#fff;display:grid;place-items:center;font-style:normal;font-size:14px}
+.tabs{display:flex;gap:2px;flex:1;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tabs a{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:8px;color:var(--muted);font-weight:500;white-space:nowrap}
+.tabs a:hover{text-decoration:none;color:var(--ink)}.tabs a.on{background:var(--accent-soft);color:var(--accent-ink)}
+.tabs svg{width:18px;height:18px;flex:none}
+.tabs a{position:relative}.tabs .n{font-size:11px;font-weight:600;padding:0 5px;border-radius:99px;background:var(--chip)}.tabs .n:empty{display:none}
+.rbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.card{max-width:680px}.card h2{margin:8px 0 2px;font-size:18px;overflow-wrap:anywhere}.card h2 a{color:var(--ink)}.card p{margin:10px 0 0;overflow-wrap:anywhere}
+.card ul{margin-top:8px;max-height:220px;overflow-y:auto;overflow-wrap:anywhere}
+.card .do{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.card .do .btn{height:48px}.card .do .primary{flex:1 0 100%}
+.card input{width:100%;height:48px;margin-top:12px;padding:0 14px;border:1px solid var(--fieldline);border-radius:10px;background:var(--field);color:var(--ink);font-size:16px}
+kbd{font:11px 'IBM Plex Mono',ui-monospace,monospace;opacity:.7;margin-left:6px}@media (max-width:700px){kbd{display:none}}
+.pill{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:99px;background:var(--accent-soft);color:var(--accent-ink);font-size:13px;font-weight:500;white-space:nowrap}
+.pill:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}.pill:hover{text-decoration:none}
+.pill.bad{background:var(--red-soft);color:var(--red-ink);font-weight:600}.pill.bad:before{background:var(--red)}
+.head{padding-top:28px}.head h1{margin:0;font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.01em}.head p{margin:6px 0 0;color:var(--muted)}
+main{padding-block:20px 32px;display:flex;flex-direction:column;gap:20px}
+.cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.col-main{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:20px}
+.col-side{flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:20px}
+.grid2{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(min(400px,100%),1fr));align-items:start}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+section.warnbox{background:var(--amber-soft);border-color:var(--amber-line)}section.warnbox h2,section.warnbox .meta,section.warnbox a.more{color:var(--amber-ink)}
+.sh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}
+h2{font-size:16px;font-weight:600;margin:0}h2 small{color:var(--muted);font-weight:400;font-size:15px;margin-left:4px}
+a.more{font-size:14px;font-weight:500;white-space:nowrap}
+a.showmore{display:flex;align-items:center;justify-content:center;height:44px;border-top:1px solid var(--line2);font-size:14px;font-weight:500}
+p.note{margin:8px 0 0;font-size:13px;color:var(--muted)}
+ul{list-style:none;margin:0;padding:0}li{padding:10px 0;border-top:1px solid var(--line2)}ul>li:first-child{border-top:0}
+h3.grp{margin:14px 0 0;padding-bottom:4px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+h3.grp.over{color:var(--red)}h3.grp:first-of-type{margin-top:8px}
+.muted,.empty{color:var(--muted)}.empty{margin:8px 0}.warn{color:var(--amber)}
+.when{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+li.task{display:flex;align-items:center;gap:4px;padding:0}li.task.notick{padding-left:4px}
+.tick{width:44px;height:48px;flex:none;display:grid;place-items:center;background:none;border:0;padding:0;margin-left:-10px;cursor:pointer}
+.tick span{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--ring);display:grid;place-items:center}
+.tick svg{width:13px;height:13px;stroke:#fff;stroke-width:3;opacity:0}.tick:hover span{border-color:var(--accent)}
+li.over .tick span{border-color:var(--red)}
+li.task.done .tick span{background:var(--btn);border-color:var(--btn)}li.task.done .tick svg{opacity:1}
+li.task.done .body>a{text-decoration:line-through;color:var(--muted)}li.task.done .badges{display:none}
+.task .body{flex:1;min-width:0;padding:8px 0}.task .body>a{color:var(--ink);font-weight:500}
+.meta{font-size:13px;color:var(--muted)}
+.badges{display:flex;gap:6px;flex:none;align-items:center}
+.badge{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.badge.over,.badge.p1{background:var(--red-soft);color:var(--red-ink)}.badge.today{background:var(--accent-soft);color:var(--accent-ink)}
+.badge.p2{background:var(--amber-soft);color:var(--amber-ink)}
+.btn{height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--fieldline);background:var(--card);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer}
+.btn.primary{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600}.btn.ghost{border-color:transparent;background:none;color:var(--muted)}
+.btn.sm{height:32px;padding:0 10px;font-size:13px;flex:none}.btn:disabled{opacity:.6}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;align-items:center}
+.chip{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--muted)}
+.chips .btn{height:28px;padding:0 10px;font-size:12px;border-radius:99px}
+.chip.over{color:#fff;background:var(--red)}.chip.today{color:var(--accent-ink);background:var(--accent-soft)}.chip.p1{color:var(--red-ink)}.chip.p2{color:var(--amber-ink)}
+.chip.time{color:var(--accent-ink)}.chip.warn{color:var(--amber-ink);background:var(--amber-soft)}
+.lbl{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.filters button{height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--fieldline);background:var(--card);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.filters button.on{background:var(--btn);border-color:var(--btn);color:#fff}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid var(--fieldline);background:var(--card);color:var(--ink)}
+.nfil{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}.nfil select{width:100%;min-width:0}.nfil .ph{display:none}
+form.add{display:flex;gap:8px;margin:0}
+form.add input{flex:1 1 240px;min-width:0;height:48px;padding:0 14px;border:1px solid var(--fieldline);border-radius:10px;background:var(--field);font-size:16px}
+form.add .btn{height:48px;padding:0 22px;border-radius:10px}
+#addmsg{font-size:13px;margin-top:8px;min-height:1em;color:var(--muted)}
+li.ev{display:flex;gap:12px;padding:7px 0}li.ev .when{flex:none;width:72px;padding-top:1px}
+details.fold{margin-top:4px}details.fold>summary{display:flex;align-items:center;justify-content:space-between;height:44px;border-top:1px solid var(--line2);
+color:var(--accent-ink);font-size:14px;font-weight:500;cursor:pointer;list-style:none}details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary:after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:-4px 6px 0 0}
+details.fold[open]>summary:after{transform:rotate(-135deg);margin-top:4px}
+li.proj .row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}li.proj .row a{color:var(--ink);font-weight:500}
+li.proj .area,li.proj .pn{flex:none;font-size:12px;color:var(--muted)}li.proj .row a.pn{color:var(--muted);font-weight:400;text-decoration:underline}.next{font-size:13px;color:var(--muted);margin-top:2px}.next a{color:inherit;text-decoration:underline}
+.next.warn{color:var(--amber);font-weight:500}.tag{font-size:11px;padding:0 6px;border-radius:99px;background:var(--chip)}
+li.act{display:flex;gap:10px}.kind{flex:none;min-width:48px;text-align:center;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;background:var(--chip);color:var(--muted);align-self:flex-start;margin-top:1px}
+.kind.done{background:var(--accent-soft);color:var(--accent-ink)}.kind.alert{background:var(--red-soft);color:var(--red-ink)}.kind.triage{background:var(--amber-soft);color:var(--amber-ink)}
+li.act .body{min-width:0}li.act .when,li.al .when{font-size:12px}
+li.al .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}li.al .src{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--muted)}
+li.al>div:last-child{margin-top:3px;font-size:14px}
+.col-side li.al>div:last-child,.col-side li.act .body>div:first-child{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ans{margin-top:12px;padding:14px;border-radius:10px;background:var(--bg)}.ans .q{font-weight:600;margin-top:4px}
+.ans .a{margin-top:6px;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.ans.open .a{display:block}
+.ans .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+li.bad{color:var(--red)}
+pre{white-space:pre-wrap;font:13px/1.5 'IBM Plex Mono',ui-monospace,monospace;margin:8px 0 0}summary{cursor:pointer;font-weight:500}
+.alert{padding:12px 0;border-top:1px solid var(--line2)}.alert:first-child{border-top:0}
+.alert .top{display:flex;align-items:center;gap:10px;justify-content:space-between}.alert .ctl{display:flex;gap:8px;align-items:center;flex-shrink:0}
+.sw{position:relative;width:44px;height:26px;flex-shrink:0}.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;background:var(--fieldline);border-radius:99px;transition:.15s;cursor:pointer}
+.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.sw input:checked+span{background:var(--btn)}.sw input:checked+span:before{transform:translateX(18px)}
+.subtabs{max-width:1200px;margin:0 auto;padding:16px 24px 0;display:flex;gap:8px;flex-wrap:wrap}
+.subtabs button{height:40px;border:1px solid var(--fieldline);background:var(--card);color:var(--ink);border-radius:99px;padding:0 16px;font-size:14px;font-weight:500;cursor:pointer}
+.subtabs button.on{background:var(--btn);color:#fff;border-color:var(--btn)}
+.st-ok{color:var(--accent-ink)}.st-fired{color:var(--amber-ink)}.st-error{color:var(--red)}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:start}
+.board section{padding:12px}.board section.drop{border-color:var(--accent);background:var(--accent-soft)}
+.board li{overflow-wrap:anywhere}.board li[draggable=true]{cursor:grab}.board li a{color:var(--ink);font-weight:500}
+.board li select{height:28px;font-size:12px;margin-top:4px}.board li.pending{opacity:.5}
+@media (max-width:900px){.board{grid-template-columns:minmax(0,1fr)}}
+.foot{padding-bottom:32px;text-align:center;font-size:13px;color:var(--muted)}
+@media (max-width:700px){
+ .wrap{padding-inline:16px}.top .wrap{flex-wrap:wrap;gap:0 12px;min-height:0;padding-top:6px}.brand{margin-right:auto}.pill{height:32px}
+ .tabs{order:3;flex:1 0 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:2px -16px 0}
+ .tabs a{flex-direction:column;justify-content:center;gap:2px;height:52px;padding:0;border-radius:0;font-size:11px;border-bottom:2px solid transparent}
+ .tabs .n{position:absolute;top:2px;left:calc(50% + 4px);font-size:10px}
+ .tabs a.on{background:none;border-bottom-color:var(--accent);font-weight:600}.tabs svg{width:20px;height:20px}
+ .head{padding-top:18px}.head h1{font-size:22px}main{padding-block:14px 24px;gap:12px}.cols,.col-main,.col-side,.grid2{gap:12px}
+ section{padding:12px 14px}.filters.scroll{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px 8px;padding:0 14px 2px;scrollbar-width:none}
+ .nowpills{display:none}.nfil{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}.nfil .ph{display:block}
+ .filters.scroll::-webkit-scrollbar{display:none}.filters.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.filters.seg button{border-radius:10px}
+ .subtabs{padding:12px 16px 0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.subtabs button{flex-shrink:0}
+ .alert .top{flex-wrap:wrap}}
+</style></head><body>
+<header class="top"><div class="wrap"><a class="brand" href="alerts.html"><i>H</i>Hermes</a>
+<nav class="tabs" aria-label="Dashboard sections"><a href="alerts.html" class=on aria-current=page><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/></svg>Alerts</a><a href="review.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Email<b class="n"></b></a></nav></div></header>
+<div class="wrap head"><h1>Alerts</h1></div>
+<main class="wrap">
+<section id="review"><div class="sh"><h2>Needs review <small id="rcount"></small></h2><span class="meta">last 14 days</span></div>
+<p class="note" style="margin:0 0 4px">Dismiss or snooze each one. Add a note if Claude should follow up (e.g. “stop these”, “ignore Example Shop”); without a note it is just silenced.</p><ul id="rlist"></ul>
+<details class="fold" id="rdone"><summary id="rdonesum"></summary><ul id="rdonelist"></ul></details></section>
+<section><div class="sh"><h2>Alert checks <small>switch off or change where each one goes</small></h2></div><div id="mods">Loading…</div></section>
+<section id="history"><div class="sh"><h2>Every alert sent <small id="hcount"></small></h2></div>
+<select id="hfilter" aria-label="Filter alerts"><option value="">All alerts</option></select><ul id="hist"></ul></section>
+<section><div class="sh"><h2>Other notifications <small>set up elsewhere</small></h2></div><ul id="fixed"></ul></section>
+</main>
+<script>const post=(p,b)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/json','X-Dash':'1'},body:JSON.stringify(b||{})});
+document.addEventListener('click',ev=>{const a=ev.target.closest('a');if(a&&a.origin!==location.origin){a.target='_blank';a.rel='noopener';}},true);
+
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ago=s=>{if(!s)return'never';const m=(Date.now()-Date.parse(s))/6e4;return m<60?Math.round(m)+'m ago':m<2880?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'};
+const DEC={dismiss:'Dismissed',snooze:'😴 Snoozed'};
+function renderReview(d){
+ const names=Object.fromEntries(d.modules.map(a=>[a.id,a.name])),wrong=d.review.filter(i=>i.review&&i.review.note&&!i.review.resolved),
+  todo=d.review.filter(i=>!i.review),done=d.review.filter(i=>i.review&&!wrong.includes(i));
+ const row=(i,btns)=>`<li class="rv" data-id="${esc(i.id)}" data-key="${esc(i.key)}" data-msg="${esc(i.msg)}"><div><span class="when">${i.last?esc(i.last.slice(5,16).replace('T',' ')):'now'}</span> <b>${esc(names[i.id]||i.id)}</b>
+  ${i.active?'<span class="chip st-fired">firing now</span>':''}${i.count>1?`<span class="chip">sent ${i.count}×</span>`:''}</div><div class="muted" style="font-size:13px">${esc(i.msg)}</div>${btns}</li>`;
+ document.getElementById('rcount').textContent=todo.length||'';
+ document.getElementById('rlist').innerHTML=todo.map(i=>row(i,`<textarea rows="2" maxlength="500" placeholder="Optional note — if Claude should change something (e.g. stop these, ignore Example Shop)" style="width:100%;margin-top:6px;font:inherit"></textarea>
+  <div class="chips"><button class="btn primary" data-d="dismiss">Dismiss</button>
+  <select data-snooze aria-label="Snooze"><option value="">😴 Snooze…</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option></select></div>`)).join('')||'<li class="empty">Nothing to review.</li>';
+ document.getElementById('rdone').style.display=wrong.length||done.length?'':'none';
+ document.getElementById('rdonesum').textContent=`${wrong.length} waiting for Claude · ${done.length} reviewed`;
+ document.getElementById('rdonelist').innerHTML=wrong.concat(done).map(i=>row(i,`<div class="muted" style="font-size:13px;margin-top:4px"><span class="chip">${DEC[i.review.decision]}${i.review.until?' until '+esc(i.review.until.slice(5,10)):''}</span>
+  ${i.review.note?' “'+esc(i.review.note)+'”':''}${i.review.resolved?' · <b>fixed:</b> '+esc(i.review.resolved.slice(26)):i.review.note?' · waiting for Claude':''} <button class="btn ghost" data-d="reopen">Undo</button></div>`)).join('');
+ const send=async(li,decision,days)=>{const note=li.querySelector('textarea');
+  render(await (await post('/api/alerts/review',{id:li.dataset.id,key:li.dataset.key,msg:li.dataset.msg,decision,days,note:note?note.value:''})).json())};
+ document.querySelectorAll('.rv [data-d]').forEach(b=>b.onclick=()=>send(b.closest('li'),b.dataset.d,0));
+ document.querySelectorAll('.rv [data-snooze]').forEach(sel=>sel.onchange=()=>sel.value&&send(sel.closest('li'),'snooze',+sel.value));
+}
+function render(d){
+ renderReview(d);
+ document.getElementById('mods').innerHTML=d.modules.map(a=>`<div class="alert"><div class="top"><div><b>${esc(a.name)}</b>
+ <div class="muted" style="font-size:13px">${esc(a.description)}</div></div>
+ <div class="ctl"><select data-id="${a.id}" aria-label="${esc(a.name)} tier">${[['alarm','🔴 Alarm'],['nudge','🟡 Nudge'],['log','⚪ Log']].map(([r,l])=>`<option value="${r}" ${r===a.tier?'selected':''}>${l}</option>`).join('')}</select>
+ <label class="sw"><input type="checkbox" data-id="${a.id}" ${a.enabled?'checked':''} aria-label="${esc(a.name)} on"><span></span></label></div></div>
+ <div class="chips"><span class="chip">every ${esc(a.every)}</span><span class="chip st-${esc(a.last_status)}">${a.enabled?esc(a.last_status||'not run yet'):'off'}</span>
+ <span class="chip">checked ${ago(a.last_run)}</span><span class="chip">last fired ${ago(a.last_fired)}</span>
+ <button class="btn" data-test="${a.id}">Send test</button></div>
+ ${a.last_error?`<div class="st-error" style="font-size:13px;margin-top:4px">Check failed: ${esc(a.last_error)}</div>`:''}
+ ${a.last_message?`<div class="muted" style="font-size:13px;margin-top:4px">Last: ${esc(a.last_message)}</div>`:''}
+ ${a.status?`<details style="margin-top:4px;font-size:13px"><summary class="muted">Current known issues</summary><div class="muted">${esc(a.status)}</div></details>`:''}</div>`).join('');
+ document.getElementById('fixed').innerHTML=d.fixed.map(f=>`<li><b>${esc(f.name)}</b> <span class="chip">${esc(f.route)}</span><div class="muted" style="font-size:13px">${esc(f.where)} — ${esc(f.detail)}</div></li>`).join('');
+ const names=Object.fromEntries(d.modules.map(a=>[a.id,a.name])),hf=document.getElementById('hfilter'),cur=hf.value;
+ hf.innerHTML='<option value="">All alerts</option>'+[...new Set(d.history.map(h=>h.id))].map(i=>`<option value="${esc(i)}">${esc(names[i]||i)}</option>`).join('');hf.value=cur;
+ const showHist=()=>{const rows=d.history.filter(h=>!hf.value||h.id===hf.value);document.getElementById('hcount').textContent=rows.length;
+  document.getElementById('hist').innerHTML=rows.map(h=>`<li><span class="when">${esc(h.ts.slice(5,16).replace('T',' '))}</span> <b>${esc(names[h.id]||h.id)}</b> <span class="chip">${esc(h.sent)}</span><div class="muted" style="font-size:13px">${esc(h.message)}</div></li>`).join('')||'<li class="empty">No alerts yet.</li>'};
+ hf.onchange=showHist;showHist();
+ document.querySelectorAll('select[data-id]').forEach(s=>s.onchange=async()=>render(await (await post('/api/alerts/'+s.dataset.id,{tier:s.value})).json()));
+ document.querySelectorAll('input[data-id]').forEach(c=>c.onchange=async()=>render(await (await post('/api/alerts/'+c.dataset.id,{enabled:c.checked})).json()));
+ document.querySelectorAll('[data-test]').forEach(b=>b.onclick=async()=>{b.textContent='Sending…';const j=await (await post('/api/alerts/'+b.dataset.test+'/test')).json();b.textContent=j.sent&&j.sent.length?'Sent → '+j.sent.join(', '):'Failed';});
+}
+fetch('/api/alerts').then(r=>r.json()).then(render).catch(e=>document.getElementById('mods').textContent='Could not load alerts: '+e);
+(()=>{const secs=[...document.querySelectorAll('main > section')];if(secs.length<2)return;
+const bar=document.createElement('div');bar.className='subtabs';
+secs.forEach((s,i)=>{s.id=s.id||'t'+i;const b=document.createElement('button');b.textContent=s.querySelector('h2').firstChild.textContent.trim();b.dataset.t=s.id;bar.append(b)});
+document.querySelector('main').before(bar);
+const show=id=>{if(!secs.some(s=>s.id===id))id=secs[0].id;secs.forEach(s=>s.style.display=s.id===id?'':'none');
+bar.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===id));
+try{localStorage.setItem('tab:'+location.pathname,id)}catch(e){}history.replaceState(null,'','#'+id)};
+bar.onclick=ev=>{const b=ev.target.closest('button');if(b)show(b.dataset.t)};
+let start=location.hash.slice(1);if(!start){try{start=localStorage.getItem('tab:'+location.pathname)||''}catch(e){}}
+show(start);window.addEventListener('hashchange',()=>show(location.hash.slice(1)));})();</script></body></html>
