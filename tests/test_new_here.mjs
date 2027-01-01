@@ -226,3 +226,13 @@ test("40 answers, 30 results and 30 talks, all new: a shut fold says how many, a
   const open = `${draw(unfolded(t)).map(words).join(" ")} `;
   for (const [what, n] of [["Answer", 40], ["Result", 30], ["Talk", 30]]) for (const i of list(n, (x) => x)) assert.ok(open.includes(`${what} ${i} `), `${what} ${i}`);
 });
+
+test("a session's line cuts its step off where it is narrow, never what its cache has left", () => {
+  const t = topics({}), sec = Date.now() / 1000;
+  const line = (more) => t.sessionLine(lib.projectView({ ...t.data, projects: [{ ...t.data.projects[0], sessions: [{ id: "s", name: "Sam", role: "impl", state: "idle", step: null, ...more }] }] }, "garden").sessions.live[0], () => {});
+  const last = (row) => row.kids.at(-1);
+  const both = last(line({ cache: sec + 200 }));
+  assert.deepEqual(both.kids.map((x) => [words(x), "truncate" in x.set, "flex_none" in x.set]), [["idle (impl)", true, false], ["· cache: 3 min left", false, true]]);
+  const plain = last(line({}));
+  assert.deepEqual([words(plain), "truncate" in plain.set], ["idle (impl)", true]);
+});

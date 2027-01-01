@@ -1593,10 +1593,14 @@ const noTasks = () => (!data.tasks || data.tasks.at ? null : data.tasks.failed ?
 
 function sessionNode(s, steps) {
   const step = s.step === null || s.step === undefined ? "" : steps.find((x) => x.n === s.step)?.name.split(":")[0].replace("Step", "step");
-  const words = [SESSION[s.state] ?? s.state, step ? `on ${step}` : ""].filter(Boolean).join(", ") + (s.role && s.role !== s.name ? ` (${s.role})` : "") + (s.kept && s.state !== "works" ? `. ${s.kept}` : "");
+  const { long, cache } = viewRules.sessionTimes(s, Date.now());
+  const words = [SESSION[s.state] ?? s.state, long, step ? `on ${step}` : ""].filter(Boolean).join(", ") + (s.role && s.role !== s.name ? ` (${s.role})` : "") + (s.kept && s.state !== "works" ? `. ${s.kept}` : "") + (cache ? ` · ${cache}` : "");
   return put(el("div", undefined, "ses"), el("span", s.state in { ended: 1, paused: 1 } ? "○" : "●", s.state === "works" ? "tick" : "st"),
     put(el("span", s.name, "t"), el("span", words, "sub")));
 }
+
+/** What the lines of these sessions say of time now: a part of a list that shows them is made anew when this changes. */
+const timesSaid = (list) => list.map((s) => viewRules.sessionTimes(s, Date.now()));
 
 /** Sessions as words: the live ones, the rest folded. */
 function sessions(key, list, steps = []) {
@@ -1658,7 +1662,7 @@ function projectView(l) {
     ...taskFold(`tasks:${key}`, "Tasks", rest.filter((t) => t.state !== "backlog"), rest.filter((t) => t.state === "backlog"), (t) => taskItem(t)), ...group("done"));
   if (nothing) out.push(empty("Nothing open"));
   if (p.sessions.length) out.push(sect("loose-sessions", "Sessions on no topic", 0),
-    fixed(`ses:${key}`, [p.sessions, open.has(`ses:${key}`)], () => sessions(`ses:${key}`, p.sessions)));
+    fixed(`ses:${key}`, [p.sessions, open.has(`ses:${key}`), timesSaid(p.sessions)], () => sessions(`ses:${key}`, p.sessions)));
   return out;
 }
 
@@ -2161,7 +2165,7 @@ function topicView(t) {
       [sigs(notes), full, page?.older_came, open.has(`all-came:${id}`)]) : null,
     about || t.items?.length || before.length ? shutFold("about", "What it is, notes and issues", 0, 0, () => [about ? el("p", about, "made") : null, ...(t.items ?? []).map((x) => hung(x)),
       ...before.map((x) => el("p", `✓ ${x}`, "st made"))].filter(Boolean), [about, t.items, before]) : null,
-    t.sessions.length ? shutFold("sessions", "Who worked on it", t.sessions.length, 0, () => [sessions(`ses:${id}`, t.sessions, t.steps)], [t.sessions, t.steps, open.has(`ses:${id}`)], asks ? `${asks} waits for you` : "") : null,
+    t.sessions.length ? shutFold("sessions", "Who worked on it", t.sessions.length, 0, () => [sessions(`ses:${id}`, t.sessions, t.steps)], [t.sessions, t.steps, open.has(`ses:${id}`), timesSaid(t.sessions)], asks ? `${asks} waits for you` : "") : null,
     nTalk ? shutFold("talks", "Talks", nTalk, some(talk), () => [...nodes(lines), older ? el("p", `${older} older: ${ON_MAC}`, "st more") : null].filter(Boolean), [sigs(lines), older], open_ ? `${open_} without a reply` : "") : null,
     ...pressedHere.map(pressRow), ...topicBox(t)];
 

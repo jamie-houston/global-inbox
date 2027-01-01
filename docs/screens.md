@@ -145,6 +145,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   (`topic change`), which says that it undoes no work. One whose task is still
   open has a second Done, for the task. Over the right side, while anything is new: "N with news" (the list) and "Next new"; a reply to a quick question counts as news of its project until its page was open. A topic is marked looked at
   when it is opened or left.
+- A session's line says how long it has worked or been idle, and of one that waits how long its cache lasts (`sessionTimes` in `core/view.js`). The Mac keeps the end with a transcript's other facts, read again only when it changed (`cache_in` in `tools/sessions.py`), and goes by Herdr's live state; the phone gets the times with the topic's picture, of a private session none, and counts down by itself.
 - A job that hasn't started, opened, says where Start is, with a press that goes there: **Go to Start** closes the card, under the worker's line;
   where no pressed view has the job, **Show the views**. The press starts nothing. The phone's page has no jobs and no Start.
 - The table of tasks is what a view of tasks shows, and "Filter" with What on tasks (All tasks in the code; `taskList` in `lib.js`): the worker's line, the columns, the
