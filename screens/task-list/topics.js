@@ -956,11 +956,12 @@ export class Topics {
   /** One session of a list: its dot, name and words, and the button it has, which does `press`. */
   sessionLine(e, press, paged = true) {
     const t = theme(), view = this.view;
+    const says = (x) => div().text_size(12).text_color(t.muted).child(x);
     view.placed.push(e.id);
     const row = h_flex().flex_wrap().gap(10).items_center().px(10).py(3)
       .child(div().flex_none().child(view.dot(e.on ? "green" : "ring")))
       .child(paged ? this.sessionName(e, div().flex_1().min_w(80).truncate().text_size(13)) : div().flex_1().min_w(80).truncate().text_size(13).child(e.name))
-      .child(div().min_w(0).truncate().text_size(12).text_color(t.muted).child(e.words));
+      .child(e.cache ? h_flex().min_w(0).gap(4).child(says(e.says).min_w(0).truncate()).child(says(`· ${e.cache}`).flex_none()) : says(e.words).min_w(0).truncate()); // too narrow: the step is cut off, not the time
     if (e.button) row.child(view.button(`session-${e.id}`, e.button, press));
     else if (e.note) row.child(div().flex_none().text_size(12).text_color(t.dim).child(e.note));
     if (view.asCards && e.button && !e.private && !/^a private /.test(e.name)) row.mx(6).my(3).py(6).border(1).border_color(t.border).rounded(8);

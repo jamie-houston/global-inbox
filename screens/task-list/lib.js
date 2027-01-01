@@ -1570,10 +1570,10 @@ function sessionRows(sessions, steps) {
   const row = (e) => {
     const state = now(e), word = SESSION_WORDS[state] ?? state;
     const { long, cache } = globalThis.viewRules.sessionTimes({ state, since: state === e.state ? e.since : null, cache: e.cache }, Date.now());
-    const first = long ? `${word}, ${long}` : word;
+    const first = long ? `${word}, ${long}` : word, says = [first, step(e) && `on ${step(e)}`, e.role && e.role !== e.name && `(${e.role})`].filter(Boolean).join(" ");
     return { id: e.id, name: e.name, on: state === "works" || state === "waits", ...(state === "waits" && { asks: true }), ...(e.private && { private: true }), ...(long && { timed: true }),
       brief: [first, cache].filter(Boolean).join(" · "),
-      words: [[first, step(e) && `on ${step(e)}`, e.role && e.role !== e.name && `(${e.role})`].filter(Boolean).join(" "), cache].filter(Boolean).join(" · "),
+      words: [says, cache].filter(Boolean).join(" · "), ...(cache && { says, cache }),
       button: e.button ?? null, args: e.args ?? null, note: e.note ?? "" };
   };
   const live = (e) => ["works", "waits", "idle"].includes(now(e));
