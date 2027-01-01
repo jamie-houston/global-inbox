@@ -12,7 +12,7 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 | What | Where it stands |
 |---|---|
 | Jobs as a button at the left, with a page for each job | Being built |
-| Updates by themselves: a job looks for a newer version and asks | Being built. It takes the place of patch 2 of your settings plan, so please don't build that one |
+| Updates by themselves: a job looks for a newer version and asks | The job and the line are on `main` (see Newest); Update now comes next. It takes the place of patch 2 of your settings plan, so please don't build that one |
 
 **Next here, each planned already.**
 
