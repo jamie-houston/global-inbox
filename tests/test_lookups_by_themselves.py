@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +15,12 @@ sys.path[:0] = [HERE, f"{HERE}/tests"]
 import paths  # noqa: E402,F401
 import practice_lock  # noqa: E402
 import test_gi  # noqa: E402
+import adapters  # noqa: E402
 from adapters import alone_mac  # noqa: E402
+from core import alone  # noqa: E402
+from core.record import Record  # noqa: E402
+from core.routes import Routes  # noqa: E402
+from core.worker import Worker  # noqa: E402
 
 practice_lock.require()
 
@@ -26,19 +32,20 @@ class Turns(unittest.TestCase):
     for name in ("write", "git", "agent", "call", "gi", "json", "task", "end_workers", "set", "setUp"):
         locals()[name] = getattr(test_gi.Loop, name)
 
-    def turn(self, fences=0, tried=(0, "pretend passed."), on=True, build="1", day=None):
+    def turn(self, fences=0, tried=(0, "pretend passed."), on=True, build="1", day=None, also="", code=0):
         """One turn of the timer, `gi alone run`, in a process of its own with `gi fences` and `gi try` made up. What they were asked."""
-        code = f"""import sys; sys.path.insert(0, {HERE!r}); sys.argv = ['gi', 'alone', 'run']
+        program = f"""import sys; sys.path.insert(0, {HERE!r}); sys.argv = ['gi', 'alone', 'run']
 import core.alone as a, adapters.alone_mac as m, adapters.person as p
 def ask(program, *args):
     print('ASKED', args[0])
     return ({fences}, '') if args[0] == 'fences' else {tried!r}
 a.ask, m.is_on, p.inside = ask, lambda: {on}, lambda: False
 if {day!r}: a.today = lambda: {day!r}
+{also}
 import importlib.machinery as l, importlib.util as u
 g = l.SourceFileLoader('gi', {HERE!r} + '/bin/gi'); g.exec_module(u.module_from_spec(u.spec_from_loader('gi', g)))"""
-        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(self.env, GI_PRETEND_BUILD=build), timeout=60)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True, env=dict(self.env, GI_PRETEND_BUILD=build), timeout=60)
+        self.assertEqual(r.returncode, code, r.stdout + r.stderr)
         return [x.split()[1] for x in r.stdout.splitlines() if x.startswith("ASKED ")]
 
     def look_up(self, text="What is a made-up thing"):
@@ -125,6 +132,75 @@ g = l.SourceFileLoader('gi', {HERE!r} + '/bin/gi'); g.exec_module(u.module_from_
         self.assertEqual([c["kind"] for c in self.json("questions")], ["cant", "cant", "alert"])
         self.assertEqual(self.turn(), [])
         self.assertEqual(self.started(), ["t1", "t2"])
+
+    def test_a_fence_that_cant_be_made_starts_nothing_and_a_card_says_so(self):
+        self.agent(FOUND)
+        self.look_up()
+        blind = f"sys.path.insert(1, {HERE!r} + '/tools')\nfrom adapters import fence_mac as f\ndef no(): raise f.Blind\nf.check = no"
+        self.assertEqual(self.turn(also=blind), [])
+        self.assertEqual(self.started(), [])
+        card, = self.json("questions")
+        self.assertIn("fences", card["text"])
+
+    def test_a_run_that_dies_halfway_counts_and_its_task_goes_back(self):
+        self.agent("import os, signal; os.kill(os.getppid(), signal.SIGKILL)")
+        self.look_up()
+        for _ in range(5):
+            self.turn(code=-9)
+        self.turn()
+        self.assertEqual(self.started(), ["t1"] * 5)
+        self.assertEqual(self.json("questions"), [])
+
+    def test_two_turns_at_once_start_it_once(self):
+        self.agent("import time; time.sleep(2); " + FOUND)
+        self.look_up()
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda _: self.turn(), range(2)))
+        self.assertEqual(self.started(), ["t1"])
+        self.assertEqual(len(self.json("questions")), 1)
+
+    def test_a_card_still_open_the_next_day_isnt_doubled(self):
+        self.agent(FOUND)
+        self.look_up()
+        self.turn(fences=1)
+        self.assertEqual(self.turn(fences=1, day="2099-01-02"), ["fences"])
+        self.assertEqual(len(self.json("questions")), 1)
+        self.assertEqual(self.started(), [])
+
+    def test_a_turn_beside_a_gi_run_that_just_began_ends_quietly(self):
+        self.agent(FOUND)
+        self.look_up()
+        # free at the first look, taken at the next: the person's own `gi run` began while the turn read the list
+        taken = "import core.worker as w\nreal, n = w.lock, []\ndef lock(*a):\n    n.append(1)\n    return real(*a) if len(n) == 1 else None\nw.lock = lock"
+        self.assertEqual(self.turn(also=taken), [])
+        self.assertEqual(self.started(), [])
+
+    def test_a_list_read_before_a_long_check_is_read_again(self):
+        self.agent(FOUND)
+        self.look_up()
+        record, old = Record(f"{self.home}/state", "mac"), []
+
+        class Slow(Worker):
+            waits = False
+
+            def unread(self, task):
+                return bool(old)
+
+            def go_on(self, name):
+                old.append(name)  # the check took minutes: what was read is too old to start by
+                return True
+
+        settings = {"me": "robin", "agent": "pretend", "repos": {}}
+        with mock.patch.dict(os.environ, self.env):
+            Slow(record, Routes(None, self.home), settings, None, adapters.agent, None, lambda text: None).go()
+        self.assertEqual((old, self.started()), (["t1"], []))
+
+    def test_a_card_that_couldnt_be_written_doesnt_stop_the_day_in_silence(self):
+        self.look_up()
+        record = Record(f"{self.home}/state", "mac")
+        with mock.patch.object(record, "add", side_effect=OSError), self.assertRaises(OSError):
+            alone.stop(record, Routes(None, self.home), "robin", alone.FENCES)
+        self.assertNotIn("stopped", alone.read(record.folder))
 
 
 class Switch(unittest.TestCase):

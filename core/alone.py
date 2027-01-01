@@ -57,14 +57,13 @@ def two_cants(record):
 
 def stop(record, routes, me, why):
     """No more today, and a card that says why. It is on a task of its own that no agent ever gets, so closing it ticks nothing."""
-    write(record.folder, {**read(record.folder), "stopped": today()})
     with record.alone():
         state = record.state()
-        if any(c["text"] == why for c in state.open_cards()):
-            return
-        name = state.new_name()
-        record.add(record.message("task", WORKER, WORKER, STOPPED, name, attrs={"project": "", "notice": True}, routes=routes.version),
-                   record.message("alert", WORKER, (me, "person"), why, name, choices=["close"], routes=routes.version))
+        if not any(c["text"] == why for c in state.open_cards()):
+            name = state.new_name()
+            record.add(record.message("task", WORKER, WORKER, STOPPED, name, attrs={"project": "", "notice": True}, routes=routes.version),
+                       record.message("alert", WORKER, (me, "person"), why, name, choices=["close"], routes=routes.version))
+    write(record.folder, {**read(record.folder), "stopped": today()})  # after the card: cut off between the two, the next turn says it again, and no day is lost in silence
 
 
 def ask(program, *args):

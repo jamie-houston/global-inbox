@@ -221,6 +221,8 @@ class Worker:
                     told, task = False, ready[0]["id"]
                     if not self.go_on(task):
                         return
+                    if self.unread(ready[0]):  # it asked for minutes, and the label may have been taken off since the list was read
+                        continue
                     taken.add(task)
                     with self.awake():
                         how = self.do(task)

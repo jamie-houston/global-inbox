@@ -578,6 +578,13 @@ def turn(s, record, routes):
     ready = any(look.takes(t) and not look.choose(t)[1] and look.choose(t)[0] not in full for t in state.ready())
     if not ready and not any(t["running"] and job.lookup(t) for t in state.tasks.values()):  # one cut off is put back
         return
+    try:
+        shut_ports()  # `run` asks it too, and would only say it in the log
+    except Refused as e:
+        print(e)
+        return by_itself.stop(record, routes, s["me"], by_itself.FENCES)
+    if not lock_free(record):  # your own `gi run` began while the list was read
+        return
     run(argparse.Namespace(agent=None, mix=None, via=None), s, record, routes, Alone)
     if by_itself.two_cants(record):
         by_itself.stop(record, routes, s["me"], by_itself.CANTS)
@@ -592,6 +599,7 @@ def alone(a, s, record, routes):
             raise Refused("only you turn this on: type `gi alone on` in a terminal")
         if s["hub"] == HERE:
             raise Refused("this machine runs no agents")
+        shut_ports()  # the timer runs with the Python that types this
         events = record.refresh().events
         by_itself.write(record.folder, {"since": events[-1]["n"] if events else 0, "build": by_itself.read(record.folder).get("build", "")})
         try:
