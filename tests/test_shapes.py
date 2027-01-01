@@ -277,6 +277,9 @@ ts.topic_new("Shed: What it is", "demo-label")
 ts.topic_log("room", "shed", **{"is": "waits"})
 ts.topic_new("Hose: What it is", "demo-label")
 ts.topic_blocked("hose", "It hangs in there", on="shed")
+ts.topic_new("Rope: What it is", "demo-label")
+rope = ts.topics_work()["rope"]["id"]
+ts.note_said("discuss", "Start it", project="demo-label", private=False, topic="rope", on_topic=rope, on_report=rope, handed=rope)  # a Start nothing has taken yet
 ts.topic_new("Rake: What it is", "demo-label")
 ts.topic_blocked("rake", "The shop is shut", until="2999-01-02")
 ts.topic_new("Tap: What it is", "demo-label")
