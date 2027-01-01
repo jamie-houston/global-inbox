@@ -1431,13 +1431,17 @@ def install_hermes_in_turn():
                 raise Stop(f"{os.path.basename(test_file)} is a test in both, the repo's {HERMES_TESTS} and the vault's hermes/tests. Nothing changed.")
             os.makedirs(os.path.dirname(to), exist_ok=True)
             os.rename(test_file, to)
+        if top := git("ls-tree", "--name-only", commit[0], "--", *GI, repo=REPO).split():
+            subprocess.run(["tar", "-x", "-C", work], input=subprocess.run(  # beside `copy`, where the `../` rows of `targets` look
+                ["git", "-C", REPO, "archive", commit[0], *top], capture_output=True, check=True).stdout, check=True)
+        for _, file, _, _ in targets(f"{work}/tried/{CODE}"):  # only the listed ones, so a file that needs another fails here and not on Hermes
+            if file.startswith("../") and os.path.isfile(f"{work}/copy/{file}"):
+                os.makedirs(os.path.dirname(f"{work}/tried/{file[3:]}"), exist_ok=True)
+                shutil.copy(f"{work}/copy/{file}", f"{work}/tried/{file[3:]}")
         run_tests(f"{work}/tried", folder=HERMES_TESTS)
         if subprocess.run(["git", "-C", REPO, "cat-file", "-e", f"{commit[0]}:skills"], capture_output=True).returncode == 0:
             subprocess.run(["tar", "-x", "-C", f"{work}/copy"], input=subprocess.run(  # the skills ride in the same number
                 ["git", "-C", REPO, "archive", "--prefix=skills/", f"{commit[0]}:skills"], capture_output=True, check=True).stdout, check=True)
-        if subprocess.run(["git", "-C", REPO, "cat-file", "-e", f"{commit[0]}:{GI[0]}"], capture_output=True).returncode == 0:
-            subprocess.run(["tar", "-x", "-C", work], input=subprocess.run(  # beside `copy`, where the `../` rows of `targets` look
-                ["git", "-C", REPO, "archive", commit[0], *git("ls-tree", "--name-only", commit[0], "--", *GI).split()], capture_output=True, check=True).stdout, check=True)
         # the shapes: the new Hermes code must still give what its readers were tested on
         os.mkdir(f"{work}/whole")
         subprocess.run(["tar", "-x", "-C", f"{work}/whole"], input=subprocess.run(
