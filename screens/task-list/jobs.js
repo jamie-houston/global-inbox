@@ -7,6 +7,7 @@ import * as lib from "./lib.js";
 import { SharedJobs } from "./shared.js";
 
 const AGAIN = 60000; // ms before they are read anew
+const BUSY = 3000; // while an update runs: so at the next tick
 const NAMES = 90; // the width of a fact's name
 const SHOWN = 3; // what ran before, until "Show all"
 const SAID = 70; // letters of what came of a review that fit two lines of the list
@@ -28,7 +29,7 @@ export class Jobs {
 
   read(cx, force = false) {
     this.shared.ensure(this.view.topics.open?.startsWith(lib.JOBS) && this.view.topics.open.slice(lib.JOBS.length), cx);
-    if (!force && Date.now() - this.askedAt < AGAIN) return;
+    if (!force && Date.now() - this.askedAt < (this.got?.news?.state === "busy" ? BUSY : AGAIN)) return;
     this.askedAt = Date.now();
     this.reading = true;
     cx.spawn(async (cx) => {

@@ -99,7 +99,7 @@ class Install(unittest.TestCase):
                     self.assertTrue(os.path.isfile(f"{folder}/{file}"), f"{folder}/{name}: {file}")
         self.assertTrue(os.path.isfile(f"{details}/row.js"))
         self.assertIn("name: overview", self.read(".claude/skills/overview/SKILL.md"))
-        self.run_it()
+        self.run_it(path=f"{self.home}/.local/bin:/usr/bin:/bin")  # the same terminal: its PATH is noted for Update now
         self.assertEqual(self.tree(), first)
         self.assertEqual(self.read(self.claude).count("session-start-hook"), 2)  # one hook, which names it twice
         self.put(".local/state/gi/record.jsonl", "{}\n")

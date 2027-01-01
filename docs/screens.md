@@ -145,6 +145,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   (`topic change`), which says that it undoes no work. One whose task is still
   open has a second Done, for the task. Over the right side, while anything is new: "N with news" (the list) and "Next new"; a reply to a quick question counts as news of its project until its page was open. A topic is marked looked at
   when it is opened or left.
+- A session's line says how long it has worked or been idle, and of one that waits how long its cache lasts (`sessionTimes` in `core/view.js`). The Mac keeps the end with a transcript's other facts, read again only when it changed (`cache_in` in `tools/sessions.py`), and goes by Herdr's live state; the phone gets the times with the topic's picture, of a private session none, and counts down by itself.
 - A job that hasn't started, opened, says where Start is, with a press that goes there: **Go to Start** closes the card, under the worker's line;
   where no pressed view has the job, **Show the views**. The press starts nothing. The phone's page has no jobs and no Start.
 - The table of tasks is what a view of tasks shows, and "Filter" with What on tasks (All tasks in the code; `taskList` in `lib.js`): the worker's line, the columns, the
@@ -246,9 +247,10 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   what it reaches more than yours, and **Take the new version** or **Leave mine**; yours stays until you take it. The phone shows an added job like the others, without
   buttons.
 - **A newer version**, on a Mac without a server that has Overview as a git clone: a line on top of Overview, "A new version of Overview: 3 things new"
-  with the newest title. It is no card and isn't counted among what waits on you. **Copy the two commands**, **What's new** and **Put off** (1 hour, Tomorrow,
+  with the newest title. It is no card and isn't counted among what waits on you. **Update now**, **What's new** and **Put off** (1 hour, Tomorrow,
   Until the next update); a folder with changes, commits or a branch of its own gets the reason in place of the commands. It is told at the look that
-  finds it. In Jobs the row **Is there a new Overview?** has **Run now** (looks at once and brings the line back), **Bring it back** where it is put off,
+  finds it. After **Update now** it says **Updated** with **OK**, **What's new** and **Go back to the version before** (not where the folder changed
+  since); where the install failed, that you have the version you had, and the installer's words, with **Try again**; cut off halfway, **Finish**, and where git left a lock, what to do and the command for it. In Jobs the row **Is there a new Overview?** has **Run now** (looks at once and brings the line back), **Bring it back** where it is put off,
   **Pause** or **Turn on again**, and **Every hour**, **Every day**, **Every week**. Overview reads what the look wrote; it fetches nothing itself. Not on
   the phone or the browser page.
 - `questions` needs a second, 0 px block with `"engine": true`, which notices questions while the tab is closed.

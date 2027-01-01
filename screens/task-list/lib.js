@@ -1553,7 +1553,7 @@ export function projectView(data, key, shows = () => true) {
     state, name: word, n: of(state).length, open: open.includes(state), tail: stateTail(state, of(state)), waits: state === "blocked" ? () => waitRows(p.topics) : null,
     made: null,
     get rows() { return (this.made ??= of(state).map((t, n) => ({ name: t.name, cards: t.cards.map((c) => `c:${c.id}`), title: t.title, ...timedRow(t, t.state), dot: STAND_DOT[state], nr: state === "planned" && p.queue ? n + 1 : 0,
-      live: sessionRows(t.sessions, []).live.map((e) => ({ ...e, state: SESSION_WORDS[t.sessions.find((x) => x.id === e.id).state] })) }))); },
+      live: sessionRows(t.sessions, []).live.map((e) => ({ ...e, state: e.brief })) }))); },
   })).filter((g) => g.n);
   return { key: keyOf(p), name: p.project ?? NONE, count: p.topics.length ? doneOf(p) : "", cards: p.cards, sessions: sessionRows(p.sessions, []),
     loners: (p.loners ?? []).map((x) => ({ id: x.id, name: x.title, button: x.button ?? null, args: x.args ?? null, note: x.note ?? "" })), groups: groups.filter((g) => g.state !== "done"), done: groups.find((g) => g.state === "done") ?? null };
@@ -1566,10 +1566,17 @@ const waitRows = (topics) => waitGroups(topics).map(({ name, rows }) => ({ name,
 /** Sessions as rows: {live, earlier}; each has its words and either a button (`args` for `task-session`) or a note in its place. */
 function sessionRows(sessions, steps) {
   const step = (e) => { const s = e.step === null || e.step === undefined ? null : steps.find((x) => x.n === e.step); return s ? `“${s.name}”` : ""; };
-  const row = (e) => ({ id: e.id, name: e.name, on: e.state === "works" || e.state === "waits", ...(e.state === "waits" && { asks: true }), ...(e.private && { private: true }),
-    words: [SESSION_WORDS[e.state] ?? e.state, step(e) && `on ${step(e)}`, e.role && e.role !== e.name && `(${e.role})`].filter(Boolean).join(" "),
-    button: e.button ?? null, args: e.args ?? null, note: e.note ?? "" });
-  const live = (e) => ["works", "waits", "idle"].includes(e.state);
+  const now = (e) => e.live ?? e.state; // what Herdr said when the glance was read, over the record
+  const row = (e) => {
+    const state = now(e), word = SESSION_WORDS[state] ?? state;
+    const { long, cache } = globalThis.viewRules.sessionTimes({ state, since: state === e.state ? e.since : null, cache: e.cache }, Date.now());
+    const first = long ? `${word}, ${long}` : word, says = [first, step(e) && `on ${step(e)}`, e.role && e.role !== e.name && `(${e.role})`].filter(Boolean).join(" ");
+    return { id: e.id, name: e.name, on: state === "works" || state === "waits", ...(state === "waits" && { asks: true }), ...(e.private && { private: true }), ...(long && { timed: true }),
+      brief: [first, cache].filter(Boolean).join(" · "),
+      words: [says, cache].filter(Boolean).join(" · "), ...(cache && { says, cache }),
+      button: e.button ?? null, args: e.args ?? null, note: e.note ?? "" };
+  };
+  const live = (e) => ["works", "waits", "idle"].includes(now(e));
   return { live: sessions.filter(live).map(row), earlier: sessions.filter((e) => !live(e)).map(row) };
 }
 
@@ -1594,9 +1601,10 @@ export function sessionList(glance, live) {
     for (const a of r.at) used.add(a);
     const states = Object.keys(SESSION_STATES), found = on.get(r.id);
     const state = states.find((s) => here.includes(s)) ?? (states.includes(r.state) ? r.state : "idle");
-    const row = sessionRows([{ ...(found?.entry ?? r), state, private: r.private }], found?.steps ?? []).live[0];
+    const entry = found?.entry ?? r, began = state === r.state ? r.since : null; // where its window has since done something else, since when isn't known
+    const row = sessionRows([{ ...entry, state, live: undefined, since: began, private: r.private }], found?.steps ?? []).live[0];
     const same = found?.entry.state === state; // else its window did something since: that is newer than why it was still there
-    all.set(r.id, { ...row, state, turn: (same && found.entry.turn) || SESSION_STATES[state], kept: (same && found.entry.kept) || "", ...(found && { onPage: true }), project: found?.project ?? r.project, topic: found?.topic, since: state === r.state && r.since ? r.since * 1000 : null });
+    all.set(r.id, { ...row, state, turn: (same && found.entry.turn) || SESSION_STATES[state], kept: (same && found.entry.kept) || "", ...(found && { onPage: true }), project: found?.project ?? r.project, topic: found?.topic, since: began ? began * 1000 : null });
   }
   for (const t of open.values()) if (!used.has(t.address)) all.set(t.address, { id: t.address, at: t.address, window: true, name: t.name,
     state: t.state, turn: SESSION_STATES[t.state], kept: "", on: t.state !== "idle", words: SESSION_WORDS[t.state], button: "Go to session", project: "", since: null });

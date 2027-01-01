@@ -11,7 +11,7 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 | What | Where it stands |
 |---|---|
-| Updates by themselves: a job looks for a newer version and asks | The job and the line are on `main` (see Newest); Update now comes next. It takes the place of patch 2 of your settings plan, so please don't build that one |
+| Updates by themselves: a job looks for a newer version and asks | The job, the line, Update now and the way back are on `main` (see Newest); new and changed settings come next. It takes the place of patch 2 of your settings plan, so please don't build that one |
 
 **Next here, each planned already.**
 
@@ -54,7 +54,7 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 1. **Once, by hand:** `git pull`, then `sh install.sh`. After that a job looks once an hour, and a line on top of Overview says when there is a newer
    version and what is new. You needn't be told to pull any more.
-2. **Patch 2 is built here**, all of it: the check and the line are in, "Update now" and the way back come next. Please build none of it, and no
+2. **Patch 2 is built here**, all of it: the check, the line, "Update now" and the way back are in. Please build none of it, and no
    setting `update_hours`: how often is chosen on the job.
 3. **Build your patches in a second folder** (`git worktree add ../global-inbox-work`), so the installed one stays on `main` with nothing of its own and
    can be updated.

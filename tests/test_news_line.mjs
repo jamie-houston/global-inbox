@@ -68,3 +68,28 @@ test("where nothing can be copied it has Run now, and an old \"Put off\" isn't s
   assert.deepEqual(Object.keys(got.buttons), ["Run now", "Put off"]);
   assert.ok(!got.words.includes("Put off for") && got.words.length === 2);
 });
+
+test("Update now in place of the copy, and what is pressed is the version that was shown", () => {
+  const s = screen({ ...NEWS, off: true, act: [["update-abc", "Update now"]] });
+  const got = s.draw();
+  assert.deepEqual(Object.keys(got.buttons), ["Update now", "What's new", "Put off"]);
+  got.buttons["Update now"]({});
+  assert.deepEqual(s.pressed, [["mac-news-version", "update-abc"]]);
+});
+
+test("while it updates there is nothing to press, and it looks again soon", () => {
+  const s = screen({ ...NEWS, notes: [], commands: [], off: false, act: [] }, { "mac-news-version": ["Updating…", false] });
+  const got = s.draw();
+  assert.deepEqual(Object.keys(got.buttons), []);
+  assert.deepEqual(got.words, [NEWS.head, NEWS.said]);
+});
+
+test("Updated has OK and the way back; a failure has the installer's words, and the two commands where nothing else works", () => {
+  const done = screen({ ...NEWS, commands: [], off: false, act: [["ok", "OK"], ["go-back", "Go back to the version before"]] }).draw();
+  assert.deepEqual(Object.keys(done.buttons), ["OK", "What's new", "Go back to the version before"]);
+  const broken = screen({ ...NEWS, state: "broken", copy: true, notes: [], off: false, act: [["ok", "OK"]], more: ["The installer said:", "no room"] }).draw();
+  assert.deepEqual(Object.keys(broken.buttons), ["OK", "Copy the two commands"]);
+  assert.deepEqual(broken.words.slice(2), ["The installer said:", "no room"]);
+  const locked = screen({ ...NEWS, state: "halfway", copy: true, commands: ["rm a.lock"], notes: [], off: false, act: [["finish", "Finish"]], more: ["1. Close it."] }).draw();
+  assert.deepEqual(Object.keys(locked.buttons), ["Finish", "Copy the command"]);
+});

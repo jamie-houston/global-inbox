@@ -229,3 +229,23 @@ export const phoneBox = (asleep) => {
   return { ...list, msgs: [...rows, ...list.msgs], ask: { id: "box", quick: rows.map(({ talk, ...x }) => ({ ...x, of: talk })), pressed: asleep ? [{ id: "p1", do: "box", text: "When does the library close?", at: ago(2), state: "waiting", why: null }] : [] },
     ...(asleep && { machines: [{ name: "mac", at: ago(40), saved: 0 }] }) };
 };
+
+// --- the line about a newer version, in each of its states (adapters/news_mac.py's words) ---
+const NEW = [["Update now is a button", "Nothing to paste into Terminal any more."], ["A way back", "To the version before, with one press."], ["Jobs of your own", "They are in the list too."]].map(([title, line]) => ({ title, lines: [line] }));
+const FOLDER = "~/overview", TWO = [`git -C ${FOLDER} merge --ff-only 2f6c1ab90d3e`, `${FOLDER}/install.sh`];
+const LOCKED = ["Something was cut off and left the folder locked, so it can't go on yet.", "1. Close what else may be using git in this folder, such as a code editor.", "2. Press Copy the command, paste it into Terminal and press Return.", "3. Press Finish."];
+const line = (state, head, said, more = {}) => ({ id: "version", state, head, said, notes: [], commands: [], off: false, act: [], ...more });
+const FIRST = "Update now is a button, and 2 more", FINISH = [["finish", "Finish"]], SAID = ["The installer said:", "Stopped, nothing changed. Missing:", "  - Claude Code (step 2 of README.md)"];
+export const NEWS = {
+  new: line("new", "A new version of Overview: 3 things new", FIRST, { notes: NEW, commands: TWO, off: true, act: [["update-2f6c1ab90d3e", "Update now"]] }),
+  open: null, // the same, with What's new pressed
+  busy: line("busy", "Updating…", "Overview draws itself again in a moment. Open sessions go on."),
+  installing: line("not installed", "Updated, but not installed", "It was cut off halfway.", { act: FINISH }),
+  halfway: line("halfway", "The update was cut off halfway", "Some files are the new ones, some not yet.", { act: FINISH }),
+  locked: line("halfway", "The update was cut off halfway", "Some files are the new ones, some not yet.", { act: FINISH, copy: true, commands: [`rm ${FOLDER}/.git/index.lock`], more: LOCKED }),
+  failed: line("failed", "Not updated. You have the version you had", FIRST, { notes: NEW, off: true, act: [["update-2f6c1ab90d3e", "Try again"]], more: SAID }),
+  stayed: line("failed", "Not gone back. You have the version you had", "The version before is not in use.", { act: [["go-back", "Try again"], ["ok", "OK"]], more: SAID }),
+  broken: line("broken", "It didn't work, and putting it back failed too", "Paste these two commands into Terminal.", { act: [["ok", "OK"]], copy: true, commands: TWO, more: SAID }),
+  done: line("done", "Updated: 3 things new", "Update now is a button", { notes: NEW, act: [["ok", "OK"], ["go-back", "Go back to the version before"]] }),
+};
+export const newsShown = (name, more = {}) => mac.alone({ jobs: { got: { server: null, macs: [], news: NEWS[name === "open" ? "new" : name] } }, newsOpen: name === "open", ...more });

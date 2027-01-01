@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 
 import { CLOCK } from "./pictures_clock.mjs"; // before the world, which reads the clock
 import { browser, goesWithMe, myTurn } from "./browser.mjs";
-import { cardsTried, lookupShown, mac, macBox, overOnes, ownShown, phone, phoneBox, picking, sessionsShown, view, views, workShown } from "./pictures_world.mjs";
+import { cardsTried, lookupShown, mac, macBox, NEWS, newsShown, overOnes, ownShown, phone, phoneBox, picking, sessionsShown, view, views, workShown } from "./pictures_world.mjs";
 
 const code = new URL("..", import.meta.url).pathname, OUT = `${code}docs/pictures`, MOST = 200_000, TALL = 900; // bytes, window px
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), run = promisify(execFile);
@@ -72,6 +72,8 @@ for (const w of [280, 374]) MAC[`try-lookup-end-${w}`] = MAC[`try-lookup-most-${
 const DARK = "c:q:recipe-site:dark", going = (cur, w) => ({ ...mac.alone({ pick: cur === "end" ? null : cur, ...(w < 700 && { column: true, narrow: true }) }),
   row: { from: { at: "all" }, ids: [DARK, NOTES], cur, done: { [DARK]: "answered" }, skipped: cur === "end" ? [NOTES] : [], sent: [[DARK, { what: "answer", words: "Approved" }]] } });
 for (const w of [374, 1180]) for (const cur of [NOTES, "end"]) MAC[`try-row-${cur === "end" ? "end-" : ""}${w}`] = [w, TALL, "task-list", () => going(cur, w)];
+// The line about a newer version, in each of its states
+for (const w of [500, 800, 1200]) for (const n of Object.keys(NEWS)) MAC[`try-news-${n}-${w}`] = [w, 420, "task-list", () => newsShown(n, w < 700 ? { column: true, narrow: true } : {})];
 for (const n of ["try-phone-messages", "try-phone-asleep"]) PHONE[n] = ["#Messages"];
 
 const PAGES = { "home-one-person": 760 }; // the other page a phone opens: name: height

@@ -76,7 +76,9 @@
        "note": "no longer saved",
        "kept": "At work",
        "turn": "runs",
-       "said": "s1"
+       "said": "s1",
+       "live": "works",
+       "cache": 1.5
       }
      ],
      "asks": "question",
@@ -1879,6 +1881,8 @@
    "at": [
     "t1"
    ],
+   "live": "works",
+   "cache": 1.5,
    "button": "Go to session",
    "args": [
     "resume",

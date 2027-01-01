@@ -435,6 +435,7 @@ export default class NeedsMe extends View {
       Object.assign(this.jobs.shared, rest);
       for (const [key, got] of Object.entries(data ?? {})) this.jobs.shared.took(key, got);
     }
+    this.newsOpen = s.newsOpen ?? false;
     this.there = s.there ?? null;
     this.data = s.data ?? null;
     this.moreCard = s.moreCard ?? null;

@@ -1,5 +1,6 @@
 """Is there a new Overview? One launchd timer, `com.global-inbox.news`, starts this file on a Mac without a server. It fetches `main` once and then
-asks each look that is on; so far there is one, `version`. It changes no file in the folder and installs nothing. `install.sh` adds and removes the timer,
+asks each look that is on; so far there is one, `version`. It changes no file in the folder and installs nothing; a person's press does, by
+`adapters/update_mac.py`. `install.sh` adds and removes the timer,
 the job's buttons and the line on Overview come from here, and what was seen is in one state file beside `made.json`.
 
 A look is paused and timed by itself; the timer runs as often as the most frequent look that is on, and with none on there is no timer.
@@ -196,7 +197,7 @@ def stands(kept):
         branch = git("symbolic-ref", "--quiet", "--short", "HEAD")[1]
         if branch != "main":
             return "elsewhere", told, outside(branch, TITLE)
-        changed = git("status", "--porcelain", "--untracked-files=no")[1].splitlines()
+        changed = git("-c", "core.fileMode=false", "status", "--porcelain", "--untracked-files=no")[1].splitlines()
         if changed:
             return "changed", told, len(changed)
         if git("rev-list", "--count", f"{told}..{head}")[1] != "0":
@@ -219,31 +220,74 @@ def typed(path):
     return short if shlex.quote(short[1:] or "/") == (short[1:] or "/") else shlex.quote(path)
 
 
+def told(state, head, said, notes=(), commands=(), act=None, off=False, more=(), copy=False):
+    """The line, as the screen draws it. `act`: the buttons that change the folder, as [[what to press, words]]. `off`: it has Put off. `copy`: the commands
+    have a button beside those."""
+    return {"id": ID, "state": state, "head": head, "said": said, "notes": list(notes), "commands": list(commands), "off": off,
+            **({} if act is None else {"act": act}), **({"more": list(more)} if more else {}), **({"copy": True} if copy else {})}
+
+
+def freed(said, press):
+    """What the line needs where a git that was killed left its lock: the command that takes it away and what to do, in place of git's words."""
+    from adapters import update_mac
+    locks = update_mac.left_behind()
+    if not locks:  # taken away since: git's words about it no longer hold
+        return {"more": () if said[:1] == ["Git said:"] and ".lock'" in " ".join(said) else said}
+    return {"copy": True, "commands": [f"rm {' '.join(locks)}"], "more": [
+        *(() if said[:1] == ["Git said:"] else said), "Something was cut off and left the folder locked, so it can't go on yet.",
+        "1. Close what else may be using git in this folder, such as a code editor.",
+        "2. Press Copy the command, paste it into Terminal and press Return.", f"3. Press {press}."]}
+
+
 def line(now=None):
     """The line on Overview, or None."""
     if not there():
         return None
     kept = state()["version"]
-    if kept.get("paused"):
-        return None
+    from adapters import update_mac  # not on Hermes, which loads this file for `gi jobs`
+    if update_mac.busy():
+        return told("busy", "Updating…", "Overview draws itself again in a moment. Open sessions go on.", act=[])
+    u, now_at, at = update_mac.settled(kept), commit("HEAD"), typed(ROOT)
+    commands = [f"git -C {at} pull --ff-only origin main", f"sh {at}/install.sh"]
+    finish = [["finish", "Finish"]]
+    if u.get("step") and not u.get("out"):
+        if now_at == u["to"]:
+            back = u.get("back") or u.get("undo")
+            return told("not installed", f"{'Gone back' if back else 'Updated'}, but not installed", "It was cut off halfway.", act=finish,
+                        more=u.get("said", ()))
+        elif now_at == u["from"] and update_mac.half(u["from"], u["to"]) is not None:
+            return told("halfway", "The update was cut off halfway", "Some files are the new ones, some not yet.", act=finish, **freed(u.get("said", []), "Finish"))
     how, about, more = stands(kept)
-    if not how or about == kept.get("put_away") or (now or time.time()) < kept.get("until", 0):
+    out = u.get("out")
+    if out == "broken" and now_at in (u.get("from"), u["to"]):
+        return told("broken", "It didn't work, and putting it back failed too", "Paste these two commands into Terminal.",
+                    commands=commands, act=[["ok", "OK"]], more=u["said"], copy=True)
+    if out == "done" and now_at == u["to"] and not u.get("ok") and how in ("", "not installed"):
+        way = not update_mac.in_the_way(u["to"], u["from"])
+        if u.get("kept"):
+            return told("failed", "Not gone back. You have the version you had", "The version before is not in use.",
+                        act=[*([["go-back", "Try again"]] if way else []), ["ok", "OK"]], **freed(u["said"], "Try again"))
+        got = notes(u["from"], u["to"])
+        back = [["go-back", "Go back to the version before"]] if way else []
+        return told("done", f"Updated: {many(got)}", got[0]["title"] if got else "Small repairs.", got, act=[["ok", "OK"], *back])
+    if kept.get("paused") or not how or about == kept.get("put_away") or (now or time.time()) < kept.get("until", 0):
         return None
     got = notes(kept["installed"] if how == "not installed" else "HEAD", about)
-    at = typed(ROOT)
-    commands = [f"git -C {at} pull --ff-only origin main", f"sh {at}/install.sh"]
     first = f"{got[0]['title']}{f', and {len(got) - 1} more' if len(got) > 1 else ''}" if got else "Small repairs."
     blocked = {"changed": ("changes of your own", f"{more} file{' differs' if more == 1 else 's differ'} in {at}. Nothing is touched. "
                                                   "Put them on a branch or undo them, then press Run now."),
                "ahead": ("commits of its own", f"{at} has commits that the new version lacks. Nothing is touched."),
                "elsewhere": ("another branch checked out", f"{at} is on {more or 'no branch'}, not on main. Nothing is touched.")}
     if how in blocked:
-        head, said, commands = f"A new version is there, but this folder has {blocked[how][0]}", blocked[how][1], []
-    elif how == "not installed":
-        head, said, commands = "Updated, but not installed", first, commands[1:]
-    else:
-        head, said = f"A new version of Overview: {many(got)}", first
-    return {"id": ID, "state": how, "head": head, "said": said, "notes": got, "commands": commands}
+        head, words = blocked[how]
+        return told(how, f"A new version is there, but this folder has {head}", words, got, off=True)
+    if how == "not installed":
+        return told(how, "Updated, but not installed", first, got, commands[1:], act=finish, off=True, more=u.get("said", ()) if u.get("to") == about else ())
+    press = [[f"update-{about}", "Update now"]]
+    if out == "failed" and about == u["to"] and now_at == u["from"]:
+        return told("failed", "Not updated. You have the version you had", first, got, act=[[press[0][0], "Try again"]], off=True,
+                    **freed(u["said"], "Try again"))
+    return told("new", f"A new version of Overview: {many(got)}", first, got, commands, act=press, off=True)
 
 
 # --- the job ---
@@ -275,8 +319,12 @@ def row(now=None):
 
 def press(do, run=subprocess.run, now=None):
     """A button, on the job or the line: (code, what to say). Who may press is seen to by `gi`."""
-    if not there() or do not in ("run", "pause", "resume", "copy", "back", *PUT_OFF, *EVERY):
+    update = do.startswith("update-")
+    if not there() or not (update or do in ("run", "pause", "resume", "copy", "back", "finish", "go-back", "ok", *PUT_OFF, *EVERY)):
         return 409, "Not done: there is no such button here."
+    if update or do in ("finish", "go-back"):
+        from adapters import update_mac
+        return update_mac.start("update", do.removeprefix("update-")) if update else update_mac.start(do)
     if do == "copy":
         text = " &&\n".join((line() or {}).get("commands", []))  # so a pull that fails installs nothing
         try:
@@ -289,8 +337,14 @@ def press(do, run=subprocess.run, now=None):
             return 502, "Looked, and couldn't reach it. Are you online?"
         how = stands(state()["version"])[0]
         return 200, "Looked: there is a new version." if how not in ("", "not installed") else "Looked: nothing new."
+    if do == "ok":
+        from adapters import update_mac
     with changing() as looks:
         v = looks["version"]
+        if do == "ok":
+            if (u := update_mac.settled(v)).get("out"):
+                v["update"] = {**u, "ok": True} if u["out"] == "done" else {}
+            return 200, "OK"
         if do in PUT_OFF or do == "back":
             v.pop("until", None)
             v.pop("put_away", None)

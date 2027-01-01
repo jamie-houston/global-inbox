@@ -223,6 +223,10 @@ def changed(path):
     return os.path.getmtime(path)
 
 
+def cache_end(sid):
+    return None
+
+
 def history(sid):
     path = f"{DECK}/said/{sid}.txt"
     return path if os.path.exists(path) else None

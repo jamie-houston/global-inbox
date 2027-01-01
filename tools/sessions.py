@@ -484,6 +484,47 @@ def transcript(sid):
     return bool(history(sid))
 
 
+def cache_end(sid):
+    """`cache_in` of a session's transcript, or None. Only Claude's: nothing is known of another agent's."""
+    path = next(iter(glob.glob(f"{PROJECTS}/*/{sid}.jsonl")), None)
+    try:
+        with open(path or os.devnull, "rb") as f:
+            f.seek(max(0, os.fstat(f.fileno()).st_size - TAIL))
+            return cache_in(d for line in reversed(f.read().split(b"\n")) for d in records(line))
+    except OSError:
+        return None
+
+
+def cache_in(newest_first):
+    """When the cache of the newest call in these records ends, as a time, or None if that isn't known. An hour or five minutes, as it was billed;
+    from when the call was sent."""
+    call = seconds = sent = None  # from the end back: the newest call, its kind, and when it was sent
+    for d in newest_first:
+        if d.get("isSidechain"):
+            continue
+        if not call and (d.get("isCompactSummary") or d.get("subtype") == "compact_boundary"):
+            return None  # summed up since: the next call reads something else
+        if d.get("type") in ("user", "api-request"):  # the other kinds are also written while a call runs
+            sent = sent or d.get("timestamp")
+        if d.get("type") != "assistant":
+            continue
+        m = d.get("message") or {}
+        usage = m.get("usage")
+        if not usage or m.get("model") == "<synthetic>":
+            continue
+        if call and seconds and sent and m.get("id") != call:
+            break
+        if not call:
+            call = m.get("id")
+        if m.get("id") == call:
+            sent = None  # what came between its records isn't before it
+        written = usage.get("cache_creation") or {}
+        seconds = seconds or (3600 if written.get("ephemeral_1h_input_tokens") else 300 if written.get("ephemeral_5m_input_tokens") else None)
+    if not (seconds and sent):
+        return None
+    return datetime.datetime.fromisoformat(sent.replace("Z", "+00:00")).timestamp() + seconds
+
+
 def records(chunk):
     for line in chunk.split(b"\n"):
         try:
@@ -567,7 +608,8 @@ def read_session(path, vault, owner, old=None, tops=("areas",)):
         custom = d.get("customTitle") or custom
         if first and cwd:
             break
-    for d in records(tail):
+    tail = list(records(tail))
+    for d in tail:
         title = d.get("aiTitle") or title
         custom = d.get("customTitle") or custom
         if d.get("type") in ("user", "assistant") and d.get("timestamp"):
@@ -578,8 +620,8 @@ def read_session(path, vault, owner, old=None, tops=("areas",)):
     if seen:
         private, edited = private or old["private"], edited | set(old["edited"])
         typed |= set(old["typed"])
-    return facts(os.path.basename(path).removesuffix(".jsonl"), cwd, size, local_time(last) if last else "", custom or title, custom,
-                 first, private, edited, typed, entry, vault, owner)
+    return {**facts(os.path.basename(path).removesuffix(".jsonl"), cwd, size, local_time(last) if last else "", custom or title, custom,
+                    first, private, edited, typed, entry, vault, owner), "cache": cache_in(reversed(tail))}
 
 
 def facts(sid, cwd, size, last, title, custom, first, private, edited, typed, entry, vault, owner):

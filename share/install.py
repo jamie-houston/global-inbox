@@ -160,7 +160,8 @@ def install():
     old_links = {p: ours(p) for p in LINKS}
     new = {"links": LINKS, "files": {**made["files"], **{p: [*made["files"].get(p, []), digest(d)] for p, d in panel.items()}},
            "folders": made["folders"], "hook": made["hook"] or not has_hook(settings), "claude_settings": made["claude_settings"] or not os.path.lexists(CLAUDE),
-           "timer": made.get("timer", False)}
+           "timer": made.get("timer", False),
+           "path": os.environ.get("OVERVIEW_PATH") or made.get("path")}  # where a press of Update now looks for what install.sh needs
     write(RECORD, as_json(new))
     for name in COMMANDS + ("../skills/project/bin/launch",):
         path = f"{HERE}/bin/{name}"
@@ -239,7 +240,7 @@ def remove():
         subprocess.run([sys.executable, f"{HERE}/bin/task-session", "local-page", "off"], stdin=subprocess.DEVNULL, capture_output=True)
     if made.get("timer"):
         news_mac.disarm()
-        for name in ("news.json", "news.lock", "news.json.new"):
+        for name in ("news.json", "news.lock", "news.json.new", "update.lock"):
             if os.path.exists(f"{MADE}/{name}"):
                 os.remove(f"{MADE}/{name}")
     left = []
