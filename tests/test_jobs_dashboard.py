@@ -179,7 +179,10 @@ class Jobs(unittest.TestCase):
     def test_the_saved_shape(self):
         """`shapes/gi-jobs.json`: the list as the Mac's screen gets it, with the server's jobs, one of ours, and named ones that are right and wrong."""
         label = "com.example.weekly-summary"
-        Server.body = {"at": 2000, "jobs": [JOB, {**JOB, "id": "other", "name": "Other", "status": "failed", "error": "no answer", "last": None, "ai": False, "cost": None, "press": []}]}
+        day = {"kind": "day", "hours": [8], "minute": 0}
+        timed = {**JOB, "press": ["run", "pause", "often"], "why": "A made-up why.", "asks": "each run",
+                 "often": {"kinds": ["day", "week"], "mins": [], "now": day, "usual": day, "usual_line": "0 8 * * *"}}
+        Server.body = {"at": 2000, "jobs": [timed, {**JOB, "id": "other", "name": "Other", "status": "failed", "error": "no answer", "last": None, "ai": False, "cost": None, "press": []}]}
         with tempfile.TemporaryDirectory() as home:
             agents, config, tools = f"{home}/Library/LaunchAgents", f"{home}/config", f"{home}/tools"
             for folder in (agents, config, tools):

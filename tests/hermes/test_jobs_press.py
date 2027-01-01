@@ -38,7 +38,8 @@ if do == "run":
                    "later": "It will run on the next scheduler tick."}}[how])
     sys.exit(1 if how == "bad" else 0)
 if do == "edit":  # as Hermes: a new time to run is worked out only for a job that is on
-    assert sys.argv[4:] == ["--schedule", j["schedule"]["expr"]], sys.argv
+    assert sys.argv[4] == "--schedule" and len(sys.argv) == 6, sys.argv
+    if how != "deaf": j["schedule"]["expr"] = j["schedule_display"] = sys.argv[5]
     if j["enabled"] and how != "stuck": j["next_run_at"] = "2030-03-11T19:00:00+00:00"
     (here / "jobs.json").write_text(json.dumps(data))
 elif how != "deaf":
@@ -143,8 +144,8 @@ class Press(unittest.TestCase):
             self.assertEqual(jobslist.press("digest", "run"), (code, said), how)
 
     def test_pause_and_on_again(self):
-        self.assertEqual(jobslist.press("asker", "pause"), (200, "Paused."))
-        self.assertEqual(jobslist.press("asker", "pause"), (200, "Paused."))
+        self.assertEqual(jobslist.press("asker", "pause"), (200, "Off."))
+        self.assertEqual(jobslist.press("asker", "pause"), (200, "Off."))
         self.assertEqual(self.calls(), ["pause id-asker"])
         code, said = jobslist.press("asker", "resume")
         self.assertEqual(code, 200)
@@ -157,15 +158,15 @@ class Press(unittest.TestCase):
         missed = job("asker", enabled=False, state="paused", next_run_at="2020-01-01T08:00:00+00:00", schedule={"kind": "cron", "expr": "0 19 * * *"})
         self.jobs(missed)
         code, said = jobslist.press("asker", "resume")
-        self.assertEqual((code, said), (200, "On again. Its next run is Monday at 7:00 pm."))
+        self.assertEqual((code, said), (200, "On again. Its next run is Monday, Mar 11 at 7:00 pm."))
         self.assertEqual(self.calls(), ["resume id-asker", "edit id-asker"])
         self.jobs(missed)
         self.how("stuck")
-        self.assertEqual(jobslist.press("asker", "resume"), (200, "On again. A run was missed while it was paused, so Hermes may run it once now."))
+        self.assertEqual(jobslist.press("asker", "resume"), (200, "On again. A run was missed while it was off, so Hermes may run it once now."))
 
     def test_a_paused_one_is_not_run_as_that_would_turn_it_on(self):
         self.jobs(job("digest", enabled=False, state="paused"))
-        self.assertEqual(jobslist.press("digest", "run"), (409, "It is paused. Turn it on first."))
+        self.assertEqual(jobslist.press("digest", "run"), (409, "It is off. Turn it on first."))
         self.assertEqual(self.calls(), [])
 
     def test_hermes_that_says_nothing_happened_or_changes_nothing(self):
@@ -193,7 +194,62 @@ class Buttons(unittest.TestCase):
         words = json.loads((HERE / "jobs.about.json").read_text())
         self.assertLessEqual({"calendar-enrich", "gmail-triage", "sunday-dinners", "weekly-checkin"},  # An install adds the private jobs
                              {n for n, w in words.items() if "run" in w.get("press", [])})
-        self.assertEqual(sorted(n for n, w in words.items() if "pause" in w.get("press", [])), ["dinner-checkin", "gmail-audit", "sunday-dinners", "weekly-checkin"])
+        guards = {"alert-runner", "ha-heartbeat", "hermes-backup", "hermes-update-check", "speed-look", "monthly-review"}
+        jobs_ = {n for n in words if n != "_reviews"}
+        self.assertEqual({n for n, w in words.items() if "pause" in w.get("press", [])}, jobs_ - guards)
+        self.assertEqual({n for n in guards if n in words and words[n].get("often")}, set())
+        for name, w in words.items():
+            if w.get("often"):
+                usual = jobslist.often.read(w["usual"])
+                self.assertTrue(usual and jobslist.often.allowed(usual, w, w["usual"]), name)
+                self.assertEqual(jobslist.often.line(usual), w["usual"], name)
+
+
+class HowOften(unittest.TestCase):
+    """Another time for a job: only a choice its words allow, made into a cron line here, and only against the time that was shown."""
+
+    wait, over, jobs, how, calls = Press.wait, Press.over, Press.jobs, Press.how, Press.calls
+
+    def setUp(self):
+        Press.setUp(self)
+        self.jobs(job("digest", schedule={"expr": "0 8 * * *"}), job("sorter"))
+        about = {**WORDS, "digest": {"press": ["run", "pause"], "usual": "0 8 * * *", "often": ["hour", "day", "week"]}}
+        patch = mock.patch.object(jobslist, "words", lambda: about)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def held(self):
+        return next(j for j in json.loads((self.at / "jobs.json").read_text())["jobs"] if j["name"] == "digest")
+
+    def test_a_time_is_given_to_hermes_and_read_back_and_nothing_else_differs(self):
+        before = self.held()
+        code, said = jobslist.press("digest", "often", {"kind": "day", "hours": [7, 19], "minute": 30}, before["schedule_display"])
+        self.assertEqual((code, said), (200, "Saved. Its next run is Monday, Mar 11 at 7:00 pm."))
+        after = self.held()
+        self.assertEqual(after["schedule"]["expr"], "30 7,19 * * *")
+        differ = {k for k in before if before[k] != after[k]}
+        self.assertEqual(differ, {"schedule", "schedule_display", "next_run_at"} & differ)
+        self.assertEqual(self.calls(), ["edit id-digest"])
+
+    def test_one_that_is_off_is_saved_and_stays_off(self):
+        self.jobs(job("digest", enabled=False, schedule={"expr": "0 8 * * *"}))
+        self.assertEqual(jobslist.press("digest", "often", {"kind": "hour", "minute": 0}, self.held()["schedule_display"]),
+                         (200, "Saved. It is off, so it starts once you turn it on."))
+        self.assertFalse(self.held()["enabled"])
+
+    def test_refused_and_hermes_not_asked(self):
+        shown = self.held()["schedule_display"]
+        day = {"kind": "day", "hours": [9], "minute": 0}
+        self.assertEqual(jobslist.press("digest", "often", day, "5 5 * * *"), (409, jobslist.CHANGED))
+        for name, choice, was in (("digest", {"kind": "min", "every": 2}, shown), ("digest", {"kind": "day", "hours": [9], "minute": 7}, shown),
+                                  ("digest", "*/1 * * * *", shown), ("digest", {"kind": "day", "hours": ["9; reboot"], "minute": 0}, shown),
+                                  ("digest", day, None), ("sorter", day, shown)):
+            self.assertEqual(jobslist.press(name, "often", choice, was), (403, jobslist.NOT_A_BUTTON), (name, choice, was))
+        self.assertEqual(self.calls(), [])
+
+    def test_a_time_hermes_did_not_take_is_said(self):
+        self.how("deaf")
+        self.assertEqual(jobslist.press("digest", "often", {"kind": "hour", "minute": 0}, self.held()["schedule_display"]), (502, jobslist.NOT_DONE))
 
 
 if __name__ == "__main__":

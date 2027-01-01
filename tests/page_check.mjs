@@ -93,7 +93,7 @@ const server = createServer((req, res) => {
       const j = jobsShown.server.list.find((x) => x.id === given.id);
       if (given.do === "pause") Object.assign(j, { status: "off", press: ["resume"] });
       if (given.do === "resume") Object.assign(j, { status: "ok", press: ["run", "pause"] });
-      return reply(200, JSON.stringify({ ok: true, text: { run: "It ran, and Hermes says it went well.", pause: "Paused.", resume: "On again." }[given.do] }));
+      return reply(200, JSON.stringify({ ok: true, text: { run: "It ran, and Hermes says it went well.", pause: "Off.", resume: "On again.", often: "Saved." }[given.do] }));
     }
     if (req.url === "/view") { // as `gi view` there
       const got = JSON.parse(body), at = views.findIndex((v) => v.name === got.name);
@@ -278,7 +278,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await shot("projects");
     await word("Jobs");
     const page = await onPage();
-    assert.match(page, /8 jobs · 1 failed · 1 paused[\s\S]*Failed\s[\s\S]*Sort new mail[\s\S]*Tell you something[\s\S]*Weekly check-in[\s\S]*Do something for you[\s\S]*Paused\s[\s\S]*Morning note[\s\S]*Keep it running\s+2 jobs, all fine[\s\S]*as of [\s\S]*the Mac is away/);
+    assert.match(page, /8 jobs · 1 failed · 1 off[\s\S]*Failed\s[\s\S]*Sort new mail[\s\S]*Tell you something[\s\S]*Weekly check-in[\s\S]*Do something for you[\s\S]*Off\s[\s\S]*Morning note[\s\S]*Keep it running\s+2 jobs, all fine[\s\S]*as of [\s\S]*the Mac is away/);
     assert.doesNotMatch(page, /Build the pages|Nightly check/);
     await shot("jobs");
     await press("● Sort new mail");
@@ -433,7 +433,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     onMessages = null;
   });
 
-  test("a job's buttons: Run now, Pause asks once more, and a paused one stands under Paused and goes on from there", async () => {
+  test("a job's buttons: Run now, Turn off asks once more, and one that is off stands under Off and goes on from there", async () => {
     const now = Math.floor(Date.now() / 1000);
     const job = (name, group, press) => ({ id: name, name, group, what: `What ${name} is for.`, result: "", link: "", when: "0 8 * * *", last: now - 7200, status: "ok", error: "", ai: false, cost: null, press });
     jobsShown = { server: { at: now, failed: false, list: [job("Weekly note", "tell", ["run", "pause"]), job("Watch the alerts", "do", [])] }, macs: [] };
@@ -442,35 +442,59 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await start();
     await word("Jobs");
     await press("● Watch the alerts");
-    assert.doesNotMatch(await onPage(), /Run now|Pause\b/);
+    assert.doesNotMatch(await onPage(), /Run now|Turn off/);
     await press("‹ Jobs");
     await press("● Weekly note");
     await shot("job-buttons");
     await tap("Run now");
     await until("document.getElementById('list').innerText.includes('Hermes says it went well')");
-    await tap("Pause");
-    assert.match(await onPage(), /Pause it\? It won't run by itself until you turn it on again\.\s+Yes, pause\s+Keep it on/);
+    await tap("Turn off");
+    assert.match(await onPage(), /It won't run by itself until you turn it on again\.\s+Yes, turn it off\s+Keep it on/);
     await shot("job-sure");
     await tap("Keep it on");
     assert.deepEqual(jobsPressed.map((p) => p.do), ["run"]);
-    await tap("Pause"); // left open, and the job opened anew: it asks nothing, and says nothing of an earlier press
+    await tap("Turn off"); // left open, and the job opened anew: it asks nothing, and says nothing of an earlier press
     await tap("‹ Jobs");
     await tap("● Weekly note");
-    assert.doesNotMatch(await onPage(), /Pause it\?|Hermes says/);
+    assert.doesNotMatch(await onPage(), /It won't run|Hermes says/);
     await tap("Run now");
     await until("document.getElementById('list').innerText.includes('Hermes says it went well')");
     await tap("‹ Jobs");
     await tap("● Weekly note");
     assert.doesNotMatch(await onPage(), /Hermes says/);
-    await tap("Pause");
-    await tap("Yes, pause");
-    await until("/Paused\\s[\\s\\S]*Weekly note[\\s\\S]*Turn on again/.test(document.getElementById('list').innerText)");
+    await tap("Turn off");
+    await tap("Yes, turn it off");
+    await until("/Off\\s[\\s\\S]*Weekly note[\\s\\S]*Turn on/.test(document.getElementById('list').innerText)");
     assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
     await shot("job-paused");
-    await tap("Turn on again");
+    await tap("Turn on");
     await until("document.getElementById('list').innerText.includes('On again.')");
     assert.deepEqual(jobsPressed.map((p) => [p.id, p.do]), [["Weekly note", "run"], ["Weekly note", "run"], ["Weekly note", "pause"], ["Weekly note", "resume"]]);
     assert.equal(new Set(jobsPressed.map((p) => p.press)).size, 4);
+  });
+
+  test("how often: a kind and a time are picked from lists, a dear one asks again, and what is sent is the choice and the time shown", async () => {
+    const now = Math.floor(Date.now() / 1000), day = { kind: "day", hours: [8], minute: 0 };
+    jobsShown = { server: { at: now, failed: false, list: [{ id: "Weekly note", name: "Weekly note", group: "tell", what: "w", result: "", link: "", when: "0 8 * * *", last: now - 7200, status: "ok", error: "",
+      ai: true, asks: "each run", cost: { run: 0.5, month: 15 }, press: ["run", "pause", "often"], why: "A made-up why, long enough to need a second line on a phone that is held upright.",
+      often: { kinds: ["hour", "day", "days5", "week"], mins: [], now: day, usual: day, usual_line: "0 8 * * *" } }] }, macs: [] };
+    const shot = async (name) => process.env.SHOTS && writeFileSync(`${process.env.SHOTS}/phone-${name}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
+    const tap = async (words) => { await sleep(600); await press(words); };
+    await start();
+    await word("Jobs");
+    await press("● Weekly note");
+    assert.match(await onPage(), /What starts it\s+The clock: every day 8:00\s+Change\s+It is on\s+Turn off\s+A made-up why/);
+    await tap("Change");
+    assert.doesNotMatch(await onPage(), /\bSave\b/); // nothing is changed yet
+    await tap("+ a time");
+    assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+    assert.equal(await js("[...document.querySelectorAll('.starts button, .starts select')].every((e) => e.offsetHeight >= 44)"), true);
+    await shot("job-often");
+    await tap("Save");
+    assert.deepEqual(jobsPressed, []);
+    await tap("Yes, $15.00 a month more");
+    await until("!document.getElementById('list').innerText.includes('Cancel')");
+    assert.deepEqual(jobsPressed.map((p) => [p.id, p.do, p.often, p.was]), [["Weekly note", "often", { kind: "day", hours: [8, 9], minute: 0 }, "0 8 * * *"]]);
   });
 
   test("from a card, the word Jobs leads to the list, and Back from a job comes to the list", async () => {

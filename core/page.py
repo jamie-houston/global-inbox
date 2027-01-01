@@ -170,15 +170,19 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
             self.reply(code, {"ok": code == 200, "text": text})
 
         def on_job(self, body):
-            """Run now, Pause or Turn on again on a job: its id, the word and the press's own name. Whether the job has that button is `job`'s."""
+            """Run now, Off, Turn on again or How often on a job: its id, the word and the press's own name, and for `often` the choice and the
+            time that was shown. Whether the job has that button, and may have that time, is `job`'s."""
             try:
                 given = json.loads(body)
                 ident, do, press = (given[k] for k in ("id", "do", "press"))
                 if not all(isinstance(x, str) and 0 < len(x) <= 80 for x in (ident, do, press)):
                     raise ValueError
+                more = (given["often"], given["was"]) if do == "often" else ()
+                if more and not (isinstance(more[0], dict) and len(json.dumps(more[0])) <= 200 and isinstance(more[1], str) and len(more[1]) <= 80):
+                    raise ValueError
             except (ValueError, KeyError, TypeError, RecursionError):
                 return self.reply(400, {"ok": False, "text": "That isn't a button."})
-            code, text = job(ident, do, press)
+            code, text = job(ident, do, press, *more)
             self.reply(code, {"ok": code == 200, "text": text})
 
         def on_topic(self, body):

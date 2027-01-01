@@ -264,7 +264,7 @@ class Install(unittest.TestCase):
         self.assertIsNone(gi().get("news"))
 
         pressed = gi("--press", "mac-news-version", "pause")
-        self.assertEqual(pressed, {"ok": True, "said": "Paused"})
+        self.assertEqual(pressed, {"ok": True, "said": "Off"})
         self.assertFalse(os.path.exists(f"{self.home}/{plist}"))
         self.run_it(path=path)
         self.assertFalse(os.path.exists(f"{self.home}/{plist}"), "a second install.sh leaves the pause")

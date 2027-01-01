@@ -990,9 +990,9 @@ def page(a, s, record, routes):
         why = feed.act(record, lambda: copies(record), ident, do, words, press)
         return why and f"Not saved. {why}"
 
-    def on_job(ident, do, press):
+    def on_job(ident, do, press, choice=None, was=None):
         if do not in road.ON_JOB:
-            return jobs_there.press(ident, do, press)  # the server's own, which is done here and now
+            return jobs_there.press(ident, do, press, choice, was)  # the server's own, which is done here and now
         why = on_topic(ident, do, "", press)
         return (409, why) if why else (200, "Saved. The Mac takes it within a minute.")
 
@@ -1600,7 +1600,11 @@ def jobs(a, s, record, routes):
         elif not a.server or a.press[1] not in jobs_dashboard.DOES:
             code, said = 409, jobs_dashboard.CANT
         else:
-            code, said = jobs_dashboard.send(a.server, *a.press)
+            try:
+                choice = json.loads(a.often) if a.often else None
+            except ValueError:
+                choice = None  # the dashboard refuses it
+            code, said = jobs_dashboard.send(a.server, *a.press, choice, a.was)
         return {"ok": code == 200, "said": said}
     server = None
     if a.server:
@@ -1751,6 +1755,8 @@ def main():
     c = sub.add_parser("jobs")
     c.add_argument("--server", help="the dashboard's address")
     c.add_argument("--press", nargs=2, metavar=("ID", "DO"))
+    c.add_argument("--often", help="with --press ID often: how often, as core/often.py writes a choice (JSON)")
+    c.add_argument("--was", help="with --press ID often: the time that was shown")
     c.add_argument("--json", action="store_true", required=True)
     sub.add_parser("shared", help="jobs that somebody shared: gi shared --help")
     if sys.argv[1:2] == ["shared"]:  # it has words of its own, and needs no record and no settings of a hub

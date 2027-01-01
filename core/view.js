@@ -577,6 +577,7 @@
     if (!/^\d+$/.test(min) || !/^\d+(,\d+)*$/.test(hour)) return when;
     const at = hour.split(",").map((h) => `${+h}:${min.padStart(2, "0")}`).join(", ");
     if (date === "*" && day === "*") return `every day ${at}`;
+    if (date === "*" && day === "1-5") return `weekdays ${at}`;
     if (date === "*" && WEEK[+day]) return `${WEEK[+day]} ${at}`;
     return /^\d+$/.test(date) && day === "*" ? `monthly on the ${nth(+date)}, ${at}` : when;
   }
@@ -594,16 +595,16 @@
 
   const money = (d) => (d < 0.01 ? "under 1¢" : d < 1 ? `${Math.round(d * 100)}¢` : `$${d.toFixed(2)}`);
   /** The line under a job's name: when it runs, or what is wrong with it. */
-  const jobState = (j) => (j.status === "off" ? "Paused" : JOB_BAD[j.status] ? `${JOB_BAD[j.status]}${j.error ? `: ${j.error}` : ""}` : jobWhen(j.when));
+  const jobState = (j) => (j.status === "off" ? "Off" : JOB_BAD[j.status] ? `${JOB_BAD[j.status]}${j.error ? `: ${j.error}` : ""}` : jobWhen(j.when));
 
   /** When it ran, beside its name: nothing for one that ran and keeps no time. */
   const jobRan = (j, now) => (j.last || j.status === "new" ? jobLast(j.last, now) : "");
 
-  // Run now, Pause, Turn on again: what a job's `press` allows, decided on Hermes. Pause asks once more.
-  const JOB_BUTTONS = [["run", "Run now"], ["pause", "Pause"], ["resume", "Turn on again"], ["back", "Bring it back"],
+  // Run now, Turn off, Turn on: what a job's `press` allows, decided on Hermes. Off asks once more. How often: `jobStarts`.
+  const JOB_BUTTONS = [["run", "Run now"], ["pause", "Turn off"], ["resume", "Turn on"], ["back", "Bring it back"],
     ["off", "Off"], ["ask", "Ask me"], // a look for news
     ["hour", "Every hour"], ["day", "Every day"], ["week", "Every week"]]; // how often: the ones it isn't on now
-  const JOB_SURE = { ask: "Pause it? It won't run by itself until you turn it on again.", yes: "Yes, pause", no: "Keep it on" };
+  const JOB_SURE = { ask: "It won't run by itself until you turn it on again.", yes: "Yes, turn it off", no: "Keep it on" };
   // The reviews the front desk starts, by their ids (core/reviews.py): from a dollar on a run is asked once more. [the word, the button, the second yes]
   const REVIEW_RUNS = {
     "speed-look": { costs: "not measured yet, $5 at most", buttons: [["review", "Run now · $5 at most", "Yes, run it · it uses your plan, $5 at most"]] },
@@ -612,14 +613,102 @@
   };
   const reviewRuns = (j) => REVIEW_RUNS[j.id.split(":").pop()];
   const priced = (j, what, words) => (what === "run" && j.group === "review" && j.cost ? `${words} · about ${money(j.cost.run)}` : words);
-  const jobButtons = (j) => [...JOB_BUTTONS.filter(([what]) => j.press?.includes(what)).map(([what, words]) => [what, priced(j, what, words)]),
+  // what "What starts it" has a button for isn't in the row above it: on and off, and of a job with `often` its kinds
+  const IN_BOX = (j, what) => what === "pause" || what === "resume" || !!j.often?.word && j.often.kinds.includes(what);
+  const jobButtons = (j) => [...JOB_BUTTONS.filter(([what]) => j.press?.includes(what) && !IN_BOX(j, what)).map(([what, words]) => [what, priced(j, what, words)]),
     ...(reviewRuns(j)?.buttons.filter(([what]) => j.press?.includes(what)).map(([what, words]) => [what, words]) ?? [])];
   /** What is asked once more before `what` is done: {ask, yes, no}, or nothing. */
   function jobSure(j, what) {
-    if (what === "pause") return JOB_SURE;
+    if (what === "pause") return j.stop ? { ...JOB_SURE, ask: j.stop } : JOB_SURE;
     const yes = reviewRuns(j)?.buttons.find(([word]) => word === what)?.[2];
     return yes ? { ask: "", yes, no: "No" } : undefined;
   }
+
+  // --- what starts a job, and how often: a choice in plain parts (`core/often.py` makes its cron line and checks it) ---
+
+  const HOW_OFTEN = { min: "Every few minutes", hour: "Every hour", day: "Every day", days5: "Weekdays", week: "Every week", month: "Every month" };
+  const QUARTERS = [0, 15, 30, 45];
+  const SURE_FROM = 5; // dollars more a month from which Save asks once more
+  const two = (n) => String(n).padStart(2, "0");
+  const runsAMonth = (c) => ({ min: () => 43200 / c.every, hour: () => 720, day: () => 30 * c.hours.length, days5: () => 21.7 * c.hours.length,
+    week: () => 4.35, month: () => 1 })[c.kind]();
+  const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  /** "What starts it" of an opened job, or nothing: {clock, change, back: {words, send, sure} or null, state, press: [what, words] or null, why}.
+   *  `back.send` is `jobSend`'s; `back.sure`: what the second yes says where going back costs more. */
+  function jobStarts(j) {
+    const on = ["pause", "resume"].find((what) => j.press?.includes(what)), how = j.press?.includes("often") ? j.often : null;
+    if (!on && !how && !j.why) return null;
+    let back = null;
+    if (how?.usual && how.usual_line && !alike(how.now, how.usual)) {
+      const more = jobPrice(j, how.usual)[1];
+      back = { words: `Back to how it came: ${jobWhen(how.usual_line)}`, send: jobSend(j, how.usual), sure: more >= SURE_FROM ? `Yes, ${money(more)} a month more` : null };
+    }
+    return { clock: j.when ? `The clock: ${jobWhen(j.when)}${how && !how.now ? " (as it is now)" : ""}` : "", change: !!how, back,
+      state: on ? (on === "resume" ? "It is off" : "It is on") : "", press: on ? [on, on === "resume" ? "Turn on" : "Turn off"] : null, why: j.why ?? "" };
+  }
+
+  /** The choice a kind starts from when it is picked: the times the job has, where that kind has such a part. */
+  function jobPick(j, draft, kind) {
+    const how = j.often, had = draft ?? how.now ?? how.usual ?? {}, usual = how.usual ?? {};
+    const minute = had.minute ?? usual.minute ?? 0, hours = had.hours ?? usual.hours ?? [8];
+    if (how.word) return { kind };
+    if (kind === "min") return { kind, every: had.every ?? usual.every ?? how.mins[0] };
+    if (kind === "hour") return { kind, minute };
+    if (kind === "day" || kind === "days5") return { kind, hours: [...hours], minute };
+    if (kind === "week") return { kind, day: how.only_day ?? had.day ?? usual.day ?? 1, hours: [hours[0]], minute };
+    return { kind: "month", date: had.date ?? usual.date ?? 1, hours: [hours[0]], minute };
+  }
+
+  /** The choice the editor opens on: the one in force, else how it came, else the first kind it may have. */
+  const jobDraft = (j) => j.often.now ?? j.often.usual ?? jobPick(j, null, j.often.kinds[0]);
+
+  /** `draft` with one part changed: `key` is "every", "minute", "day", "date" or "hours" (then `at` is which of the times). */
+  function jobSet(draft, key, value, at) {
+    if (key !== "hours") return { ...draft, [key]: value };
+    return { ...draft, hours: [...new Set(draft.hours.map((h, i) => (i === at ? value : h)))].sort((a, b) => a - b) };
+  }
+  const jobAddTime = (draft) => {
+    const last = draft.hours.at(-1), free = [...Array(24).keys()].map((n) => (last + n + 1) % 24).find((h) => !draft.hours.includes(h));
+    return { ...draft, hours: [...draft.hours, free].sort((a, b) => a - b) };
+  };
+  const jobDropTime = (draft, at) => ({ ...draft, hours: draft.hours.filter((_, i) => i !== at) });
+
+  /** What a run costs, as a choice would change it: [words, dollars more a month]. */
+  function jobPrice(j, draft) {
+    if (!j.ai) return ["Free: it uses no AI.", 0];
+    if (j.asks === "when there is something") return [j.cost ? "Looking more often costs next to nothing: it asks the AI only when there is something new."
+      : "Not measured yet. It asks the AI only when there is something new, so looking more often should cost about the same.", 0];
+    if (!j.cost) return ["Not measured yet.", 0];
+    const now = j.often.now, off = j.status === "off", then = j.cost.run * runsAMonth(draft);
+    const was = now ? j.cost.run * runsAMonth(now) : j.cost.month;
+    const words = alike(now, draft) ? `About ${money(j.cost.run)} a run, ${money(then)} a month.`
+      : `About ${money(j.cost.run)} a run: ${money(then)} a month${off ? "" : `, now ${money(was)}`}.`;
+    return [words, then - (off ? 0 : was)];
+  }
+
+  /** The editor under "What starts it". `sure`: Save was pressed once and the price asks for a second yes.
+   *  -> {kinds: [[kind, words, picked]], picks: [{key, at, label, value, options: [[value, words]], drop}], add, price, dear, notes,
+   *      save: words or null where nothing would change, ask: a press on `save` only asks}. */
+  function jobEditor(j, draft, sure) {
+    const how = j.often, opts = (list, words) => list.map((v) => [v, words(v)]);
+    const own = (key) => [how.now?.[key], how.usual?.[key]].filter((v) => v != null);
+    const picks = [];
+    if (!how.word) {
+      if (draft.kind === "min") picks.push({ key: "every", label: "Every", value: draft.every, options: opts([...new Set([...how.mins, ...own("every")])].sort((a, b) => a - b), (v) => `${v} minutes`) });
+      if (draft.kind === "week" && how.only_day == null) picks.push({ key: "day", label: "Day", value: draft.day, options: opts([0, 1, 2, 3, 4, 5, 6], (v) => DAYS[v]) });
+      if (draft.kind === "month") picks.push({ key: "date", label: "Date", value: draft.date, options: opts([...new Set([...Array.from({ length: 28 }, (_, i) => i + 1), ...own("date")])].sort((a, b) => a - b), nth) });
+      (draft.hours ?? []).forEach((h, at) => picks.push({ key: "hours", at, label: at ? "and" : "at", value: h, drop: draft.hours.length > 1,
+        options: opts([...Array(24).keys()], (v) => `${v}:${two(draft.minute)}`) }));
+      if (draft.minute != null) picks.push({ key: "minute", label: "Minutes past the hour", value: draft.minute, options: opts([...new Set([...QUARTERS, ...own("minute")])].sort((a, b) => a - b), two) });
+    }
+    const [price, more] = jobPrice(j, draft), ask = more >= SURE_FROM;
+    return { kinds: how.kinds.map((k) => [k, HOW_OFTEN[k], draft.kind === k]), picks, add: !how.word && (draft.kind === "day" || draft.kind === "days5") && draft.hours.length < 6,
+      price, dear: ask, notes: [j.why, j.told].filter(Boolean), ask: ask && !sure,
+      save: alike(how.now, draft) ? null : ask && sure ? `Yes, ${money(more)} a month more` : "Save" };
+  }
+  /** What is sent for a choice: [the button's word, the choice or nothing]. */
+  const jobSend = (j, draft) => (j.often.word ? [draft.kind] : ["often", draft]);
 
   /** What is going on with a review that was pressed: what the Mac says of it (`j.desk`), else what waits on the server (`asked`). */
   function doing(mac, asked, now, away) {
@@ -651,7 +740,7 @@
     const ai = !j.ai ? "none" : j.cost ? `about ${money(j.cost.run)} a run, ${money(j.cost.month)} a month` : "uses AI, not measured";
     const next = j.status === "off" ? "" : j.next ? jobNext(j.next, now) : j.group === "review" ? "no day set" : "";
     const costs = reviewRuns(j) ? ["Costs", j.price || reviewRuns(j).costs] : ["AI", ai];
-    return [["What for", j.what], ["Next", next], ["Runs", jobWhen(j.when)], ["As of", j.asOf], ["Last run", [jobRan(j, now), how].filter(Boolean).join(", ")], ["Result", j.result], costs].filter(([, said]) => said);
+    return [["What for", j.what], ["Next", next], ["Runs", jobStarts(j) ? "" : jobWhen(j.when)], ["As of", j.asOf], ["Last run", [jobRan(j, now), how].filter(Boolean).join(", ")], ["Result", j.result], costs].filter(([, said]) => said);
   }
 
   /** The list. `server`: {at, list, failed} as Hermes said it last, or null where the settings name none. `macs`: [{machine, at, list}].
@@ -679,12 +768,12 @@
     if (lost) notes.push(server.at && server.list.length ? `Hermes can't be reached. This is from ${jobLast(server.at, now)}.` : "Hermes can't be reached, so only the Mac's own are here.");
     const age = away ? ` · as of ${jobLast(said, now)}, the Mac is away` : "";
     const n = (rows, status) => rows.filter((j) => j.status === status).length;
-    const rest = (rows) => [[n(rows, "off"), "paused"], [n(rows, "new"), "not run yet"]].filter(([many]) => many).map(([many, what]) => `${many} ${what}`);
+    const rest = (rows) => [[n(rows, "off"), "off"], [n(rows, "new"), "not run yet"]].filter(([many]) => many).map(([many, what]) => `${many} ${what}`);
     const unsure = lost ? "Hermes away" : reading ? "reading…" : away ? "the Mac is away" : "";
     const part = (key, name, rows) => ({ key, name, rows, folded: JOB_FOLDED.includes(key), fold: `${count(rows.length)}, ${rest(rows).join(", ") || "all fine"}` });
     const well = (group) => all.filter((j) => j.group === group && !JOB_BAD[j.status] && j.status !== "off");
     const groups = JOB_GROUPS.map(([key, name]) => part(key, key === "mac" ? `${name}${age}` : name, key === "review" ? well(key).sort((a, b) => reviewPlace(a) - reviewPlace(b)) : well(key)));
-    groups.splice(3, 0, part("paused", "Paused", all.filter((j) => j.status === "off"))); // after what tells and what does
+    groups.splice(3, 0, part("paused", "Off", all.filter((j) => j.status === "off"))); // after what tells and what does
     const parts = [part("failed", "Failed", bad), ...groups];
     return {
       parts: parts.filter((p) => p.rows.length), notes, bad: bad.length > 0 || lost,
@@ -893,5 +982,5 @@
       sitesHead: sites.length > 3 ? `Sites it opened · ${sites.length}` : null, sitesLine: `Sites it opened: ${sites.join(", ")}` };
   }
 
-  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, jobSure, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, jobThings, byClock, wholeQueue, stepRows };
+  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, jobSure, jobStarts, jobPick, jobDraft, jobSet, jobAddTime, jobDropTime, jobEditor, jobSend, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, jobThings, byClock, wholeQueue, stepRows };
 })();

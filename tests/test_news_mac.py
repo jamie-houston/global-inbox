@@ -287,11 +287,11 @@ class News(unittest.TestCase):
         self.assertTrue(news_mac.arm(self.launchd))
         self.assertEqual((self.timer()["StartCalendarInterval"], self.timer()["ProgramArguments"][-1]),
                          ({"Minute": 0}, f"{self.clone}/adapters/news_mac.py"))
-        self.assertEqual(self.row()["press"], ["run", "pause", "day", "week"])
+        self.assertEqual(self.row()["press"], ["run", "pause", "day", "week", "often"])
         self.assertEqual(self.press("day"), (200, "It looks every day now"))
         self.assertEqual(self.timer()["StartCalendarInterval"], {"Hour": 9, "Minute": 0})
-        self.assertEqual((self.row()["when"], self.row()["press"]), ("0 9 * * *", ["run", "pause", "hour", "week"]))
-        self.assertEqual(self.press("pause"), (200, "Paused"))
+        self.assertEqual((self.row()["when"], self.row()["press"]), ("0 9 * * *", ["run", "pause", "hour", "week", "often"]))
+        self.assertEqual(self.press("pause"), (200, "Off"))
         self.assertFalse(os.path.exists(news_mac.plist_file()) or self.launchd.loaded)
         self.assertTrue(news_mac.arm(self.launchd))  # a second install.sh
         self.assertFalse(os.path.exists(news_mac.plist_file()))
@@ -299,7 +299,7 @@ class News(unittest.TestCase):
         self.newer()
         news_mac.main(NOW)
         self.assertNotIn("looked", self.kept(), "a paused look isn't asked")
-        self.assertEqual(self.press("resume"), (200, "Turned on again"))
+        self.assertEqual(self.press("resume"), (200, "On again"))
         self.assertTrue(self.launchd.loaded and self.timer()["StartCalendarInterval"] == {"Hour": 9, "Minute": 0})
         news_mac.main(NOW)
         news_mac.main(NOW + 3600)

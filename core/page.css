@@ -216,6 +216,8 @@ body.wide #side { flex:1; min-width:0; position:sticky; top:0; max-height:100vh;
 .facts dt { color:var(--dim); }
 .facts dd { margin:0; min-width:0; overflow-wrap:anywhere; }
 .job > .btns, .job > .st { margin:0 8px; padding-bottom:11px; }
+.starts { margin:0 8px; padding-bottom:11px; } .starts h4 { margin:4px 0; } .starts .btns { margin-top:7px; align-items:center; } .starts button { min-height:44px; } .starts .st { margin:7px 0 0; }
+.pick { display:flex; align-items:center; gap:8px; margin-top:7px; } .pick .c { flex:0 0 112px; color:var(--dim); font-size:14px; } .pick select { min-height:44px; }
 .job > .jobshead { padding-top:4px; } .job > h4, .job > .ran, .job > .more { margin-left:8px; margin-right:8px; }
 .job > .ran { display:flex; gap:12px; font-size:14px; overflow-wrap:anywhere; } .ran .c { flex:0 0 112px; color:var(--dim); } .ran > :last-child { flex:1; min-width:0; } .ran.no > :last-child { color:var(--red); }
 .ed .t { flex:1; min-width:0; } .ed .sub { display:block; color:var(--dim); font-size:14px; }

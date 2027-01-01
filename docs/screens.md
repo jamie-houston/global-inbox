@@ -233,9 +233,14 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   or the first sentence under the heading named for it, else "open the note" (`adapters/job_notes.py`, which opens nothing under `private/`). Earlier runs of other jobs are times only: no word of a job's kept output leaves
   Hermes. Which notes: `_reviews`, and `notes` of a review the front desk starts (`desk`), in the home's `jobs.about.home.json`; `ReviewNotes` in a Mac job's agent.
   It is what runs by itself: Hermes's jobs from `/api/jobs`, asked through `gi jobs --json
-  --server`, and each Mac's own from launchd. Some of Hermes's jobs have buttons, the same on the Mac and the phone: Run now, Pause (asks once
-  more) and Turn on again. Which job has which is the `press` word in `hermes/jobs.about.json`; the server decides, whatever a screen sends, and says
-  what Hermes said. A paused job stands under Paused. An agent's session is refused a press by `gi`. A Mac's own jobs have none, except Run now on those that the settings name under `jobs` with `"run": true`: it is in the Mac's own list only (what a Mac
+  --server`, and each Mac's own from launchd. Some of Hermes's jobs have buttons, the same on the Mac and the phone: Run now, Turn off (asks once
+  more, and says what stops) and Turn on. Which job has which is the `press` word in `hermes/jobs.about.json`; the server decides, whatever a screen sends, and says
+  what Hermes said. A job that is off stands under Off. An agent's session is refused a press by `gi`.
+  **How often** (the box "What starts it" on a job's page, `jobStarts` and `jobEditor` in `core/view.js`): Change offers only the kinds that job's words allow
+  (`often`, `mins`, `only_day`), every few minutes, every hour, day, weekday, week or month, with the times; nobody types cron. The price a month is from what a run
+  cost; from $5 more a month Save asks once more with the amount on the button. **Back to how it came** (`usual`) is one press. A time no choice stands for is
+  shown "(as it is now)". The server takes a choice only against the time the screen showed, makes the cron line itself (`core/often.py`), gives Hermes nothing but the
+  schedule and reads the list again before it says "Saved". The guards can't be turned off; Backup and the update check have no time to pick yet. A Mac's own jobs have none, except Run now on those that the settings name under `jobs` with `"run": true`: it is in the Mac's own list only (what a Mac
   sends the server has no button), and `gi jobs --press mac-LABEL run` starts it there, without a server. Failed, undelivered and late ones come first, and "all went well" is only said when each job that is on is known to have; "Keep it running" and "On the Mac" are folded.
   **Run now on a review the front desk starts** (`speed-look`: Run now; `monthly-review`: Run now and Run tonight; `core/reviews.py`, with their prices in
   `core/view.js`): from a dollar on the button asks once more. The press starts nothing itself. It becomes the user's message to the front desk
@@ -263,7 +268,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   Until the next update); a folder with changes, commits or a branch of its own gets the reason in place of the commands. It is told at the look that
   finds it. After **Update now** it says **Updated** with **OK**, **What's new** and **Go back to the version before** (not where the folder changed
   since); where the install failed, that you have the version you had, and the installer's words, with **Try again**; cut off halfway, **Finish**, and where git left a lock, what to do and the command for it. In Jobs the row **Is there a new Overview?** has **Run now** (looks at once and brings the line back), **Bring it back** where it is put off,
-  **Pause** or **Turn on again**, and **Every hour**, **Every day**, **Every week**. Overview reads what the look wrote; it fetches nothing itself. Not on
+  **Turn off** or **Turn on**, and under **Change** every hour, day or week. Overview reads what the look wrote; it fetches nothing itself. Not on
   the phone or the browser page.
 - With the setting [`news`](install.md#settings), Jobs has a row **News in FILE** for each look. Its page has the last look (or since when the repo wasn't
   reached), **Run now**, **Off** (which also puts its open card away) or **Ask me**, and the last five that set it off: time, the two ids, your answer and what

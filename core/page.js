@@ -1273,13 +1273,13 @@ const jobNamed = (id) => jobList()?.parts.flatMap((p) => p.rows).find((j) => j.i
 const jobSaid = {}; // a job's id -> [what the server answered to the last press, it wasn't done]
 let jobSure = null, jobBusy = null; // [a job's id, the button] that waits for the second yes, and the job a press is under way for
 
-async function pressJob(id, what) {
+async function pressJob(id, what, more) {
   if (jobBusy || Date.now() - movedAt < 500) return;
-  [jobBusy, jobSure, jobSaid[id]] = [id, null, ["Asking…", false]];
+  [jobBusy, jobSure, jobEdit, jobSaid[id]] = [id, null, null, ["Asking…", false]];
   draw();
-  const same = JSON.stringify(["job", id, what]), press = nameOf(same, pressName);
+  const same = JSON.stringify(["job", id, what, more]), press = nameOf(same, pressName);
   try {
-    const r = await fetch("/job", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify({ id, do: what, press }), signal: AbortSignal.timeout(45000) }); // longer than the server is waited for
+    const r = await fetch("/job", { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify({ id, do: what, press, ...more }), signal: AbortSignal.timeout(45000) }); // longer than the server is waited for
     const reply = await r.json();
     if (r.status !== 504) names.delete(same);
     jobSaid[id] = [reply.text, !reply.ok];
@@ -1291,11 +1291,51 @@ async function pressJob(id, what) {
   load();
 }
 
+let jobEdit = null; // {id, was: the time shown when Change was pressed, draft, sure} while a job's time is picked, or {id, back: true}
+
+/** "What starts it": the clock, Change, on or off, and the picker. What it offers is core/view.js's, as on the Mac. */
+function jobBox(j) {
+  const starts = viewRules.jobStarts(j);
+  if (!starts) return null;
+  const edit = jobEdit?.id === j.id ? jobEdit : null, editing = !!edit?.draft && starts.change;
+  const row = (...list) => put(el("div", undefined, "btns"), ...list.filter(Boolean));
+  const press = (words, on, cls) => { const b = button(words, on, cls); b.disabled = !!jobBusy; return b; };
+  const ask = (next) => () => { [jobEdit, jobSure] = [next, null]; delete jobSaid[j.id]; draw(); };
+  const send = ([what, choice], was) => pressJob(j.id, what, choice && { often: choice, was });
+  const box = put(el("div", undefined, "starts"), el("h4", "What starts it"));
+  if (starts.clock) box.append(row(el("span", starts.clock), starts.change && !editing ? press("Change", ask({ id: j.id, was: j.when, draft: viewRules.jobDraft(j) })) : null));
+  const back = starts.back;
+  if (back && !editing) {
+    box.append(edit?.back ? row(press(back.sure, () => send(back.send, j.when), "main"), press("Cancel", ask(null)))
+      : row(press(back.words, () => (back.sure ? ask({ id: j.id, back: true })() : send(back.send, j.when)))));
+  }
+  if (starts.press) {
+    const [what, words] = starts.press, sure = jobSure?.[0] === j.id && jobSure[1] === what && viewRules.jobSure(j, what);
+    if (sure) box.append(el("p", sure.ask, "st"), row(press(sure.yes, () => pressJob(j.id, what), "main"), press(sure.no, () => { jobSure = null; draw(); })));
+    else box.append(row(el("span", starts.state), press(words, () => { if (!viewRules.jobSure(j, what)) return pressJob(j.id, what); [jobSure, jobEdit] = [[j.id, what], null]; delete jobSaid[j.id]; draw(); })));
+  }
+  if (!editing) return put(box, starts.why ? el("p", starts.why, "st") : null);
+  const ed = viewRules.jobEditor(j, edit.draft, edit.sure);
+  const set = (draft) => { Object.assign(edit, { draft, sure: false }); draw(); };
+  const often = put(el("div", undefined, "often"), row(...ed.kinds.map(([kind, words, on]) => press(words, () => set(viewRules.jobPick(j, edit.draft, kind)), on ? "on" : ""))));
+  for (const p of ed.picks) {
+    const list = el("select");
+    list.setAttribute("aria-label", p.label);
+    for (const [value, words] of p.options) { const o = el("option", words); o.value = value; o.selected = value === p.value; list.append(o); }
+    list.onchange = () => set(viewRules.jobSet(edit.draft, p.key, +list.value, p.at));
+    often.append(put(el("label", undefined, "pick"), el("span", p.label, "c"), list, p.drop ? press("✕", () => set(viewRules.jobDropTime(edit.draft, p.at))) : null));
+  }
+  if (ed.add) often.append(row(press("+ a time", () => set(viewRules.jobAddTime(edit.draft)))));
+  often.append(el("p", ed.price, ed.dear ? "st wait" : "st"), ...ed.notes.map((words) => el("p", words, "st")),
+    row(ed.save ? press(ed.save, () => { if (!ed.ask) return send(viewRules.jobSend(j, edit.draft), edit.was); edit.sure = true; draw(); }, "main") : null, press("Cancel", ask(null))));
+  return put(box, often);
+}
+
 /** An opened job's buttons and what the last press was answered with. */
 function jobActions(j) {
   const [text, bad] = jobSaid[j.id] ?? [], out = [];
   const acts = (...list) => put(el("div", undefined, "btns"), ...list.map((b) => ((b.disabled = !!jobBusy), b)));
-  const asked = jobSure?.[0] === j.id && j.press.includes(jobSure[1]) && jobSure[1], sure = asked && viewRules.jobSure(j, asked);
+  const asked = jobSure?.[0] === j.id && j.press.includes(jobSure[1]) && !["pause", "resume"].includes(jobSure[1]) && jobSure[1], sure = asked && viewRules.jobSure(j, asked);
   if (sure) {
     if (sure.ask) out.push(el("p", sure.ask, "st"));
     out.push(acts(button(sure.yes, () => pressJob(j.id, asked), "main"), button(sure.no, () => { jobSure = null; draw(); })));
@@ -1317,7 +1357,7 @@ function jobRow(j, now, sel) {
     const said = bad || j.status === "off" || !review ? viewRules.jobState(j) : j.doing || viewRules.jobSaid(j) || viewRules.jobState(j);
     const show = () => {
       if (jobBusy !== j.id) delete jobSaid[j.id]; // what an earlier press was answered with, and a Pause left open
-      jobSure = null;
+      jobSure = jobEdit = null;
       level(null, null, { id: j.id, type: "job" }, wide.matches);
     };
     return put(button(undefined, show, `pl jobl${bad ? " bad" : ""}${sel === j.id ? " sel" : ""}`),
@@ -1359,13 +1399,13 @@ function jobPage(id) {
   const now = jobsNow(), j = jobNamed(id), vault = data.jobs?.vault;
   if (!j) return [empty(data.jobs ? "That job isn't there any more." : "Loading…")];
   const key = `before:${id}`, whole = open.has(key), before = viewRules.jobBefore(j, now);
-  const page = fixed(`jobpage:${id}`, [j, vault, whole, sentFrom[`on:job:${id}`], data.ask, data.boxes, Math.floor(now / 60), jobSaid[id], jobSure?.[0] === id && jobSure[1], jobBusy], () => {
+  const page = fixed(`jobpage:${id}`, [j, vault, whole, sentFrom[`on:job:${id}`], data.ask, data.boxes, Math.floor(now / 60), jobSaid[id], jobSure?.[0] === id && jobSure[1], JSON.stringify(jobEdit?.id === id && jobEdit), jobBusy], () => {
     const note = (words, name) => { const a = el("a", words, "link"); a.href = `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(name)}`; return a; };
     const facts = el("dl", undefined, "facts");
     for (const [name, words] of viewRules.jobFacts(j, now)) facts.append(el("dt", name), el("dd", words));
     const bad = j.status !== "ok" && j.status !== "off" && j.status !== "new", newest = j.group === "review" && j.before?.[0];
     return put(el("div", undefined, "job"), put(el("div", undefined, "jobshead"), el("h2", j.name), bad || j.status === "off" ? el("p", viewRules.jobState(j), bad ? "st no" : "st") : null),
-      facts, j.link.startsWith("https:") ? put(el("p", undefined, "st"), webLink("Open the result ›", j.link)) : null, ...jobActions(j),
+      facts, j.link.startsWith("https:") ? put(el("p", undefined, "st"), webLink("Open the result ›", j.link)) : null, ...jobActions(j), jobBox(j),
       ...(newest ? [el("h4", "What came of it"), el("p", viewRules.jobSaid(j), newest.failed ? "st no" : "st"), newest.note && vault ? put(el("p", undefined, "st"), note("Open the note ›", newest.note)) : null] : []),
       before.length ? el("h4", "Before") : null,
       ...(whole ? before : before.slice(0, JOBS_SHOWN)).map((b) => put(el("p", undefined, b.failed ? "ran no" : "ran"), el("span", b.when, "c"), b.note && vault ? note(b.words, b.note) : el("span", b.words))),

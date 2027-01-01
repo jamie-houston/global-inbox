@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 await import("../core/view.js");
-const { jobs, jobWhen, jobLast, jobRan, jobFacts, jobButtons, jobSure } = globalThis.viewRules;
+const { jobStarts, jobDraft, jobPick, jobSet, jobAddTime, jobDropTime, jobEditor, jobSend, jobs, jobWhen, jobLast, jobRan, jobFacts, jobButtons, jobSure } = globalThis.viewRules;
 
 const NOW = new Date(2030, 3, 10, 12, 0).getTime() / 1000;
 const job = (id, more = {}) => ({ id, name: id, group: "tell", what: "w", result: "r", link: "", when: "0 8 * * *", last: NOW - 3600 * 4, status: "ok", error: "", ai: false, cost: null, ...more });
@@ -16,10 +16,10 @@ const shape = (got) => got.parts.map((p) => [p.name, p.rows.map((r) => r.id), p.
 test("what failed stands on top, then by group; what keeps things running is folded", () => {
   const got = jobs({ server, macs: mac }, NOW);
   assert.deepEqual(shape(got), [["Failed", ["broke", "lost", "late"], false], ["Tell you something", ["well"], false],
-    ["Do something for you", ["fresh"], false], ["Paused", ["stopped"], false], ["On the Mac", ["mac-check", "mac-sync"], true]]);
+    ["Do something for you", ["fresh"], false], ["Off", ["stopped"], false], ["On the Mac", ["mac-check", "mac-sync"], true]]);
   assert.equal(got.line, "3 failed");
   assert.equal(got.bad, true);
-  assert.equal(got.head, "8 jobs · 3 failed · 1 paused · 1 not run yet");
+  assert.equal(got.head, "8 jobs · 3 failed · 1 off · 1 not run yet");
   assert.deepEqual(got.notes, []);
 });
 
@@ -52,7 +52,7 @@ test("without a server in the settings there is only the Mac's, and no error", (
 test("all went well is only said when each job is known to have", () => {
   const at = NOW - 30, words = (list, more = {}, macs = []) => { const got = jobs({ server: { at, failed: false, list, ...more }, macs }, NOW); return [got.line, got.head, got.parts.at(-1)?.fold]; };
   assert.deepEqual(words([job("a"), job("k", { group: "keep", status: "new", last: null })]), ["1 fine, 1 not run yet", "2 jobs · 1 went well · 1 not run yet", "1 job, 1 not run yet"]);
-  assert.deepEqual(words([job("a"), job("k", { group: "keep", status: "off" })]), ["1 fine, 1 paused", "2 jobs · all went well · 1 paused", "1 job, 1 paused"]);
+  assert.deepEqual(words([job("a"), job("k", { group: "keep", status: "off" })]), ["1 fine, 1 off", "2 jobs · all went well · 1 off", "1 job, 1 off"]);
   assert.deepEqual(words([job("a")], { failed: true }), ["Hermes away", "1 job · Hermes away", "1 job, all fine"]);
   assert.deepEqual(words([], { at: null }).slice(0, 2), ["reading…", "0 jobs · reading…"]);
   const slept = [{ ...mac[0], at: NOW - 7200 }];
@@ -95,11 +95,13 @@ test("what a job says of itself", () => {
   assert.equal(Object.fromEntries(jobFacts(job("a", { ai: true, cost: { run: 0.76, month: 4.6 } }), NOW)).AI, "about 76¢ a run, $4.60 a month");
 });
 
-test("a paused job stands under Paused, whatever its group, and only its own buttons show", () => {
+test("a job that is off stands under Off, whatever its group, and only its own buttons show", () => {
   const list = [job("a", { press: ["run", "pause"] }), job("k", { group: "keep", status: "off", press: ["resume"] }), job("n")];
   const got = jobs({ server: { at: NOW, list }, macs: [] }, NOW);
-  assert.deepEqual(shape(got), [["Tell you something", ["a", "n"], false], ["Paused", ["k"], false]]);
-  assert.deepEqual(got.parts.flatMap((p) => p.rows.map(jobButtons)), [[["run", "Run now"], ["pause", "Pause"]], [], [["resume", "Turn on again"]]]);
+  assert.deepEqual(shape(got), [["Tell you something", ["a", "n"], false], ["Off", ["k"], false]]);
+  // off and on are in "What starts it", not among them
+  assert.deepEqual(got.parts.flatMap((p) => p.rows.map(jobButtons)), [[["run", "Run now"]], [], []]);
+  assert.deepEqual(got.parts.flatMap((p) => p.rows.map((j) => jobStarts(j)?.press)), [["pause", "Turn off"], undefined, ["resume", "Turn on"]]);
 });
 
 test("with Hermes away there is nothing to press: what shows is from before", () => {
@@ -137,7 +139,7 @@ test("a run of a dollar or more asks, a cheap one says its price on the button",
   const cheap = job("weekly-checkin", { group: "review", press: ["run"], ai: true, cost: { run: 0.03, month: 0.12 } });
   assert.deepEqual(jobButtons(cheap), [["run", "Run now · about 3¢"]]);
   assert.equal(jobSure(cheap, "run"), undefined);
-  assert.equal(jobSure(job("a", { press: ["pause"] }), "pause").yes, "Yes, pause");
+  assert.equal(jobSure(job("a", { press: ["pause"] }), "pause").yes, "Yes, turn it off");
 });
 
 test("sent, runs since, planned: said on the row, and nothing to press meanwhile", () => {
@@ -168,4 +170,46 @@ test("a press on the phone waits for the Mac and says so, and one that wasn't ta
 
 test("the day of a dated look still goes onto its job", () => {
   assert.equal(reviewed({ macs: looked({ next: NOW + 86400, desk: "sent" }) })["speed-look"].next, NOW + 86400);
+});
+
+const how = { kinds: ["min", "hour", "day", "days5", "week"], mins: [10, 30], now: { kind: "day", hours: [8], minute: 0 }, usual: { kind: "day", hours: [8], minute: 0 }, usual_line: "0 8 * * *" };
+const timed = (more = {}) => job("t", { press: ["run", "pause", "often"], often: how, ...more });
+
+test("what starts it: the clock, Change, off, and back to how it came only where it differs", () => {
+  assert.deepEqual(jobStarts(timed()), { clock: "The clock: every day 8:00", change: true, back: null, state: "It is on", press: ["pause", "Turn off"], why: "" });
+  const moved = jobStarts(timed({ when: "0 9 * * 1-5", often: { ...how, now: { kind: "days5", hours: [9], minute: 0 } } }));
+  assert.equal(moved.clock, "The clock: weekdays 9:00");
+  assert.deepEqual(moved.back, { words: "Back to how it came: every day 8:00", send: ["often", how.usual], sure: null });
+  assert.equal(jobStarts(timed({ when: "7 */3 * * *", often: { ...how, now: null } })).clock.endsWith("(as it is now)"), true);
+  assert.equal(jobStarts(job("n")), null);
+});
+
+test("a kind keeps the times the job has, and times are added, changed and taken away", () => {
+  const j = timed();
+  assert.deepEqual(jobDraft(j), how.now);
+  assert.deepEqual(jobPick(j, jobDraft(j), "week"), { kind: "week", day: 1, hours: [8], minute: 0 });
+  assert.deepEqual(jobPick(j, jobDraft(j), "min"), { kind: "min", every: 10 });
+  const two = jobAddTime(jobDraft(j));
+  assert.deepEqual(two.hours, [8, 9]);
+  assert.deepEqual(jobSet(two, "hours", 7, 1).hours, [7, 8]);
+  assert.deepEqual(jobDropTime(two, 0).hours, [9]);
+});
+
+test("Save is only there for a change, and asks again from $5 more a month", () => {
+  const j = timed({ ai: true, asks: "each run", cost: { run: 0.5, month: 15 } });
+  assert.equal(jobEditor(j, jobDraft(j)).save, null);
+  const dear = jobAddTime(jobDraft(j)), first = jobEditor(j, dear);
+  assert.deepEqual([first.price, first.save, first.ask], ["About 50¢ a run: $30.00 a month, now $15.00.", "Save", true]);
+  assert.equal(jobEditor(j, dear, true).save, "Yes, $15.00 a month more");
+  const off = jobEditor(timed({ ai: true, asks: "each run", cost: { run: 0.1, month: 3 }, status: "off" }), dear);
+  assert.deepEqual([off.price, off.ask], ["About 10¢ a run: $6.00 a month.", true]);
+  assert.deepEqual([jobEditor(timed(), dear).price, jobEditor(timed(), dear).ask], ["Free: it uses no AI.", false]);
+  assert.deepEqual(jobSend(j, dear), ["often", dear]);
+});
+
+test("the Mac's own version job picks a kind only, and its word is what is sent", () => {
+  const j = job("mac-gi-news", { press: ["run", "pause", "day", "week", "often"], often: { kinds: ["hour", "day", "week"], mins: [], now: { kind: "hour" }, usual: { kind: "hour" }, usual_line: "0 * * * *", word: true } });
+  const ed = jobEditor(j, { kind: "day" });
+  assert.deepEqual([ed.picks, ed.add, ed.save, jobSend(j, { kind: "day" })], [[], false, "Save", ["day"]]);
+  assert.deepEqual(jobButtons(j), [["run", "Run now"]]);
 });
