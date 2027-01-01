@@ -1125,7 +1125,7 @@ def questions(a, s, record, routes):
                   for re, e in waiting.items() if re in state.cards]
         out += [{"number": f"{before}{c['number']}" if copy else c["number"], "id": c["id"], "kind": c["kind"], "from": c["from"], "to": c["to"], "title": state.tasks[c["task"]]["title"],
                  "text": c["text"], "choices": c.get("choices") or [], "task": before + c["task"], "thread": state.tasks[c["task"]]["messages"][0]["id"],
-                 "project": state.tasks[c["task"]]["attrs"]["project"], "asked": c["ts"], "stops": None, "buttons": of_question(c), **line_of(state.tasks[c["task"]]["title"], c)} for c in state.open_cards() if c["id"] not in waiting]
+                 "project": state.tasks[c["task"]]["attrs"]["project"], "asked": c["ts"], "stops": None, "buttons": of_question(c), **line_of(state.tasks[c["task"]]["title"], c), **{k: c[k] for k in ("result", "left", "sites") if c.get(k)}} for c in state.open_cards() if c["id"] not in waiting]
     if a.json:
         return out
     heard(record)

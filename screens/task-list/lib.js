@@ -676,6 +676,7 @@ export function card(data, pick, thread, now = Date.now()) {
     report: t?.report ?? "", proof: null, bullets: [], due: "",
     ...rowsOf(q?.buttons),
     stop: t?.state === "doing", closeTask: !!t && !q && t.state !== "doing",
+    found: q && (q.result || q.left?.length || q.sites?.length) ? { result: q.result, left: q.left, sites: q.sites } : null, // of a lookup (`viewRules.found`)
     before: (thread ?? []).filter((m) => m.id !== q?.id).map((m) => ({ id: m.id, who: m.from?.name ?? "", kind: m.kind, text: m.text, when: ago(m.at, now) })),
   };
   if (t?.proof) c.proof = { branch: t.proof.branch, files: t.proof.files ?? [], tests: t.proof.tests ?? "" };
@@ -937,6 +938,17 @@ export function marked(line) {
     return ADDRESS.test(bit) ? linked(bit.slice(1, -1)) : bit;
   }).join("");
 }
+
+// What a lookup found is words from web pages: nothing in it is a heading, bold or a link with other words over it, and only a whole https address can be pressed.
+export const webOnly = (found) => (/^https:\/\//i.test(found) ? openable(found) : null);
+const madeLine = (line) => line.replace(/\t/g, "    ").replace(/^ +| {2,}/g, (s) => "\u00a0".repeat(s.length)) // kept: Markdown would close them up
+  .split(ADDRESS).map((bit, i) => {
+    if (!(i % 2)) return literal(bit);
+    const found = trimmed(bit), to = webOnly(found);
+    return to ? `<${to}>${literal(bit.slice(found.length))}` : literal(bit);
+  }).join("");
+/** All of it as one Markdown text, so the longest is one thing to draw; each line stays a line. */
+export const madeWords = (text) => String(text).replace(/^\s*\n|\s+$/g, "").split(/\n\s*\n/).map((part) => part.split("\n").map(madeLine).join("\\\n")).join("\n\n");
 
 export const LINES = 60; // lines of a card drawn each by itself
 
@@ -1921,7 +1933,7 @@ export function cardThing(data, glance, pick, most) {
   if (pick.startsWith("q:")) {
     const q = at.questions.get(id), t = q && (data.queue ?? []).find((x) => x.id === q.task);
     if (!q || at.tasks.has(t?.attrs?.ref ?? q.task)) return null;
-    const whole = wholeWords(q.title, most) && (!q.text || q.text === q.title) && !!t && !t.report && !t.proof && fits(q.buttons ?? {}, most);
+    const whole = wholeWords(q.title, most) && (!q.text || q.text === q.title) && !!t && !t.report && !t.proof && !q.result && !q.left?.length && !q.sites?.length && fits(q.buttons ?? {}, most);
     return made(q.buttons, { key: t?.attrs?.ref ?? q.task, closes: `gi:${q.task}`, title: whole ? q.title : null }, { plan: q.kind === "plan", whole });
   }
   if (pick.startsWith("b:")) {

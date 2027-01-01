@@ -769,7 +769,8 @@ function cardShown(c) {
   if (c.rec && c.kind === "plan") return put(out, ...planNodes(c));
   if (c.kind === "send" || c.kind === "heard") return put(out, ...guestNodes(c));
   if (!c.rec) { // one of gi's own tasks
-    out.append(el("p", `${c.from} ${KIND[c.kind] ?? c.kind}: ${c.title}`, "st"), linked(el("p", undefined, "words"), c.text), ...(c.proof ? [linked(el("p", undefined, "st"), c.proof)] : []));
+    const found = foundNodes(c); // with it, the summary above the marked block has nothing to press: a page could have steered it too
+    out.append(el("p", `${c.from} ${KIND[c.kind] ?? c.kind}: ${c.title}`, "st"), found.length ? el("p", c.text, "words") : linked(el("p", undefined, "words"), c.text), ...(c.proof ? [linked(el("p", undefined, "st"), c.proof)] : []), ...found);
   } else {
     const [first, ...rest] = planRules.cardLines(c.text);
     out.append(inline(el("h3"), topLine(first)));
@@ -780,6 +781,20 @@ function cardShown(c) {
   if (talk) out.append(talk);
   const { answers, words, foot } = cardButtons(c, key);
   return put(out, answers, words, ...foot, looked(c));
+}
+
+/** What a lookup found (`viewRules.found`): left for the person and the result in the marked block, then copy and the sites. */
+function foundNodes(c) {
+  const read = `read:${c.id}`, sites = `sites:${c.id}`, f = viewRules.found(c, open.has(read));
+  if (!f) return [];
+  const words = (tag, text, className) => linked(el(tag, undefined, className), text);
+  const block = el("div", undefined, "made"), folding = () => link(f.fold, toggle(read), "open");
+  put(block, el("p", viewRules.FOUND_HEAD, "who"), ...(f.left.length ? [el("p", "Left for you", "lab"), put(el("ul"), ...f.left.map((l) => words("li", l)))] : []),
+    ...(f.result ? [...(f.left.length ? [el("p", "Result", "lab")] : []), words("div", f.shown, "res")] : []));
+  const copy = f.copy && button("Copy the result", () => navigator.clipboard.writeText(f.result).then(() => { copy.textContent = "Copied"; }, () => { copy.textContent = "Can't copy here"; }), "link");
+  const listed = f.sites.length && (f.sitesHead ? put(el("div"), link(`${f.sitesHead} ${open.has(sites) ? "▴" : "▾"}`, toggle(sites), "open"), open.has(sites) ? el("p", f.sites.join(", "), "st") : null)
+    : el("p", f.sitesLine, "st"));
+  return [f.fold && f.long && open.has(read) ? folding() : null, block, f.all ? copy : null, f.all ? listed || null : null, f.fold ? folding() : null].filter(Boolean);
 }
 
 const looked = (c) => { const words = viewRules.lookedAt(c); return words ? el("p", words, "st looked") : null; };

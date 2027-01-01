@@ -714,3 +714,5 @@ share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/your-ow
 docs/index.html | https://github.com/jamie-houston/global-inbox/blob/main/LICENSE | this repository's own public address
 share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/LICENSE | the line above, in this list
 docs/index.html | 1.12;letter-spacing:-.02em;margin:0;text-wrap:balance | a line height in the page's own style
+tests/test_lookup_card.mjs | https://bank.example@evil.example/b | a made-up forged address: the test sees that it cannot be pressed
+share/fine.txt | https://bank.example@evil.example/b | the line above, in this list

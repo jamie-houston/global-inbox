@@ -25,7 +25,7 @@ import shapes
 
 practice_lock.require()
 from adapters import agent_claude, fences, gatekeeper
-from core import job
+from core import feed, job, record
 
 HERE = test_gi.HERE
 END = '''import json
@@ -53,6 +53,9 @@ class Runs(unittest.TestCase):
         self.assertNotRegex(out, "(?i)branch|files? changed|tests")
         self.assertEqual(self.git("branch", "--list").split(), ["*", "main"])
         shown = self.gi("show", "t1")
+        row = next(c for c in self.json("questions") if c["task"] == "t1")
+        self.assertEqual((row["left"], row["sites"]), (["Pick one", "Buy it"], ["shop.example"]))
+        self.assertIn("Model A $229", row["result"])
         for line in ("Best fit: Model A", "Model A $229", "Left for you", "Pick one", "Buy it", "Sites it opened: shop.example"):
             self.assertIn(line, shown)
         self.assertNotIn("\n# Answer from", shown)  # A page's words never begin a line of gi's own
@@ -231,6 +234,7 @@ class ToTheHub(unittest.TestCase):
     for name in dir(test_gi_hub.Hub):
         if not name.startswith(("test", "_")) and name not in dir(unittest.TestCase) or name == "setUp":
             locals()[name] = getattr(test_gi_hub.Hub, name)
+    note = FromTheList.note
 
     def test_of_a_private_one_no_result_goes_to_the_hub(self):
         self.set(store=True)
@@ -263,6 +267,67 @@ class ToTheHub(unittest.TestCase):
         self.gi("sync")
         self.assertEqual([e["text"] for e in self.answers()], ["also check X"])
 
+
+    def test_the_phone_gets_one_typed_by_hand_and_no_word_of_a_refused_one(self):
+        """The hub's copy is what Hermes and the phone have. Each task is looked up while allowed, then turned into its kind before anything is sent."""
+        self.note("some-app", f"{at_home.CODE_FOLDER}/some-app", area="work", status="active")
+        kinds = (("gmail", ["gmail"], {}), ("mail link", [], {"description": "https://mail.google.com/mail/u/0/#all/1a"}), ("family label", ["via-family"], {}),
+                 ("family words", [], {"description": "From: someone"}), ("calendar", ["calendar"], {}), ("financial", [], {"area": "financial"}), ("family area", [], {"area": "family"}),
+                 ("no area", [], {"area": "inbox"}), ("via hermes", ["via-hermes"], {}), ("strange via", ["via-claude", "via-other"], {}), ("work laptop", [at_home.WORK_LABEL], {"area": "work"}),
+                 ("private words", [], {"description": "see private/some note"}), ("private link", [], {"description": "obsidian://open?vault=v&file=private%2Fnote"}),
+                 ("project code", ["some-app"], {"area": "work"}))
+        tag = lambda i: f"kind{i:02d}x"  # stands in the title, the result, what is left and the site
+        self.set(store=True)
+        self.agent('''import json, re, sys
+tag = (re.findall(r"kind[0-9]+x|byhand|codeword", task) or ["none"])[0]
+print(f"gatekeeper: opened {tag}.example", file=sys.stderr, flush=True)
+open(os.environ["GI_JOB"] + "/said.jsonl", "a").write(json.dumps({"do": "end", "how": "done", "text": "Best fit", "result": f"{tag} result", "left": [f"{tag} left"]}) + "\\n")
+''')
+        self.put("1", "Compare byhand", ["agent"])  # typed by hand: no `via-` label
+        self.put("2", "Fix codeword", ["agent", "made-up"])  # a code task without one
+        for i, _ in enumerate(kinds):
+            self.put(str(10 + i), f"Compare {tag(i)}", ["agent", "via-voice"])
+        path = f"{self.home}/config/settings.json"
+        with open(path) as f:
+            settings = json.load(f)
+        with open(path, "w") as f:
+            json.dump({**settings, "hub": None}, f)
+        for _ in range(16):
+            if len(self.json("questions")) < len(kinds) + 2:
+                out = self.gi("run")
+        open_now = {c["title"] for c in self.json("questions")}
+        self.assertEqual(open_now, {"Compare byhand", "Fix codeword", *(f"Compare {tag(i)}" for i in range(len(kinds)))})
+        for i, (why, labels, more) in enumerate(kinds):
+            self.put(str(10 + i), f"Compare {tag(i)}", ["agent", *(labels if any(l.startswith("via-") for l in labels) else ["via-voice", *labels])], **more)
+        self.gi("look")
+        with open(path, "w") as f:
+            json.dump(settings, f)
+        self.gi("sync")
+        kept = f"{self.kept}/from/mac/record.jsonl"
+        with open(kept) as f:
+            text = f.read()
+        cards, _ = feed.own_cards(record.State(self.lines(kept)), "mac")
+        phone = json.dumps(cards)
+        for i, (why, _, _) in enumerate(kinds):
+            with self.subTest(why):
+                self.assertNotIn(tag(i), text)
+                self.assertNotIn(tag(i), phone)
+        self.assertNotIn("codeword", text)
+        shown = [c for c in cards if not c["private"]]
+        self.assertEqual([(c["title"], c["result"], c["left"], c["sites"]) for c in shown], [("Compare byhand", "byhand result", ["byhand left"], ["byhand.example"])])
+        self.assertEqual(len(cards), len(kinds) + 2)
+        # and typed by hand from the start, with no `via-` label at all: the same kinds stay bare
+        for i, (why, labels, more) in enumerate(kinds):
+            self.put(str(40 + i), f"Bare {tag(i)}", ["agent", *labels], **more)
+        self.gi("look")
+        self.gi("sync")
+        with open(kept) as f:
+            text = f.read()
+        seen = {e["task"]: e for e in self.mac() if e["ev"] == "seen"}
+        for i, (why, _, _) in enumerate(kinds):
+            with self.subTest(why, typed="by hand"):
+                self.assertNotIn(f"Bare {tag(i)}", text)
+        self.assertTrue(all(e["private"] for e in seen.values() if e["title"].startswith("Bare ")))
 
 FACTS = json.dumps({"type": "user", "tool_use_result": {"query": "q", "results": [{"content": [{"title": "t", "url": "https://www.shop.example/a?b"}, {"title": "t", "url": "https://other.example/x"}]}, "words https://inwords.example"]}})
 

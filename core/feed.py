@@ -30,6 +30,7 @@ def own_cards(state, machine, waiting=()):
                     "title": task["title"], "text": c["text"], "choices": c.get("choices") or [], "at": c["ts"],
                     "buttons": buttons.of("card", {"kind": c["kind"], "queue": True, "choices": c.get("choices") or []}),
                     "proof": f"{proof['tests'] or 'Not finished.'} {len(proof['files'])} file(s) changed." if proof else None,
+                    **{k: c[k] for k in ("result", "left", "sites") if c.get(k)},  # of a lookup
                     **({"about": ref} if ref else {})})  # never of a private one: the task it is about would tell
     return out, asked
 
