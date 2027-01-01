@@ -93,6 +93,7 @@ class Mac(unittest.TestCase):
         self.assertEqual(job_notes.sentence("# Mail\n\n## What I found\n\n23 of the [[a|sampled]] fit. The rest don't.\n", "What I found"),
                          "23 of the sampled fit.")
         self.assertEqual(job_notes.sentence("## What I found\n\n| a |\n", "What I found"), "")
+        self.assertEqual(job_notes.sentence("## What I found\n1. **The list** is too long. So it is.\n2. More\n", "What I found"), "The list is too long.")
 
     def test_only_the_day_of_a_look_that_names_a_job(self):
         line = lambda number, at, **more: {"ev": "dated", "look": number, "do": "add", "at": at, "due": at, **more}

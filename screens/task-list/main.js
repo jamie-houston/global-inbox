@@ -1393,11 +1393,12 @@ export default class NeedsMe extends View {
       if (this.alone && key === "mail") continue;
       const on = !this.sought && this.word === key;
       const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "messages" ? label + ask.newWords(this.data) : key === "mail" ? this.mail.label : key === "sessions" && this.allSessions.waits ? `${label} ${this.allSessions.waits}` : label; // only what waits for the user has a number
-      bar.child(div().id(`w-${key}`).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
+      const b = h_flex().id(`w-${key}`).gap(5).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
         .bg(on ? t.selected : t.background).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.raised)).child(text)
-        .on_click((_e, cx) => this.choose(key, cx)));
+        .on_click((_e, cx) => this.choose(key, cx));
       const failed = key === "jobs" && this.jobs.failed();
-      if (failed) bar.child(div().ml(-10).pr(6).text_size(13).font_semibold().text_color(t.blocked).child(String(failed)));
+      if (failed) b.child(div().text_color(t.blocked).child(String(failed)));
+      bar.child(b);
     }
     const mail = this.word === "mail"; // mail belongs to no project, and has its own line for what is snoozed
     if (n?.snoozed && this.allTasks) bar.child(div().pl(6).text_size(12).text_color(t.dim).child(`${n.snoozed} snoozed, not counted`));

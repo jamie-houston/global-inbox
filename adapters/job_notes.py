@@ -24,7 +24,7 @@ def sentence(text, heading=""):
     if not found:
         return ""
     words = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[([^\]]*)\]\([^)]*\)", lambda m: m[1] or m[2] or "", found[1])
-    words = re.sub(r"^[-*>] +|\*\*|`", "", words.strip())
+    words = re.sub(r"^(?:[-*>]|\d+[.)]) +|\*\*|`", "", words.strip())
     words = re.split(r"(?<=[.!?]) (?=[A-Z0-9])", words)[0]
     return words if len(words) <= LINE else f"{words[:LINE - 1]}…"
 

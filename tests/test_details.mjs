@@ -474,3 +474,39 @@ test("with details in the main pane a job opens in Details, and the list marks i
   assert.equal(p.view.topics.open, null);
   assert.ok(!p.text().includes("What weekly-checkin is for"), "only the list here");
 });
+
+/** The words inside one button, its number among them. */
+const inside = (p, id) => { const words = (n) => (typeof n === "string" ? [n] : (n?.kids ?? []).flatMap(words)); return words(p.find(id)).join(" "); };
+
+test("how many jobs failed stands in the word's own button, and is gone when none did", async () => {
+  const p = await jobsColumn();
+  assert.equal(inside(p, "w-jobs"), "Jobs 1");
+  p.now.jobs = { ...JOBS, server: { ...JOBS.server, list: [madeJob("speed-look")] } };
+  p.view.jobs.read(p.cx, true);
+  await step(p);
+  assert.equal(inside(p, "w-jobs"), "Jobs");
+});
+
+test("a job that goes while it is open says so, and the way back is the list", async () => {
+  const p = await jobsColumn({ details: "column" });
+  p.click("job-weekly-checkin");
+  p.now.jobs = { ...JOBS, server: { ...JOBS.server, list: [madeJob("speed-look")] } };
+  p.view.jobs.read(p.cx, true);
+  await step(p);
+  assert.ok(p.text().includes("That job isn't there any more."), p.text());
+  p.click("back");
+  assert.ok(p.ids().includes("job-speed-look"));
+});
+
+test("a talk opened from a job leads back to that job", async () => {
+  const p = await jobsColumn({ details: "column" });
+  const talk = { id: "tk1", talk: "tk1", at: new Date().toISOString(), text: "Why so late?", thing: { kind: "job", id: "weekly-checkin" } };
+  p.view.topics.data = p.now["projects-at-a-glance"] = { ...topics, projects: topics.projects.map((x, i) => (i ? x : { ...x, quick: [talk] })) };
+  p.now.linked = { kind: "talk", id: "tk1", key: "garden" };
+  p.click("job-weekly-checkin");
+  await p.view.follow({ name: "talk/tk1" }, p.cx);
+  await step(p);
+  assert.notEqual(p.view.word, "jobs");
+  p.view.topics.back(p.cx);
+  assert.deepEqual([p.view.word, p.view.topics.open], ["jobs", "jobs:weekly-checkin"]);
+});
