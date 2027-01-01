@@ -511,7 +511,7 @@ test("a talk opened from a job leads back to that job", async () => {
   assert.deepEqual([p.view.word, p.view.topics.open], ["jobs", "jobs:weekly-checkin"]);
 });
 
-test("in the queue a job of the line-up opens its page when pressed, and Open Jobs the list", async () => {
+test("in the queue a press on a running job unfolds it, its page is one line further, and Open Jobs leads to the list", async () => {
   const p = await column({ details: "column" }, { views: [{ ...globalThis.viewRules.PLAIN, name: "Queue", what: "topic", group: "queue" }] });
   const AT = Date.now() / 1000;
   p.now.jobs = { ...JOBS, server: { ...JOBS.server, list: [madeJob("speed-look", { running: true, by: "you", since: AT - 5 }), madeJob("nightly", { when: "30 0 * * *", next: AT + 3600 })] } };
@@ -520,6 +520,9 @@ test("in the queue a job of the line-up opens its page when pressed, and Open Jo
   p.click("view-0");
   await step(p);
   p.click("view-job:speed-look");
+  await step(p);
+  assert.notEqual(p.view.topics.open, "jobs:speed-look");
+  p.click("page-job:speed-look");
   await step(p);
   assert.equal(p.view.topics.open, "jobs:speed-look");
   p.click("back");

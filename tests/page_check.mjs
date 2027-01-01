@@ -516,14 +516,15 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         await start();
         if (width < 700) await press("All projects");
         await js("document.querySelector('#list .row[data-id=\"topic:w1\"]').click()");
+        await js("[...document.querySelectorAll('#list .row')].find((b) => b.innerText.includes('you pressed Run now')).click()"); // unfolds, as a topic does
         const words = await js("document.getElementById('list').innerText.replace(/\\s+/g, ' ')");
-        for (const said of ["4 things run now, 2 take longer than usual", "a job, you pressed Run now · 15 min so far, usually about 2 min", "By the clock · next ", "Then 1 more for the desk, about 30 min of work.", "about 15 min left", "Open its page", "waits for its turn", "after A made-up", "1 more", "Small wishes, built together · 12"]) assert.ok(words.includes(said), `${said} in ${words}`);
+        for (const said of ["Started by you, ", "It stays here 10 minutes after it ends, with how it went.", "4 things run now, 2 take longer than usual", "a job, you pressed Run now · 15 min so far, usually about 2 min", "By the clock · next ", "Then 1 more for the desk, about 30 min of work.", "about 15 min left", "Open its page", "waits for its turn", "after A made-up", "1 more", "Small wishes, built together · 12"]) assert.ok(words.includes(said), `${said} in ${words}`);
         assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
         assert.deepEqual(await js("[...document.querySelectorAll('#list *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 80))"), []);
         assert.ok(await js("document.querySelector('.insteps .link').getBoundingClientRect().height >= 40"), "room for a finger");
         await js("[...document.querySelectorAll('#list .fold')].find((b) => b.innerText.includes('By the clock')).click()");
         const clock = await js("document.getElementById('list').innerText.replace(/\\s+/g, ' ')");
-        for (const said of ["failed last time · about 7 min", "The desk checks: 3 things on ", "1 small job runs every hour or more often: all well.", "Open Jobs"]) assert.ok(clock.includes(said), `${said} in ${clock}`);
+        for (const said of ["Until tomorrow evening", "one isn't well", "failed last time · about 7 min", "The desk checks: 3 things on ", "1 small job runs every hour or more often: all well.", "Open Jobs"]) assert.ok(clock.includes(said), `${said} in ${clock}`);
         assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
         assert.deepEqual(await js("[...document.querySelectorAll('#list *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 80))"), []);
         assert.deepEqual(await js("[...document.querySelectorAll('button.step, button.row')].map((b) => Math.round(b.getBoundingClientRect().height)).filter((h) => h < 40)"), []);

@@ -167,7 +167,10 @@ test("the line-up with jobs: what runs among what is worked on, and By the clock
   assert.deepEqual(shut.rows.map((r) => r.sect ?? r.fold ?? r.title), ["Working now", "⟳ Made up sweep", "queue:clock"]);
   assert.match(shut.rows[2].n, /^next \d+:\d\d · 1$/);
   assert.equal(shut.runs.get("job:a").job, "a");
-  const opened = mac([["queue:clock", 25]]).rows.slice(3);
+  assert.deepEqual([shut.rows[1].key, shut.rows[1].steps], ["steps:job:a", 3]);
+  assert.deepEqual(mac([["steps:job:a", 3]]).rows.slice(2, 5).map((r) => r.step ?? r.wish ?? r.page), ["Started by", "It stays here 10 minutes after it ends, with how it went.", "job:a"]);
+  const all = mac([["queue:clock", 25]]).rows.slice(3), opened = all.slice(1);
+  assert.equal(all[0].wish, "Until tomorrow evening");
   assert.deepEqual([opened[0].job, opened[0].side], ["b", "a minute or less"]);
   assert.match(opened[0].step, /^\d+:\d\d  Made up order$/);
   assert.match(opened[1].wish, /^The desk checks: 2 things on /);
@@ -181,6 +184,9 @@ test("the line-up with jobs: what runs among what is worked on, and By the clock
   await p.press("allProjects().map((i) => i.make())", "Queue");
   for (const words of ["1 thing runs now", "⟳ Made up sweepa job, you pressed Run now", "By the clock · next "]) assert.ok(text().includes(words), `${words} in ${text()}`);
   assert.ok(!text().includes("Made up order0") && !text().includes("The desk checks"), text());
+  assert.ok(!text().includes("Started by"), text());
+  await p.press("allProjects().map((i) => i.make())", "●⟳ Made up sweep");
+  for (const words of ["Started byyou, ", "It stays here 10 minutes after it ends, with how it went.", "Open its page"]) assert.ok(text().includes(words), `${words} in ${text()}`);
   p.run(`open.add("queue:clock")`);
-  for (const words of ["Made up ordera minute or less", "The desk checks: 2 things on ", "1 small job runs every hour or more often: all well.", "Open Jobs"]) assert.ok(text().includes(words), `${words} in ${text()}`);
+  for (const words of ["Until tomorrow evening", "Made up ordera minute or less", "The desk checks: 2 things on ", "1 small job runs every hour or more often: all well.", "Open Jobs"]) assert.ok(text().includes(words), `${words} in ${text()}`);
 });

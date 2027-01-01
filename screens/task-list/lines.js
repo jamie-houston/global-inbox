@@ -140,11 +140,11 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
   // the line-up, in a queue that narrows nothing: what runs on top, test runs among the topics, the small wishes before what waits
   const lineUp = rules.wholeQueue(view), found = [...things.filter((t) => rules.fits(view, t, today)), ...(lineUp ? [...rules.runThings(data.glance?.runs, now), ...rules.jobThings(data.jobs, now)] : [])], rows = [];
   let clock = lineUp ? rules.byClock(data.jobs, data.glance?.checks, now) : null;
-  const clocked = clock?.rows[0] && `${clock.rows[0].name}, ${clock.next}`, age = clock?.age;
+  const clocked = clock?.first, age = clock?.age;
   const clockRows = () => {
     const key = "queue:clock", to = open.get(key);
-    if (clock && (clock.rows.length || clock.small || clock.checks)) rows.push({ fold: key, name: "By the clock", n: clock.next ? `next ${clock.next} · ${clock.n}` : clock.n, ...(clock.bad && { tail: "one isn't well" }), open: !!to, rows: lib.OPEN_STEP },
-      ...(to ? [...clock.rows.map((r) => ({ job: r.job, step: `${r.time}  ${r.name}`, side: r.usual })), ...[clock.checks, clock.small].filter(Boolean).map((wish) => ({ wish })), { jobs: "Open Jobs" }] : []));
+    if (clock && (clock.rows.length || clock.small || clock.checks)) rows.push({ fold: key, name: "By the clock", n: clock.next ? `next ${clock.next} · ${clock.n}` : clock.n, ...(clock.tail && { tail: clock.tail }), open: !!to, rows: lib.OPEN_STEP },
+      ...(to ? [...(clock.rows.length ? [{ wish: "Until tomorrow evening" }] : []), ...clock.rows.flatMap((r) => [...(r.day ? [{ wish: r.day }] : []), { job: r.job, step: `${r.time}  ${r.name}`, side: r.usual }]), ...[clock.checks, clock.small].filter(Boolean).map((wish) => ({ wish })), { jobs: "Open Jobs" }] : []));
     clock = null;
   };
   let wishes = lineUp ? data.glance?.wishes ?? [] : [];
@@ -170,8 +170,9 @@ export function drawn(things, view, { data, now = Date.now(), today = lib.localT
     if (!some.length) continue;
     const ok = g.name && rules.allOk(some, things);
     if (g.name) rows.push({ sect: g.name, n: g.things.length, ...(ok && { ok }) });
-    const unfolded = (t, i) => { // in the line-up a press shows a topic's steps, and the way to its page
+    const unfolded = (t, i) => { // in the line-up a press shows a topic's steps, or what is known of a job's run, and the way to its page
       const key = `steps:${t.id}`, row = line(t, i);
+      if (t.job) return [{ ...row, key, steps: t.facts.length + (t.note ? 2 : 1) }, ...(open.has(key) ? [...t.facts.map(([step, side]) => ({ step, side })), ...(t.note ? [{ wish: t.note, under: true }] : []), { page: t.id }] : [])];
       if (!lineUp || !t.stepsN) return [row];
       return [{ ...row, key, steps: t.stepsN }, ...(open.has(key) ? [...t.steps(now).map((s) => ({ step: `${s.mark} ${s.name}`, side: s.side, here: s.mark === "●" })), { page: t.id }] : [])];
     };

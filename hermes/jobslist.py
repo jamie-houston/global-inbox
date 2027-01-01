@@ -34,6 +34,7 @@ TWICE = 60  # seconds a Run now is remembered, so that pressed twice counts once
 NOT_A_BUTTON = "That job has no such button. Nothing was done."
 NOT_DONE, NOT_ASKED = "Not done. Hermes didn't take it.", "Not done. Hermes couldn't be asked."
 PRESSING, PRESSED, RUNNING = threading.Lock(), {}, {}  # one press at a time; name -> (when, answer); name -> the run still going
+YOURS = {}  # name -> the moment Run now was pressed last. A restart forgets it: then a run says "by hand", never a wrong "you"
 
 
 def trouble(job, now):
@@ -124,6 +125,7 @@ def ran_before(job, notes, kept):
 
 NOT_RUN = {"running": False, "since": None, "ended": None, "by": "", "how": "", "usual": None}
 ENDED = {"completed": "ok", "failed": "failed", "unknown": "stopped", "cancelled": "cancelled"}
+FOLLOWS = 120  # seconds within which a press leads to a run, at once or at the next tick
 PLANNED_RUN = 3600  # a kept output later than this after its planned start was pressed by hand or made up for: it says nothing of the length
 
 
@@ -135,7 +137,7 @@ def ledger(db):
     try:
         with contextlib.closing(sqlite3.connect(f"{Path(db).resolve().as_uri()}?mode=ro", uri=True, timeout=2)) as c:
             c.row_factory = sqlite3.Row
-            for row in c.execute("select job_id, source, status, scheduled_instant, claimed_at, started_at, finished_at from executions "
+            for row in c.execute("select job_id, source, status, scheduled_instant, claimed_at, started_at, finished_at, pid from executions "
                                  "where status != 'missed' order by julianday(claimed_at) desc"):
                 out.setdefault(row["job_id"], []).append(row)
     except sqlite3.Error as e:
@@ -153,25 +155,42 @@ def from_outputs(job, kept):
     parts = str((job.get("schedule") or {}).get("expr") or "").split()
     if kept is None or not seldom(job) or len(parts) != 5:
         return []
-    spans = []
-    for r in runs(kept, job.get("id")):
+    spans, seen = [], set()
+    for r in sorted(runs(kept, job.get("id")), key=lambda r: r["at"]):  # the first of a day is the planned one
         at = datetime.fromtimestamp(r["at"])
+        if at.date() in seen or parts[4].isdigit() and at.isoweekday() % 7 != int(parts[4]) % 7:
+            continue
         took = int((at - at.replace(hour=int(parts[1]), minute=int(parts[0]), second=0)).total_seconds())
-        if not r["failed"] and 0 <= took <= PLANNED_RUN:
-            spans.append(took)
-    return spans[:RUNS]
+        if 0 <= took <= PLANNED_RUN:
+            seen.add(at.date())
+            if not r["failed"]:
+                spans.append(took)
+    return spans[-RUNS:]
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (OSError, TypeError):  # not ours, or none is named
+        pass
+    return True
 
 
 def run_facts(job, rows, kept):
-    """What the records say of a job's runs: is one going and since when, how and when the last ended, who started it (`you`: pressed by
-    hand, at once or at the next tick), and how long it usually takes. Nothing that no record says."""
+    """What the records say of a job's runs: is one going and since when, how and when the last ended, who started it (`you`: it
+    followed a press on Run now; `hand`: a session or a command), and how long it usually takes. Nothing that no record says."""
     try:
         done = [moment(r["finished_at"]) - moment(r["started_at"]) for r in rows if r["status"] == "completed" and r["started_at"] and r["finished_at"]]
         out = {**NOT_RUN, "usual": middle(done[:RUNS] or from_outputs(job, kept))}
         if rows:
             last = rows[0]
-            out["by"] = "you" if last["source"] == "direct" or not last["scheduled_instant"] else "clock"
-            if last["status"] in ("claimed", "running"):
+            by_hand, pressed = last["source"] == "direct" or not last["scheduled_instant"], YOURS.get(job.get("name"))
+            out["by"] = "clock" if not by_hand else "you" if pressed and -1 <= moment(last["claimed_at"]) - pressed <= FOLLOWS else "hand"
+            if last["status"] in ("claimed", "running") and not alive(last["pid"]):  # Hermes writes that down only once it is up again
+                out["how"] = "stopped"
+            elif last["status"] in ("claimed", "running"):
                 out.update(running=True, since=moment(last["started_at"] or last["claimed_at"]))
             else:
                 out.update(ended=moment(last["finished_at"]), how=ENDED.get(last["status"], ""))
@@ -257,7 +276,7 @@ def timers_said(show, names):
                     "ok": service.get("Result", "success") == "success",
                     "last": at(timer.get("LastTriggerUSec", ""))})
         more = {"next": at(timer.get("NextElapseUSecRealtime", "")), "since": began if going else None,
-                "usual": over - began if began and over and over >= began and not going else None}
+                "usual": over - began if began and over and over >= began and not going and service.get("Result") == "success" else None}
         out[-1].update({k: v for k, v in more.items() if v is not None})
     return out
 
@@ -354,6 +373,7 @@ def run(name, job):
         return 409, "It is still running, so it wasn't started again."
     if not job.get("enabled", True):  # `cron run` would turn it on
         return 409, "It is paused. Turn it on first."
+    YOURS[name] = time.time()
     with tempfile.TemporaryFile("w+") as out:
         going = subprocess.Popen([HERMES, "cron", "run", job["id"]], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         try:

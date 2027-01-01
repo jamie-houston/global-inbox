@@ -2,9 +2,10 @@
 
     python3 -m unittest test_jobs      (from this folder)
 """
-import contextlib, json, os, sqlite3, tempfile, unittest, uuid
+import contextlib, json, os, sqlite3, subprocess, tempfile, unittest, uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 import sys
 HERE = Path(__file__).resolve().parents[2] / "hermes"
@@ -187,14 +188,14 @@ class ByTheClock(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder, self.db = Path(folder.name), Path(folder.name) / "executions.db"
         with contextlib.closing(sqlite3.connect(self.db)) as c, c:
-            c.execute("create table executions (id text primary key, job_id text, source text, status text, claimed_at text, started_at text, finished_at text, scheduled_instant text)")
+            c.execute("create table executions (id text primary key, job_id text, source text, status text, claimed_at text, started_at text, finished_at text, scheduled_instant text, pid integer)")
 
-    def run_of(self, name, ago, seconds=20, status="completed", source="builtin", planned=True):
+    def run_of(self, name, ago, seconds=20, status="completed", source="builtin", planned=True, pid=os.getpid()):
         began = NOW - timedelta(seconds=ago)
         with contextlib.closing(sqlite3.connect(self.db)) as c, c:
-            c.execute("insert into executions values (?, ?, ?, ?, ?, ?, ?, ?)",
+            c.execute("insert into executions values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                       (uuid.uuid4().hex, f"id-{name}", source, status, began.isoformat(), began.isoformat(),
-                       None if status in ("claimed", "running") else (began + timedelta(seconds=seconds)).isoformat(), began.isoformat() if planned else None))
+                       None if status in ("claimed", "running") else (began + timedelta(seconds=seconds)).isoformat(), began.isoformat() if planned else None, pid))
 
     def listed(self, *jobs, **more):
         got = listed(jobs=list(jobs), words={}, db=self.db, **more)
@@ -215,11 +216,24 @@ class ByTheClock(unittest.TestCase):
         self.assertEqual([(got[n]["how"], got[n]["ended"], got[n]["running"], got[n]["usual"]) for n in ("failed", "gone", "stopped")],
                          [("failed", NOW.timestamp() - 480, False, None), ("stopped", NOW.timestamp() - 480, False, None), ("cancelled", NOW.timestamp() - 480, False, None)])
 
-    def test_one_pressed_by_hand_whether_it_ran_at_once_or_at_the_next_tick(self):
+    def test_only_a_run_that_follows_a_press_was_yours(self):
+        """Hermes writes the same of a run that a session or a command started."""
         self.run_of("at-once", 60, source="direct")
         self.run_of("queued", 60, planned=False)
-        got = self.listed(job("at-once"), job("queued"))
-        self.assertEqual([got["at-once"]["by"], got["queued"]["by"]], ["you", "you"])
+        self.run_of("session", 60, source="direct")
+        self.run_of("later", 60, source="direct")
+        self.run_of("planned", 60)
+        at = NOW.timestamp()
+        with mock.patch.dict(jobslist.YOURS, {"at-once": at - 61, "queued": at - 110, "later": at - 900, "planned": at - 61}, clear=True):
+            got = self.listed(*map(job, ("at-once", "queued", "session", "later", "planned")))
+        self.assertEqual({n: j["by"] for n, j in got.items()}, {"at-once": "you", "queued": "you", "session": "hand", "later": "hand", "planned": "clock"})
+
+    def test_one_whose_process_is_gone_no_longer_runs(self):
+        gone = subprocess.Popen([sys.executable, "-c", ""])
+        gone.wait()
+        self.run_of("dead", 900, status="running", pid=gone.pid)
+        got = self.listed(job("dead"))["dead"]
+        self.assertEqual((got["running"], got["since"], got["ended"], got["how"]), (False, None, None, "stopped"))
 
     def test_one_with_no_runs_yet_and_a_record_that_cannot_be_read_say_nothing(self):
         empty = {"running": False, "since": None, "ended": None, "by": "", "how": "", "usual": None}
@@ -233,12 +247,25 @@ class ByTheClock(unittest.TestCase):
     def test_a_daily_job_whose_runs_are_gone_is_timed_by_its_kept_outputs_less_the_planned_start(self):
         out = self.folder / "output" / "id-daily"
         out.mkdir(parents=True)
-        for stamp in ("2030-03-07_08-01-00", "2030-03-08_08-00-40", "2030-03-09_08-00-50", "2030-03-09_14-30-00"):  # the last: by hand, or late
+        for stamp in ("2030-03-07_08-01-00", "2030-03-08_08-00-40", "2030-03-09_08-00-50", "2030-03-09_08-30-00", "2030-03-09_14-30-00"):  # the last two: by hand, or late
             (out / f"{stamp}.md").write_text("# made up\n")
         daily = job("daily", schedule={"kind": "cron", "expr": "0 8 * * *"})
         self.assertEqual(self.listed(daily, kept=self.folder / "output")["daily"]["usual"], 50)
         often = job("daily", schedule={"kind": "cron", "expr": "*/5 * * * *"})
         self.assertIsNone(self.listed(often, kept=self.folder / "output")["daily"]["usual"])
+
+    def test_a_weekly_job_is_timed_by_its_own_day_only(self):
+        out = self.folder / "output" / "id-weekly"
+        out.mkdir(parents=True)
+        for stamp in ("2030-03-03_08-02-00", "2030-03-06_08-00-10"):  # a Sunday, and a Wednesday by hand
+            (out / f"{stamp}.md").write_text("# made up\n")
+        weekly = job("weekly", schedule={"kind": "cron", "expr": "0 8 * * 0"})
+        self.assertEqual(self.listed(weekly, kept=self.folder / "output")["weekly"]["usual"], 120)
+
+    def test_a_timer_whose_last_run_failed_says_no_usual_length(self):
+        show = ("Id=a.timer\nActiveState=active\n\nId=a.service\nActiveState=failed\nResult={}\nExecMainStartTimestamp=Sun 2030-03-10 11:59:00 UTC\n"
+                "ExecMainExitTimestamp=Sun 2030-03-10 11:59:30 UTC\n")
+        self.assertEqual([jobslist.timers_said(show.format(how), ("a",))[0].get("usual") for how in ("success", "exit-code")], [30, None])
 
     def test_a_timer_says_when_it_goes_next(self):
         show = ("Id=a.timer\nActiveState=active\nTimersCalendar={ OnCalendar=*-*-* 03:30:00 ; next_elapse=x }\nNextElapseUSecRealtime=Mon 2030-03-11 03:30:00 UTC\n\n"

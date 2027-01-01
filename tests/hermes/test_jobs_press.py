@@ -55,7 +55,7 @@ class Press(unittest.TestCase):
         hermes.write_text(STAND_IN)
         hermes.chmod(hermes.stat().st_mode | stat.S_IXUSR)
         self.jobs(job("digest"), job("sorter"), job("asker"), job("keeper"), job("other"))
-        for name, value in (("CRON", self.at), ("HERMES", str(hermes)), ("WAIT", 0.5), ("words", lambda: WORDS), ("PRESSED", {}), ("RUNNING", {})):
+        for name, value in (("CRON", self.at), ("HERMES", str(hermes)), ("WAIT", 0.5), ("words", lambda: WORDS), ("PRESSED", {}), ("YOURS", {}), ("RUNNING", {})):
             patch = mock.patch.object(jobslist, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -98,7 +98,9 @@ class Press(unittest.TestCase):
 
     def test_one_that_takes_long_is_said_as_started_only_when_hermes_says_so(self):
         self.how("slow")
+        before = time.time()
         self.assertEqual(jobslist.press("digest", "run"), (200, "Hermes has started it. Its last run will say how it ends."))
+        self.assertTrue(before <= jobslist.YOURS["digest"] <= time.time() - 0.5)  # when it was pressed, not when Hermes answered
         self.how("silent")
         self.assertEqual(jobslist.press("sorter", "run"), (200, "Hermes hasn't said yet that it started. Look at its last run in a minute."))
 
