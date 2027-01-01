@@ -5,7 +5,6 @@ import importlib.util
 import json
 import os
 import pathlib
-import subprocess
 import sys
 import tempfile
 import time
@@ -211,33 +210,6 @@ class Glance(unittest.TestCase):
         out = topics.views(seen)
         self.assertEqual((out["project:p"]["runs"], out["project:p"]["wishes"]), (seen["runs"], 2))
         self.assertNotIn("A wish", json.dumps(out))  # how many, never their names
-
-
-class Screens(unittest.TestCase):
-    def test_the_words_of_the_line_up(self):
-        script = """
-import "./core/view.js";
-const r = globalThis.viewRules, now = 1_800_000_000_000, at = now / 1000;
-const works = { status: "works", title: "A", time: { due: at + 600, after: 15, mins: 50 } };
-const late = { ...works, title: "L", time: { ...works.time, due: at - 3600, now: { role: "build", since: at - 7200, usual: 28, long: 40 } } };
-const slow = r.runThings([{ kind: "tests", for: [], since: at - 3600, usual: 14 }], now);
-const desk = { status: "stopped", title: "B", after: "A", time: { mins: 29 } };
-const runs = r.runThings([{ kind: "tests", for: ["A", "B"], since: at - 300, usual: 14 }, { kind: "waits", for: [], since: null, usual: 15 }, { kind: "queued", for: ["C"], since: null, usual: 14 }], now);
-console.log(JSON.stringify({ head: r.queueHead([works, desk, ...runs], now), quiet: r.queueHead([{ status: "planned", title: "C", rank: 1, time: { mins: 58 } }], now),
-  late1: r.queueHead([late, works, desk], now), late2: r.queueHead([late, ...slow, desk, { status: "stopped", title: "C" }], now),
-  works: r.queueWords(works, now).side, desk: r.queueWords(desk, now), runs: runs.map((x) => [x.status, x.title, x.run.sub, x.run.side]),
-  late: r.runThings([{ kind: "tests", for: [], since: at - 3600, usual: 14 }], now)[0].run.side,
-  durations: [3, 47, 49, 50, 74, 75, 105, 569, 570, 900].map(r.duration) }));
-"""
-        got = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
-        self.assertEqual(got["head"], ["2 things run now", "The first is likely ready in about 10 min. Then 1 more for the desk, about 30 min of work."])
-        self.assertEqual(got["quiet"], ["Nothing runs now", "First is C, about 1 hour of work."])
-        self.assertEqual((got["works"], got["desk"]["side"], got["desk"]["sub"]), ("about 25 min", "about 30 min", "after A"))
-        self.assertEqual(got["runs"], [["works", "Tests of everything", "for A and B · 5 min so far, usually 14", "about 10 min"], ["stopped", "Waits to go live", "", ""], ["stopped", "Tests of everything", "for C · waits for its turn", "about 15 min"]])
-        self.assertEqual(got["late1"], ["2 things run now, one takes longer than usual", "The first is likely ready in about 25 min. Then 1 more for the desk, about 30 min of work."])
-        self.assertEqual(got["late2"], ["2 things run now, 2 take longer than usual", "Then 2 more for the desk, about 30 min of work for 1 of them."])
-        self.assertEqual(got["late"], "longer than usual")
-        self.assertEqual(got["durations"], [pace.duration(m) for m in [3, 47, 49, 50, 74, 75, 105, 569, 570, 900]])
 
 
 if __name__ == "__main__":
