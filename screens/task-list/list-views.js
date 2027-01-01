@@ -294,8 +294,8 @@ export class Views extends Saved {
     for (const r of [...got.top, ...d.rows]) {
       const x = r.id && (got.byId.get(r.id) ?? d.runs?.get(r.id));
       if (r.wish) box.child(say(r.wish));
-      else if (r.jobs) box.child(this.press("open-jobs", h_flex().pl(32).py(4).text_size(12).text_color(t.accent).child(r.jobs), (cx) => view.choose("jobs", cx)));
-      else if (r.job) box.child(this.press(`clock-${r.job}`, h_flex().w_full().min_w(0).gap(8).pl(32).pr(10).py(2).text_size(12).text_color(t.muted).child(div().flex_1().min_w(0).truncate().child(r.step)).child(div().flex_none().text_color(t.dim).child(r.side)), (cx) => view.jobs.open(r.job, cx)));
+      else if (r.jobs) box.child(this.tappable("open-jobs", h_flex().pl(32).py(4).text_size(12).text_color(t.accent).child(r.jobs), (cx) => view.choose("jobs", cx)));
+      else if (r.job) box.child(this.tappable(`clock-${r.job}`, h_flex().w_full().min_w(0).gap(8).pl(32).pr(10).py(2).text_size(12).text_color(t.muted).child(div().flex_1().min_w(0).truncate().child(r.step)).child(div().flex_none().text_color(t.dim).child(r.side)), (cx) => this.openJob(r.job, cx)));
       else if (r.step) box.child(h_flex().w_full().min_w(0).gap(8).pl(32).pr(10).py(2).text_size(12).text_color(r.here ? t.foreground : t.dim).child(div().flex_1().min_w(0).truncate().child(r.step)).child(div().flex_none().child(r.side)));
       else if (r.page) { box.child(this.toPage(got.byId.get(r.page))); view.openHere?.add(`steps:${r.page}`); }
       else box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(x, r));
@@ -339,8 +339,14 @@ export class Views extends Saved {
       .child(narrow ? v_flex().w_full().gap(4).child(h_flex().w_full().child(body)).child(buttons) : h_flex().w_full().gap(10).items_start().child(body).child(buttons)).children(box ? [box] : []);
   }
 
+  /** A job from the line-up: in a narrow column, Back comes back here and not to the list of projects. */
+  openJob(id, cx) {
+    const view = this.view, go = () => view.jobs.open(id, cx);
+    if (view.main) go(); else view.topics.visit(go);
+  }
+
   /** A line that can be pressed. */
-  press(id, line, go) {
+  tappable(id, line, go) {
     const t = theme();
     return div().id(id).w_full().min_w(0).cursor_pointer().hover((s) => s.bg(t.raised)).child(line).on_click((e, cx) => { if (!(e?.click_count > 1)) go(cx); });
   }
@@ -360,7 +366,7 @@ export class Views extends Saved {
         .child(div().w(lib.COLS.mark).flex_none().child(view.dot(lib.STAND_DOTS[x.status])))
         .child(v_flex().flex_1().min_w(0).child(div().w_full().truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title)).children(r.sub ? [words(r.sub, r.long ? t.blocked : t.muted)] : []))
         .child(div().flex_none().text_size(12).text_color(r.long ? t.blocked : t.dim).child(r.side));
-      return x.job ? this.press(`view-${x.id}`, row, (cx) => view.jobs.open(x.job, cx)) : row;
+      return x.job ? this.tappable(`view-${x.id}`, row, (cx) => this.openJob(x.job, cx)) : row;
     }
     if (x.out && !r.flat) return this.over(x, r, right);
     if (x.what === "session") return view.topics.liveLine(x.session, [x.projectName, x.session.topic ?? "on no topic"]);
