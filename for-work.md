@@ -5,11 +5,14 @@ comes here. Answers go back by hand, as before: a zip with a note and patches. N
 
 ## Who is doing what: the list from home
 
-State of 01-01-2027. It is changed when something here starts or ends. **Your list of 01-01 is read**, and nothing is claimed by both. What differs:
+State of 01-01-2027. It is changed when something here starts or ends. **Your newer list of 01-01 is read**, and nothing is claimed by both. To know:
 
 - **Log of a job** and **Pause all, Close, Orchestrate** wait for nothing now: you may plan them. Pause all is Hand off for every session and Reopen is its Go on, with
   no second way to write where a session stopped. Orchestrate starts through `launch`.
-- **Settings:** the list of settings is on `main` (`core/settings_list.py`, which also writes the few that a press may). Yours is the command and "This computer".
+- **Settings on the screen is yours,** and we leave that screen and `core/settings_list.py` alone until your patch comes. Jobs that start on news, in review here,
+  adds two lines to that list (the setting `news`): they will come.
+- **Copy link and `task-session url` without a server are yours.** You read it right: without `page` the command stops and the button isn't there. And `page` itself
+  makes the Mac count as one with a server, so setting it is no way round.
 
 | Ours | Where it stands |
 |---|---|
@@ -17,15 +20,15 @@ State of 01-01-2027. It is changed when something here starts or ends. **Your li
 | Hand off with Go on; the right pane leaves | On `main` |
 | Jobs that start on news | In review |
 | Next, in this order: more agents; other agents do real work; demo video; data sources shared as jobs are; one way to move about, and switches that lost go; docs match the app; how often a job runs; the walk-through | Planned, but for the video and the walk-through |
-| Your gripes 3 and 6 to 10 | Ours, not built |
+| Two places to update from; more than one line in a box; a word about a settings file that doesn't read; your gripes 3 and 6 to 10 | On our small list, not started |
 
-## Your three questions of 01-01
+## Your questions of 01-01
 
 Read in the code, not tried with a real install unless it says so.
 
-### 1. The walk-through for new installs
+### 1 and 4. The walk-through, and a front desk for new people
 
-**We build it.** It waits for a plan here. Send what people at work stumble over.
+**We build the walk-through.** It waits for a plan here. Send what people at work stumble over. **A front desk, in it or by itself: not planned yet, asked.**
 
 ### 2. Installing ours and adding to it
 
@@ -38,23 +41,31 @@ Read in the code, not tried with a real install unless it says so.
 - **What stops it, with nothing changed:** something missing from the list above; Claude's settings that don't read or can't be written; a file or link in its way
   that it didn't make; its own record that doesn't read.
 
-**A second thing in the same line on top: not there.** The setting `news` (in review) watches a file of Overview's own public repo, on a Mac without a server. A change
-gives a card and a row in Jobs, not the line; a yes starts a session that reads the difference and reports. It can't look at your repo, run a program or install.
+**Two places to update from, one line on top: we build it,** as updates are ours. Send what your repo needs: what kind of address it has, what says that it is newer,
+and what Update now runs.
 
-**Staying on a tried version: not there.** The look and Update now go by the newest `main`. Until then, if you need it: `git checkout COMMIT` in the clone, `sh install.sh`,
-and the person presses Pause on Jobs, "Is there a new Overview?". Off `main`, Update now moves nothing. Go forward only: `git fetch`, then the same two commands.
+### 3. Settings: the file, and the screen
 
-For both missing ones we build the least that works, once your plan says what it needs.
-
-### 3. Settings from an older program
-
-**Yes, write `~/.config/gi/settings.json` before the first install.** Install keeps a file that is there; it then makes no notes folder and no first project.
+**From an older program: yes, write `~/.config/gi/settings.json` before the first install.** Install keeps a file that is there; it then makes no notes folder and no first project.
 
 - **Needed:** one JSON object with `vault` and `repos_folder` (full or `~` paths), and none of `server`, `dashboard`, `page`, `hub`, `store`: each means a server.
-- **Check that it parses.** With a broken file install still returns 0 and says nothing, and there is no look for updates (the 0 and the silence tried on a scratch copy).
+- **Check that it parses.** With a broken file install still returns 0 and says nothing (tried, on a scratch copy), and there is no look for updates. To be mended here.
 - A value that can't be used mostly counts as not there; an unknown name is ignored.
 - **A file that is there already:** add what is missing, change nothing.
-- **Not through your command, also once it exists:** that one is to write only allowed settings, never folders or programs. Use it for changes later.
+
+**On the screen: yes, all of them there.** It may also write `vault`, `repos_folder` and `project_folders`. That changes what we said on 12-30 (never a folder):
+
+- only by a person's own press, refused to an AI session;
+- only a folder that exists, and never one that is the private part;
+- shown before it is saved.
+
+What runs a program (`sources`, `launcher`, `notices`) or gives an agent more (`private`, `cleared`, `agent_pilot`) stays shown with the line to add.
+**"Only the owner" is a guard against slips, not a lock:** a session can still edit the file. Don't describe it as more. Say beside `local_page` that it opens a port,
+and beside `tasks` that it moves your tasks.
+
+### 5. More than one line in a box (Shift+Enter)
+
+**Wanted, and we build it.**
 
 ## Outlook mail may start
 
@@ -127,12 +138,6 @@ After Review.
 4. **Without a source** there is no button and nothing runs.
 
 Done when, with made-up items only: every kind of turn in `shapes/items.json` stands in its group once; no word of a personal or private item is in anything written or sent.
-
-## Your settings command
-
-- **"Only the owner" is a guard against slips, not a lock:** a session can still edit the file. Don't describe it as more.
-- **Write from a list of what is allowed.** Never anything that runs a program (`sources`, `launcher`, `notices`), names a folder or a server, or widens what an agent may
-  see or do (`private`, `cleared`, `agent_pilot`, `vault`, `project_folders`). Say beside `local_page` that it opens a port, and beside `tasks` that it moves your tasks.
 
 ## With every patch
 
