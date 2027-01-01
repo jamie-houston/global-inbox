@@ -276,6 +276,10 @@ class ToTheHub(unittest.TestCase):
                  ("no area", [], {"area": "inbox"}), ("via hermes", ["via-hermes"], {}), ("strange via", ["via-claude", "via-other"], {}), ("work laptop", [at_home.WORK_LABEL], {"area": "work"}),
                  ("private words", [], {"description": "see private/some note"}), ("private link", [], {"description": "obsidian://open?vault=v&file=private%2Fnote"}),
                  ("project code", ["some-app"], {"area": "work"}))
+        by_voice = lambda labels: any(l.startswith("via-") for l in labels)
+        # each typed by hand, which has no `via-` label; those that only `no_lookup` refuses also said by voice
+        kinds = [(f"{why}, {'by hand' if via == [] else 'by voice'}", via, labels, more) for why, labels, more in kinds
+                 for via in ([["via-voice"]] if by_voice(labels) else [[], ["via-voice"]] if why in ("work laptop", "private words", "private link", "project code") else [[]])]
         tag = lambda i: f"kind{i:02d}x"  # stands in the title, the result, what is left and the site
         self.set(store=True)
         self.agent('''import json, re, sys
@@ -285,20 +289,20 @@ open(os.environ["GI_JOB"] + "/said.jsonl", "a").write(json.dumps({"do": "end", "
 ''')
         self.put("1", "Compare byhand", ["agent"])  # typed by hand: no `via-` label
         self.put("2", "Fix codeword", ["agent", "made-up"])  # a code task without one
-        for i, _ in enumerate(kinds):
-            self.put(str(10 + i), f"Compare {tag(i)}", ["agent", "via-voice"])
+        for i, (_, via, _, _) in enumerate(kinds):
+            self.put(str(10 + i), f"Compare {tag(i)}", ["agent", *via])
         path = f"{self.home}/config/settings.json"
         with open(path) as f:
             settings = json.load(f)
         with open(path, "w") as f:
             json.dump({**settings, "hub": None}, f)
-        for _ in range(16):
+        for _ in range(len(kinds) + 2):
             if len(self.json("questions")) < len(kinds) + 2:
                 out = self.gi("run")
         open_now = {c["title"] for c in self.json("questions")}
         self.assertEqual(open_now, {"Compare byhand", "Fix codeword", *(f"Compare {tag(i)}" for i in range(len(kinds)))})
-        for i, (why, labels, more) in enumerate(kinds):
-            self.put(str(10 + i), f"Compare {tag(i)}", ["agent", *(labels if any(l.startswith("via-") for l in labels) else ["via-voice", *labels])], **more)
+        for i, (_, via, labels, more) in enumerate(kinds):
+            self.put(str(10 + i), f"Compare {tag(i)}", ["agent", *(labels if by_voice(labels) else [*via, *labels])], **more)
         self.gi("look")
         with open(path, "w") as f:
             json.dump(settings, f)
@@ -308,7 +312,7 @@ open(os.environ["GI_JOB"] + "/said.jsonl", "a").write(json.dumps({"do": "end", "
             text = f.read()
         cards, _ = feed.own_cards(record.State(self.lines(kept)), "mac")
         phone = json.dumps(cards)
-        for i, (why, _, _) in enumerate(kinds):
+        for i, (why, *_) in enumerate(kinds):
             with self.subTest(why):
                 self.assertNotIn(tag(i), text)
                 self.assertNotIn(tag(i), phone)
@@ -316,18 +320,7 @@ open(os.environ["GI_JOB"] + "/said.jsonl", "a").write(json.dumps({"do": "end", "
         shown = [c for c in cards if not c["private"]]
         self.assertEqual([(c["title"], c["result"], c["left"], c["sites"]) for c in shown], [("Compare byhand", "byhand result", ["byhand left"], ["byhand.example"])])
         self.assertEqual(len(cards), len(kinds) + 2)
-        # and typed by hand from the start, with no `via-` label at all: the same kinds stay bare
-        for i, (why, labels, more) in enumerate(kinds):
-            self.put(str(40 + i), f"Bare {tag(i)}", ["agent", *labels], **more)
-        self.gi("look")
-        self.gi("sync")
-        with open(kept) as f:
-            text = f.read()
-        seen = {e["task"]: e for e in self.mac() if e["ev"] == "seen"}
-        for i, (why, _, _) in enumerate(kinds):
-            with self.subTest(why, typed="by hand"):
-                self.assertNotIn(f"Bare {tag(i)}", text)
-        self.assertTrue(all(e["private"] for e in seen.values() if e["title"].startswith("Bare ")))
+
 
 FACTS = json.dumps({"type": "user", "tool_use_result": {"query": "q", "results": [{"content": [{"title": "t", "url": "https://www.shop.example/a?b"}, {"title": "t", "url": "https://other.example/x"}]}, "words https://inwords.example"]}})
 
