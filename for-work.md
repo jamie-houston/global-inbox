@@ -11,7 +11,6 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 | What | Where it stands |
 |---|---|
-| Jobs as a button at the left, with a page for each job | Being built |
 | Updates by themselves: a job looks for a newer version and asks | The job and the line are on `main` (see Newest); Update now comes next. It takes the place of patch 2 of your settings plan, so please don't build that one |
 
 **Next here, each planned already.**
@@ -27,6 +26,7 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 | What | So you may |
 |---|---|
+| Jobs has its own place, with a page for each job: a button at the left or a word on top on the Mac, a word on top on the phone | draw your job’s line and page as the others are |
 | Details that say where it is at | plan "Files, commits and worktrees of a session" |
 | The Settings screen | build your part: the list of settings, the command and "This computer" |
 | Two buttons on every card, and More that unfolds where it is pressed (gripe 1) | |
