@@ -430,6 +430,7 @@ export default class NeedsMe extends View {
     this.main = s.main ?? false;
     this.inBrowser.on = s.inBrowser ?? false;
     if (s.jobs) Object.assign(this.jobs, s.jobs, s.jobs.unfolded && { unfolded: new Set(s.jobs.unfolded) });
+    this.newsOpen = s.newsOpen ?? false;
     this.there = s.there ?? null;
     this.data = s.data ?? null;
     this.moreCard = s.moreCard ?? null;

@@ -11,7 +11,7 @@ import { ITEMS, answer, item } from "./mail_fixture.mjs";
 import { heard, sendOne, sendTwo } from "./guest_fixture.mjs";
 import { big } from "./plans_fixture.mjs";
 import { both, cards, lostCards, makeBoard, manySaid, queue, questions, said, shape, status, topics, glanceShape } from "./needs_fixture.mjs";
-import { lookupShown } from "./pictures_world.mjs";
+import { lookupShown, NEWS, newsShown } from "./pictures_world.mjs";
 import * as lib from "../screens/task-list/lib.js";
 const real = both;
 const board = makeBoard(150);
@@ -588,6 +588,9 @@ const inRow = (cur, more = {}) => ({ data: { ...real, board, cards: { ...cards, 
 Object.assign(scenarios, { "row-wide": viewed("", inRow(ids300[1])), "row-narrow": viewed("", inRow(ids300[1], { narrow: true, column: true })), "row-rail": railed(viewed("", inRow(ids300[1]))),
   "row-end": viewed("", inRow("end")), "row-end-narrow": viewed("", inRow("end", { narrow: true, column: true })),
   "view-details-row": detail(ids300[1], inRow(ids300[1])), "view-details-row-end": detail(null, inRow("end")) });
+
+// The line about a newer version, in each of its states
+for (const n of Object.keys(NEWS)) Object.assign(scenarios, { [`news-${n}`]: newsShown(n), [`news-${n}-narrow`]: newsShown(n, { column: true, narrow: true }) });
 
 let failed = 0;
 const check = async ([name, state]) => {

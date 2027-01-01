@@ -59,7 +59,8 @@ def git(*args, held=None, data=None):
     """(exit code, what it said, why not). In this process's group, so what ends this ends it."""
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
     got = subprocess.run(["git", "-C", news_mac.ROOT, "-c", "core.quotePath=false", "-c", "core.fileMode=false", "-c", "gc.auto=0",
-                          "-c", "maintenance.auto=false", "-c", "merge.autoStash=false", *args],
+                          "-c", "maintenance.auto=false", "-c", "merge.autoStash=false",
+                          "-c", "branch.main.mergeOptions=", "-c", "core.fsmonitor=false", *args],  # its daemon would stay, and keep the lock
                          input=data or "", capture_output=True, text=True, errors="replace", env=env, pass_fds=(held.fileno(),) if held else ())
     return got.returncode, got.stdout.rstrip("\n"), got.stderr.rstrip("\n")
 
@@ -86,41 +87,59 @@ def on_main():
     return git("symbolic-ref", "--quiet", "--short", "HEAD")[1] == "main"
 
 
-def entry(commit, path):
-    """The blob of this path in that commit, or None."""
-    got = git("ls-tree", commit, "--", f":(literal){path}")[1].split()
-    return got[2] if got else None
+def blobs(commit):
+    """{path: its blob} of that commit."""
+    return {path: about.split()[2] for about, _, path in (x.partition("\t") for x in names("ls-tree", "-r", "-z", "--full-tree", commit))}
 
 
-def on_disk(path):
-    at = os.path.join(news_mac.ROOT, path)
-    if os.path.islink(at):
-        return git("hash-object", "--stdin", data=os.readlink(at))[1]
-    if not os.path.lexists(at):
-        return None
-    return git("hash-object", f"--path={path}", "--", at)[1] if os.path.isfile(at) else "a folder"
+def on_disk(paths):
+    """{path: the blob it would be now, or what else is there}; a path where nothing is isn't in it. The files in one call: a line that is drawn asks this."""
+    got, files = {}, []
+    for path in paths:
+        at = os.path.join(news_mac.ROOT, path)
+        if os.path.islink(at):
+            got[path] = git("hash-object", "--stdin", data=os.readlink(at))[1]
+        elif os.path.isfile(at) and "\n" not in path:
+            files.append(path)
+        elif os.path.lexists(at):
+            got[path] = "something else"
+    ids = git("hash-object", "--stdin-paths", data="".join(f"{f}\n" for f in files))[1].splitlines() if files else []
+    return {**got, **(dict(zip(files, ids)) if len(ids) == len(files) else dict.fromkeys(files, "can't be read"))}
 
 
 def between(a, b):
     return names("diff", "--name-only", "--no-renames", "-z", a, b)
 
 
+def cut_short(path, blob):
+    """Is this file only the beginning of that blob? Git was killed while it wrote it, and nothing in it is lost with it."""
+    at = os.path.join(news_mac.ROOT, path)
+    if not blob or os.path.islink(at) or not os.path.isfile(at):
+        return False
+    whole = subprocess.run(["git", "-C", news_mac.ROOT, "cat-file", "blob", blob], capture_output=True, stdin=subprocess.DEVNULL).stdout
+    with open(at, "rb") as f:
+        return whole.startswith(f.read())
+
+
 def half(a, b):
-    """Of a move from `a` to `b` that was cut off while the files were written: those already as in `b`. None where the folder holds anything else,
-    or is as it was. A file that is gone holds nothing of theirs: git takes the old one away before it writes the new."""
+    """Of a move from `a` to `b` that was cut off while the files were written: (those already as in `b`, those cut short). None where the folder
+    holds anything else, or is as it was. A file that is gone holds nothing of theirs: git takes the old one away before it writes the new."""
     if head() != a or not on_main():
         return None
-    paths, moved, begun = between(a, b), [], False
+    paths, moved, short, begun = between(a, b), [], [], False
     if set(changed()) - set(paths):
         return None
+    now, before, after = on_disk(paths), blobs(a), blobs(b)
     for path in paths:
-        here, old, new = on_disk(path), entry(a, path), entry(b, path)
+        here, old, new = now.get(path), before.get(path), after.get(path)
         if here == new:
             moved.append(path)
         elif here not in (old, None):
-            return None
+            if not cut_short(path, new):
+                return None
+            short.append(path)
         begun = begun or here != old
-    return moved if begun else None
+    return (moved, short) if begun else None
 
 
 def in_the_way(a, b):
@@ -155,8 +174,18 @@ def move(a, b, held):
     return code == 0 and head() == b, said("Git said:", err)
 
 
-def finish_half(a, b, moved, held):
+def left_behind():
+    """The lock files of a git that was killed, as they can be typed. Never taken away here: another git may be at work."""
+    asked = [x for n in ("index", "HEAD", "ORIG_HEAD", "refs/heads/main") for x in ("--git-path", f"{n}.lock")]
+    there = [os.path.join(news_mac.ROOT, x) for x in git("rev-parse", *asked)[1].splitlines()]
+    return [news_mac.typed(x) for x in there if os.path.lexists(x)]
+
+
+def finish_half(a, b, written, held):
     """The rest of a move that was cut off. What is already written is the new version's own, so it is only noted; git writes the others."""
+    moved, short = written
+    for path in short:
+        os.remove(os.path.join(news_mac.ROOT, path))
     noted = [("update-index", "--add", "--remove", "--", *moved)] if moved else []
     for args in (*noted, ("read-tree", "-m", "-u", a, b), ("update-ref", "refs/heads/main", b, a)):
         code, _, err = git(*args, held=held)
@@ -174,8 +203,8 @@ def install(held):
     """(did it, what it said). With the PATH of the terminal that installed it last, as a panel's doesn't find Claude."""
     try:
         with open(f"{news_mac.made()}/made.json", "rb") as f:
-            path = json.load(f).get("path")
-    except (OSError, ValueError, AttributeError):
+            path = ":".join(p for p in json.load(f)["path"].split(":") if p.startswith("/"))  # never what "." happens to hold
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         path = None
     env = {**os.environ, "PATH": path or f"{os.environ.get('PATH', '/usr/bin:/bin')}:/opt/homebrew/bin:/usr/local/bin"}
     try:
@@ -190,16 +219,31 @@ def install(held):
 
 # --- what a press does ---
 
+def put_back(a, b, back, words):
+    """The record where `b` was tried and `a` is in use as before. After a way back that failed, the update to `a` still stands, so it can be tried again."""
+    return {"from": b, "to": a, "out": "done", "kept": True, "said": words} if back else {"from": a, "to": b, "out": "failed", "said": words}
+
+
+def outcome(u):
+    """The record of a move whose `install.sh` did its work."""
+    if u.get("undo"):
+        return put_back(u["to"], u["from"], u.get("back"), u.get("why", []))
+    return {**u, "out": "back" if u.get("back") else "done"}
+
+
 def settled(kept):
     """The record of the last update. One that was cut off after `install.sh` had done all that counts is done."""
     u = kept.get("update") or {}
-    if u.get("step") and "to" in u and head() == u["to"] and kept.get("installed") == u["to"]:
-        return {**u, "out": "back" if u.get("back") else "done"}
+    if u.get("step") == "install" and head() == u["to"] and kept.get("installed") == u["to"]:
+        return outcome(u)
+    if u.get("step") == "switch" and u.get("back") and not u.get("undo") and head() == u["from"] and half(u["from"], u["to"]) is None:
+        return put_back(u["from"], u["to"], True, u.get("said", []))  # cut off before the first file: the way back is still there
     return u
+
 
 def put_to_use(u, held):
     """`install.sh` at `u.to`; where it fails, back to `u.from` and its installer. `u.from` is None where there is nothing to go back to."""
-    u = {k: v for k, v in u.items() if k in ("from", "to", "back", "undo")}  # a run that is taken up again starts clean
+    u = {k: v for k, v in u.items() if k in ("from", "to", "back", "undo", "why")}  # a run that is taken up again starts clean
     a, b = u.get("from"), u["to"]
     keep({**u, "step": "install"}, **({"installed": a} if a else {}))  # so `installed` says `b` only once install.sh got there
     ok, words = install(held)
@@ -210,23 +254,20 @@ def put_to_use(u, held):
     elif u.get("undo"):
         keep({**u, "out": "broken", "said": words})
     else:
-        undo = {"from": b, "to": a, "undo": True}
+        undo = {"from": b, "to": a, "undo": True, "back": u.get("back"), "why": words}
         keep({**undo, "step": "switch"})
         ok, why = move(b, a, held)
         if ok:
             keep({**undo, "step": "install"}, installed=b)  # the old one is not in use again until its install.sh says so
             ok, why = install(held)
-        keep({"from": a, "to": b, "back": u.get("back"), "out": "failed" if ok else "broken", "said": words if ok else words + why})
+        elif half(b, a) is not None:
+            return keep({**undo, "step": "switch", "said": why})
+        keep(outcome(undo) if ok else {"from": a, "to": b, "back": u.get("back"), "out": "broken", "said": words + why})
 
 
 def done(u):
-    """A move that is installed. The version gone back from counts as put away; a failed update that was put back says so."""
-    if u.get("undo"):
-        keep({"from": u["to"], "to": u["from"], "out": "failed", "said": []})
-    elif u.get("back"):
-        keep({**u, "out": "back"}, put_away=u["from"])
-    else:
-        keep({**u, "out": "done"})
+    """A move that is installed. The version gone back from counts as put away."""
+    keep(outcome(u), **({"put_away": u["from"]} if u.get("back") and not u.get("undo") else {}))
 
 
 def switch(u, held):
@@ -235,19 +276,21 @@ def switch(u, held):
     ok, why = move(u["from"], u["to"], held)
     if ok:
         put_to_use(u, held)
+    elif half(u["from"], u["to"]) is not None:  # git stopped halfway, on a full disk for one
+        keep({**u, "step": "switch", "said": why})
     else:
-        keep({**u, "out": "failed", "said": why})
+        keep(put_back(u["from"], u["to"], u.get("back"), why))
 
 
 def finish(kept, held):
     u = kept.get("update") or {}
     now = head()
-    if u.get("step") == "switch" and (moved := half(u["from"], u["to"])) is not None:
-        ok, why = finish_half(u["from"], u["to"], moved, held)
+    if u.get("step") == "switch" and (written := half(u["from"], u["to"])) is not None:
+        ok, why = finish_half(u["from"], u["to"], written, held)
         if not ok:
             return keep({**u, "said": why})  # still a step, so it can be finished once what git named is gone
         put_to_use(u, held)
-    elif u.get("step") and now == u["to"]:
+    elif u.get("step") and now == u["to"] or u.get("undo") and u.get("step") == "switch" and now == u["from"] and move(now, u["to"], held)[0]:
         put_to_use(u, held)
     else:  # pulled by hand: there is no version we know to go back to
         put_to_use({"from": None, "to": now}, held)
@@ -255,6 +298,8 @@ def finish(kept, held):
 
 def refused(do, about=None):
     """Why this press starts nothing, or None."""
+    if person.inside() or any(os.environ.get(k) for k in ("CLAUDE_CODE_SESSION_ID", *person.OTHERS)):
+        return "only you can press this"
     kept = news_mac.state()["version"]
     u = settled(kept)
     if do == "update":
@@ -290,8 +335,6 @@ def start(do, about=None):
 
 
 def main(do, about=None):
-    if person.inside():
-        return "Only you can start this, on the screen."
     handed = os.environ.pop(HANDED, "")
     held = os.fdopen(int(handed), "a") if handed.isdigit() else lock(wait=2)
     if not held:
@@ -304,7 +347,7 @@ def main(do, about=None):
         if do == "update":
             switch({"from": head(), "to": about}, held)
         elif do == "go-back":
-            u = kept["update"]
+            u = settled(kept)
             switch({"from": u["to"], "to": u["from"], "back": True}, held)
         else:
             finish(kept, held)

@@ -726,3 +726,5 @@ tests/test_jobs_mac.py | ~/vault | a made-up path
 tests/test_jobs_mac.py | ~/… | the comment beside that made-up path
 tests/test_update_mac.py | ~/overview | a made-up path
 tests/test_update_mac.py | ~/overview/install.sh | a made-up path
+tests/test_update_mac.py | ~/overview/.git/index.lock | a made-up path
+tests/pictures_world.mjs | ~/overview | a made-up path

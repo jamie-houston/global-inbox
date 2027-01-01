@@ -37,7 +37,7 @@ class Update(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         for name in list(os.environ):  # this may run in an AI session, and the updater refuses one
-            if name in ("GI_CONFIG", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "AI_AGENT") or name.startswith("DEVIN") or name == "CHISEL_SESSION_DB":
+            if name in ("GI_CONFIG", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CURSOR_AGENT", "AI_AGENT") or name.startswith("DEVIN") or name == "CHISEL_SESSION_DB":
                 del os.environ[name]
         self.origin, self.clone = f"{self.home}/origin", f"{self.home}/overview"
         self.git(self.home, "init", "--quiet", "--initial-branch=main", self.origin)
@@ -281,7 +281,7 @@ class Update(unittest.TestCase):
         self.assertEqual((self.head(), self.read("core/a.txt", self.clone), self.read("core/c.txt", self.clone)), (self.one, "2\n", None), "half")
         self.assertEqual((self.line()["state"], self.acts()), ("halfway", ["finish"]))
         self.assertEqual(self.press("finish")[0], 200)
-        self.assertIn("index.lock", " ".join(self.line()["more"]))
+        self.assertIn("index.lock", self.line()["commands"][0])
         self.assertEqual(self.head(), self.one)
         self.let_checkout_go()
         self.assertEqual(self.press("finish")[0], 200)
@@ -330,6 +330,28 @@ class Update(unittest.TestCase):
         self.assertEqual(self.press("finish")[0], 200)
         self.assert_at(self.one, 1)
         self.assertEqual(self.line()["state"], "failed")
+
+    def test_killed_in_the_middle_of_a_file_it_can_be_finished(self):
+        for cut in ("", "a lo"):
+            with self.subTest(cut):
+                two = self.release({"core/a.txt": "a long line\n", "core/d.txt": "a long line\n"})
+                news_mac.look(NOW)
+                before, used = self.head(), self.read("in-use")
+                for name in ("core/a.txt", "core/d.txt"):
+                    self.put(name, cut, self.clone)
+                update_mac.keep({"from": before, "to": two, "step": "switch"})
+                self.assertEqual((self.line()["state"], self.acts()), ("halfway", ["finish"]))
+                self.put("core/a.txt", "a lot of mine\n", self.clone)
+                self.assertNotIn("finish", self.acts(), "what the new version lacks is theirs")
+                self.assertEqual((self.press("finish")[0], self.read("core/a.txt", self.clone), self.read("in-use")), (409, "a lot of mine\n", used))
+                self.put("core/a.txt", cut, self.clone)
+                self.press("finish")
+                self.assert_at(two, 2)
+                self.assertEqual(self.read("core/d.txt", self.clone), "a long line\n")
+                self.git(self.clone, "reset", "--quiet", "--keep", self.one)
+                self.install()
+                for name in ("core/a.txt", "core/d.txt"):
+                    self.release({name: "1\n" if name == "core/a.txt" else None})
 
     def test_killed_between_the_new_files_and_the_install(self):
         hook = self.hook_of_git("post-merge", HOLD)
@@ -388,6 +410,136 @@ class Update(unittest.TestCase):
         self.assertEqual(self.press("finish")[0], 200)
         self.assert_at(self.one, 1)
         self.assertIsNone(self.line(), "the version left is put away here too")
+
+    # --- what the review of 2027-01-01 found ---
+
+    def test_a_way_back_that_fails_says_so_and_can_be_tried_again(self):
+        self.update()
+        self.put("hook", 'if grep -q 1 "$here/core/b.txt"; then echo "no room"; exit 1; fi\n')
+        self.assertEqual(self.press("go-back")[0], 200)
+        self.assert_at(self.two, 2)
+        got = self.line()
+        self.assertEqual((got["state"], got["head"], got["more"]),
+                         ("failed", "Not gone back. You have the version you had", ["The installer said:", "no room"]))
+        self.assertEqual(got["act"], [["go-back", "Try again"], ["ok", "OK"]])
+        os.remove(f"{self.home}/hook")
+        self.assertEqual(self.press("go-back")[0], 200)
+        self.assert_at(self.one, 1)
+
+    def test_killed_while_a_failed_way_back_is_undone_it_says_so_too(self):
+        self.update()
+        self.put("hook", 'if grep -q 1 "$here/core/b.txt"; then exit 1; fi\n' + HOLD + "\n")
+        self.kill_at("go-back")
+        os.remove(f"{self.home}/hook")
+        self.assertEqual((self.head(), self.acts()), (self.two, ["finish"]))
+        self.assertEqual(self.press("finish")[0], 200)
+        self.assert_at(self.two, 2)
+        self.assertEqual((self.line()["head"], self.acts()), ("Not gone back. You have the version you had", ["go-back", "ok"]))
+
+    def test_killed_right_after_the_files_of_a_failed_install_are_back(self):
+        """The old files are there and its installer didn't run: that is no update, and it isn't done."""
+        hook = self.hook_of_git("reference-transaction", f'[ "$1" = committed ] && grep -q " refs/heads/main$" && [ -f "$HOME/now" ] && {{ {HOLD}; }}\nexit 0')
+        self.put("hook", 'if grep -q 2 "$here/core/b.txt"; then touch "$HOME/now"; exit 1; fi\n')
+        self.kill_at()
+        for name in (hook, f"{self.home}/now", f"{self.home}/hook"):
+            os.remove(name)
+        self.assertEqual((self.head(), self.line()["head"], self.acts()), (self.one, "Gone back, but not installed", ["finish"]))
+        self.assertEqual(self.press("finish")[0], 200)
+        self.assert_at(self.one, 1)
+        self.assertEqual(self.line()["state"], "failed")
+
+    def test_pause_does_not_hide_an_update_that_was_cut_off(self):
+        self.put("hook", HOLD)
+        self.kill_at()
+        os.remove(f"{self.home}/hook")
+        with news_mac.changing() as looks:
+            looks["version"]["paused"] = True
+        self.assertEqual(self.acts(), ["finish"])
+        self.assertEqual(self.press("finish")[0], 200)
+        self.assertEqual(self.acts(), ["ok", "go-back"])
+        self.press("ok")
+        self.assertIsNone(self.line())
+
+    def test_what_a_killed_git_leaves_is_said_in_plain_words_with_the_command(self):
+        self.hold_checkout("core/c.txt")
+        self.kill_at()
+        got = self.line()
+        self.assertEqual((got["state"], got["commands"], got["copy"]), ("halfway", ["rm ~/overview/.git/index.lock"], True))
+        words = " ".join(got["more"])
+        self.assertIn("Terminal", words)
+        self.assertIn("Finish", words)
+        self.press("finish")
+        self.assertNotIn("Git said", " ".join(self.line()["more"]), "its words say the same, for who knows git")
+        copied = []
+        news_mac.press("copy", lambda argv, input, **_: copied.append(input) or mock.Mock(returncode=0), NOW)
+        self.assertEqual(copied, ["rm ~/overview/.git/index.lock"])
+        self.let_checkout_go()
+        self.assertEqual((self.line()["commands"], self.line().get("more")), ([], None))
+        self.assertEqual(self.press("finish")[0], 200)
+        self.assert_at(self.two, 2)
+
+    def test_a_lock_that_was_there_before_the_press_is_said_the_same_way(self):
+        self.put(".git/index.lock", "", self.clone)
+        self.update()
+        got = self.line()
+        self.assertEqual((got["state"], got["commands"], got["copy"]), ("failed", ["rm ~/overview/.git/index.lock"], True))
+        self.assertIn("Try again", " ".join(got["more"]))
+        os.remove(f"{self.clone}/.git/index.lock")
+        self.update()
+        self.assert_at(self.two, 2)
+
+    def test_where_git_stops_halfway_by_itself_it_can_be_finished(self):
+        self.put(".git/info/attributes", "core/c.txt filter=full\n", self.clone)
+        self.git(self.clone, "config", "filter.full.smudge", "false")
+        self.git(self.clone, "config", "filter.full.required", "true")
+        self.update()
+        self.assertEqual((self.head(), self.read("core/a.txt", self.clone)), (self.one, "2\n"), "half")
+        self.assertEqual((self.line()["state"], self.acts(), self.line()["more"][0]), ("halfway", ["finish"], "Git said:"))
+        os.remove(f"{self.clone}/.git/info/attributes")
+        self.press("finish")
+        self.assert_at(self.two, 2)
+
+    def test_their_git_settings_change_neither_the_way_nor_the_lock(self):
+        self.git(self.clone, "config", "branch.main.mergeOptions", "--squash")
+        self.put("monitor", '#!/bin/sh\ntouch "$HOME/monitored"\n')  # git's own stays when git ends, and would keep the lock
+        os.chmod(f"{self.home}/monitor", 0o755)
+        self.git(self.clone, "config", "core.fsmonitor", f"{self.home}/monitor")
+        self.assertEqual(self.update()[0], 200)
+        self.assertIsNone(self.read("monitored"))
+        self.assert_at(self.two, 2)
+        self.assertEqual(self.press("go-back")[0], 200)
+        self.assert_at(self.one, 1)
+
+    def test_killed_between_the_note_and_the_first_file_nothing_is_lost(self):
+        self.update()
+        update_mac.keep({"from": self.two, "to": self.one, "back": True, "step": "switch"})
+        self.assertEqual((self.line()["head"], self.acts()), ("Not gone back. You have the version you had", ["go-back", "ok"]))
+        self.press("go-back")
+        self.assert_at(self.one, 1)
+        # the same where a version that couldn't be installed is taken back
+        self.git(self.clone, "merge", "--quiet", "--ff-only", self.two)
+        self.put("hook", 'grep -q 2 "$here/core/b.txt" && { echo "no room"; exit 1; }\n')
+        update_mac.keep({"from": self.two, "to": self.one, "undo": True, "why": ["The installer said:", "no room"], "step": "switch"}, installed=self.one, put_away="")
+        self.assertEqual(self.acts(), ["finish"])
+        self.press("finish")
+        self.assert_at(self.one, 1)
+        self.assertEqual((self.line()["state"], self.line()["more"]), ("failed", ["The installer said:", "no room"]))
+
+    def test_no_agent_starts_it_whatever_its_name(self):
+        for name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CURSOR_AGENT"):
+            with self.subTest(name), mock.patch.dict(os.environ, {name: "1"}):
+                self.assertEqual(news_mac.press(f"update-{self.two}", None, NOW)[0], 409)
+        self.assert_at(self.one, 1)
+
+    def test_a_change_git_was_told_not_to_look_at_stays(self):
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag):
+                self.git(self.clone, "update-index", f"--{flag}", "core/a.txt")
+                self.put("core/a.txt", "mine\n", self.clone)
+                self.update()  # of the second flag only git knows, and it refuses
+                self.assertEqual((self.read("core/a.txt", self.clone), self.head(), self.read("in-use")), ("mine\n", self.one, "1\n"))
+                self.git(self.clone, "update-index", f"--no-{flag}", "core/a.txt")
+                self.git(self.clone, "restore", "core/a.txt")
 
 
 if __name__ == "__main__":

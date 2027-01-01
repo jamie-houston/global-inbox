@@ -7,11 +7,13 @@ import { theme } from "herdr";
 export function newsLine(view, box) {
   const t = theme(), jobs = view.jobs, n = jobs.got?.news;
   if (!n) return;
-  const out = v_flex().w_full().gap(4).px(10).pb(8);
+  // as the mock-up has it: a bar whose colour says how it stands
+  const bar = { failed: t.blocked, broken: t.blocked, done: t.ansi2, new: t.accent, busy: t.accent }[n.state] ?? t.ansi3;
+  const out = v_flex().w_full().min_w(0).gap(4).px(10).py(7).border_l(3).border_color(bar).bg(t.raised);
   const say = (words, color = t.foreground) => out.child(div().w_full().min_w(0).text_size(12).text_color(color).child(words));
   say(n.head);
   say(n.said, t.dim);
-  for (const words of n.more ?? []) say(words, t.dim);
+  for (const words of n.more ?? []) say(words, n.copy ? t.foreground : t.dim); // with a command beside them they are what to do
   if (view.newsOpen) {
     for (const note of n.notes) {
       say(note.title);
@@ -22,7 +24,7 @@ export function newsLine(view, box) {
   const copy = (strong) => press("news-copy", n.commands.length > 1 ? "Copy the two commands" : "Copy the command", "copy", strong);
   const buttons = (n.act ?? []).map(([what, words], i) => press(`news-do-${i}`, words, what, i === 0));
   if (!n.act) buttons.push(n.commands.length ? copy(true) : press("news-run", "Run now", "run", true));
-  else if (n.state === "broken") buttons.push(copy(false));
+  else if (n.copy) buttons.push(copy(false));
   if (n.notes.length) buttons.splice(1, 0, view.button("news-open", view.newsOpen ? "Less" : "What's new", () => (view.newsOpen = !view.newsOpen)));
   // "Put off" and its choices as the cards and mail have them (core/buttons.py)
   if (n.off !== false) buttons.push(view.button("news-off", "Put off", () => (view.newsOff = !view.newsOff), view.newsOff));
@@ -34,5 +36,5 @@ export function newsLine(view, box) {
   }
   const [answer, bad] = jobs.said[n.id] ?? [];
   if (answer && !["Put off", "Updating…", "OK"].includes(answer)) say(answer, bad ? t.blocked : t.dim); // it would still stand there when the line comes back
-  box.child(out);
+  box.child(div().w_full().px(10).pb(8).child(out));
 }

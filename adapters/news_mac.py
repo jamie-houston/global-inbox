@@ -220,10 +220,23 @@ def typed(path):
     return short if shlex.quote(short[1:] or "/") == (short[1:] or "/") else shlex.quote(path)
 
 
-def told(state, head, said, notes=(), commands=(), act=None, off=False, more=()):
-    """The line, as the screen draws it. `act`: the buttons that change the folder, as [[what to press, words]]. `off`: it has Put off."""
+def told(state, head, said, notes=(), commands=(), act=None, off=False, more=(), copy=False):
+    """The line, as the screen draws it. `act`: the buttons that change the folder, as [[what to press, words]]. `off`: it has Put off. `copy`: the commands
+    have a button beside those."""
     return {"id": ID, "state": state, "head": head, "said": said, "notes": list(notes), "commands": list(commands), "off": off,
-            **({} if act is None else {"act": act}), **({"more": list(more)} if more else {})}
+            **({} if act is None else {"act": act}), **({"more": list(more)} if more else {}), **({"copy": True} if copy else {})}
+
+
+def freed(said, press):
+    """What the line needs where a git that was killed left its lock: the command that takes it away and what to do, in place of git's words."""
+    from adapters import update_mac
+    locks = update_mac.left_behind()
+    if not locks:  # taken away since: git's words about it no longer hold
+        return {"more": () if said[:1] == ["Git said:"] and ".lock'" in " ".join(said) else said}
+    return {"copy": True, "commands": [f"rm {' '.join(locks)}"], "more": [
+        *(() if said[:1] == ["Git said:"] else said), "Something was cut off and left the folder locked, so it can't go on yet.",
+        "1. Close what else may be using git in this folder, such as a code editor.",
+        "2. Press Copy the command, paste it into Terminal and press Return.", f"3. Press {press}."]}
 
 
 def line(now=None):
@@ -231,8 +244,6 @@ def line(now=None):
     if not there():
         return None
     kept = state()["version"]
-    if kept.get("paused"):
-        return None
     from adapters import update_mac  # not on Hermes, which loads this file for `gi jobs`
     if update_mac.busy():
         return told("busy", "Updating…", "Overview draws itself again in a moment. Open sessions go on.", act=[])
@@ -245,17 +256,21 @@ def line(now=None):
             return told("not installed", f"{'Gone back' if back else 'Updated'}, but not installed", "It was cut off halfway.", act=finish,
                         more=u.get("said", ()))
         elif now_at == u["from"] and update_mac.half(u["from"], u["to"]) is not None:
-            return told("halfway", "The update was cut off halfway", "Some files are the new ones, some not yet.", act=finish, more=u.get("said", ()))
+            return told("halfway", "The update was cut off halfway", "Some files are the new ones, some not yet.", act=finish, **freed(u.get("said", []), "Finish"))
     how, about, more = stands(kept)
     out = u.get("out")
     if out == "broken" and now_at in (u.get("from"), u["to"]):
         return told("broken", "It didn't work, and putting it back failed too", "Paste these two commands into Terminal.",
-                    commands=commands, act=[["ok", "OK"]], more=u["said"])
+                    commands=commands, act=[["ok", "OK"]], more=u["said"], copy=True)
     if out == "done" and now_at == u["to"] and not u.get("ok") and how in ("", "not installed"):
+        way = not update_mac.in_the_way(u["to"], u["from"])
+        if u.get("kept"):
+            return told("failed", "Not gone back. You have the version you had", "The version before is not in use.",
+                        act=[*([["go-back", "Try again"]] if way else []), ["ok", "OK"]], **freed(u["said"], "Try again"))
         got = notes(u["from"], u["to"])
-        back = [] if update_mac.in_the_way(u["to"], u["from"]) else [["go-back", "Go back to the version before"]]
+        back = [["go-back", "Go back to the version before"]] if way else []
         return told("done", f"Updated: {many(got)}", got[0]["title"] if got else "Small repairs.", got, act=[["ok", "OK"], *back])
-    if not how or about == kept.get("put_away") or (now or time.time()) < kept.get("until", 0):
+    if kept.get("paused") or not how or about == kept.get("put_away") or (now or time.time()) < kept.get("until", 0):
         return None
     got = notes(kept["installed"] if how == "not installed" else "HEAD", about)
     first = f"{got[0]['title']}{f', and {len(got) - 1} more' if len(got) > 1 else ''}" if got else "Small repairs."
@@ -270,8 +285,8 @@ def line(now=None):
         return told(how, "Updated, but not installed", first, got, commands[1:], act=finish, off=True, more=u.get("said", ()) if u.get("to") == about else ())
     press = [[f"update-{about}", "Update now"]]
     if out == "failed" and about == u["to"] and now_at == u["from"]:
-        head = "Not gone back. You have the version you had" if u.get("back") else "Not updated. You have the version you had"
-        return told("failed", head, first, got, commands, act=press, off=True, more=u["said"])
+        return told("failed", "Not updated. You have the version you had", first, got, act=[[press[0][0], "Try again"]], off=True,
+                    **freed(u["said"], "Try again"))
     return told("new", f"A new version of Overview: {many(got)}", first, got, commands, act=press, off=True)
 
 
