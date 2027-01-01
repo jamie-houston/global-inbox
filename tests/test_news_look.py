@@ -198,6 +198,72 @@ class Looks(Scene):
         self.run_job()
         self.assertEqual(len(self.open_cards()), 1, "turned on again, it asks about what came meanwhile")
 
+    def test_off_while_a_look_is_on_its_way_files_no_card(self):
+        self.run_job()
+        self.change("two\n")
+        real = self.news.fetch
+
+        def slow():
+            new = real()
+            self.news.press("off", lambda argv, **kw: mock.Mock(returncode=0), NOW, "mac-news-for-work")
+            return new
+
+        with mock.patch.object(self.news, "fetch", slow):
+            self.run_job()
+        self.assertEqual(self.cards(), [])
+
+    def test_a_slip_in_the_settings_file_forgets_no_off(self):
+        self.run_job()
+        self.news.press("off", lambda argv, **kw: mock.Mock(returncode=0), NOW, "mac-news-for-work")
+        self.put(f"{self.top}/.config/gi/settings.json", '{"news": ')
+        with self.news.changing():
+            pass
+        self.setting({"for-work": {"file": "for-work.md"}})
+        self.assertEqual(self.row()["status"], "off")
+
+    def test_git_that_can_not_say_is_no_news(self):
+        self.run_job()
+        self.change("two\n")
+        self.run_job()
+        with mock.patch.object(self.news, "blob", lambda file: None):
+            self.run_job()
+        self.assertEqual(len(self.open_cards()), 1)
+        with mock.patch.object(self.news, "git", lambda *a, **k: (124, "")):
+            self.assertIsNone(self.news.blob("for-work.md"))
+
+    def test_a_version_that_was_read_is_not_asked_again(self):
+        self.run_job()
+        for text in ("two\n", "three\n"):
+            self.change(text)
+            self.run_job()
+            self.yes()
+            self.run_job()
+        self.assertEqual(len(self.started), 2)
+        self.change("two\n")
+        self.run_job()
+        self.assertEqual(self.open_cards(), [])
+
+    def test_a_card_whose_look_left_the_settings_takes_no_yes(self):
+        self.run_job()
+        self.change("two\n")
+        self.run_job()
+        self.setting({})
+        with self.assertRaises(self.ts.Stop):
+            self.yes()
+        self.yes("Not now")
+        self.assertEqual((self.open_cards(), self.started), ([], []))
+
+    def test_a_start_that_failed_is_said_and_not_tried_again(self):
+        self.run_job()
+        self.change("two\n")
+        self.run_job()
+        self.yes()
+        tried = []
+        self.ts.app.new_tab = lambda *a, **k: tried.append(1) or (_ for _ in ()).throw(self.ts.Stop("no room"))
+        self.run_job()
+        self.run_job()
+        self.assertEqual((tried, self.row()["result"]), ([1], "Your yes started no session"))
+
     def test_only_a_file_of_the_repo_can_be_named_and_nothing_else_makes_a_row(self):
         self.setting({"a": {"file": "../x"}, "b": {"run": "rm"}, "c": {"file": "private/x"}, "d": {"file": "docs/x.md", "run": "y"}, "e": {"file": "-o"}})
         self.assertEqual([(j["status"], j["press"]) for j in self.news.row(NOW) if j["id"] != "mac-news-version"], [("failed", [])] * 5)

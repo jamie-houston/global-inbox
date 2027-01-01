@@ -78,12 +78,12 @@ def news():
 
 
 def state():
-    """{look: what is kept of it}"""
+    """{look: what is kept of it}, also of one that the settings don't name just now: a slip in that file forgets no Off."""
     names = ("version", *(name for name, file in news().items() if file))
     try:
         with open(state_file(), "rb") as f:
             looks = json.load(f)["looks"]
-        return {name: dict(looks.get(name) or {}) for name in names}
+        return {name: dict(looks.get(name) or {}) for name in (*names, *(n for n in looks if n not in names))}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {name: {} for name in names}
 
@@ -306,10 +306,10 @@ def line(now=None):
 # --- a look for news: a file of the repo ---
 
 def blob(file):
-    """The id of this file on the fetched `main`; "" if it isn't there."""
+    """The id of this file on the fetched `main`; "" if it isn't there, None if git couldn't say."""
     code, out = git("ls-tree", "refs/remotes/origin/main", "--", file)
     words = out.split()
-    return words[2] if code == 0 and len(words) > 2 and words[1] == "blob" else ""
+    return None if code else words[2] if len(words) > 2 and words[1] == "blob" else ""
 
 
 def desk(name, *options):
@@ -338,7 +338,9 @@ def watch(names, now, reached):
             if reached:
                 kept["reached"] = now
         if reached:
-            ok = desk(name, f"--blob={blob(news()[name])}") and ok
+            file = news().get(name)
+            now_at = blob(file) if file else None
+            ok = now_at is not None and desk(name, f"--blob={now_at}") and ok
     return ok
 
 
@@ -359,7 +361,7 @@ def look_row(name, file, now):
     lost = looked and reached != looked
     silent = lost and now - (reached or kept.get("since", now)) >= SILENT
     five = kept.get("five") or []
-    result = "" if not looked else "Waits for your answer" if kept.get("open") else "Nothing new"
+    result = "" if not looked else "Waits for your answer" if kept.get("open") else "Your yes started no session" if five and five[0]["failed"] else "Nothing new"
     if lost:
         result = f"Not reached since {time.strftime('%b %-d %-H:%M', time.localtime(reached or kept.get('since', now)))}"
     return {**head, "result": result, "when": "*/10 * * * *", "last": looked,

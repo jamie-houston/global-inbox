@@ -101,7 +101,7 @@ FILES = {
     "jobs.json": "not ours: Hermes's cron jobs",
     "executions.db": "not ours: Hermes's record of its runs, only read",
     "made.json": "home: what install.sh made on this Mac, and whether the timer that looks for a newer version is among it",
-    "news.json": "home: what that look saw, whether it is paused, how often it looks and what was put off",
+    "news.json": "home: what each look saw, whether it is paused, how often it looks and what was put off; of a look for news also which session a yes started",
     "settings-seen.json": "home: which settings and built-in defaults were seen, so what an update brings is told once; no value of the owner's",
     "known.json": "home: alert, devices already known",
     "lead-edits.jsonl": "home: start-by dates moved by hand",
@@ -198,7 +198,7 @@ PY_MARKS = ("over", "held", "sent", "dealt")
 # Functions outside the homes that look at a mark today: to decide what to DO, or (talks, topics) as that fact's own home. None words an answer's state.
 LOOKERS = {
     "bin/gi": ("forward",),
-    "bin/task-session": ("answered_questions", "ask_person", "back_cards", "blocks_over", "came_back", "decided", "discuss", "messages", "next_for_a_run",
+    "bin/task-session": ("answered_questions", "ask_person", "back_cards", "blocks_over", "came_back", "decided", "discuss", "messages", "news_start", "next_for_a_run",
                          "passed_on", "sent_waits", "shown", "take_held", "takes_work", "told", "took", "topic_blocked", "topic_change", "unsent_asks", "untaken",
                          "waiting_reports", "write_stands", "written"),
     "core/buttons.py": ("task",),

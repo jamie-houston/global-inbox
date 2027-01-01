@@ -127,7 +127,7 @@ COMMANDS = {
     **{name: [["@"]] for name in ("start", "doing", "continue", "pause", "link", "done", "not-now", "bring-back", "unattended", "again", "enough", "took", "answers", "resume", "begin", "project-of", "unsnooze")},
     "file": [["x", "@"]], "project": [["new", "Shed: @", "--area", "work"], ["new", "Shed: a roof", "--area", "@"]], "area": [["new", "@"], ["new", "Shed", "--repo", "@"]], "later": [["@", "week"]], "snooze": [["@", "day"]], "waiting": [["t11", "@"]], "plan": [["@"]], "set": [["t11", "topic", "@"]], "request": [["@", "done"]], "back": [["@"]], "answer-run": [["@"]], "room-run": [["@"]], "room-again": [["@"]], "room-see": [["@"]], "presses": [["@"], ["--tell", "@"]], "not-right": [["@", "Not so"], ["19abc", "@"]],
     **{name: [["@"]] for name in ("questions", "projects", "cards", "private", "local-page", "messages", "mail", "look", "looked", "review", "release", "topics", "reports", "handover", "main", "room")},  # they take no words, and refuse them all
-    "personality": [["@"]],
+    "personality": [["@"]], "news-look": [["@"], ["for-work", "--blob", "@"]],
     "told": [["@"], ["hall", "@"], ["hall", "Which?", "@"], ["say:x", "--not-needed", "@"], ["say:x", "--started", "@"]],
     "prompt": [["@"], ["t9", "--is", "x", "--text", "@"], ["t9", "--is", "x", "--text=@"], ["t9", "--is", "@", "--pick", "1"]],
     "board": [["--area", "@"]], "may-go": [["@"], ["--", "Paint", "@"]]}

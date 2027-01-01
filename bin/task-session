@@ -2557,6 +2557,8 @@ def save_answer(card, text, mid=None, after=(), pressed=False):
     held = [passed_line(said["id"], "held")] if gets is not None or away else []  # in the same write: cut off after it, somebody still hears it
     if card.get("choices") == ROOM_CHOICES and text == ROOM_CHOICES[1]:
         held = [passed_line(said["id"], "over")]  # what a look proposed is left: nobody has anything to do with that
+    if card.get("news") and text == NEWS_CHOICES[1]:
+        held = [passed_line(said["id"], "over")]  # quiet: nobody has anything to do with that
     if record_room.asks(card):
         does, over = change_answered(card, text, bool(said.get("private")))
         held = [*does, *([passed_line(said["id"], "over")] if over else held)]
@@ -2570,8 +2572,10 @@ def save_answer(card, text, mid=None, after=(), pressed=False):
 def answer(key, text):
     card = find_card(key)
     text = " ".join(text.split())
-    if card.get("news") and any_session():  # a yes starts a session, so it is the person's own press
+    if card.get("news") and typist.agent():  # a yes starts a session, so it is the person's own press
         raise Stop(f"only {OWNER} answers this one, in Overview")
+    if card.get("news") and text == NEWS_CHOICES[0] and not (news_mac.there() and card["news"]["look"] in news_mac.on()):
+        raise Stop("this look for news isn't in the settings any more, so a yes would start nothing. Not now puts the card away")
     mid, gets, t, away, mine = save_answer(card, text)
     if card.get("news") and text in NEWS_CHOICES:  # the job reads it: no session is told
         if text != NEWS_CHOICES[0]:
@@ -2684,7 +2688,7 @@ def news_five(name, kept):
                 report = next((r for r in reversed(log) if r["kind"] == "report" and r["by"] == got and r.get("result")), None)
                 came = f"a session was started: {one_line(report['result'], 150)}" if report and not why_private(got, time.time()) else "a session was started"
             else:
-                came = got or ("not started" if m["over"] else "starts at the next look")
+                came = got or ("not started" if stands(m, ())[0] == "dealt" else "starts at the next look")
                 failed = came.startswith(("couldn't", "not started"))
             words = f"you said {NEWS_CHOICES[0]} · {came}"
         old, new = card["news"]["old"], card["news"]["new"]
@@ -2702,6 +2706,7 @@ def news_look(name, blob=None, off=False):
         raise Stop(f"no look {name!r} in the setting `news`")
     with news_mac.changing() as looks:  # one at a time
         kept = looks[name]
+        off = off or bool(kept.get("paused"))  # switched off while this look was on its way
         cards = news_cards(name)
         open_, last = next((c for c in cards if not c["end"]), None), cards[-1] if cards else None
         seen = kept.get("seen")
@@ -2713,14 +2718,14 @@ def news_look(name, blob=None, off=False):
             kept["seen"] = blob  # the first look only remembers
         elif blob is not None and open_:
             old, new = open_["news"]["old"], open_["news"]["new"]
-            if blob in (old, ""):
+            if blob in (old, "", *kept.get("read", [])):  # a session read that version: a yes would start none
                 close_card(open_, "settled", why="there is nothing new to read any more")
             elif blob != new:
                 news_ask(name, file, old, blob, stands=open_["key"])
             kept["seen"] = blob or old
         elif blob:
             how = last and last["end"]["how"]
-            asked = last and (how == "answered" and last["news"]["new"] == blob or how == "settled" and last["news"]["old"] == blob)
+            asked = last and (how == "answered" and last["news"]["new"] == blob or how == "settled" and last["news"]["old"] == blob) or blob in kept.get("read", [])
             if blob != seen and seen is not None and not asked:
                 news_ask(name, file, seen, blob)
             kept["seen"] = blob
