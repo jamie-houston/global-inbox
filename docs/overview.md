@@ -213,7 +213,7 @@ Type a word at the top right. It looks in topics, questions, plans, messages and
 
 ## Jobs: what runs by itself
 
-**Jobs** is a word on top, or a button at the left, with a red number if some failed. (On the phone it is still a line at the foot of Projects, under **Runs by itself**.) Press it for the list: what failed or is late comes first, then the reviews. Press a job to see what it is for, when it runs, what came of it and when it ran before. It opens where topics do; in a narrow column **‹ Jobs** brings the list back. A review's notes open in Obsidian. Some of the server's jobs have **Run now**, **Pause** (it asks once more) and **Turn on again**, on the Mac and the phone alike.
+**Jobs** is a word on top, or a button at the left, with a red number if some failed; on the phone it is a word on top. Press it for the list: what failed or is late comes first, then the reviews. Press a job to see what it is for, when it runs, what came of it and when it ran before. It opens where topics do; in a narrow column **‹ Jobs** brings the list back. A review's notes open in Obsidian. Some of the server's jobs have **Run now**, **Pause** (it asks once more) and **Turn on again**, on the Mac and the phone alike.
 
 It needs jobs to show. They are a server's, timers of this project's own that `install.sh` doesn't set up, and jobs of your own that you name in the settings ([install.md](install.md#settings)). So on a Mac without a server the list can be empty until you name one. Yours can have **Run now**, on the Mac only.
 

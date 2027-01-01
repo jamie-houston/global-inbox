@@ -226,7 +226,7 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   beside the rest: `gi status` says "No hub.", Overview doesn't yet.
 - "Jobs" (`jobs.js`) is a list of its own on the Mac, a word on top or the button `jobs` at the left, with how many failed in red. A press opens the job as the topic
   `jobs:ID`: beside the list, in Details, or under 700 px in the list's place with "‹ Jobs". One that is gone while open says so. A button row somebody kept isn't changed:
-  they add Jobs under Edit. The phone still has it as the line at the foot of Projects. Reviews come first (`review` in `JOB_GROUPS`), with one line from their newest note: its "In one line",
+  they add Jobs under Edit. The phone has the word Jobs on top, with that number: the list in place of the projects, a job as a page of its own with "‹ Jobs" (two sides on a wide screen; `jobsList` and `jobPage` in `core/page.js`). Reviews come first (`review` in `JOB_GROUPS`), with one line from their newest note: its "In one line",
   or the first sentence under the heading named for it, else "open the note" (`adapters/job_notes.py`, which opens nothing under `private/`). Earlier runs of other jobs are times only: no word of a job's kept output leaves
   Hermes. Which notes: `_reviews`, and `notes` of a review the front desk starts (`desk`), in the home's `jobs.about.home.json`; `ReviewNotes` in a Mac job's agent.
   It is what runs by itself: Hermes's jobs from `/api/jobs`, asked through `gi jobs --json

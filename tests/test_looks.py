@@ -9,6 +9,7 @@ import unittest.mock
 
 from paths import ROOT  # noqa: F401 (first: it says where the code is, and makes the settings)
 import test_topics
+from adapters import jobs_mac
 from test_topics import A, B, ts
 
 from core import record
@@ -204,6 +205,14 @@ class Commands(Base):
         places = [said.index(x) for x in ("Due", "Now", "Ahead", "First", "shed", "Second")]
         self.assertEqual(places, sorted(places), said)
         self.assertIn("a topic's wait", said)
+
+    def test_one_that_names_a_job_gives_that_job_its_day(self):
+        self.add("Run the speed look", "2026-12-10", "--job", "speed-look")
+        self.add("Something else", "2026-12-09")
+        self.assertEqual(jobs_mac.dated(ts.book().lines("dated")), {"speed-look": ts.record_looks.moment(datetime.date(2026, 12, 10))})
+        code, said = self.run_("looks", "add", "x", "--on", "2026-12-10", "--job", "Speed look")
+        self.assertEqual(code, 1, said)
+        self.assertIn("speed-look", said)
 
     def test_move_and_drop(self):
         ident = self.add("Is the test box still off?", "2026-12-08")
