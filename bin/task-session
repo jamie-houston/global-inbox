@@ -8285,6 +8285,11 @@ def shown_there(told, knows):
 
     steps = steps_of(since_then)
     seen = glance(cover, paged=True, labels=labels)
+    for p in seen["projects"]:  # the phone counts down by itself, with the Mac asleep: it needs only when the cache ends
+        for e in [*p["sessions"], *(e for t in p["topics"] for e in t["sessions"])]:
+            end = app.cache_end(e["id"]) if e["state"] in ("idle", "waits") else None
+            if end:
+                e["cache"] = end
     now = record_topics.views(seen, boxes, road.unknown(knows), ask=knows >= 8)
     for what in now.values():
         for d in what.get("decided", ()):
@@ -8648,6 +8653,17 @@ def doors(up=None):
     return door
 
 
+def timed(e, up):
+    """What `glance`'s entry of an open session has besides: what Herdr says it does now (the record can be two minutes behind), and of one that
+    waits, when its cache ends."""
+    here = up.get(e["id"])
+    if not here:
+        return {}
+    live = {"working": "works", "idle": "idle", "done": "idle", "blocked": "waits"}.get(here["status"])
+    end = app.cache_end(e["id"]) if (live or e["state"]) in ("idle", "waits") else None
+    return {**({"live": live} if live else {}), **({"cache": end} if end else {})}
+
+
 def overview():
     """What Overview's Projects draws: `glance`, and of each topic what `topics` has under it, and of each session
     how it can be gone to. The screen works nothing out. `cards` is `task-session cards`' answer, read here once for both: what needs the
@@ -8658,7 +8674,7 @@ def overview():
     up = app.open_now()
     seen, door = glance(paged=True, running=set() if HIDE else set(up)), doors(up)
     # every running one, with its windows where Herdr shows it; a helper nobody can open isn't one. Only for the owner's own screen: an agent gets none
-    seen["running"] = [{**e, "at": up[e["id"]].get("at") or [], **door(e["id"])} for e in seen["running"] if up[e["id"]]["open"] or not e.get("helper")]
+    seen["running"] = [{**e, "at": up[e["id"]].get("at") or [], **door(e["id"]), **timed(e, up)} for e in seen["running"] if up[e["id"]]["open"] or not e.get("helper")]
     under = {t["name"]: t for t in old["topics"]}
     keys = {c["id"]: "q:" + shown_card(c)["key"] for c in all_cards().values()}  # as `cards` names them
     every = {t["id"]: t for name, items in ((load_cache()["tasks"] or {}).get("columns") or {}).items() if name != "done" for t in items}
@@ -8666,7 +8682,7 @@ def overview():
     over = tasks_all_done(seen["projects"], gi_has(), every.values())
     for p in seen["projects"]:
         p["cards"] = [{**c, "id": keys[c["id"]]} for c in p["cards"]]
-        p["sessions"] = [{**e, **door(e["id"])} for e in p["sessions"]]
+        p["sessions"] = [{**e, **door(e["id"]), **timed(e, up)} for e in p["sessions"]]
         for t in p["topics"]:
             u = under.get(t["name"]) or {}
             if t["title"] == "A private topic":  # covered for who reads this: nothing under it either, and no task's title
@@ -8677,7 +8693,7 @@ def overview():
                 here = d["file"] and os.path.exists(f"{KEPT}/{d['file']}")
                 d["url"] = f"file://{urllib.parse.quote(KEPT)}/{d['file']}" if here else f"{DASHBOARD.rstrip('/')}/{d['file']}" if DASHBOARD and d["there"] else ""
             t.update(cards=u.get("cards", []), came=u.get("came", []), said=u.get("said", []), notes=u.get("notes", []), left=u.get("left", []),
-                     sessions=[{**e, **door(e["id"])} for e in t["sessions"]], tasks=[titles[i] for i in t["made"] if i in titles])
+                     sessions=[{**e, **door(e["id"]), **timed(e, up)} for e in t["sessions"]], tasks=[titles[i] for i in t["made"] if i in titles])
             if t["state"] == "done" and t["for"] in over and t["for"] in titles and t["title"] != "A private topic":
                 t["close"] = {"words": f"Its task is still open: {titles[t['for']]}", "button": "Done", "args": ["done", t["for"]]}
             t["buttons"] = buttons.of("topic", {**t, "project": p["project"]}, ALONE)

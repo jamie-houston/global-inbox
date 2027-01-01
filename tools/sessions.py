@@ -484,6 +484,47 @@ def transcript(sid):
     return bool(history(sid))
 
 
+TAIL = 256 * 1024  # of a history: the newest call is in there
+
+
+def cache_end(sid):
+    """When the cache of this session's newest call ends, as a time, or None if that isn't known. An hour or five minutes, as it was billed; from
+    when the call was sent. Only Claude's: nothing is known of another agent's."""
+    path = next(iter(glob.glob(f"{PROJECTS}/*/{sid}.jsonl")), None)
+    if not path:
+        return None
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, os.fstat(f.fileno()).st_size - TAIL))
+            lines = f.read().split(b"\n")
+    except OSError:
+        return None
+    call = seconds = sent = None  # from the end back: the newest call, its kind, and the last thing before its first record
+    for d in (d for line in reversed(lines) for d in records(line)):
+        if d.get("isSidechain"):
+            continue
+        if not call and (d.get("isCompactSummary") or d.get("subtype") == "compact_boundary"):
+            return None  # summed up since: the next call reads something else
+        if d.get("type") != "assistant":
+            sent = sent or d.get("timestamp")
+            continue
+        m = d.get("message") or {}
+        usage = m.get("usage")
+        if not usage or m.get("model") == "<synthetic>":
+            continue
+        if call and seconds and sent and m.get("id") != call:
+            break
+        if not call:
+            call = m.get("id")
+        if m.get("id") == call:
+            sent = None  # what came between its records isn't before it
+        written = usage.get("cache_creation") or {}
+        seconds = seconds or (3600 if written.get("ephemeral_1h_input_tokens") else 300 if written.get("ephemeral_5m_input_tokens") else None)
+    if not (seconds and sent):
+        return None
+    return datetime.datetime.fromisoformat(sent.replace("Z", "+00:00")).timestamp() + seconds
+
+
 def records(chunk):
     for line in chunk.split(b"\n"):
         try:

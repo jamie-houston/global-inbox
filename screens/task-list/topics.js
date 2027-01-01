@@ -1021,7 +1021,7 @@ export class Topics {
       if (Date.now() - view.shiftedAt < 500) return;
       if (e.window) { if (view.liveSessions().live?.some((x) => x.address === e.at)) view.goWindow(e.at); } else this.run(e.args, cx);
     }, !!e.onPage);
-    const words = [...about, e.since && lib.ago(new Date(e.since).toISOString())].filter(Boolean).join(" · ");
+    const words = [...about, e.since && !e.timed && lib.ago(new Date(e.since).toISOString())].filter(Boolean).join(" · ");
     return words ? row.gap_y(1).child(div().w_full().min_w(0).pl(18).text_size(12).text_color(t.dim).child(words)) : row;
   }
 

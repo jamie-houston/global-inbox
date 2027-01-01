@@ -126,6 +126,12 @@ def turned(lines):
     return out
 
 
+def state_since(e, turned_at):
+    """Since when a session works, or since when an idle one last spoke; {} of one at a question or gone."""
+    at = turned_at if e["state"] == "works" else (e.get("last") or turned_at) if e["state"] == "idle" else None
+    return {"since": at} if at else {}
+
+
 def gone(lines):
     """({session id: when it ended, each time}, {session id: (when it was last ended or paused before it came back, which of the two)}). An end that the same process
     came back from was none: a look that didn't see it."""
@@ -977,7 +983,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             "cards": [{"id": c["id"], "private": bool(c.get("private") or cover(c, "x") != "x"), **({"waits_for_reply": True} if c.get("owed") else {})} for c in t["cards"]],
             "sessions": [{"id": e["sid"], "name": seen(t, called(e), "a private session"), "role": e.get("role"), "state": e["state"],
                           "step": next((s["n"] for s in t["steps"] if s["id"] == e.get("step")), None),
-                          **(why_kept(t, e, now, desk) if e["state"] in ALIVE else {})} for e in reversed(t["sessions"])]})
+                          **(why_kept(t, e, now, desk) if e["state"] in ALIVE else {}), **state_since(e, e["in_state"])} for e in reversed(t["sessions"])]})
         shown = [{k: v for k, v in i.items() if v and k != "by"} for i in t["items"] if cover({"private": t["private"] or i["private"], "by": i["by"]}, "x") == "x"]
         if shown:  # their ids: whoever draws them asks for the rest on the person's own machine
             project(label)["topics"][-1]["items"] = shown
@@ -1031,23 +1037,25 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             project(label).update(quick=rows, since=iso(last), new=len(new), new_at=iso(max(new, default=None)), read=now)
     for label, found in loose.items():
         project(label)["cards"] = [{"id": c["id"], "text": cover(c, gist(c["text"])), "private": bool(c.get("private") or cover(c, "x") != "x")} for c in found if c["needs"]]
+    in_state = turned(session_lines)
     for label, found in off_topic(sessions(session_lines), topics, now).items():
         found = [e for e in found if e.get("role") != "desk"]
         if label in out or any(e["state"] in ALIVE for e in found):
             project(label)["sessions"] = [{"id": e["sid"], "name": called(e), "role": e.get("role"), "state": e["state"], "step": None,
-                                          **({"kept": "Yours, on no topic", "turn": KEPT_TURN["Yours, on no topic"]} if e["state"] in ALIVE else {})} for e in found]
-    also = {} if running is None else {"running": [running_one(e, called) for sid, e in sessions(session_lines).items() if sid in running]}
+                                          **({"kept": "Yours, on no topic", "turn": KEPT_TURN["Yours, on no topic"]} if e["state"] in ALIVE else {}),
+                                          **state_since(e, in_state[e["sid"]])} for e in found]
+    also = {} if running is None else {"running": [running_one(e, called, in_state[sid]) for sid, e in sessions(session_lines).items() if sid in running]}
     # test runs and going live, for the line-up: which topics each is for, by the session that started it; no private one is named
     of = lambda sid: [seen(t, t["title"], None) for t in topics.values() if sid and not t["private"] and any(e["sid"] == sid for e in t["sessions"])]
     rows = [{"kind": r["kind"], "for": [x for x in of(r.get("sid")) if x], "since": r.get("since"), "usual": r.get("usual") or (tests if r["kind"] in ("tests", "queued") else pace.INSTALL)} for r in runs]
     return {"projects": arrange(out.values()), "open": list(OPEN), **also, "runs": rows, "wishes": list(wishes)}
 
 
-def running_one(e, called):
-    """One running session for the list of them all. `since`: when it last spoke if it is idle, else when its line last changed."""
+def running_one(e, called, turned_at):
+    """One running session for the list of them all. `since`: when it last spoke if it is idle, else since when it is as it is."""
     idle = e["state"] == "idle" and e.get("last")
     return {"id": e["sid"], "name": called(e), "role": e.get("role"), "state": e["state"], "project": e["project"] if e.get("project") not in (None, "none") else "",
-            "since": e["last"] if idle else e.get("at"), "private": called(e) == "a private session", **({"helper": True} if e.get("helper") else {})}
+            "since": e["last"] if idle else turned_at, "private": called(e) == "a private session", **({"helper": True} if e.get("helper") else {})}
 
 
 def said_on(topics, session_lines, topic_lines, log, threads={}):
@@ -1103,7 +1111,7 @@ def views(seen, boxes=(), less=(), ask=False):
     `ask`: the hub has the box on top of Messages (road 8). It has a line of its own, with what was asked there on no project the page has a line for."""
     def session(e):
         out = {"name": e["name"], "state": e["state"], "step": e["step"]}
-        return out if e["name"] == PRIVATE_SESSION else {**out, "role": e["role"], **{k: e[k] for k in ("kept", "turn") if k in e}}
+        return out if e["name"] == PRIVATE_SESSION else {**out, "role": e["role"], **{k: e[k] for k in ("kept", "turn", "since", "cache") if k in e}}
 
     def paged(p):
         """The topic's page as `page` made it, without `read` (the time of this reading, which would change the line at every look) and without
