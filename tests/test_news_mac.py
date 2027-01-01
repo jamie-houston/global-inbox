@@ -106,12 +106,51 @@ class News(unittest.TestCase):
         got = self.line(NOW + 60)
         self.assertEqual((got["state"], got["head"], got["said"]), ("new", "A new version of Overview: 1 thing new", "A second thing"))
         self.assertEqual(got["notes"], [{"title": "A second thing", "lines": ["So it is."]}])
-        self.assertEqual(got["commands"], ["git -C ~/overview pull --ff-only", "sh ~/overview/install.sh"])
+        self.assertEqual(got["commands"], ["git -C ~/overview pull --ff-only origin main", "sh ~/overview/install.sh"])
         self.assertEqual(self.git(self.clone, "status", "--porcelain"), "", "the look changes no file")
         self.assertEqual(self.press("copy")[0], 200)
-        self.assertEqual(self.launchd.copied, "\n".join(got["commands"]))
+        self.assertEqual(self.launchd.copied, " &&\n".join(got["commands"]))
         self.pull()
         self.assertIsNone(self.line(NOW + 60))
+
+    def test_the_copied_commands_bring_the_new_version_from_any_folder(self):
+        """A folder with a space, a `main` that follows nothing, and a shell that stands elsewhere. A pull that fails installs nothing."""
+        there = f"{self.home}/my overview"
+        os.rename(self.clone, there)
+        self.git(there, "branch", "--unset-upstream")
+        self.release({"install.sh": f"cat '{there}/core/a.py' >> '{self.home}/ran'\n"})
+        self.newer()
+        with mock.patch.object(news_mac, "ROOT", there):
+            news_mac.look(NOW)
+            self.press("copy")
+            paste = lambda: subprocess.run(["/bin/zsh", "-f", "-c", self.launchd.copied], cwd="/", capture_output=True)
+            self.assertEqual(paste().returncode, 0)
+            self.assertIsNone(self.line())
+        with open(f"{self.home}/ran") as f:
+            self.assertEqual(f.read(), "2\n")
+        self.git(there, "remote", "set-url", "origin", f"{self.home}/gone")
+        self.assertNotEqual(paste().returncode, 0)
+        with open(f"{self.home}/ran") as f:
+            self.assertEqual(f.read(), "2\n")
+
+    def test_a_mac_that_just_woke_has_no_network_yet(self):
+        tries, waited = iter((False, False, True)), []
+        with mock.patch.object(news_mac, "look", lambda now=None: next(tries)):
+            news_mac.main(NOW, waited.append)
+        self.assertEqual(waited, [60, 300])
+
+    def test_once_a_week_one_miss_is_no_failure(self):
+        self.press("week")
+        news_mac.look(NOW)
+        self.git(self.clone, "remote", "set-url", "origin", f"{self.home}/gone")
+        for weeks, status in ((1, "ok"), (2, "failed")):
+            news_mac.look(NOW + weeks * 7 * 86400)
+            self.assertEqual(self.row(NOW + weeks * 7 * 86400)["status"], status)
+
+    def test_a_mac_that_got_a_server_later_fetches_no_more(self):
+        self.put(".config/gi/settings.json", '{"hub": "x"}')
+        news_mac.main(NOW)
+        self.assertNotIn("looked", self.kept())
 
     def test_a_newer_one_is_told_at_the_look_that_finds_it(self):
         self.newer("Two")

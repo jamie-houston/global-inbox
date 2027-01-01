@@ -2,12 +2,14 @@
 import datetime
 import os
 import plistlib
+import shutil
 import subprocess
+import sys
 import tempfile
 import types
 import unittest
 
-from paths import ROOT  # noqa: F401
+from paths import ROOT
 from adapters import job_notes, jobs_mac
 
 SAID = {"com.global-inbox.check": "\tstate = not running\n\tlast exit code = 1\n", "com.global-inbox.sync": "\tstate = running\n\tlast exit code = 0\n",
@@ -231,6 +233,22 @@ class When(unittest.TestCase):
         self.assertEqual(jobs_mac.when({}, run=True), "only with Run now")
         self.assertEqual(jobs_mac.when({"RunAtLoad": True}, run=True), "at login")
         self.assertEqual(jobs_mac.when({"KeepAlive": True}, run=True), "no set time")
+
+
+
+class OnHermes(unittest.TestCase):
+    def test_what_gi_jobs_loads_is_installed_there(self):
+        """`gi jobs` runs on Hermes too, from the files that `hermes/targets` names."""
+        with tempfile.TemporaryDirectory() as d, open(f"{ROOT}/hermes/targets", encoding="utf-8") as f:
+            for line in f:
+                _, source, to, *_ = [*line.strip().split(":"), "", "", ""]
+                if "/.local/share/gi/" in to:
+                    to = f"{d}/{to.split('/.local/share/gi/')[1]}"
+                    os.makedirs(os.path.dirname(to), exist_ok=True)
+                    shutil.copy(f"{ROOT}/hermes/{source}", to)
+            r = subprocess.run([sys.executable, "-B", "-c", "from adapters import jobs_mac, news_mac; print(news_mac.row(), news_mac.line())"], cwd=d,
+                               env={**os.environ, "HOME": d}, capture_output=True, text=True)
+        self.assertEqual((r.stdout, r.stderr), ("[] None\n", ""))
 
 
 if __name__ == "__main__":

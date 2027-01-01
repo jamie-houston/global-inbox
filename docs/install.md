@@ -298,7 +298,8 @@ their own skills need to work with it. `tests/test_own_skills.py` runs that page
   what differs from it is never touched. `tests/test_share_install.py` tries it with files in the way, a second run, a moved folder and a run cut off.
 - **The look for a newer version** (`adapters/news_mac.py`): where the settings name no server and the folder is a git clone with an `origin`,
   `install.sh` adds one timer, `com.global-inbox.news`, noted in `made.json`. It runs `git fetch` of `main`, asks nothing and changes no file in the
-  folder; what it saw, Pause, how often and what is put off are in `~/.local/share/overview/news.json`. Anywhere else there is no job and no line.
+  folder; what it saw, Pause, how often and what is put off are in `~/.local/share/overview/news.json`. Not reached: it tries again after 1 and 5 minutes, as a Mac that just woke
+  has no network yet. Anywhere else there is no job and no line.
   `--remove` takes both away. Another look goes into the same program and the same file.
 - It stops on the owner's own Mac: `~/.local/bin/task-session` is there and isn't its own.
 - On a Mac without a server `launch` starts Claude with the person's own settings file and no snapshot of it. With the snapshot Claude Code asked at
