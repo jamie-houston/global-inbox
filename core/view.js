@@ -51,7 +51,7 @@
   const NOT_DUE = ["done", "blocked", "idea"]; // a task that is done, waits or is in the backlog
   const GROUPS = { project: "by project", status: "by state", queue: "as a queue", date: "by due date", none: "no groups" };
   // the groups of a queue, in their order: the name, the states in it, and whether it is folded or numbered
-  const QUEUE = [["Needs you", ["needs"], "folded"], ["With the desk", ["stopped"]], ["Working now", ["works"]], ["Planned, in this order", ["planned", "idea"], "numbered"], ["Waiting", ["blocked"], "folded"], ["Done", ["done", "signed"], "folded"]];
+  const QUEUE = [["Needs you", ["needs"], "folded"], ["Working now", ["works"]], ["With the desk", ["stopped"]], ["Planned, in this order", ["planned", "idea"], "numbered"], ["Waiting", ["blocked"], "folded"], ["Done", ["done", "signed"], "folded"]];
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const ORDERS = { "": "the usual", new: "newest first", old: "oldest first", due: "by due date" };
   const DATES = ["Late", "Today", "Next 7 days", "Later", "No date"];

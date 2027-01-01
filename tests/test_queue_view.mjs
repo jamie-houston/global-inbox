@@ -29,7 +29,7 @@ test("the queue: by where it stands, planned by place over all projects", () => 
     t("b4", "done", 8, "2026-03-08T10:00:00Z"), t("a5", "done", 9, "2026-03-09T10:00:00Z"), t("b5", "stopped", 10)];
   const got = rules.arrange({ ...rules.PLAIN, what: "topic", group: "queue" }, things, "2026-03-10");
   assert.deepEqual(got.map((g) => [g.name, g.things.map((x) => x.id), !!g.folded, !!g.numbered]), [
-    ["Needs you", ["a4"], true, false], ["With the desk", ["b5"], false, false], ["Working now", ["b3"], false, false], ["Planned, in this order", ["b1", "a2", "a1", "b2"], false, true],
+    ["Needs you", ["a4"], true, false], ["Working now", ["b3"], false, false], ["With the desk", ["b5"], false, false], ["Planned, in this order", ["b1", "a2", "a1", "b2"], false, true],
     ["Waiting", ["a3"], true, false], ["Done", ["a5", "b4"], true, false]]);
   assert.equal(rules.tidy({ what: "topic", group: "queue" }).group, "queue");
   assert.equal(rules.tidy({ what: "task", group: "queue" }).group, "project");
