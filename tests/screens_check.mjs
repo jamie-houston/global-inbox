@@ -571,7 +571,7 @@ Object.assign(scenarios, { settings: settings(scenarios["shape-edit"]), "setting
 const brought = [
   { name: "local_page", what: "Open in your browser: Overview as a web page that only this Mac can open, made up at length to go on to a second line.", head: "new", was: null, now: "off", note: "Opens a port on this Mac, for this Mac only.", add: "", choices: [{ value: false, label: "Off", on: true }, { value: true, label: "On", on: false }] },
   { name: "unusual_weeks", what: "How many weeks a made-up count looks back.", head: "changed", was: "6", now: "8", note: "", choices: [], add: 'To set it, put "unusual_weeks": 6 in ~/.config/gi/a-very-long-made-up-folder/of-settings/that-has-no-place-to-break/settings.json' }];
-Object.assign(scenarios, { "settings-new": settings(scenarios["shape-edit"], { computer: computer(8, {}), settingSaid: "Not done: `local_page` changed since it was shown. Look again." }) });
+Object.assign(scenarios, { "settings-new": settings(scenarios["shape-edit"], { computer: computer(8, {}), settingSaid: ["local_page", "Not done: `local_page` changed since it was shown. Look again."] }) });
 scenarios["settings-new"].computer.settings = brought;
 scenarios["settings-new-narrow"] = { ...scenarios["settings-new"], ...scenarios["settings-narrow"], computer: scenarios["settings-new"].computer };
 // Buttons at the left: alone, and with Sessions, the pick and the bigger cards all on

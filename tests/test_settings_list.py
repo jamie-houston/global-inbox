@@ -1,5 +1,6 @@
 """The one list of settings (core/settings_list.py): that none is read which it lacks, what is told after an update, and what the screen may write.
 Made-up homes and settings only."""
+import ast
 import json
 import os
 import re
@@ -7,6 +8,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -89,6 +91,19 @@ class Listed(unittest.TestCase):
 
     def test_who_reads_the_file_itself_is_known(self):
         self.assertEqual({name for name, text in code() if MENTIONS.search(text)} - READERS, set())
+
+    def test_the_defaults_are_those_the_code_has(self):
+        with open(f"{ROOT}/bin/gi", encoding="utf-8") as f:
+            has = ast.literal_eval(re.search(r"^DEFAULTS = (\{.*\})$", f.read(), re.M)[1])
+        listed = {s["name"]: s["default"] for s in settings_list.SETTINGS}
+        has.pop("agent")  # core/ names no agent: a new default there isn't told
+        self.assertEqual({name: listed.get(name, "not in the list") for name in has}, has)
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"GI_CONFIG": d}):
+            with open(f"{d}/settings.json", "w", encoding="utf-8") as f:
+                f.write("{}")
+            self.assertEqual((settings.local_page(), settings.tasks(), not settings.no_private()), (listed["local_page"], listed["tasks"], listed["private"]))
+            self.assertEqual({n: settings.get(n) for n in listed if n not in has and n not in ("local_page", "private", "agent")},
+                             {n: v for n, v in listed.items() if n not in has and n not in ("local_page", "private", "agent")})
 
     def test_every_name_is_in_the_install_page(self):
         with open(f"{ROOT}/docs/install.md", encoding="utf-8") as f:
@@ -274,6 +289,10 @@ class Told(Home):
         self.assertEqual((got["id"], got["head"], got["said"]), (done["id"], "Updated. 1 new setting", "A title"))
         self.assertEqual(got["act"], [["choose", "Choose"], ["ok", "OK"]])
         self.assertEqual(settings_list.with_line(None)["id"], settings_list.ID)
+        self.press(settings_list.ID, "later")
+        self.assertEqual(settings_list.with_line(done), done, "put off: another update that brings none doesn't tell it again")
+        self.press("mac-setting-lamps", "got")
+        self.version(NEW)
         other = news_mac.told("new", "A new version of Overview: 1 thing new", "A title")
         self.assertEqual(settings_list.with_line(other), other, "an update that waits comes first")
 
@@ -344,11 +363,74 @@ class Written(Home):
         self.assertEqual(stat.S_IMODE(os.stat(kept).st_mode), 0o600)
         self.assertEqual(json.loads(self.text()), {"lamps": True})
 
-    def test_the_value_that_means_none_takes_the_line_out(self):
-        self.version([made_up("tasks", None, True, "alone", ((None, "Off"), ("local", "On this Mac")))])
-        self.write({"tasks": "local", "me": "sam"})
-        self.assertEqual(self.choose("tasks", None, shown="local")[0], 200)
-        self.assertEqual(json.loads(self.text()), {"me": "sam"})
+    def test_the_value_that_means_none_writes_nothing_and_ends_the_asking(self):
+        self.version([*OLD, made_up("tasks", None, True, "alone", ((None, "Off"), ("local", "On this Mac")))])
+        self.write('{"me":   "sam"}')
+        self.assertEqual(self.choose("tasks", None)[0], 200)
+        self.assertEqual(self.text(), '{"me":   "sam"}')
+        self.assertEqual(self.names(), [])
+
+    def test_a_name_that_is_in_the_file_is_never_written_over(self):
+        for theirs in (True, False, None, "x"):
+            self.write({"lamps": theirs})
+            for shown in (None, theirs):
+                for value in (True, False):
+                    self.refused(self.choose("lamps", value, shown=shown), "")
+
+    def test_every_other_letter_of_the_file_stays(self):
+        line = '"lamps": true'
+        for before, after in (
+            ('{\n    "b": {"x": [1, 2]},\n\n    "odd_name": 1.10,\n    "a": "\\u00e9é"\n}', '{\n    "b": {"x": [1, 2]},\n\n    "odd_name": 1.10,\n    "a": "\\u00e9é",\n    %s\n}'),
+            ('{"b": 1, "a": {"c": 2}}\n\n', '{"b": 1, "a": {"c": 2}, %s}\n\n'),
+            ('{\r\n\t"b": "}"\r\n}\r\n', '{\r\n\t"b": "}",\r\n\t%s\r\n}\r\n'),
+            ("{}\n", "{\n  %s\n}\n"), ("{\n}\n", "{\n  %s\n}\n"),
+        ):
+            with open(self.path, "wb") as f:
+                f.write(before.encode())
+            self.assertEqual(self.choose("lamps", True)[0], 200, before)
+            with open(self.path, "rb") as f:
+                self.assertEqual(f.read().decode(), after % line)
+
+    def test_a_file_with_comments_is_left_alone(self):
+        self.write('{\n  // mine\n  "me": "sam"\n}')
+        self.refused(self.choose("lamps", True), "doesn't read")
+
+    def test_one_that_changes_in_the_same_moment_is_left_as_it_became(self):
+        real = os.fsync
+
+        def other(fd):
+            real(fd)
+            self.write({"me": "typed just now"})
+
+        with mock.patch("os.fsync", other):
+            got = self.choose("lamps", True)
+        self.assertEqual((got[0], json.loads(self.text())), (409, {"me": "typed just now"}), got)
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["settings.json"])
+        self.assertEqual(self.names(), ["lamps", "orchard"])
+
+    def test_a_read_only_file_is_left_alone(self):
+        os.chmod(self.path, 0o400)
+        self.refused(self.choose("lamps", True), "read-only")
+
+    def test_two_presses_at_once_both_hold(self):
+        many = [made_up(f"lamp_{'abcdefgh'[n]}", False, True, "both", SWITCH) for n in range(8)]
+        self.version([*NEW, *many])
+        threads = [threading.Thread(target=self.choose, args=(s["name"], True)) for s in many]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(json.loads(self.text()), {s["name"]: True for s in many})
+
+    def test_where_what_was_seen_cant_be_kept_it_says_so(self):
+        made = news_mac.made()
+        os.chmod(made, 0o500)
+        self.addCleanup(os.chmod, made, 0o700)
+        os.remove(f"{made}/settings.lock") if os.access(made, os.W_OK) else os.chmod(f"{made}/settings.lock", 0o400)
+        for got in (self.choose("lamps", True), self.press("mac-setting-orchard", "got"), self.press(settings_list.ID, "later")):
+            self.assertEqual(got[0], 409)
+            self.assertIn("can't be written", got[1])
+        self.assertEqual(self.text(), "{}")
 
     def test_the_press_comes_through_the_jobs(self):
         self.assertEqual(jobs_mac.press("mac-setting-lamps", "[null, true]", None)[0], 200)

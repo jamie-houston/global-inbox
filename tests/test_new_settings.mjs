@@ -38,7 +38,7 @@ test("Choose on the line opens Settings with the new ones on top", async () => {
   assert.deepEqual(p.presses(), [], "it opens, and presses nothing");
   const ids = p.ids();
   assert.ok(ids.includes("new-settings") && ids.indexOf("new-settings") < ids.indexOf("look"));
-  for (const words of ["New since your update", "Made-up lamps.", "Now: off", "Opens a made-up door.", "was nothing, is now pears", ORCHARD.add]) assert.ok(p.text().includes(words), words);
+  for (const words of ["New since your update", "Made-up lamps.", "lamps · now: off", "Opens a made-up door.", "was nothing, is now pears", ORCHARD.add]) assert.ok(p.text().includes(words), words);
 });
 
 test("Put off presses and stays where it is", async () => {
@@ -63,13 +63,18 @@ test("a value is pressed with what was shown, and the row goes", async () => {
 });
 
 test("a refusal is said, and the row stays", async () => {
-  const p = await tab([LAMPS], true);
+  const p = await tab([LAMPS, ORCHARD], true);
   p.click("gear");
   await p.settle();
   p.click("set-lamps-1");
   await p.settle();
   assert.match(p.text(), /changed since it was shown/);
+  assert.ok(p.text().indexOf("changed since it was shown") < p.text().indexOf("A made-up orchard."), "at the one that was pressed");
   assert.ok(p.ids().includes("set-lamps-1"));
+  p.click("gear");
+  p.click("gear");
+  await p.settle();
+  assert.doesNotMatch(p.text(), /changed since it was shown/, "gone once Settings is opened again");
 });
 
 test("with nothing new there is no such part", async () => {

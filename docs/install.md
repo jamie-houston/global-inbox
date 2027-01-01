@@ -175,8 +175,8 @@ Every setting is listed in `core/settings_list.py`, and a test fails when the co
 built-in default, says so on Overview's top line (**Choose**, or **Put off**) and on top of Settings under "New since your update", until it is chosen. Until then the
 default holds. A setting that is in your file is yours: it isn't changed, and not asked about.
 
-The screen writes only `local_page` and `tasks`, one line of your file, after comparing with what it showed; a file that doesn't read is not written, and an AI session is
-refused. The rest is shown with the line to add, and **Got it**. That is a guard against slips, not a lock: whoever runs as you can edit the file. What was seen (names
+The screen writes only `local_page` and `tasks`, as one line more in your file; the rest of it stays letter for letter. A name that is in it is never written over, a file that
+doesn't read (one with comments, say) or is read-only is not written, and an AI session is refused. The rest is shown with the line to add, and **Got it**. That is a guard against slips, not a lock: whoever runs as you can edit the file. What was seen (names
 and built-in defaults, no value of yours) is in `~/.local/share/overview/settings-seen.json`; without it the next look asks nothing.
 
 ## The guard on private notes

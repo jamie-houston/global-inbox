@@ -8,7 +8,7 @@ export function newsLine(view, box) {
   const t = theme(), jobs = view.jobs, n = jobs.got?.news;
   if (!n) return;
   // as the mock-up has it: a bar whose colour says how it stands
-  const bar = { failed: t.blocked, broken: t.blocked, done: t.ansi2, new: t.accent, busy: t.accent }[n.state] ?? t.ansi3;
+  const bar = { failed: t.blocked, broken: t.blocked, done: t.ansi2, new: t.accent, settings: t.accent, busy: t.accent }[n.state] ?? t.ansi3;
   const out = v_flex().w_full().min_w(0).gap(4).px(10).py(7).border_l(3).border_color(bar).bg(t.raised);
   const say = (words, color = t.foreground) => out.child(div().w_full().min_w(0).text_size(12).text_color(color).child(words));
   say(n.head);

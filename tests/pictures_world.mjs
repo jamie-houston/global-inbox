@@ -247,5 +247,20 @@ export const NEWS = {
   stayed: line("failed", "Not gone back. You have the version you had", "The version before is not in use.", { act: [["go-back", "Try again"], ["ok", "OK"]], more: SAID }),
   broken: line("broken", "It didn't work, and putting it back failed too", "Paste these two commands into Terminal.", { act: [["ok", "OK"]], copy: true, commands: TWO, more: SAID }),
   done: line("done", "Updated: 3 things new", "Update now is a button", { notes: NEW, act: [["ok", "OK"], ["go-back", "Go back to the version before"]] }),
+  settings: { ...line("settings", "2 new settings", "A page in this Mac's own browsers, to answer from, and 1 more", { act: [["choose", "Choose"], ["later", "Put off"]] }), id: "mac-settings-new" },
+  "done-settings": line("done", "Updated. 2 new settings", "Update now is a button", { notes: NEW, act: [["choose", "Choose"], ["ok", "OK"], ["go-back", "Go back to the version before"]] }),
 };
+/** "New since your update" on the Settings screen, in the words of core/settings_list.py: two to choose, a line to add, a changed default; `said`: a press that was refused. */
+const BROUGHT = [
+  { name: "local_page", what: "A page in this Mac's own browsers, to answer from.", head: "new", was: null, now: "off", note: "Opens a port on this Mac, for this Mac only.", add: "",
+    choices: [{ value: false, label: "Off", on: true }, { value: true, label: "On", on: false }] },
+  { name: "tasks", what: "Overview's task list on a Mac without a server.", head: "new", was: null, now: "off", add: "",
+    note: "Changes where your tasks are kept: a file on this Mac, which your sessions are shown too. It needs the source “local” in the same file first.",
+    choices: [{ value: null, label: "Off", on: true }, { value: "local", label: "On this Mac", on: false }] },
+  { name: "project_folders", what: "The folders of your notes in which projects are looked for.", head: "new", was: null, now: "areas and resources", note: "", choices: [],
+    add: 'To set it, put "project_folders": ["projects"] in ~/.config/gi/settings.json' },
+  { name: "machine", what: "What this computer is called in the record.", head: "changed", was: "here", now: "this Mac", note: "", choices: [], add: 'To set it, put "machine": "..." in ~/.config/gi/settings.json' },
+];
+export const settingsShown = (said, more = {}) => mac.alone({ views: { list: [], on: "", shaping: { box: "edit" } }, settingSaid: said,
+  computer: { version: "61", server: false, sources: [], news: [{ title: "Update Overview with a press", lines: ["The line that tells you about a newer version has Update now."] }], tones: { soul: false, own: false, ready: [] }, settings: BROUGHT }, ...more });
 export const newsShown = (name, more = {}) => mac.alone({ jobs: { got: { server: null, macs: [], news: NEWS[name === "open" ? "new" : name] } }, newsOpen: name === "open", ...more });

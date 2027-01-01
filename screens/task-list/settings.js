@@ -15,7 +15,7 @@ export function show(view, cx) {
   view.endSearch(cx, false);
   view.views.shaping.shut(cx);
   view.views.shaping.open("edit");
-  view.notice = null;
+  view.notice = view.settingSaid = null;
   view.notes = NOTES;
   view.settingsScroll.scroll_to_item(0);
   read(view, cx);
@@ -76,9 +76,9 @@ function choose(view, name, what, cx) {
   cx.spawn(async (cx) => {
     try {
       const got = JSON.parse((await view.gi(["jobs", "--json", "--press", `mac-setting-${name}`, what], 45000)).stdout);
-      view.settingSaid = got.ok ? null : got.said;
+      view.settingSaid = got.ok ? null : [name, got.said];
     } catch {
-      view.settingSaid = "No reply, so it may have been saved. Look again before you press.";
+      view.settingSaid = [name, "No reply, so it may have been saved. Look again before you press."];
     }
     view.busy.delete("setting");
     read(view, cx);
@@ -92,17 +92,19 @@ function fresh(view, head, t) {
   const box = v_flex().id("new-settings").w_full().gap(8);
   head(box, "New since your update");
   const line = (words, color = t.dim) => div().w_full().min_w(0).text_size(11.5).text_color(color).child(words);
+  const [asked, said] = view.settingSaid ?? [];
   for (const row of view.computer.settings) {
-    const one = v_flex().w_full().min_w(0).gap(3).child(line(row.name, t.foreground)).child(line(row.what, t.foreground))
-      .child(line(row.head === "changed" ? `The default changed: was ${row.was}, is now ${row.now}` : `Now: ${row.now}`));
+    const one = v_flex().w_full().min_w(0).gap(3).child(line(row.what, t.foreground))
+      .child(line(`${row.name} · ${row.head === "changed" ? `the default changed: was ${row.was}, is now ${row.now}` : `now: ${row.now}`}`));
     if (row.note) one.child(line(row.note));
     if (row.add) one.child(line(row.add));
     const buttons = row.choices.length
       ? row.choices.map((c, i) => view.button(`set-${row.name}-${i}`, c.label, (cx) => choose(view, row.name, JSON.stringify([null, c.value]), cx), c.on))
       : [view.button(`got-${row.name}`, "Got it", (cx) => choose(view, row.name, "got", cx))];
-    box.child(one.child(h_flex().flex_wrap().gap(6).children(buttons)));
+    one.child(h_flex().flex_wrap().gap(6).children(buttons));
+    if (asked === row.name) one.child(line(said, t.blocked)); // at what was pressed
+    box.child(one);
   }
-  if (view.settingSaid) box.child(line(view.settingSaid, t.blocked));
   return box;
 }
 

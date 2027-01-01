@@ -4,12 +4,13 @@ A name the code reads and this list lacks fails `tests/test_settings_list.py`. W
 person's) is in one file beside the other state; its first reading fills it and asks nothing. After an update, a new name and a changed default are
 told until they are chosen, and a value the person set is left alone.
 
-Writing: only what has `screen`, only one of its values, whole or not at all, after comparing with what was shown, never a file that doesn't read,
-never for an AI session. Never anything that runs a program, names a folder or a server, or widens what an agent may see or do."""
+Writing: only what has `screen`, only one of its values, as one line more in the file, whole or not at all. Never over a name that is in it, never a
+file that doesn't read or is read-only, never for an AI session. Never anything that runs a program, names a folder or a server, or widens what an agent may see or do."""
 import contextlib
 import fcntl
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -23,7 +24,7 @@ SWITCH = ((False, "Off"), (True, "On"))
 
 def _(name, what, kind, default=None, holds="not set", where="both", add='"..."', values=(), note=""):
     """`default`: the built-in value, compared after an update. `holds`: what holds without it, in words. `where`: "both", or only a Mac with a
-    "server", or only one "alone". `values` [(value, label)]: the screen may write these; None takes the line out. Else `add` is what to put in."""
+    "server", or only one "alone". `values` [(value, label)]: the screen may write these; None writes nothing. Else `add` is what to put in."""
     return {"name": name, "what": what, "kind": kind, "default": default, "holds": holds, "where": where, "screen": bool(values),
             "values": list(values), "add": "" if values else f'"{name}": {add}', "note": note}
 
@@ -58,7 +59,7 @@ SETTINGS = (
     _("page_title", "What the browser calls the phone's page.", "text", holds="the usual name", where="server"),
     _("unusual_weeks", "Weeks that `cost-facts` never compares with.", "text", where="server", add='"none"'),
     _("tasks", "Overview's task list on a Mac without a server.", "choice", holds="off", where="alone", values=((None, "Off"), ("local", "On this Mac")),
-      note="Changes where your tasks are kept: a file on this Mac, which your sessions are shown too."),
+      note="Changes where your tasks are kept: a file on this Mac, which your sessions are shown too. It needs the source “local” in the same file first."),
     _("local_page", "A page in this Mac's own browsers, to answer from.", "switch", False, "off", where="alone", values=SWITCH,
       note="Opens a port on this Mac, for this Mac only."),
 )
@@ -184,12 +185,18 @@ def _count(found):
     return f"{n} new or changed settings"
 
 
+def _to_tell():
+    """All that is pending, or nothing if each of them was put off already."""
+    found, off = _pending()
+    return found if any(s["name"] not in off or off[s["name"]] != s["default"] for s, _, _ in found) else []
+
+
 def line():
     """The line of its own on Overview, or None: nothing to tell, or put off."""
     if sys.platform != "darwin":
         return None
-    found, off = _pending()
-    if not any(s["name"] not in off or off[s["name"]] != s["default"] for s, _, _ in found):
+    found = _to_tell()
+    if not found:
         return None
     said = f"{found[0][0]['what'].rstrip('.')}{f', and {len(found) - 1} more' if len(found) > 1 else ''}"
     return news_mac.told("settings", _count(found), said, act=[["choose", "Choose"], ["later", "Put off"]], off=False) | {"id": ID}
@@ -201,7 +208,7 @@ def with_line(news):
         return line()
     if news.get("state") != "done":
         return news
-    found = _pending()[0]
+    found = _to_tell()
     if not found:
         return news
     return {**news, "head": f"Updated. {_count(found)}", "act": [["choose", "Choose"], *news.get("act", [])]}
@@ -213,8 +220,18 @@ def _same(a, b):
     return type(a) is type(b) and a == b  # 1 is not true
 
 
-def _write(entry, shown, value):
-    """The one line changed in the person's file: whole or not at all. Why not, or None."""
+def _added(text, given, name, value):
+    """The file's text with this one line more, and every other letter of it as it was."""
+    end = text.rstrip()[:-1].rstrip()  # up to the last value
+    line, new = f"{json.dumps(name)}: {json.dumps(value)}", "\r\n" if "\r\n" in text else "\n"
+    if not given:
+        return f"{end}{new}  {line}{new}}}{text[len(text.rstrip()):]}"
+    lines = re.match(r'\s*\{\s*?\n([ \t]*)"', text)  # a name to a line, this far in
+    return f"{end},{f'{new}{lines[1]}' if lines else ' '}{line}{text[len(end):]}"
+
+
+def _write(entry, value):
+    """Add the one line to the person's file: whole or not at all. A name that is in it is theirs and never written over. Why not, or None."""
     path = os.path.realpath(_reader().file())  # a link stays a link
     try:
         with open(path, "rb") as f:
@@ -224,25 +241,30 @@ def _write(entry, shown, value):
     except (OSError, ValueError):
         return "your settings file doesn't read, so it isn't written"
     name = entry["name"]
-    if not _same(given.get(name), shown):
+    if name in given:
         return f"`{name}` changed since it was shown"
+    if not _applies(entry, given):
+        return "that can't be chosen here"
     if value is None:
-        given.pop(name, None)
-    else:
-        given[name] = value
+        return None  # what holds without the line
+    if not os.access(path, os.W_OK):
+        return "your settings file is read-only"
     new = None
     try:
+        after = _added(before.decode("utf-8"), given, name, value).encode("utf-8")
+        if _read(after) != {**given, name: value}:
+            return "your settings couldn't be written"
         fd, new = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".settings-")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "wb") as f:
             os.fchmod(f.fileno(), mode)
-            f.write(json.dumps(given, indent=2, ensure_ascii=False) + "\n")
+            f.write(after)
             f.flush()
             os.fsync(f.fileno())
         with open(path, "rb") as f:
             if f.read() != before:
                 return "your settings changed just now"
         os.replace(new, path)
-    except (OSError, UnicodeError):
+    except (OSError, ValueError):
         return "your settings couldn't be written"
     finally:
         if new and os.path.lexists(new):
@@ -250,30 +272,35 @@ def _write(entry, shown, value):
 
 
 def press(ident, do):
-    """(code, what to say). `ID` with "later"; `ONE` + name with "got", or with `[what was shown, the value chosen]` as JSON."""
+    """(code, what to say). `ID` with "later"; `ONE` + name with "got", or with `[null, the value chosen]` as JSON: it was shown as not set."""
     if person.agent():
         return 403, "Only you can press this."
     entry = next((s for s in SETTINGS if ident == ONE + s["name"]), None)
-    if ident == ID and do == "later":
-        with _kept() as kept:
-            kept["off"].update({s["name"]: s["default"] for s, _, _ in _look(_given() or {}, kept)})
-        return 200, "Put off"
-    if not entry:
+    later = ident == ID and do == "later"
+    if not entry and not later:
         return 409, "Not done: there is no such button here."
-    said = "OK"
-    if do != "got":
+    value = None
+    if entry and do != "got":
         try:
             shown, value = json.loads(do)
         except (ValueError, TypeError):
             return 409, "Not done: there is no such button here."
-        given = _given()
-        if given is not None and not _applies(entry, given) or not any(_same(value, v) for v, _ in entry["values"]):
+        if shown is not None or not any(_same(value, v) for v, _ in entry["values"]):
             return 409, "Not done: that can't be chosen here."
-        why = _write(entry, shown, value)
-        if why:
-            return 409, f"Not done: {why}."
-        said = "Saved"
-    with _kept() as kept:
-        if kept["seen"] is not None:
-            kept["seen"][entry["name"]] = entry["default"]
+    said = "Put off" if later else "OK"
+    try:
+        with _kept() as kept:  # one press at a time
+            if later:
+                kept["off"].update({s["name"]: s["default"] for s, _, _ in _look(_given() or {}, kept)})
+                return 200, said
+            if do != "got":
+                why = _write(entry, value)
+                if why:
+                    return 409, f"Not done: {why}."
+                said = "OK" if value is None else "Saved"
+            if kept["seen"] is not None:
+                kept["seen"][entry["name"]] = entry["default"]
+    except OSError:
+        if said != "Saved":  # a line that is in the file is not asked about again
+            return 409, f"Not done: {news_mac.made()} can't be written."
     return 200, said
