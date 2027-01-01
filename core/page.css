@@ -119,6 +119,7 @@ body.old .mark.works, body.old .tick { color:var(--dim); } /* what is shown is o
 .head h3 { margin:6px 0 2px; font-size:18.5px; line-height:1.35; }
 #side h4, #left h4 { margin:16px 8px 4px; color:var(--dim); font-size:14px; }
 .step, .ses { display:flex; gap:9px; align-items:baseline; padding:5px 8px; }
+.insteps { padding:0 0 4px 18px; } .insteps .link { min-height:44px; padding:0 8px; }
 .step .t, .ses .t { flex:1; min-width:0; }
 .step.d .t { color:var(--dim); }
 .ses .sub { display:block; color:var(--dim); font-size:14px; }

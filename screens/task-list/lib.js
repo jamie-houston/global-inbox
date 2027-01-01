@@ -1782,11 +1782,7 @@ export function topicView(data, name, now = Date.now(), { was, all = new Set() }
   const since = was === undefined ? page.since : was;
   const fresh = (at) => !!since && !!at && Date.parse(at) > Date.parse(since);
   const next = t.steps.find((s) => !s.done);
-  const onStep = new Set(t.sessions.filter((e) => e.state === "works" || e.state === "waits").map((e) => e.step));
-  const steps = t.steps.map((s) => {
-    const here = !s.done && (onStep.has(s.n) || ((t.state === "stopped" || t.state === "works" && !onStep.size) && s === next));
-    return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (globalThis.viewRules.listed(t) === "works" ? "now" : "here") : s.done ? "" : s.work ?? "" };
-  });
+  const steps = globalThis.viewRules.stepRows(t);
   const allDone = t.steps.length > 0 && !next;
   const cut = (key, list) => {
     const kept = all.has(key) ? list : list.filter((x, i) => i >= list.length - PAGE_SHOWN || x.fresh || x.thread?.some((m) => m.fresh)); // nothing new is left out

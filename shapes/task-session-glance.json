@@ -52,7 +52,8 @@
      "place": 1798279250.6650748,
      "time": {
       "side": "your answer",
-      "left": "2 builds left · about 3 hours of work"
+      "left": "2 builds left · about 3 hours of work",
+      "mins": 58
      },
      "cards": [
       {
@@ -171,7 +172,8 @@
       "say": "Its buttons are on the question"
      },
      "turn": "you",
-     "act": "Try it on the phone."
+     "act": "Try it on the phone.",
+     "after": "Garden page"
     },
     {
      "id": "4794f01b524d",
@@ -1894,6 +1896,23 @@
    "at": [],
    "helper": true,
    "note": "open outside Herdr"
+  }
+ ],
+ "runs": [
+  {
+   "kind": "tests",
+   "for": [
+    "Phone page"
+   ],
+   "since": 1798279250,
+   "usual": 14
+  }
+ ],
+ "wishes": [
+  {
+   "project": "demo-label",
+   "n": 42,
+   "title": "An alert that lasts"
   }
  ]
 }

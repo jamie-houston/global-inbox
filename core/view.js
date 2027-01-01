@@ -51,7 +51,7 @@
   const NOT_DUE = ["done", "blocked", "idea"]; // a task that is done, waits or is in the backlog
   const GROUPS = { project: "by project", status: "by state", queue: "as a queue", date: "by due date", none: "no groups" };
   // the groups of a queue, in their order: the name, the states in it, and whether it is folded or numbered
-  const QUEUE = [["Needs you", ["needs"], "folded"], ["With the desk", ["stopped"]], ["Working now", ["works"]], ["Planned, in this order", ["planned", "idea"], "numbered"], ["Waiting", ["blocked"], "folded"], ["Done", ["done", "signed"], "folded"]];
+  const QUEUE = [["Needs you", ["needs"], "folded"], ["Working now", ["works"]], ["With the desk", ["stopped"]], ["Planned, in this order", ["planned", "idea"], "numbered"], ["Waiting", ["blocked"], "folded"], ["Done", ["done", "signed"], "folded"]];
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const ORDERS = { "": "the usual", new: "newest first", old: "oldest first", due: "by due date" };
   const DATES = ["Late", "Today", "Next 7 days", "Later", "No date"];
@@ -149,7 +149,7 @@
       const by = view.order === "new" ? -time(t) : view.order === "old" ? time(t) || Infinity : view.order === "due" ? firstDate(t) || "9999" : 0;
       const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(t.status)) + (t.status === "idea" ? 0.5 : 0) : -1; // no plan yet: after the planned, whose numbers are Move's
       const part = view.group === "work" ? workGroup(t) : -1;
-      key.set(t, part >= 0 ? [part, t.what === "session" ? states.length : usual, t.rank ?? 0] : step < 0 ? [by, usual, OVER.includes(t.status) ? -time(t) : 0] : [step, by, OVER.includes(t.status) ? -time(t) : t.rank ?? 0]);
+      key.set(t, part >= 0 ? [part, t.what === "session" ? states.length : usual, t.rank ?? 0] : step < 0 ? [by, usual, OVER.includes(t.status) ? -time(t) : 0] : [step, by, OVER.includes(t.status) ? -time(t) : queueRank(t)]);
     }
     const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // dates and numbers alike: localeCompare is slow in Herdr
     const sorted = [...things].sort((a, b) => { const x = key.get(a), y = key.get(b); return cmp(x[0], y[0]) || cmp(x[1], y[1]) || cmp(x[2], y[2]); });
@@ -177,6 +177,75 @@
     const min = live ? Math.max(0, Math.round((now / 1000 - live.since) / 60)) : 0, long = !!live?.long && min > live.long;
     const doing = live && `${live.role}, ${min} min so far${long ? ", longer than usual" : live.usual ? `, usually ${live.usual}` : ""}`;
     return { sub: state === "needs" ? "" : [doing, left].filter(Boolean).join(" · "), side: side || (at ? dayOfGuess(at, now) : ""), long };
+  }
+
+  // --- the desk's line-up, in the queue: what runs now, how long, and what the desk does next ---
+
+  /** `duration` in core/pace.py; a test holds the two together. */
+  function duration(minutes) {
+    if (minutes < 50) return `about ${Math.max(5, Math.floor(minutes / 5 + 0.5) * 5)} min`;
+    if (minutes >= 570) return `about ${Math.floor(minutes / 60 + 0.5)} hours`;
+    const halves = Math.floor(minutes / 30 + 0.5), whole = Math.floor(halves / 2);
+    return `about ${halves % 2 ? (halves === 1 ? "½" : `${whole}½`) : whole} hour${minutes < 75 ? "" : "s"}`;
+  }
+
+  /** Minutes till one that is in work is ready: what is left of its step, and the work behind it. */
+  const tillReady = ({ due, after = 0 }, now) => Math.max(0, (due - now / 1000) / 60) + after;
+
+  /** `timeWords` for a line of the queue: one in work says how long till it is ready, one with the desk how much work it is. `x`: {status, time, after}. */
+  function queueWords({ status, time, after }, now) {
+    const out = time ? timeWords(time, status, now) : { sub: "", side: "", long: false };
+    if (status === "works" && time?.due) out.side = out.long ? "longer than usual" : duration(tillReady(time, now));
+    else if (status === "stopped" && time?.mins) out.side = duration(time.mins);
+    if (after) out.sub = [`after ${after}`, out.sub].filter(Boolean).join(" · ");
+    return out;
+  }
+
+  /** A topic's steps, each with its mark and its time; `now`: in the line-up, where the step in work says how long it still takes. */
+  function stepRows(t, now) {
+    const next = t.steps.find((s) => !s.done), on = new Set(t.sessions.filter((e) => e.state === "works" || e.state === "waits").map((e) => e.step)), { due } = t.time ?? {};
+    const left = now && due ? (queueWords({ status: "works", time: t.time }, now).long ? "longer than usual" : `${duration((due - now / 1000) / 60)} left`) : "";
+    return t.steps.map((s) => {
+      const here = !s.done && (on.has(s.n) || ((t.state === "stopped" || t.state === "works" && !on.size) && s === next));
+      return { name: s.name, mark: s.done ? "✓" : here ? "●" : "○", side: here ? (s === next && left) || (listed(t) === "works" ? "now" : "here") : s.done ? "" : s.work ?? "" };
+    });
+  }
+
+  /** A view of the queue that narrows nothing: only that one has the line-up's top, test runs and small wishes. */
+  const wholeQueue = (v) => v.group === "queue" && v.what === "topic" && !v.project && !v.area && !v.status && !v.step;
+
+  const named = (names) => (names.length ? `for ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}` : "");
+
+  /** Test runs and going live as things of the queue; `runs` as the glance gives them. Nothing opens on a press: they have no page. */
+  function runThings(runs, now) {
+    return (runs ?? []).map(({ kind, for: names = [], since, usual }, i) => {
+      const min = since ? Math.max(0, Math.round(now / 1000 / 60 - since / 60)) : 0, long = !!since && !!usual && min > usual;
+      const title = { tests: "Tests of everything", live: "Going live", queued: "Tests of everything", waits: "Waits to go live" }[kind];
+      const sub = [named(names), kind === "queued" && "waits for its turn", since && `${min} min so far${long ? ", longer than usual" : usual ? `, usually ${usual}` : ""}`].filter(Boolean).join(" · ");
+      const side = long ? "longer than usual" : since && usual ? duration(usual - min) : kind === "queued" && usual ? duration(usual) : "";
+      return { id: `run:${i}`, what: "topic", title, status: kind === "waits" || kind === "queued" ? "stopped" : "works", step: "", due: null, deadline: null, at: null, minutes: 0, project: "", area: "", projectName: "",
+        run: { sub, side, long }, time: since && usual ? { due: since + usual * 60, after: 0 } : undefined };
+    });
+  }
+
+  /** The two lines on top of the queue. `things`: those of the view, runs and all. */
+  function queueHead(things, now) {
+    const running = things.filter((t) => t.status === "works"), desk = things.filter((t) => t.status === "stopped" && !t.run);
+    const isLong = (t) => (t.run ?? queueWords(t, now)).long, long = running.filter(isLong).length, ready = running.filter((t) => t.time?.due && !isLong(t)).map((t) => tillReady(t.time, now));
+    const timed = desk.filter((t) => t.time?.mins), of = timed.length ? `, ${duration(timed.reduce((sum, t) => sum + t.time.mins, 0))} of work${timed.length < desk.length ? ` for ${timed.length} of them` : ""}` : "";
+    const first = running.length || desk.length ? null : things.filter((t) => t.status === "planned" && t.time?.mins).sort((a, b) => a.rank - b.rank)[0];
+    const one = running.length === 1;
+    return [running.length ? `${running.length} ${one ? "thing runs" : "things run"} now${long ? `, ${long === 1 ? "one takes" : `${long} take`} longer than usual` : ""}` : "Nothing runs now",
+      [ready.length && `The first is likely ready in ${duration(Math.min(...ready))}.`, desk.length && `${running.length ? "Then " : ""}${desk.length}${running.length ? " more" : ""} for the desk${of}.`,
+        first && `First is ${first.title}, ${duration(first.time.mins)} of work.`].filter(Boolean).join(" ")];
+  }
+
+  /** In the queue: a working one by when it is ready, and with the desk what can go now, oldest first, then what comes after something else. */
+  function queueRank(t) {
+    if (t.status === "works") return t.time?.due ? t.time.due + (t.time.after ?? 0) * 60 : 1e18;
+    if (t.status !== "stopped") return t.rank ?? 0;
+    const since = typeof t.since === "number" ? t.since : Date.parse(t.since) / 1000;
+    return (t.after ? 1e12 : 0) + (since || 1e11);
   }
 
   /** The walk of `run` in core/pace.py, for an order that isn't saved yet: {id: the moment it is likely done}. */
@@ -723,5 +792,5 @@
       sitesHead: sites.length > 3 ? `Sites it opened · ${sites.length}` : null, sitesLine: `Sites it opened: ${sites.join(", ")}` };
   }
 
-  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another };
+  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, queueWords, queueHead, runThings, wholeQueue, stepRows };
 })();

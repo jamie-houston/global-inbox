@@ -232,7 +232,7 @@ export class Views extends Saved {
     const d = lines.drawn(seen, v, { data: whole, now: at, today, open: view.unfolded, ...(paged ? { size: lines.DONE_SHOWN, page: size / lib.OPEN_STEP - 1 } : { size }), signs: Math.ceil(signs / lib.OPEN_STEP) }), byId = new Map(seen.map((x) => [x.id, x]));
     const many = missed.length > lib.DUE_SHOWN && { fold: MISSED, name: lib.DUE_GROUP, n: missed.length, open: view.unfolded.has(MISSED) };
     const top = !missed.length ? [] : [many || { sect: lib.DUE_GROUP, n: missed.length }, ...(many && !many.open ? [] : missed.map(line))];
-    return (this.made = { key, data, glance, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id).pick).filter(Boolean) });
+    return (this.made = { key, data, glance, d, top, byId, size, paged, signs, inside: new Set([...missed, ...seen.filter((x) => rules.fits(v, x, today))].map((x) => x.pick).filter(Boolean)), ids: [...top, ...d.rows].filter((r) => r.id).map((r) => byId.get(r.id)?.pick).filter(Boolean) });
   }
 
   /** What the things of a list here are made of. */
@@ -289,9 +289,13 @@ export class Views extends Saved {
     if (queued && this.move) return drawMove(this, box);
     if (queued) box.child(h_flex().px(10).py(2).child(view.button("move", "Move", (cx) => { this.move = starting(); cx.notify(); })));
     if (d.why) box.child(say(d.why, t.dim));
+    if (d.head) box.child(v_flex().w_full().px(10).py(4).child(say(d.head[0], t.foreground)).children(d.head[1] ? [say(d.head[1])] : []));
     for (const r of [...got.top, ...d.rows]) {
-      const x = r.id && got.byId.get(r.id);
-      box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(x, r));
+      const x = r.id && (got.byId.get(r.id) ?? d.runs?.get(r.id));
+      if (r.wish) box.child(say(r.wish));
+      else if (r.step) box.child(h_flex().w_full().min_w(0).gap(8).pl(32).pr(10).py(2).text_size(12).text_color(r.here ? t.foreground : t.dim).child(div().flex_1().min_w(0).truncate().child(r.step)).child(div().flex_none().child(r.side)));
+      else if (r.page) { box.child(this.toPage(got.byId.get(r.page))); view.openHere?.add(`steps:${r.page}`); }
+      else box.child(r.fold || r.more ? view.entry(r) : r.sect ? this.head(r) : this.line(x, r));
       for (const e of x?.sessions ?? []) box.child(div().w_full().min_w(0).pl(14).child(view.topics.liveLine(e))); // under its topic, for "work"
     }
     if (got.paged) this.pages(box, MORE, d.n, d.page + 1);
@@ -332,14 +336,28 @@ export class Views extends Saved {
       .child(narrow ? v_flex().w_full().gap(4).child(h_flex().w_full().child(body)).child(buttons) : h_flex().w_full().gap(10).items_start().child(body).child(buttons)).children(box ? [box] : []);
   }
 
+  /** Under a topic's steps in the line-up: the way to its page. */
+  toPage(x) {
+    const t = theme();
+    return div().id(`page-${x.id}`).pl(32).pr(10).py(4).cursor_pointer().text_size(12).text_color(t.accent).hover((s) => s.text_color(t.foreground)).child("Open its page")
+      .on_click((e, cx) => { if (!(e?.click_count > 1)) this.view.topics.show(x.open.name, cx, x.open.key); });
+  }
+
   line(x, r) {
     const view = this.view, right = [r.on, r.side].filter(Boolean).join(" · ");
+    if (x.run) { // it has no page, so nothing to press
+      const t = theme(), words = (s, color) => div().w_full().min_w(0).truncate().text_size(12).text_color(color).child(s);
+      return h_flex().w_full().min_w(0).gap(8).px(10).py(5).items_center()
+        .child(div().w(lib.COLS.mark).flex_none().child(view.dot(lib.STAND_DOTS[x.status])))
+        .child(v_flex().flex_1().min_w(0).child(div().w_full().truncate().text_size(13).font_semibold().text_color(t.foreground).child(r.title)).children(r.sub ? [words(r.sub, r.long ? t.blocked : t.muted)] : []))
+        .child(div().flex_none().text_size(12).text_color(r.long ? t.blocked : t.dim).child(r.side));
+    }
     if (x.out && !r.flat) return this.over(x, r, right);
     if (x.what === "session") return view.topics.liveLine(x.session, [x.projectName, x.session.topic ?? "on no topic"]);
     if (x.open) {
       const on = !!x.open.name && view.there?.topic === x.open.name;
       return (view.asCards && x.what === "topic" && view.topics.topicCard(x.open.name, x.open.key, { dot: lib.STAND_DOTS[x.status], title: r.nr ? `${r.nr}. ${r.title}` : r.title, line: r.sub, side: right, on }))
-        || view.topics.row(`view-${x.id}`, on, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => view.topics.show(x.open.name, cx, x.open.key), r.nr, 0, r.long);
+        || view.topics.row(`view-${x.id}`, on, lib.STAND_DOTS[x.status], r.title, r.sub, right, (cx) => (r.key ? view.unfold(r.key, view.unfolded.has(r.key) ? null : r.steps, r.steps + 1, cx) : view.topics.show(x.open.name, cx, x.open.key)), r.nr, 0, r.long);
     }
     const dot = x.what === "task" ? { works: "green", blocked: "yellow", needs: "red" }[x.status] ?? "grey" : x.what === "result" ? "green" : x.what === "message" ? "grey" : "red";
     return view.entry({ row: { id: x.pick, dot, title: r.title, sub: r.sub, right, ...(x.size && { note: right }), late: r.late, closes: x.todoist && `t${x.todoist}` } });

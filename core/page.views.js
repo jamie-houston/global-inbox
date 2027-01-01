@@ -49,7 +49,7 @@ const phoneViews = (() => {
     const topics = [], waits = [], lastOf = new Map(), newest = new Map();
     for (const p of d.projects ?? []) for (const t of p.topics) {
       const where = t.private ? HIDDEN : place(p.project), last = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply").at(-1);
-      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { time: t.time, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", ...rules.doneOf(t), owner: p });
+      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { time: t.time, after: t.after, since: t.since, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", ...rules.doneOf(t), owner: p });
       topics.push(it);
       for (const c of t.cards) lastOf.set(c, it.last);
       if (it.came && !(Date.parse(newest.get(p.project)?.came) >= Date.parse(it.came))) newest.set(p.project, it);
@@ -303,19 +303,41 @@ const phoneViews = (() => {
     return of.every(([p]) => p.id) ? put(el("span", undefined, "all"), signButton(key, ok.label, of.map(([p, until]) => [p.id, until]), false, of.flatMap(([p]) => p.pressed ?? [])), signs.get(key)?.why ? el("span", signs.get(key).why, "st no") : null) : null;
   }
 
-  function line(x, v, nr) {
+  /** A test run or going live: it has no page, so nothing to press. */
+  const runLine = (x) => fixed(`view:${x.id}`, [x.title, x.run], () => put(el("div", undefined, "row"), el("span", "●", `mark ${x.status}`),
+    put(el("span", undefined, "t"), el("span", x.title), x.run.sub ? el("span", x.run.sub, x.run.long ? "sub long" : "sub") : null), el("span", x.run.side, "s")));
+
+  /** The small wishes: one folded line. Only how many there are comes here, never their names. */
+  const wishLines = (n) => foldLine("queue:wishes", "Small wishes, built together", n, "", () => [empty(`Their names are ${ON_MAC}.`)]);
+
+  /** What the queue counts from: now, or when the Mac was last heard from, so nothing counts on while it is off. */
+  const clock = () => Date.parse(data.machines?.find(away)?.at) || Date.now();
+
+  /** In the line-up a press shows the topic's steps under its line, and the way to its page. A private one has no steps here. */
+  const stepsKey = (x) => `steps:${x.raw.id}`, unfolds = (x) => x.what === "topic" && !x.run && !x.raw.private && x.raw.steps.length > 0;
+  function withSteps(x, v, nr) {
+    const row = line(x, v, nr, unfolds(x));
+    if (!unfolds(x) || !open.has(stepsKey(x))) return [row];
+    const steps = rules.stepRows(x.raw, clock());
+    return [row, fixed(stepsKey(x), steps, () => put(el("div", undefined, "insteps"), ...steps.map((s) => put(el("div", undefined, "step"), el("span", s.mark, s.mark === "●" ? "tick" : "st"), el("span", s.name, "t"), s.side ? el("span", s.side, "st") : null)),
+      link("Open its page", () => go(x))))];
+  }
+
+  function line(x, v, nr, steps = false) { // `steps`: a press unfolds them
+    if (x.run) return runLine(x);
     if (x.what === "task") return taskItem(x.raw, v.group === "project");
     if (x.out) return over(x, v);
     const topic = x.what === "topic", whole = x.what === "project", title = titleOf(x);
     const where = v.group === "project" || whole ? "" : x.projectName || (x.area && x.area[0].toUpperCase() + x.area.slice(1));
-    const time = v.group === "queue" && x.time ? rules.timeWords(x.time, x.status, Date.now()) : null, grouped = v.group === "status" || v.group === "queue";
+    const time = v.group === "queue" && (x.time || x.after) ? rules.queueWords(x, clock()) : null, grouped = v.group === "status" || v.group === "queue";
     const sub = v.show === "last" ? x.last || NOTHING : topic ? (x.status === "done" ? "" : time?.sub || lineOf(x.raw)) : x.type === "msgs" && !x.private ? who(x.raw) : x.line;
     const card = x.type === "card" && !x.private; // its size and since when it waits stand under its line, as in the other lists
     const side = card ? "" : [topic || whole ? !grouped && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], time?.side || x.at && when(x.at)].filter(Boolean).join(" · ");
     const note = card ? [x.raw.size ? "" : KIND[x.what], cardNote(x.raw)].filter((w, i, all) => w && all.indexOf(w) === i).join(" · ") : rules.lineWords("", { replied: x.raw.replied, result: x.type === "fin" && x.raw.thread?.length });
-    return fixed(`view:${x.id}`, [x.raw.id, title, where, sub, side, note, x.what, nr, time?.long], () => {
-      const b = button(undefined, () => go(x), "row"), t = put(el("span", undefined, "t"), el("span", title, card ? "short" : ""), note ? el("span", note, "sub") : null, sub ? el("span", sub, time?.long && v.show !== "last" ? "sub long" : "sub") : null, where ? el("span", where, "sub") : null);
+    return fixed(`view:${x.id}`, [x.raw.id, title, where, sub, side, note, x.what, nr, time?.long, steps && open.has(stepsKey(x))], () => {
+      const b = button(undefined, steps ? toggle(stepsKey(x)) : () => go(x), "row"), t = put(el("span", undefined, "t"), el("span", title, card ? "short" : ""), note ? el("span", note, "sub") : null, sub ? el("span", sub, time?.long && v.show !== "last" ? "sub long" : "sub") : null, where ? el("span", where, "sub") : null);
       b.dataset.id = x.id;
+      if (steps) b.setAttribute("aria-expanded", open.has(stepsKey(x)));
       return put(b, nr ? el("span", nr, "st") : el("span", x.private ? "●" : MARK[x.what], topic ? `mark ${x.status}` : "st"), t, el("span", side, "s"));
     });
   }
@@ -375,7 +397,16 @@ const phoneViews = (() => {
     const why = v.group === "queue" && got.found.map((x) => x.time?.why).find(Boolean);
     let tucked = 0; // in folded groups: they take no room from the others
     if (why) out.push(empty(why));
-    for (const g of rules.arrange(v, got.found, got.today)) {
+    // the line-up: on top what runs and how long, test runs among the topics, and the small wishes before what waits
+    const lineUp = !page && rules.wholeQueue(v), shut = lineUp && !!data.machines?.some(away);
+    const found = lineUp && !shut ? [...got.found, ...rules.runThings(projects().flatMap((p) => p.runs ?? []), Date.now())] : got.found;
+    let wishes = lineUp ? projects().reduce((n, p) => n + (p.wishes ?? 0), 0) : 0;
+    if (lineUp) {
+      const head = shut ? ["Your Mac is off or asleep", `This is as it was last heard, ${when(new Date(clock()).toISOString())}.`] : rules.queueHead(found, Date.now());
+      out.push(fixed("queue:head", head, () => put(el("div"), el("p", head[0]), head[1] ? el("p", head[1], "st") : null)));
+    }
+    for (const g of rules.arrange(v, found, got.today)) {
+      if (wishes && (g.name === "Waiting" || g.name === "Done")) { out.push(...wishLines(wishes)); wishes = 0; }
       if (g.folded) {
         const key = `queue:${g.name}`;
         tucked += g.things.length;
@@ -385,9 +416,13 @@ const phoneViews = (() => {
       const some = g.things.slice(0, room);
       if (!some.length) { if (v.group === "queue") continue; break; }
       if (g.name) out.push(sect(`view:${g.name}`, g.name, g.things.length, allOf(some, got)));
-      out.push(...some.map((x, i) => line(x, v, g.numbered ? i + 1 : 0)));
+      const first = lineUp && g.numbered && !open.has("queue:planned") && some.length > 1; // of the planned the first, the rest on a press
+      out.push(...(first ? some.slice(0, 1) : some).flatMap((x, i) => (lineUp ? withSteps : (...of) => [line(...of)])(x, v, g.numbered ? i + 1 : 0)));
+      if (first) tucked += some.length - 1;
+      if (first) out.push(fixed("queue:planned", g.things.length, () => put(el("div", undefined, "more"), link(`${g.things.length - 1} more`, toggle("queue:planned")))));
       room -= some.length;
     }
+    out.push(...wishLines(wishes));
     const shown = most.get(MORE) ?? TASKS_SHOWN;
     if (got.found.length - tucked > shown) out.push(fixed("more:view", got.found.length - tucked - shown, () => put(el("div", undefined, "more"), link(`${got.found.length - tucked - shown} more`, () => { most.set(MORE, shown + TASKS_SHOWN); draw(); }))));
     if (!got.found.length) {
