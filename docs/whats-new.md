@@ -7,6 +7,11 @@ Newest first.
 Type `gi alone on`, and a task you mark `agent` on the phone, with no project's label, comes back as a card with nobody at the Mac. At most five runs a day, only while
 the Mac is awake. It is off until you turn it on; `gi alone off` stops it ([how](agents.md#lookups-that-start-by-themselves)).
 
+## Jobs on the phone is a word on top
+
+Beside **Projects** and **Messages**, with a red number if a job failed. A job opens as a page of its own, with what came of it and what ran before; **‹ Jobs** goes back.
+The line at the foot of Projects is gone there too.
+
 ## Jobs is a list of its own on the Mac, with the reviews on top
 
 Press **Jobs**, a word on top or a button at the left. A red number says how many failed. Press a job to see what it is for, what came of it and when it ran before;

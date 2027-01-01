@@ -9,6 +9,7 @@ import unittest.mock
 
 from paths import ROOT  # noqa: F401 (first: it says where the code is, and makes the settings)
 import test_topics
+from adapters import jobs_mac
 from test_topics import A, B, ts
 
 from core import record
@@ -204,6 +205,38 @@ class Commands(Base):
         places = [said.index(x) for x in ("Due", "Now", "Ahead", "First", "shed", "Second")]
         self.assertEqual(places, sorted(places), said)
         self.assertIn("a topic's wait", said)
+
+    def test_one_that_names_a_job_gives_that_job_its_day(self):
+        self.add("Run the speed look", "2026-12-10", "--job", "speed-look")
+        self.add("Something else", "2026-12-09")
+        self.assertEqual(jobs_mac.dated(ts.book().lines("dated")), {"speed-look": ts.record_looks.moment(datetime.date(2026, 12, 10))})
+        code, said = self.run_("looks", "add", "x", "--on", "2026-12-10", "--job", "Speed look")
+        self.assertEqual(code, 1, said)
+        self.assertIn("speed-look", said)
+
+    def test_a_job_that_is_not_in_the_list_is_refused_and_the_list_of_looks_names_the_job(self):
+        listed = unittest.mock.Mock(return_value={"at": 1, "list": [{"id": "speed-look", "group": "review"}, {"id": "monthly-review", "group": "review"}, {"id": "made-up mail", "group": "do"}]})
+        with unittest.mock.patch.object(ts.jobs_dashboard, "fetch", listed), unittest.mock.patch.object(ts, "DASHBOARD", "http://made-up.invalid"):
+            code, said = self.run_("looks", "add", "x", "--on", "2026-12-10", "--job", "sped-look")
+            self.assertEqual((code, "monthly-review, speed-look" in said, self.looks()), (1, True, "no looks\n"), said)
+            self.add("Run it", "2026-12-10", "--job", "speed-look")
+            self.assertIn("(job speed-look)", self.looks())
+            listed.side_effect = OSError  # no server in reach: it is kept, and says that nobody looked
+            self.assertIn("not checked", self.looks("add", "y", "--on", "2026-12-11", "--job", "monthly-review"))
+
+    def test_a_job_goes_on_through_a_move_and_ends_with_its_look_and_of_two_the_sooner_counts(self):
+        days = lambda: {job: datetime.datetime.fromtimestamp(at).day for job, at in jobs_mac.dated(ts.book().lines("dated")).items()}
+        one = self.add("Run it", "2026-12-10", "--job", "speed-look")
+        two = self.add("Run it again", "2026-12-12", "--job", "speed-look")
+        self.assertEqual(days(), {"speed-look": 10})
+        self.looks("move", one, "2026-12-14")
+        self.assertEqual(days(), {"speed-look": 12})
+        self.looks("drop", two, "one is enough")
+        self.assertEqual(days(), {"speed-look": 14})
+        code, said = self.run_("looks", "move", one, "2026-12-15", "--job", "monthly-review")
+        self.assertEqual((code, days()), (1, {"speed-look": 14}), said)
+        self.looks("done", one, "it ran")
+        self.assertEqual(days(), {})
 
     def test_move_and_drop(self):
         ident = self.add("Is the test box still off?", "2026-12-08")

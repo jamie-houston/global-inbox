@@ -694,6 +694,31 @@ def met(wait, steps, done):
     return done or any(s["id"] == wait.get("step") and s["done"] for s in steps)
 
 
+unfinished = lambda m: bool(m.get("unfinished"))
+
+
+def built_and_reviewed(t):
+    """Is every chunk built and the review after it done, by its tick or by the newest report of who did it? A review that leaves something isn't done."""
+    newest = {m["by"]: m for m in sorted(t["reports"], key=lambda m: m["at"])}
+    whole = {e["sid"]: newest[e["sid"]]["at"] for e in t["sessions"] if e["sid"] in newest and not (leaves if e.get("role") == "review" else unfinished)(newest[e["sid"]])}
+    built_at = max((whole[e["sid"]] for e in t["sessions"] if e["sid"] in whole and e.get("role") != "review" and e.get("step")), default=0)
+    reviewed_by = {e["sid"]: e.get("step") for e in t["sessions"] if e.get("role") == "review" and whole.get(e["sid"], -1) >= built_at}
+    said_ = {e.get("step") for e in t["sessions"] if e["sid"] in whole}
+    done = lambda s: s["done"] or s["id"] in said_
+    chunks = [s for s in t["steps"] if s["n"] and not closing_of(s)]
+    reviews = [s for s in t["steps"] if closing_of(s) == "review"]
+    reviewed = all(s["done"] or s["id"] in reviewed_by.values() for s in reviews) if reviews else bool(reviewed_by)
+    return bool(chunks) and all(map(done, chunks)) and reviewed
+
+
+def build_reported(t):
+    """Is the first open step a chunk whose builder's newest report says it is whole? Then its review is next."""
+    step = next((s for s in t["steps"] if not s["done"]), None)
+    newest = {m["by"]: m for m in sorted(t["reports"], key=lambda m: m["at"])}
+    return bool(step and step["n"] and not closing_of(step)) and any(
+        e.get("step") == step["id"] and pace.ROLES.get(e.get("role")) == "build" and e["sid"] in newest and not unfinished(newest[e["sid"]]) for e in t["sessions"])
+
+
 def holds(t, now, today_met):
     """Is it still blocked: nothing has ended that, and no session began on it since?"""
     b = t["blocked"]
@@ -826,7 +851,7 @@ def queues(topic_lines):
 
 
 def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=lambda e, text: text, paged=False, numbers=False,
-           dead=lambda pid: False, running=None, desk=True):
+           dead=lambda pid: False, running=None, desk=True, tests=0, runs=(), wishes=()):
     """Each project with its topics and where each one stands, the most pressing first. `card_lines`: the cards (`core/cards.py`), `log`: the messages
     (`core/said.py`), both whole: what shows is worked out from the real words, and `cover(line, text)` says what may be printed of them.
     `labels`: {the name a card has for its project: the project's label}. `paged`: each topic with its `page`. `numbers`: steps as a command
@@ -933,7 +958,11 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         alone = began_ and not idle_ and (any(shut(e) and began_ in (e["in_state"], e.get("last"), since(e)) for e in t["sessions"]) or any(shut(m) and began_ == m.get("at") for m in (*t["cards"], *t["reports"], *filter(None, [t["blocked"]]))))
         quiet = state == "works" and not working and why not in (ROOM_LOOKS, OWED)  # open, and nothing runs
         taking = state == "stopped" and not t["private"] and now - t["untaken"] < TAKES  # the front desk takes no private answer
-        walked.append({"id": t["id"], "project": label, "state": state, "place": t["order"] if t["order"] is not None else t["made"],
+        b_ = t["blocked"]
+        built = built_and_reviewed(t)
+        # waits for another topic and then only the desk has something to do: it stands in the desk's list, "after" that one
+        behind = by_id.get(b_["on"]) if b_ and b_.get("on") and b_.get("you") is None and state != "done" and (t.get("handed") or built) and holds(t, now, today_met) else None
+        walked.append({"id": t["id"], "project": label, "built": built and state != "done", "reported": build_reported(t), "state": state, "place": t["order"] if t["order"] is not None else t["made"],
                        "steps": [{"kind": closing_of(s) or ("build" if s["n"] else "plan"), "done": bool(s["done"])} for s in t["steps"]],
                        "live": [(e.get("role"), since(e)) for e in working]})
         if working and cover(working[0], "x") != "x":
@@ -941,7 +970,7 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
         project(label)["topics"].append({
             "id": t["id"], "name": seen(t, t["name"], f"private-{t['id'][:6]}"), "title": seen(t, t["title"], "A private topic"), "about": seen({**t, "said_by": t["by"]}, t["about"], ""),
             "description": seen({**t, "private": t["private"] or t.get("hush"), "said_by": t.get("described")}, t["description"], ""),
-            "state": state, "list": LISTED[group({"turn": turn, "state": state})], **({"quiet": True} if quiet else {}), **({"taking": True} if taking else {}), "line": one_line(why), "since": None if turn == "runs" and hushed_work else began_, **({"since_shut": True} if alone else {}),  # a private thing's moment: the Mac's alone
+            "state": state, "list": "stopped" if behind and state == "blocked" and not t["private"] else LISTED[group({"turn": turn, "state": state})], **({"after": seen(behind, behind["title"], "a private topic")} if behind else {}), **({"quiet": True} if quiet else {}), **({"taking": True} if taking else {}), "line": one_line(why), "since": None if turn == "runs" and hushed_work else began_, **({"since_shut": True} if alone else {}),  # a private thing's moment: the Mac's alone
             "turn": turn, "act": act or one_line(why), **({"tell": quiet_sid} if quiet_sid else {}), "private": bool(t["private"]), "for": t["for"], "made": [x for x in t["tasks"] if x != t["for"]],
             "steps": [{"id": s["id"], "n": s["n"], "name": step_name(s, cover, numbers), "done": bool(s["done"])} for s in t["steps"]],
             "place": (t["order"] if t["order"] is not None else t["made"]),
@@ -979,13 +1008,13 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             row["page"]["talk"] = marked(row["page"]["talk"], read_talks)
             if t["hand"] and t["id"] not in seen_at and not t["sessions"] and now - t["made"] < LATELY:
                 row["page"]["unopened"] = True  # the user made it, in the box of a project, and hasn't been there yet
-    times = pace.times(walked, pace.counted(topics.values(), session_lines, log, now), now)
+    times = pace.times(walked, pace.counted(topics.values(), session_lines, log, now, tests), now)
     for row in (row for p in out.values() for row in p["topics"]):
         if mine := times.get(row["id"]):
             for s, much in zip(row["steps"], mine.get("steps") or []):
                 if much:
                     s["work"] = much
-            row["time"] = {k: v for k, v in mine.items() if k != "steps" and not (k == "now" and row["id"] in unsaid)}
+            row["time"] = {k: v for k, v in mine.items() if k != "steps" and not (k in ("now", "due", "after") and row["id"] in unsaid)}
             if row["id"] in unsaid and "walk" in mine:
                 row["time"]["walk"] = None  # its moment would say since when a private session works; so the screen can't know the days of another order
     if paged:  # quick questions: what the user asked on a project's page, on no topic
@@ -1008,7 +1037,10 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
             project(label)["sessions"] = [{"id": e["sid"], "name": called(e), "role": e.get("role"), "state": e["state"], "step": None,
                                           **({"kept": "Yours, on no topic", "turn": KEPT_TURN["Yours, on no topic"]} if e["state"] in ALIVE else {})} for e in found]
     also = {} if running is None else {"running": [running_one(e, called) for sid, e in sessions(session_lines).items() if sid in running]}
-    return {"projects": arrange(out.values()), "open": list(OPEN), **also}
+    # test runs and going live, for the line-up: which topics each is for, by the session that started it; no private one is named
+    of = lambda sid: [seen(t, t["title"], None) for t in topics.values() if sid and not t["private"] and any(e["sid"] == sid for e in t["sessions"])]
+    rows = [{"kind": r["kind"], "for": [x for x in of(r.get("sid")) if x], "since": r.get("since"), "usual": r.get("usual") or (tests if r["kind"] in ("tests", "queued") else pace.INSTALL)} for r in runs]
+    return {"projects": arrange(out.values()), "open": list(OPEN), **also, "runs": rows, "wishes": list(wishes)}
 
 
 def running_one(e, called):
@@ -1098,7 +1130,7 @@ def views(seen, boxes=(), less=(), ask=False):
             out[t["id"]] = {"kind": "topic", "project": p["project"], **{k: t[k] for k in ("title", "state", "place")}, "since": None if t.get("since_shut") else t["since"], "line": line,
                             "steps": [{k: s[k] for k in ("n", "name", "done", "work") if k in s} for s in t["steps"]], "cards": ids(t["cards"]),
                             "do": buttons.pressable({**t, "project": p["project"]}, less) if "page" in t else [], "sessions": [session(e) for e in [*live, *[e for e in t["sessions"] if e["state"] not in ALIVE][:EARLIER]]],
-                            **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("list", "turn", "act", "ended", "signed", "came_out", "waiting", "time", "quiet", "taking") if k in t},
+                            **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("list", "after", "turn", "act", "ended", "signed", "came_out", "waiting", "time", "quiet", "taking") if k in t},
                             **({"items": [{"ref": i["ref"]} for i in t["items"] if not i.get("private")]} if t.get("items") else {}),
                             "decided": [{k: v for k, v in d.items() if k != "private"} for d in t.get("decided", ()) if not d["private"]],
                             **({"page": paged(t["page"]), "buttons": buttons.for_phone(buttons.of("topic", {**t, "project": p["project"]}), less)} if "page" in t else {}), **({"wait": "took" if t["wait"].get("took") else True} if t.get("wait") else {})}
@@ -1118,6 +1150,13 @@ def views(seen, boxes=(), less=(), ask=False):
         line["box"] = True
     if ask:
         out["box"] = {"kind": "box", "project": None, "quick": briefed(sorted(asked, key=lambda x: x["at"]))}
+    # the line-up's test runs and how many small wishes there are ride on a project's line: a hub that is older passes both over. The wishes' names stay here
+    home = next((w for w in out.values() if w["kind"] == "project"), None)
+    if home and seen.get("runs"):
+        home["runs"] = seen["runs"]
+    for wish in seen.get("wishes", ()):
+        if line := out.get(f"project:{wish['project']}"):
+            line["wishes"] = line.get("wishes", 0) + 1
     if unnamed:
         out["project:Private"] = {"kind": "project", "project": "Private", "queue": False, "cards": [], "sessions": unnamed, "open": list(OPEN)}
     return out

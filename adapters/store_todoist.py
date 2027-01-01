@@ -1,4 +1,5 @@
-"""The task list in Todoist. Its key stays on Hermes: reads are `what-now.py board`, writes are
+"""For a home with a server whose task list is in Todoist: `install.sh` leaves it out.
+The task list in Todoist. Its key stays on Hermes: reads are `what-now.py board`, writes are
 `todoist-ops.py`, both over ssh. A task's words are data. What an agent may not have is worked out from where the task came from, by its
 labels, its links and its area; when that can't be told, the answer is no."""
 import os

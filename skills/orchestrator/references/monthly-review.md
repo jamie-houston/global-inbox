@@ -68,6 +68,6 @@ They hold for every review or scan, not only the monthly one. The list is `found
 ## For the desk, after each review
 
 1. Give its small ones a batch line.
-2. Set the next date, the last Monday of the month, as a dated look: `task-session looks add "Monthly review" --on DATE --project LABEL`. Close the
+2. Set the next date, the last Monday of the month, as a dated look: `task-session looks add "Monthly review" --on DATE --project LABEL --job monthly-review`. Close the
    old date only once the next one stands.
 3. An answered mail question that sets a rule goes, with the owner's yes, into `hermes/gmail-triage.rules.md` section 0, so the mail check stops asking.

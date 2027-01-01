@@ -120,6 +120,8 @@ Every topic in one list, by where it stands: the planned ones are numbered, in o
 
 It is a view you make once: press **Filter**, pick **What: topics** and **Group: as a queue**, then **Save as a view**. From a terminal: `gi view Queue what=topic group=queue`.
 
+**What runs now, and what next?** Over all projects the queue says it in two lines on top. Test runs and going live stand among the topics worked on, the planned ones show the first and how many more, and small wishes built together are one line to press.
+
 **Another order?** Press **Move** above the list, then **Top**, **▲** or **▼**. It says which days change, and what waits for a topic you moved down. Nothing changes until **Save this order**; **Cancel** leaves it as it was. If the order changed in the meantime, nothing is saved and **Show it with my moves** puts your moves on the new one. **Move** is on the phone's page too, where the days may come only after you save.
 
 ## A project
@@ -213,7 +215,7 @@ Type a word at the top right. It looks in topics, questions, plans, messages and
 
 ## Jobs: what runs by itself
 
-**Jobs** is a word on top, or a button at the left, with a red number if some failed. (On the phone it is still a line at the foot of Projects, under **Runs by itself**.) Press it for the list: what failed or is late comes first, then the reviews. Press a job to see what it is for, when it runs, what came of it and when it ran before. It opens where topics do; in a narrow column **‹ Jobs** brings the list back. A review's notes open in Obsidian. Some of the server's jobs have **Run now**, **Pause** (it asks once more) and **Turn on again**, on the Mac and the phone alike.
+**Jobs** is a word on top, or a button at the left, with a red number if some failed; on the phone it is a word on top. Press it for the list: what failed or is late comes first, then the reviews. Press a job to see what it is for, when it runs, what came of it and when it ran before. It opens where topics do; in a narrow column **‹ Jobs** brings the list back. A review's notes open in Obsidian. Some of the server's jobs have **Run now**, **Pause** (it asks once more) and **Turn on again**, on the Mac and the phone alike.
 
 It needs jobs to show. They are a server's, timers of this project's own that `install.sh` doesn't set up, and jobs of your own that you name in the settings ([install.md](install.md#settings)). So on a Mac without a server the list can be empty until you name one. Yours can have **Run now**, on the Mac only.
 

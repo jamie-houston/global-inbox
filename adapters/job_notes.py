@@ -32,7 +32,7 @@ def sentence(text, heading=""):
 def read(vault, patterns, heading=""):
     """[{at, line, note}], newest first. `patterns`: where the notes are, from the vault's folder. `at`: noon of the date in the note's name,
     else when it was written. `note`: its path in the vault without `.md`."""
-    out = {}
+    out, vault = {}, os.path.expanduser(vault or "")  # the setting often starts at the home folder
     for pattern in patterns if vault and isinstance(patterns, list) else []:
         parts = str(pattern).split("/")
         if not parts[0] or ".." in parts or NEVER in (p.casefold() for p in parts):

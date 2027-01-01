@@ -674,7 +674,7 @@ def has_hub(s):
 
 def the_hub(s, routes, say):
     from adapters import awake_mac  # only who has a hub asks: the hub itself never does
-    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle, lambda: mac_jobs(s))
+    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle, lambda: mac_jobs(s), vault_name(s.get("vault")).get("vault"))
 
 
 def sync(a, s, record, routes):
@@ -1100,6 +1100,7 @@ def jobs_shown(server, record, vault=None):
     along only once it says something, or the page would be new each minute (`core/delta.py`)."""
     from adapters import jobs_dashboard
     said = lambda at: None if at and time.time() - at < JOBS_FRESH else at or 0
+    vault = vault or next((c.heard["vault"] for c in copies(record) if c.heard.get("vault")), None)  # a hub's settings name none: the Mac said it
     return {**vault_name(vault), "server": {**server, "at": server["at"] if server["failed"] else None, "read": server["at"] is not None},
             "macs": [{"machine": c.machine, "at": said(c.heard.get("jobs_at")), "list": [jobs_dashboard.job(j) for j in c.heard["jobs"] if isinstance(j, dict)]}
                                        for c in copies(record) if c.heard.get("jobs")]}

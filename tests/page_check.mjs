@@ -165,6 +165,8 @@ const said = () => js("document.getElementById('said').innerText");
 const buttons = () => js("[...document.querySelectorAll('#list button')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim())");
 const press = (label) => js(`(() => { const b = [...document.querySelectorAll('#list button')].find((b) => b.innerText.replace(/\\s+/g, ' ').trim().startsWith(${q(label)}));
   if (!b) throw new Error("no button " + ${q(label)} + " among " + [...document.querySelectorAll('#list button')].map((b) => b.innerText.replace(/\\s+/g, ' ').slice(0, 30)).join(" | ")); b.click(); })()`);
+/** A word on top: the phone's way to Projects, Messages and Jobs. */
+const word = (label) => js(`[...document.querySelectorAll('#words button')].find((b) => b.innerText.startsWith(${q(label)})).click()`);
 const type = (key, words) => js(`(() => { const t = document.querySelector('[data-k="' + ${q(key)} + '"]'); t.value = ${q(words)}; t.dispatchEvent(new Event("input")); })()`);
 
 async function start() {
@@ -261,7 +263,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
   });
   beforeEach(async () => { await js("localStorage.clear()").catch(() => {}); sent = []; adds = []; addReply = null; answering = true; holding = false; held = null; cards = []; plans = {}; talk = []; noList = false; projects = []; boxes = []; acted = []; machineAt = null; fin = []; pressed = []; msgs = []; board = null; asked = []; views = []; viewsFailed = null; changed = []; refuse = null; slow = 0; refused = {}; jobsShown = null; jobsPressed = []; onMessages = null; tasked = []; });
 
-  test("the jobs: a line at the foot of Projects, what failed on top, the rest folded, and what a job says of itself", async () => {
+  test("the jobs: the word Jobs on top with how many failed, what failed first, the rest folded, and a job as its own page", async () => {
     const now = Math.floor(Date.now() / 1000);
     const job = (name, group, more = {}) => ({ id: name, name, group, what: `What ${name} is for.`, result: "A card on the phone", link: "", when: "0 8 * * *", last: now - 7200, status: "ok", error: "", ai: false, cost: null, ...more });
     jobsShown = { server: { at: now, failed: false, list: [
@@ -271,35 +273,63 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       macs: [{ machine: "mac", at: now - 8000, list: [job("Nightly check", "mac", { when: "0 3 * * *" }), job("To Hermes and back", "mac", { when: "*/1 * * * *" })] }] };
     const shot = async (name) => process.env.SHOTS && writeFileSync(`${process.env.SHOTS}/phone-${name}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
     await start();
-    assert.match(await onPage(), /Runs by itself\s+Jobs\s+1 failed/);
+    assert.doesNotMatch(await onPage(), /Runs by itself/); // the line at the foot is gone
+    assert.equal(await js("document.querySelector('#words button:last-child .n.bad').parentElement.innerText"), "Jobs1");
     await shot("projects");
-    await press("Jobs");
+    await word("Jobs");
     const page = await onPage();
     assert.match(page, /8 jobs · 1 failed · 1 paused[\s\S]*Failed\s[\s\S]*Sort new mail[\s\S]*Tell you something[\s\S]*Weekly check-in[\s\S]*Do something for you[\s\S]*Paused\s[\s\S]*Morning note[\s\S]*Keep it running\s+2 jobs, all fine[\s\S]*as of [\s\S]*the Mac is away/);
     assert.doesNotMatch(page, /Build the pages|Nightly check/);
     await shot("jobs");
     await press("● Sort new mail");
     assert.match(await onPage(), /What for\s+What Sort new mail is for\.[\s\S]*every day 7:15, 12:15, 17:15[\s\S]*failed: the made-up server didn't answer[\s\S]*uses AI, not measured/);
+    await press("‹ Jobs");
     await press("2 jobs, all fine");
     assert.match(await onPage(), /Build the pages/);
     assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
     await shot("jobs-open");
-    await press("‹ Projects");
-    await until("document.getElementById('list').innerText.includes('Runs by itself') && !document.getElementById('list').innerText.includes('What for')");
+    await press("● Build the pages");
+    await press("‹ Jobs");
+    await until("document.getElementById('list').innerText.includes('8 jobs') && !document.getElementById('list').innerText.includes('What for')");
   });
 
   test("the jobs with the reviews: a group of their own, open and first after what failed, and what the page doesn't show yet does no harm", async () => {
     const now = Math.floor(Date.now() / 1000), note = (line, more = {}) => ({ at: now - 7200, line, note: "made-up/review-1", failed: false, ...more });
     const job = (name, group, more = {}) => ({ id: name, name, group, what: `What ${name} is for.`, result: "A note", link: "", when: "0 8 * * *", last: now - 7200, status: "ok", error: "", ai: false, cost: null, next: null, before: [], ...more });
-    jobsShown = { vault: "made-up", server: { at: now, failed: false, list: [job("Morning note", "tell"), job("Weekly check-in", "review", { next: now + 86400, before: [note("A made-up line"), note("", { failed: true })] }),
+    jobsShown = { vault: "made-up", server: { at: now, failed: false, list: [job("Morning note", "tell"), job("Weekly check-in", "review", { next: now + 86400, before: [note("A made-up line"), note("", { failed: true }), note("Older one"), note("Older two"), note("The oldest")] }),
       job("Speed look", "review", { when: "Sundays 19:00, the front desk", last: null, status: "new" })] }, macs: [{ machine: "mac", at: now, list: [job("What it cost", "review", { before: [note("")] }), job("Nightly check", "mac")] }] };
     await start();
-    await press("Jobs");
+    await word("Jobs");
     const words = await onPage(), at = (w) => { assert.ok(words.includes(w), `${w}: ${words}`); return words.indexOf(w); };
     assert.ok(at("Reviews") < at("Weekly check-in") && at("Weekly check-in") < at("Tell you something"), words);
-    at("Speed look"); at("What it cost");
+    at("Speed look"); at("What it cost"); at("A made-up line");
+    const shot = async (name) => process.env.SHOTS && writeFileSync(`${process.env.SHOTS}/phone-${name}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
     await press("● Weekly check-in");
-    assert.match(await onPage(), /What Weekly check-in is for\./);
+    await shot("review");
+    const page = await onPage();
+    assert.match(page, /‹ Jobs\s+Weekly check-in[\s\S]*Next\s+tomorrow[\s\S]*What came of it\s+A made-up line\s+Open the note ›\s+Before[\s\S]*failed[\s\S]*Older two\s+Show all 4/);
+    assert.doesNotMatch(page, /The oldest|Tell you something/); // narrow: the job takes the list's place
+    assert.equal(await js("document.querySelector('.job a.link').getAttribute('href')"), "obsidian://open?vault=made-up&file=made-up%2Freview-1");
+    await press("Show all 4");
+    assert.match(await onPage(), /The oldest\s+Show fewer/);
+    assert.ok(await js("document.documentElement.scrollWidth <= innerWidth"), "nothing sticks out");
+    await js("location.reload()");
+    await until("document.getElementById('list')?.innerText.includes('What came of it')");
+    await press("‹ Jobs");
+    await until("document.getElementById('list').innerText.includes('Tell you something')");
+    const narrow = width;
+    width = 884; // two sides: the list stays, the next press puts another job at the right
+    await start();
+    width = narrow;
+    await word("Jobs");
+    assert.match(await onPage(), /Tell you something[\s\S]*Press a job to read it here\./);
+    await press("● Weekly check-in");
+    await press("○ Speed look");
+    const two = await onPage();
+    assert.match(two, /Tell you something[\s\S]*What Speed look is for\./);
+    assert.doesNotMatch(two, /What Weekly check-in is for/);
+    assert.match(two, /Next\s+no day set/);
+    await shot("two-sides");
     assert.ok(await js("document.documentElement.scrollWidth <= innerWidth"), "nothing sticks out");
   });
 
@@ -320,7 +350,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await js("load()");
     await until("document.getElementById('list').innerText.includes('A newer reply on the result')");
     assert.doesNotMatch(await js("document.getElementById('list').innerText"), /^Ask$/m); // its own box has Send feedback; what was asked there before still shows
-    await js("level(null, null, { id: 'jobs', type: 'jobs' })");
+    await word("Jobs");
     await sleep(600);
     await press("● Sort new mail");
     await only("job", ["result", "area"]);
@@ -346,9 +376,10 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     const shot = async (name) => process.env.SHOTS && writeFileSync(`${process.env.SHOTS}/phone-${name}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
     const tap = async (words) => { await sleep(600); await press(words); }; // A tap right after the layout moved does nothing
     await start();
-    await press("Jobs");
+    await word("Jobs");
     await press("● Watch the alerts");
     assert.doesNotMatch(await onPage(), /Run now|Pause\b/);
+    await press("‹ Jobs");
     await press("● Weekly note");
     await shot("job-buttons");
     await tap("Run now");
@@ -358,6 +389,15 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await shot("job-sure");
     await tap("Keep it on");
     assert.deepEqual(jobsPressed.map((p) => p.do), ["run"]);
+    await tap("Pause"); // left open, and the job opened anew: it asks nothing, and says nothing of an earlier press
+    await tap("‹ Jobs");
+    await tap("● Weekly note");
+    assert.doesNotMatch(await onPage(), /Pause it\?|Hermes says/);
+    await tap("Run now");
+    await until("document.getElementById('list').innerText.includes('Hermes says it went well')");
+    await tap("‹ Jobs");
+    await tap("● Weekly note");
+    assert.doesNotMatch(await onPage(), /Hermes says/);
     await tap("Pause");
     await tap("Yes, pause");
     await until("/Paused\\s[\\s\\S]*Weekly note[\\s\\S]*Turn on again/.test(document.getElementById('list').innerText)");
@@ -365,22 +405,21 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await shot("job-paused");
     await tap("Turn on again");
     await until("document.getElementById('list').innerText.includes('On again.')");
-    assert.deepEqual(jobsPressed.map((p) => [p.id, p.do]), [["Weekly note", "run"], ["Weekly note", "pause"], ["Weekly note", "resume"]]);
-    assert.equal(new Set(jobsPressed.map((p) => p.press)).size, 3);
+    assert.deepEqual(jobsPressed.map((p) => [p.id, p.do]), [["Weekly note", "run"], ["Weekly note", "run"], ["Weekly note", "pause"], ["Weekly note", "resume"]]);
+    assert.equal(new Set(jobsPressed.map((p) => p.press)).size, 4);
   });
 
-  test("a card, then Jobs, then Back lands on the card (the one trail)", async () => {
+  test("from a card, the word Jobs leads to the list, and Back from a job comes to the list", async () => {
     jobsShown = { server: { at: Math.floor(Date.now() / 1000), failed: false, list: [{ id: "n", name: "Morning note", group: "tell", what: "A made-up job.", result: "Messages", link: "", when: "0 8 * * *", last: 1, status: "ok", error: "", ai: false, cost: null }] }, macs: [] };
     cards = [card("w", { text: "Which day?" })];
-    const narrow = width;
-    width = 1200; // the list stays beside the card, so Jobs can be pressed from it
     await start();
-    width = narrow;
     await openCard("Which day?");
-    await press("Jobs");
-    assert.match(await onPage(), /‹ .*Which day\?[\s\S]*Morning note|‹ [\s\S]*1 job/);
+    await word("Jobs");
+    await until("!document.querySelector('.card') && document.getElementById('list').innerText.includes('Morning note')");
+    await press("● Morning note");
+    assert.match(await onPage(), /‹ Jobs\s+Morning note\s[\s\S]*A made-up job\./);
     await js("history.back()");
-    await until("document.querySelector('.card') && !document.getElementById('list').innerText.includes('Morning note')");
+    await until("document.getElementById('list').innerText.includes('1 job') && !document.getElementById('list').innerText.includes('A made-up job.')");
   });
 
   test("a card's words are laid out: the question on top, bold as bold, steps as a list, and a put-off one says until when", async () => {
@@ -434,6 +473,42 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
         assert.deepEqual(small, []);
         assert.ok(await js("[...document.querySelectorAll('.ed .t')].every((t) => t.getBoundingClientRect().width >= 90)"), "room for the title");
         if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/move-${width}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
+      }
+      width = own;
+    });
+
+    test("the desk's line-up: what runs on top, steps under a line on a press, and nothing sticks out", async (t) => {
+      const long = "A made-up topic with a title that goes on and on, and averyveryverylongwordwithoutanyspaceinitatall", at_ = Date.now() / 1000;
+      const steps = [{ id: "a", n: 1, name: "Step 1: The frame", done: true }, { id: "b", n: 2, name: `Step 2: ${long}`, done: false, work: "about 1 hour" }, { id: "c", n: 0, name: "Review", done: false, work: "about 15 min" }];
+      const one = (id, state, more) => topic(id, state, { steps, place: 1, sessions: [], ...more });
+      projects = [{ project: "Recipe site", queue: true, open: OPEN, done: 0, state: "works", first: "", sessions: [], cards: [], wishes: 12,
+        runs: [{ kind: "tests", for: ["Print the labels", long], since: at_ - 300, usual: 14 }, { kind: "queued", for: ["Sort the spoons"], since: null, usual: 14 }],
+        topics: [one("w1", "works", { title: "Print the labels", sessions: [{ name: "x", state: "works", step: 2, role: "impl" }], time: { left: "1 build left", mins: 75, due: at_ + 900, after: 30, now: { role: "build", since: at_ - 720, usual: 28, long: 40 } } }),
+          one("w2", "works", { title: long, sessions: [{ name: "y", state: "works", step: 2, role: "review" }], time: { left: "1 build left", mins: 75, due: at_ - 1500, after: 30, now: { role: "review", since: at_ - 2460, usual: 16, long: 20 } } }),
+          one("d1", "stopped", { title: "Hang the door", after: long, time: { left: "built and reviewed; the tests of everything, then it goes live", mins: 30 } }),
+          one("p1", "planned", { title: "Sort the spoons", time: { left: "1 build left", mins: 75 } }), one("p2", "planned", { title: "Paint the shelf", place: 2, time: { left: "1 build left", mins: 75 } })] }];
+      t.after(() => { machineAt = null; return js("localStorage.removeItem('gi-view')").catch(() => {}); });
+      const own = width;
+      for (width of at < 700 ? [320, at, 430] : [at]) {
+        await start();
+        await js(`localStorage.setItem("gi-view", ${q(JSON.stringify({ on: "", draft: { what: "topic", group: "queue" } }))})`);
+        await start();
+        if (width < 700) await press("All projects");
+        await js("document.querySelector('#list .row[data-id=\"topic:w1\"]').click()");
+        const words = await js("document.getElementById('list').innerText.replace(/\\s+/g, ' ')");
+        for (const said of ["3 things run now, one takes longer than usual", "Then 1 more for the desk, about 30 min of work.", "about 15 min left", "Open its page", "waits for its turn", "after A made-up", "1 more", "Small wishes, built together · 12"]) assert.ok(words.includes(said), `${said} in ${words}`);
+        assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+        assert.deepEqual(await js("[...document.querySelectorAll('#list *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 80))"), []);
+        assert.ok(await js("document.querySelector('.insteps .link').getBoundingClientRect().height >= 40"), "room for a finger");
+        if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/line-up-${width}.jpg`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true, format: "jpeg", quality: 40 })).data, "base64"));
+        machineAt = new Date(Date.now() - 3 * 3600e3).toISOString(); // asleep: what was last heard, and nothing counts on
+        await start();
+        if (width < 700) await press("All projects");
+        const off = await js("document.getElementById('list').innerText.replace(/\\s+/g, ' ')");
+        assert.ok(off.includes("Your Mac is off or asleep This is as it was last heard") && !off.includes("run now") && !off.includes("Tests of everything"), off);
+        assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+        if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/line-up-off-${width}.jpg`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true, format: "jpeg", quality: 40 })).data, "base64"));
+        machineAt = null;
       }
       width = own;
     });

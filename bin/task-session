@@ -160,7 +160,7 @@ import private_rules  # what is private, and what counts as asking for it
 import room_change
 import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of its sessions are reached only through it
 from sessions import Stop, local_time, records, run
-from adapters import own_tasks
+from adapters import jobs_dashboard, own_tasks
 from core import answers as record_answers
 from core import areas
 from core import at_hand
@@ -170,6 +170,7 @@ from core import decided as record_decided
 from core import feed as record_feed
 from core import guest, hub, on_topics, one_view, road
 from core import local_page as local
+from core import pace as record_pace
 from core import looks as record_looks
 from core import chats, prompts
 from core import computer
@@ -7348,14 +7349,26 @@ def topic_waits(now):
 def looks_list():
     now = time.time()
     stamp = lambda at: f"{datetime.datetime.fromtimestamp(at):%a %Y-%m-%d %H:%M}"
+    of_job = lambda x: f"  (job {x['job']})" if x.get("job") else ""
     rows = [(record_looks.due(x), x) for x in looks_kept().values()]
-    due = [f"  {x['look']}  {stamp(at)}  {look_words(x)}" + (f"  (project {x['project']})" if x.get("project") else "")
+    due = [f"  {x['look']}  {stamp(at)}  {look_words(x)}" + (f"  (project {x['project']})" if x.get("project") else "") + of_job(x)
            for at, x in sorted(rows, key=lambda r: r[0]) if at <= now]
-    ahead = [(at, f"  {x['look']}  {stamp(at)}  {look_words(x)}" + (f"  (repeats to {x['until']})" if x.get("times") else ""))
+    ahead = [(at, f"  {x['look']}  {stamp(at)}  {look_words(x)}" + (f"  (repeats to {x['until']})" if x.get("times") else "") + of_job(x))
              for at, x in rows if at > now]
     ahead += [(until, f"  -         {stamp(until)[:14]}        {words}  (a topic's wait: move it with `topic blocked`)") for until, words in topic_waits(now)]
     said = (["Due", *due] if due else []) + (["Ahead", *(line for _, line in sorted(ahead))] if ahead else [])
     return "\n".join(said) or "no looks"
+
+
+def job_checked(name):
+    """What to say of the job a look names: nothing if it is in the server's list, which is refused if it isn't there."""
+    try:
+        listed = jobs_dashboard.fetch(DASHBOARD)["list"]
+    except Exception:  # no server, or none in reach: the look is kept all the same
+        return f". Nobody could look whether there is a job {name}: not checked"
+    if name not in {j["id"] for j in listed}:
+        raise Stop(f"no job is called {name!r}, so Jobs would show its day nowhere. The reviews: {', '.join(sorted(j['id'] for j in listed if j['group'] == 'review'))}")
+    return ""
 
 
 def looks_command(a):
@@ -7403,7 +7416,10 @@ def looks_command(a):
         label = a.project
         if label and label not in {p["label"] for p in project_notes()}:
             raise Stop(f"no project has the label {label!r}")
+        if a.job and not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,60}", a.job):  # its day goes to the phone under this name
+            raise Stop(f"a job is named as in the list of jobs, like speed-look: not {a.job!r}")
         clocks = [clock(t) for t in (a.at or "09:00").split(",")]
+        checked = job_checked(a.job) if a.job else ""
         number = uuid.uuid4().hex[:6]
         by = (labelled().get(own_id()) or {}).get("name") if own_id() else None
         if a.until:
@@ -7418,12 +7434,14 @@ def looks_command(a):
         else:
             more = {"due": record_looks.moment(day(a.on), clocks[0])}
         with book().record.alone():
-            book().put(dated_line(number, "add", words=words, project=label, by=by, **more))
+            book().put(dated_line(number, "add", words=words, project=label, job=a.job, by=by, **more))
         at = record_looks.due(looks_kept()[number])
-        return f"added {number}: {datetime.datetime.fromtimestamp(at):%a %Y-%m-%d %H:%M}"
+        return f"added {number}: {datetime.datetime.fromtimestamp(at):%a %Y-%m-%d %H:%M}" + (f" (job {a.job})" if a.job else "") + checked
 
     if do not in ("move", "done", "drop") or not rest:
         raise Stop("task-session looks [add|move|done|drop]")
+    if a.job:
+        raise Stop("--job goes with `add` only: a look keeps its job when it is moved. For another job, drop it and add it anew")
     number, rest = rest[0], rest[1:]
     with book().record.alone():
         x = looks_kept().get(number)
@@ -8515,11 +8533,91 @@ def note_views(idents):
     return out
 
 
+INBOX_STATE = os.path.expanduser("~/.local/state/global-inbox")  # `global-inbox`'s own: its runs and whose turn it is (tools/one_run.py)
+
+
+def tests_took():
+    """[(here?, seconds)] of each whole run of the tests that passed, oldest first: here (`keep_seconds` in tools/one_run.py) or on GitHub's Macs
+    (`count` in tools/github_run.py, which also has those that ran here after all)."""
+    found = []
+    for name in ("whole-runs.jsonl", "github-runs.jsonl"):
+        with contextlib.suppress(OSError), open(os.path.join(INBOX_STATE, name)) as f:
+            for line in f:
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    run, here = json.loads(line), name == "whole-runs.jsonl"
+                    if here or run["where"] == "github" and run["passed"]:
+                        found.append((run["at"], here, float(run["seconds"])))
+    return [(here, seconds) for _, here, seconds in sorted(found)]
+
+
+def whose_turn():
+    """(the words of whoever runs all tests or installs on this Mac now, since when), or ("", None): `queue` in tools/one_run.py."""
+    with contextlib.suppress(OSError), open(os.path.join(INBOX_STATE, "test-turn")) as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return f.read().strip().rpartition(", process ")[0], int(os.fstat(f.fileno()).st_mtime)
+    return "", None
+
+
+def going_now():
+    """The test runs and the branches going live of `global-inbox`, from the notes those hold while they run (`WAITS` there). A note whose lock
+    is free is a run that died, and doesn't count. `kind`: "tests"; "queued", a run that waits for its turn on this Mac; "live"; or "waits", to go live.
+    One typed by hand has no note, only the turn."""
+    folder, out = os.path.join(STATE, TEST_WAITS), []
+    turn, since = whose_turn()
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if not name.endswith(".json"):
+            continue
+        with contextlib.suppress(OSError, ValueError), open(os.path.join(folder, name)) as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)  # shared: two readings at once are no run
+                continue
+            except BlockingIOError:
+                pass
+            note = json.load(f)
+            kind = "live" if name.startswith("going-") else "waits" if note.get("live") else "tests"
+            here, began = bool(note.get("run")), None
+            if here:  # not on GitHub's Macs: it began when it got its turn
+                mine = turn == f"the tests of {note.get('root')}"
+                kind, began, turn = kind if mine else "queued", since if mine else None, "" if mine else turn
+            elif kind == "live" and turn.startswith("`install"):
+                began, turn = since, ""
+            elif kind == "tests" and (at := re.match(r"(\d{8}-\d{6})-", name)):
+                began = int(time.mktime(time.strptime(at[1], "%Y%m%d-%H%M%S")))
+            out.append({"kind": kind, "sid": note.get("sid"), "since": began, "here": here})
+    if turn and (turn.startswith("the tests of") or not any(r["kind"] == "live" for r in out)):
+        out.append({"kind": "tests" if turn.startswith("the tests of") else "live", "sid": None, "since": since, "here": True})
+    return out
+
+
+def small_wishes(notes):
+    """The small wishes that are built together: of each project's `stories/README.md`, the part "Batch", each one's number and bold title.
+    One with a private word in it is left out. `notes`: `project_notes()`."""
+    out = []
+    for p in notes:
+        if not p["only"]:
+            continue
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            text = read(os.path.join(VAULT, p["folder"], "stories", "README.md"))
+            part = re.search(r"^### Batch[ \t]*\n(.*?)(?=^#{1,3} |\Z)", text, re.M | re.S)
+            for n, title in re.findall(r"^(\d+)\. \*\*(.+?)\*\*", part[1] if part else "", re.M):
+                if not private_rules.names_private(title):
+                    out.append({"project": p["label"] or p["name"], "n": int(n), "title": title.rstrip(".")})
+    return out
+
+
 def glance(cover=covered_words, paged=False, numbers=False, labels=None, running=None):
     """Every project with its topics and where each one stands, from the record alone."""
-    labels = labels if labels is not None else {os.path.basename(p["folder"]): p["label"] or p["name"] for p in project_notes() if p["only"]}
+    notes = project_notes()
+    labels = labels if labels is not None else {os.path.basename(p["folder"]): p["label"] or p["name"] for p in notes if p["only"]}
+    took, runs = tests_took(), going_now()
+    for r in runs:
+        if r["kind"] in ("tests", "queued"):  # a run on GitHub's Macs takes another time than one here
+            r["usual"] = record_pace.tests_middle([s for here, s in took if here == (r["here"] or r["kind"] == "queued")])
     seen = record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), labels, cover, paged, numbers,
-                                dead=lambda pid: not app.alive(pid), running=running, desk=HAS_DESK)
+                                dead=lambda pid: not app.alive(pid), running=running, desk=HAS_DESK, tests=record_pace.tests_middle([s for _, s in took]),
+                                runs=runs, wishes=small_wishes(notes))
     with_items = [t for p in seen["projects"] for t in p["topics"] if t.get("items")]
     if with_items:  # another agent isn't kept from private words by `cover`, and a source may have become stricter since
         place = typist.place() if cover is covered_words else "away"
@@ -9020,7 +9118,7 @@ def main(argv):
     tp.add_argument("--not-needed", metavar="WHY")
     lk = sub.add_parser("looks")
     lk.add_argument("words", nargs="*")
-    for name in ("on", "at", "until", "project"):
+    for name in ("on", "at", "until", "project", "job"):
         lk.add_argument(f"--{name}")
     lk.add_argument("--ids", action="store_true")
     lk.add_argument("--for", dest="for_session")

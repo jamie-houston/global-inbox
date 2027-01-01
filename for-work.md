@@ -11,7 +11,6 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 | What | Where it stands |
 |---|---|
-| Jobs as a button at the left, with a page for each job | Being built |
 | Updates by themselves: a job looks for a newer version and asks | The job and the line are on `main` (see Newest); Update now comes next. It takes the place of patch 2 of your settings plan, so please don't build that one |
 
 **Next here, each planned already.**
@@ -27,6 +26,7 @@ State of 12-31, in the evening. It is changed when something here starts or ends
 
 | What | So you may |
 |---|---|
+| Jobs has its own place, with a page for each job: a button at the left or a word on top on the Mac, a word on top on the phone | draw your job’s line and page as the others are |
 | Details that say where it is at | plan "Files, commits and worktrees of a session" |
 | The Settings screen | build your part: the list of settings, the command and "This computer" |
 | Two buttons on every card, and More that unfolds where it is pressed (gripe 1) | |
@@ -185,6 +185,8 @@ Your mail note is word for word the one answered under "Answers: mail" below. Yo
 After that, one at a time: a model for what no rule names (if allowed); keep, archive and delete with Undo; a rule from one press; then timed runs, tasks from dated mail, put off and Ask.
 
 **Who builds what:** the general part is a patch to the public `core/` and `screens/`. The Outlook adapter stays in your own repo and is named by its full path, like a source. Nothing has to be built here first.
+
+**Its tests are here:** `python3 tests/test_mail_contract.py FULL-PATH/outlook-mail` runs your program (`about`, `list` and one call that is none; never `do`) and says what doesn't keep the contract, without printing any of the mail.
 
 **The contract**, all made up (your adapter gives Outlook's real address). In settings: `"mail": {"run": "FULL-PATH/outlook-mail"}`. Exit codes as in `core/sources.py`.
 

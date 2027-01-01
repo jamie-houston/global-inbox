@@ -850,7 +850,7 @@ export default class NeedsMe extends View {
   save() {
     this.saveTyped();
     const added = this.added.filter((a) => !this.own || a.bad || !a.done); // on its own list by now: no second copy of the words, as `forget` doesn't reach it
-    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.rail && { rail: true }), ...(this.rail && Object.keys(this.keptOpen).length && { under: this.keptOpen }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.cardRow.kept && { row: this.cardRow.saved }), ...(this.topics.inside && { inside: true }), ...(this.topics.kept.size && { kept: [...this.topics.kept] }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !k.startsWith("found:")) }) });
+    const now = JSON.stringify({ word: this.word, pick: this.back ? this.back.pick : this.pick, from: this.came, query: this.query, talk: this.talk, topic: this.topics.open, proj: this.topics.proj, mode: this.topics.mode, ...(this.asCards && { cards: true }), ...(this.listSessions && { sessions: true }), ...(this.pickOne && { pickOne: true }), ...(this.rail && { rail: true }), ...(this.rail && Object.keys(this.keptOpen).length && { under: this.keptOpen }), ...(this.views.on && { view: this.views.on }), ...(this.views.draft && { draft: this.views.draft }), ...(this.cardRow.kept && { row: this.cardRow.saved }), ...(this.topics.inside && { inside: true }), ...(this.topics.kept.size && { kept: [...this.topics.kept] }), ...(added.length && { added: added.map(({ checking, ...a }) => (a.id || a.done ? a : { ...a, said: lib.MAYBE, bad: true, done: true })) }), ...(this.unfolded.size && { unfolded: [...this.unfolded].filter(([k]) => !/^(found|steps):/.test(k)) }) });
     if (now !== this.savedView) { this.savedView = now; setShared(VIEW, JSON.parse(now)); }
   }
 
@@ -1639,13 +1639,18 @@ export default class NeedsMe extends View {
       .on_click((e, cx) => {
         if (e?.click_count > 1) return;
         const to = x.more ? x.to : x.open ? null : lib.OPEN_STEP;
-        if (to !== null) this.makeRoom(key, x.rows ?? Math.min(to, x.n ?? to));
-        if (to === null) this.unfolded.delete(key); else this.unfolded.set(key, to);
-        if (this.sought) this.look(cx);
-        this.save();
-        this.views.prepare();
-        cx.notify();
+        this.unfold(key, to, x.rows ?? Math.min(to, x.n ?? to), cx);
       });
+  }
+
+  /** `to`: how much of it shows, or null to fold it; `rows`: the lines that come with it. */
+  unfold(key, to, rows, cx) {
+    if (to !== null) this.makeRoom(key, rows);
+    if (to === null) this.unfolded.delete(key); else this.unfolded.set(key, to);
+    if (this.sought) this.look(cx);
+    this.save();
+    this.views.prepare();
+    cx.notify();
   }
 
   /** `more` lines come: if that is more than a draw has time for, what else is unfolded on this page folds, but never a question. */

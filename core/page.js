@@ -956,11 +956,11 @@ function toTopic(id, x, key = proj !== null && topicOf(proj, id) ? proj : ALL) {
 }
 
 /** What is on the page now, for the way back to it. Only what it is, never its words: a card may turn private. */
-const placeNow = () => ({ proj, topic, card: leaf && { id: leaf.id, type: leaf.type }, search: Boolean(at("search").value.trim()), msgs: place === "msgs" });
+const placeNow = () => ({ proj, topic, card: leaf && { id: leaf.id, type: leaf.type }, search: Boolean(at("search").value.trim()), msgs: place === "msgs", jobs: place === "jobs" });
 
 /** Its name, as it is now. */
-function placeName({ proj: p, topic: t, card: c, search, msgs: m }) {
-  if (c?.type === "jobs") return "Jobs";
+function placeName({ proj: p, topic: t, card: c, search, msgs: m, jobs: j }) {
+  if (c?.type === "job") return jobNamed(c.id)?.name ?? "Job";
   if (c?.type === "settings") return "Settings";
   if (c?.type === "talk") return headline(talkAt(c.id)?.rows[0].text ?? "Talk");
   if (c?.type === "link") return led?.name === c.id && led.got?.text ? headline(led.got.text).replaceAll("**", "") : "Back";
@@ -972,7 +972,7 @@ function placeName({ proj: p, topic: t, card: c, search, msgs: m }) {
   if (on) return on.title;
   if (search) return "Search";
   if (p === ALL) return "All projects";
-  return p !== null ? lineAt(p)?.name ?? "Projects" : m ? "Messages" : wide.matches ? "All projects" : "Projects";
+  return p !== null ? lineAt(p)?.name ?? "Projects" : j ? "Jobs" : m ? "Messages" : wide.matches ? "All projects" : "Projects";
 }
 
 /** Open this line (ALL: All projects; null: the list of them), topic or card. One entry in the history for each step taken, so Back goes there
@@ -1265,9 +1265,11 @@ function projectLine(l, sel) {
 
 const heading = (key, words) => fixed(`h:${key}`, words, () => el("h4", words));
 
-// --- the jobs that run by themselves: a line at the foot of Projects, and their page. Order and words: core/view.js ---
+// --- the jobs that run by themselves: their list under the word Jobs, and one job as its own page. Order and words: core/view.js ---
 
 const jobsNow = () => Date.now() / 1000;
+const jobList = () => (data?.jobs ? viewRules.jobs(data.jobs, jobsNow()) : null);
+const jobNamed = (id) => jobList()?.parts.flatMap((p) => p.rows).find((j) => j.id === id);
 const jobSaid = {}; // a job's id -> [what the server answered to the last press, it wasn't done]
 let jobSure = null, jobBusy = null; // the job whose Pause waits for the second yes, and the one a press is under way for
 
@@ -1302,29 +1304,21 @@ function jobActions(j) {
   return out;
 }
 
-function jobsLine(sel) {
-  const got = data.jobs && viewRules.jobs(data.jobs, jobsNow());
-  if (!got || got.line === "none") return [];
-  return [heading("jobs", "Runs by itself"), fixed("line:jobs", [got.line, got.bad, sel], () => put(button(undefined, () => level(null, null, { id: "jobs", type: "jobs" }), `pl${got.bad ? " bad" : ""}${sel === "jobs" ? " sel" : ""}`),
-    put(el("span", undefined, "l"), el("b", "Jobs"), el("span", got.line, "c"))))];
-}
+const JOBS_SHOWN = 3; // what ran before, until "Show all"
 
-function jobRow(j, now) {
-  const key = `job:${j.id}`, mine = open.has(key);
-  const mark = j.status === "off" || j.status === "new" ? "planned" : j.status === "ok" ? "done" : "stopped";
-  return fixed(key, [j, mine, mine && [sentFrom[`on:job:${j.id}`], data.ask, data.boxes], Math.floor(now / 60), jobSaid[j.id], jobSure === j.id, jobBusy], () => {
-    const fold = () => { delete jobSaid[j.id]; if (jobSure === j.id) jobSure = null; toggle(key)(); };
-    const row = put(button(undefined, fold, "pl"), put(el("span", undefined, "l"), el("span", "●", `mark ${mark}`), el("b", j.name), el("span", viewRules.jobRan(j, now), "c")),
-      el("span", viewRules.jobState(j), "sub"));
-    if (!mine) return row;
-    const facts = el("dl", undefined, "facts");
-    for (const [name, words] of viewRules.jobFacts(j, now)) facts.append(el("dt", name), el("dd", words));
-    if (j.link.startsWith("https:")) {
-      const a = el("a", "Open the result ›", "link");
-      [a.href, a.target, a.rel] = [j.link, "_blank", "noreferrer"];
-      facts.append(el("dt", ""), put(el("dd"), a));
-    }
-    return put(el("div", undefined, "job"), row, facts, ...jobActions(j), ...inside_(thingFoot("job", j.id)));
+/** A job in the list. A review's second line is what came of it. With two sides another press takes the open one's place. */
+function jobRow(j, now, sel) {
+  return fixed(`job:${j.id}`, [j, sel === j.id, Math.floor(now / 60)], () => {
+    const ring = j.status === "off" || j.status === "new", bad = !ring && j.status !== "ok", review = j.group === "review";
+    const said = bad || j.status === "off" || !review ? viewRules.jobState(j) : viewRules.jobSaid(j) || viewRules.jobState(j);
+    const show = () => {
+      if (jobBusy !== j.id) delete jobSaid[j.id]; // what an earlier press was answered with, and a Pause left open
+      jobSure = null;
+      level(null, null, { id: j.id, type: "job" }, wide.matches);
+    };
+    return put(button(undefined, show, `pl jobl${bad ? " bad" : ""}${sel === j.id ? " sel" : ""}`),
+      put(el("span", undefined, "l"), el("span", ring ? "○" : "●", `mark ${ring ? "planned" : bad ? "needs" : "done"}`), el("b", j.name), el("span", viewRules.jobRan(j, now), "c")),
+      el("span", said, "sub"), j.asOf && review ? el("span", `as of ${j.asOf}`, "c") : null);
   });
 }
 
@@ -1337,16 +1331,44 @@ function settingsPage() {
     fixed("settings:news", news, () => put(el("div", undefined, "about"), el("h3", "What's new"), ...news.flatMap((n) => [el("p", n.title), ...n.lines.map((words) => el("p", words, "st"))])))];
 }
 
-function jobsPage() {
-  const now = jobsNow(), got = viewRules.jobs(data.jobs ?? { server: null, macs: [] }, now);
-  const out = [fixed("jobs:head", [got.head, got.notes], () => put(el("div", undefined, "jobshead"), el("h2", "Jobs"), el("p", got.head, "st"), ...got.notes.map((note) => el("p", note, "st no"))))];
+function jobsList(sel) {
+  const now = jobsNow(), got = jobList();
+  if (!got) return [empty("Loading…")];
+  const out = [fixed("jobs:head", [got.head, got.notes], () => put(el("div", undefined, "jobshead"), el("p", got.head, "st"), ...got.notes.map((note) => el("p", note, "st no"))))];
   for (const part of got.parts) {
     const key = `jobs:${part.key}`, shut = part.folded && !open.has(key);
     out.push(heading(key, part.name));
     if (part.folded) out.push(more(key, shut ? `${part.fold} · show` : "hide"));
-    if (!shut) out.push(...part.rows.map((j) => jobRow(j, now)));
+    if (!shut) out.push(...part.rows.map((j) => jobRow(j, now, sel)));
   }
   return out;
+}
+
+const webLink = (words, href) => {
+  const a = el("a", words, "link");
+  [a.href, a.target, a.rel] = [href, "_blank", "noreferrer"];
+  return a;
+};
+
+/** One job: what it is for, when, its buttons, what came of it and what ran before, and the box to ask about it. */
+function jobPage(id) {
+  const now = jobsNow(), j = jobNamed(id), vault = data.jobs?.vault;
+  if (!j) return [empty(data.jobs ? "That job isn't there any more." : "Loading…")];
+  const key = `before:${id}`, whole = open.has(key), before = viewRules.jobBefore(j, now);
+  const page = fixed(`jobpage:${id}`, [j, vault, whole, sentFrom[`on:job:${id}`], data.ask, data.boxes, Math.floor(now / 60), jobSaid[id], jobSure === id, jobBusy], () => {
+    const note = (words, name) => { const a = el("a", words, "link"); a.href = `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(name)}`; return a; };
+    const facts = el("dl", undefined, "facts");
+    for (const [name, words] of viewRules.jobFacts(j, now)) facts.append(el("dt", name), el("dd", words));
+    const bad = j.status !== "ok" && j.status !== "off" && j.status !== "new", newest = j.group === "review" && j.before?.[0];
+    return put(el("div", undefined, "job"), put(el("div", undefined, "jobshead"), el("h2", j.name), bad || j.status === "off" ? el("p", viewRules.jobState(j), bad ? "st no" : "st") : null),
+      facts, j.link.startsWith("https:") ? put(el("p", undefined, "st"), webLink("Open the result ›", j.link)) : null, ...jobActions(j),
+      ...(newest ? [el("h4", "What came of it"), el("p", viewRules.jobSaid(j), newest.failed ? "st no" : "st"), newest.note && vault ? put(el("p", undefined, "st"), note("Open the note ›", newest.note)) : null] : []),
+      before.length ? el("h4", "Before") : null,
+      ...(whole ? before : before.slice(0, JOBS_SHOWN)).map((b) => put(el("p", undefined, b.failed ? "ran no" : "ran"), el("span", b.when, "c"), b.note && vault ? note(b.words, b.note) : el("span", b.words))),
+      before.length > JOBS_SHOWN ? put(el("div", undefined, "more"), link(whole ? "Show fewer" : `Show all ${before.length}`, toggle(key))) : null,
+      ...inside_(thingFoot("job", id)));
+  });
+  return [page];
 }
 
 /** The first level of Projects: All projects, every project by where it stands, the private ones, and what has no project by its area. */
@@ -1364,7 +1386,7 @@ function firstLevel(sel) {
   out.push(...all.filter((l) => l.project === "Private").map((l) => projectLine(l, sel)));
   const areas = all.filter((l) => l.project === null);
   if (areas.length) out.push(heading("areas", "No project, by area"), ...areas.map((l) => projectLine(l, sel)));
-  return [...out, ...jobsLine(sel)];
+  return out;
 }
 
 const unusedAnswers = () => data.pressed.filter((p) => p.state === "unused").map(pressed);
@@ -2154,7 +2176,7 @@ function topicView(t) {
 }
 
 /** The list a line was pressed in. */
-const listName = () => (at("search").value.trim() ? "Search" : place === "msgs" ? "Messages" : proj === ALL || topic ? "All projects" : "Projects");
+const listName = () => (at("search").value.trim() ? "Search" : place === "msgs" ? "Messages" : place === "jobs" ? "Jobs" : proj === ALL || topic ? "All projects" : "Projects");
 
 /** The name of what a topic was opened from, for the way back to it. */
 function overName() {
@@ -2174,13 +2196,13 @@ function inside() {
     const going = card && held.find((h) => h.card.id === card.id && h.what === "answer"); // answered here, and still to be sent
     return [bar(from ?? name), going ? fixed(`going:${going.n}`, "", () => put(el("section", undefined, "card"), el("h3", going.name), saidBy("You answered: ", going.words), el("p", "Not sent yet.", "st"))) : card ? node(card, "card") : !got || got.state === "open" ? empty("Looking for that card…") : fixed(`link:${leaf.id}`, [got, got.waits && waits()], () => linkNode(got))];
   }
-  if (leaf?.type === "jobs") return [bar(from ?? "Projects"), ...jobsPage()];
+  if (leaf?.type === "job") return [bar(from ?? "Jobs"), ...jobPage(leaf.id)];
   if (leaf?.type === "settings") return [bar(from ?? "Projects"), ...settingsPage()];
   if (leaf?.type === "talk") return [bar(from ?? (topic ? topicOf(proj, topic)?.title ?? name : place === "msgs" && proj === null ? "Messages" : name)), ...talkPage(leaf.id)];
   if (leaf?.row) return rowNodes(rowNow(), up);
   if (leaf) {
     const list = leaf.type === "card" ? data.cards : leaf.type === "fin" ? data.fin : data.msgs, x = list.find((y) => y.id === leaf.id);
-    const to = proj === null ? (at("search").value.trim() ? "Search" : place === "msgs" ? "Messages" : "Projects") : topic ? topicOf(proj, topic)?.title ?? name : name;
+    const to = proj === null ? (at("search").value.trim() ? "Search" : place === "msgs" ? "Messages" : place === "jobs" ? "Jobs" : "Projects") : topic ? topicOf(proj, topic)?.title ?? name : name;
     if (x) shown = x.id;
     return [bar(from ?? to), x ? node(x, leaf.type) : empty("That one is gone from the list.")];
   }
@@ -2192,7 +2214,8 @@ function inside() {
 
 /** With two sides: the first level, and at the right what is open there; before anything is, the first card, else All projects. */
 function sides() {
-  if (proj !== null || leaf) return [firstLevel(leaf?.type === "jobs" ? "jobs" : proj), inside()];
+  if (place === "jobs") return [jobsList(leaf?.type === "job" ? leaf.id : null), leaf || over || proj !== null ? inside() : [empty("Press a job to read it here.")]];
+  if (proj !== null || leaf) return [firstLevel(proj), inside()];
   const out = () => level(ALL, null, null, true);
   auto = true;
   // a row that was worked in stays where it is, also at its end or on a card that went
@@ -2304,7 +2327,7 @@ function age() {
   at("age").textContent = says.join(" · ");
 }
 
-/** The two words, and on Messages the chat and its box. Needs nothing from /waiting. */
+/** The words on top, and on Messages the chat and its box. Needs nothing from /waiting. */
 function frame() {
   const q = at("search").value.trim(), messages = place === "msgs" && !q && !leaf && !over;
   at("find").hidden = Boolean(leaf || over); // a card's own page has the way back and nothing above to type in
@@ -2313,7 +2336,8 @@ function frame() {
   taskBox();
   const unopened = viewRules.boxNew((data?.msgs ?? []).map((m) => (lookedAt[m.talk] ? { ...m, read: lookedAt[m.talk] } : m))); // replies to the box not opened yet
   const words = at("words"), n = data ? number() : 0, asks = (talk?.sent ?? []).filter((m) => m.state === "asks").length + unopened;
-  const sig = JSON.stringify([place, n, asks, Boolean(q)]);
+  const runs = jobList(), jobs = runs && runs.line !== "none", failed = runs?.parts.find((p) => p.key === "failed")?.rows.length ?? 0;
+  const sig = JSON.stringify([place, n, asks, Boolean(q), jobs, failed]);
   if (words.dataset.sig === sig) return;
   words.dataset.sig = sig;
   const word = (id, name, number) => put(button(name, () => {
@@ -2321,6 +2345,8 @@ function frame() {
     level(null, null, null, true); // also to Messages: Back would go up a level that doesn't show there
   }, place === id && !q ? "on" : ""), count(number));
   words.replaceChildren(word("turn", "Projects", n), word("msgs", "Messages", asks));
+  if (jobs || place === "jobs") words.append(word("jobs", "Jobs", failed));
+  if (failed) words.lastChild.querySelector(".n").classList.add("bad");
 }
 
 // a card that came by itself takes no tap for a moment, so the second half of a double tap touches nothing
@@ -2331,6 +2357,7 @@ document.addEventListener("click", (e) => {
 function draw() {
   at("gear").hidden = Boolean(LOCAL) || !data;
   if (data) phoneViews.fresh(data);
+  if (leaf?.type === "job") place = "jobs"; // also after a reload, so Back comes to the list
   frame();
   if (!data) return;
   keepPlans();
@@ -2343,12 +2370,12 @@ function draw() {
     if (proj !== null && proj !== ALL && !lineAt(proj)) [proj, topic, over] = [null, null, null];
     if ((had[0] !== proj || had[1] !== topic) && history.state?.depth) rewind(levels(proj, topic, null), history.state.depth); // or Back goes up to what is gone
   }
-  const split = wide.matches && place === "turn" && !q;
+  const split = wide.matches && place !== "msgs" && !q;
   document.body.classList.toggle("wide", split);
   document.body.classList.toggle("old", Boolean(asOf()));
   shown = null;
   auto = false;
-  const [items, side] = split ? sides() : [leaf || over ? inside() : q ? results(q) : place === "msgs" ? msgs() : proj !== null ? inside() : [...(news().length ? [bar("")] : []), ...firstLevel(null)], []];
+  const [items, side] = split ? sides() : [leaf || over ? inside() : q ? results(q) : place === "msgs" ? msgs() : proj !== null ? inside() : place === "jobs" ? jobsList(null) : [...(news().length ? [bar("")] : []), ...firstLevel(null)], []];
   if (gone) {
     items.unshift(fixed(`gone:${gone.id}`, gone, () => put(el("div", undefined, "card"), el("p", "That card was closed meanwhile. What you had typed:"), el("p", gone.words, "words"),
       link("Forget it", () => { gone = null; draw(); }))));

@@ -188,6 +188,7 @@ def projects(events, shown, answered, now, looked=()):
                 p.update({k: w[k] for k in ("since", "new", "new_at") if k in w})
                 if ident in opened and p.get("new") and opened[ident] >= (p["new_at"] or ""):
                     p.update(new=0, since=opened[ident])
+            p.update({k: w[k] for k in ("runs", "wishes") if k in w})  # the line-up's, from a Mac that has it
             if "open" in w:  # which states the page shows open: `OPEN` in core/topics.py. An older Mac doesn't say, and then all of them are
                 p["open"] = w["open"]
             p["cards"] = [{"id": i, "text": c.get("title") or first_line(c.get("text", ""))} for i in w["cards"] for c in [shown.get(i)] if c]

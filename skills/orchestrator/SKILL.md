@@ -63,6 +63,7 @@ also after the Mac restarted: without `launch` each wait rewrites the whole cach
    `task-session topic order NAME NAME …` (these first, the rest behind them; the owner moves the same order with Move in the queue list, so build in it); `task-session topic blocked NAME "why" [--on NAME [--step N]] [--until DATE]`,
    which ends by itself when that topic is done, on that day or when a session starts on it (`unblock` ends it now); a wrong tick,
    `task-session topic step NAME N done|open`. Never write a status where the topics have the queue.
+   When a finished branch waits for another one, say it: `task-session topic blocked NAME "why" --on OTHER`, so the queue shows it after that one.
    Only a clear yes ("Approved", "yes") to a plan ticks Plan. So does "Approved. Changes: …" (and "… Questions: …"): it reaches you too, and the changes
    go into the worker's brief and the note before anything is built. Anything else the owner answers there is a question for you: settle it with the owner, then
    `task-session topic step NAME plan done`, or the plan is filed again.

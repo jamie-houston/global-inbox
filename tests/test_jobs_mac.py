@@ -8,6 +8,7 @@ import sys
 import tempfile
 import types
 import unittest
+import unittest.mock
 
 from paths import ROOT
 from adapters import job_notes, jobs_mac
@@ -80,6 +81,13 @@ class Mac(unittest.TestCase):
         self.assertEqual((job["group"], [(n["line"], n["note"]) for n in job["before"]]),
                          ("review", [("", "_hermes/logs/cost/2026-01-11"), ("12 sessions, a quiet week", "_hermes/logs/cost/2026-01-04")]))
         self.assertEqual(job["last"], job["before"][0]["at"])
+
+    def test_a_vault_named_from_the_home_folder_is_read(self):
+        os.makedirs(f"{self.folder}/vault/cost")
+        with open(f"{self.folder}/vault/cost/2026-01-04.md", "w") as f:
+            f.write("In one line: a quiet week\n")
+        with unittest.mock.patch.dict(os.environ, {"HOME": self.folder}):  # as the settings have it: "~/…"
+            self.assertEqual([n["note"] for n in job_notes.read("~/vault", ["cost/*.md"])], ["cost/2026-01-04"])
 
     def test_no_note_out_of_a_private_folder_also_by_a_link(self):
         vault = f"{self.folder}/vault"
