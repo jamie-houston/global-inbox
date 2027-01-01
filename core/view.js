@@ -522,7 +522,8 @@
   const jobRan = (j, now) => (j.last || j.status === "new" ? jobLast(j.last, now) : "");
 
   // Run now, Pause, Turn on again: what a job's `press` allows, decided on Hermes. Pause asks once more.
-  const JOB_BUTTONS = [["run", "Run now"], ["pause", "Pause"], ["resume", "Turn on again"]];
+  const JOB_BUTTONS = [["run", "Run now"], ["pause", "Pause"], ["resume", "Turn on again"], ["back", "Bring it back"],
+    ["hour", "Every hour"], ["day", "Every day"], ["week", "Every week"]]; // how often: the ones it isn't on now
   const jobButtons = (j) => JOB_BUTTONS.filter(([what]) => j.press?.includes(what));
   const JOB_SURE = { ask: "Pause it? It won't run by itself until you turn it on again.", yes: "Yes, pause", no: "Keep it on" };
 

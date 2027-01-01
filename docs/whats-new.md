@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Overview tells you when there is a newer version
+
+On a Mac without a server, once an hour. A line on top says what is new, with **Copy the two commands**; it never installs by itself.
+**Put off** takes the line away for a while. In **Jobs**, **Is there a new Overview?** looks at once, sets how often, or pauses it.
+
 ## The server's old web pages are gone, all but two
 
 **Alerts** and **Email** stay. The start page, Tasks, Board, Projects, Activity and System lead to Alerts: what they showed is in Overview and on the phone's page.

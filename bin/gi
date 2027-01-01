@@ -1484,9 +1484,9 @@ def try_agent(a, s, record, routes):
 
 def mac_jobs(s, **asked):
     """This machine's own jobs, with its review's notes from the vault and the day of each dated look that names a job."""
-    from adapters import jobs_mac
+    from adapters import jobs_mac, news_mac
     looks = jobs_mac.dated(words_of.Said(STATE, s["machine"]).lines("dated"))
-    return jobs_mac.listing(named=s.get("jobs"), vault=s.get("vault"), looks=looks, **asked)
+    return jobs_mac.listing(named=s.get("jobs"), vault=s.get("vault"), looks=looks, news=news_mac.row(), **asked)
 
 
 def jobs(a, s, record, routes):
@@ -1509,7 +1509,10 @@ def jobs(a, s, record, routes):
         except Exception:  # why can't be told apart here, and its words could hold anything
             server = {"at": None, "list": [], "failed": True}
     own = mac_jobs(s, buttons=True)
-    return {**vault_name(s.get("vault")), "server": server, "macs": [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []}
+    from adapters import news_mac
+    news = news_mac.line()  # only where there is one: a newer Overview, on a Mac without a server
+    macs = [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []
+    return {**vault_name(s.get("vault")), "server": server, "macs": macs, **({"news": news} if news else {})}
 
 
 def fences(a, s, record, routes):

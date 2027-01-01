@@ -1,0 +1,380 @@
+"""Is there a new Overview? One launchd timer, `com.global-inbox.news`, starts this file on a Mac without a server. It fetches `main` once and then
+asks each look that is on; so far there is one, `version`. It changes no file in the folder and installs nothing. `install.sh` adds and removes the timer,
+the job's buttons and the line on Overview come from here, and what was seen is in one state file beside `made.json`.
+
+A look is paused and timed by itself; the timer runs as often as the most frequent look that is on, and with none on there is no timer.
+What the repo says is text from outside: cut in length, control characters dropped, no link opened."""
+import contextlib
+import fcntl
+import json
+import os
+import plistlib
+import shlex
+import signal
+import subprocess
+import sys
+import time
+import unicodedata
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+if ROOT not in sys.path:  # launchd starts this file by itself
+    sys.path.insert(0, ROOT)
+
+from core import computer, settings, share_list  # noqa: E402
+
+LABEL = "com.global-inbox.news"
+ID = "mac-news-version"
+LOOKS = ("version",)
+EVERY = {"hour": 3600, "day": 86400, "week": 7 * 86400}  # the most frequent first
+AT = {"hour": {"Minute": 0}, "day": {"Hour": 9, "Minute": 0}, "week": {"Weekday": 1, "Hour": 9, "Minute": 0}}
+CRON = {"hour": "0 * * * *", "day": "0 9 * * *", "week": "0 9 * * 1"}
+PUT_OFF = {"off-hour": 3600, "off-day": 86400, "off-next": None}  # None: until there is something newer
+SILENT = 7 * 86400  # not reached for this long: the job says it failed
+FETCH, UNSURE = 30, 5  # seconds git and launchctl may take
+NOTES, TITLE, LINES, LINE = 10, 120, 6, 300  # how much of the release notes is shown
+
+
+def made():
+    return os.path.expanduser("~/.local/share/overview")
+
+
+def state_file():
+    return f"{made()}/news.json"
+
+
+def plist_file():
+    return os.path.expanduser(f"~/Library/LaunchAgents/{LABEL}.plist")
+
+
+def ours():
+    """Did `install.sh` give this Mac the timer?"""
+    try:
+        with open(f"{made()}/made.json", "rb") as f:
+            return bool(json.load(f).get("timer"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def there():
+    """Is there a job and a line here: never on a Mac with a server."""
+    return ours() and settings.alone()
+
+
+def state():
+    """{look: what is kept of it}"""
+    try:
+        with open(state_file(), "rb") as f:
+            looks = json.load(f)["looks"]
+        return {name: dict(looks.get(name) or {}) for name in LOOKS}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {name: {} for name in LOOKS}
+
+
+@contextlib.contextmanager
+def changing():
+    """The state, to change: one at a time, and written whole or not at all."""
+    os.makedirs(made(), exist_ok=True)
+    with open(f"{made()}/news.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        looks = state()
+        yield looks
+        new = f"{state_file()}.new"
+        with open(new, "w", encoding="utf-8") as f:
+            json.dump({"looks": looks}, f, indent=2)
+        os.replace(new, state_file())
+
+
+def every(kept):
+    return kept.get("every") if kept.get("every") in EVERY else "hour"
+
+
+# --- git ---
+
+def git(*args, folder=None, timeout=UNSURE * 4, env=None):
+    """(exit code, what it said). Never asks anything, and what outlives its time is ended with what it started."""
+    quiet = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS": "", "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C", **(env or {})}
+    try:
+        p = subprocess.Popen(["git", "-C", folder or ROOT, "-c", "core.quotePath=false", *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, env=quiet, start_new_session=True)
+    except OSError:
+        return 127, ""
+    try:
+        out = p.communicate(timeout=timeout)[0]
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(OSError):
+            os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        return 124, ""
+    return p.returncode, out.decode("utf-8", "replace").rstrip("\n")
+
+
+def clone(folder):
+    """Is this folder a git clone with an `origin`?"""
+    code, top = git("rev-parse", "--show-toplevel", folder=folder)
+    return code == 0 and os.path.realpath(top) == os.path.realpath(folder) and git("remote", "get-url", "origin", folder=folder)[0] == 0
+
+
+def commit(name):
+    code, out = git("rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
+    return out if code == 0 else None
+
+
+def fetch():
+    """`origin/main`, fresh; None where it couldn't be reached."""
+    ssh = git("config", "--get", "core.sshCommand")[1] or "ssh"
+    code, _ = git("-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "credential.interactive=false", "fetch", "--quiet", "--no-tags",
+                  "--no-recurse-submodules", "origin", "+refs/heads/main:refs/remotes/origin/main", timeout=FETCH,
+                  env={"GIT_SSH_COMMAND": f"{ssh} -o BatchMode=yes -o ConnectTimeout=15"})
+    return commit("refs/remotes/origin/main") if code == 0 else None
+
+
+def brings(old, new):
+    """Has `new` anything for this Mac that `old` lacks: a change to a file that `share/list.txt` names?"""
+    code, changed = git("diff", "--name-only", "--no-renames", f"{old}...{new}")
+    changed = changed.splitlines() if code == 0 else []
+    if not changed:
+        return False
+    for at in (old, new):  # a file that came to the list, or left it
+        code, text = git("show", f"{at}:share/list.txt")
+        if code:
+            return True
+        if share_list.pick(changed, text)[0]:
+            return True
+    return False
+
+
+def outside(text, most):
+    return "".join(c for c in text if not unicodedata.category(c).startswith("C"))[:most]
+
+
+def notes(have, new):
+    """The release notes at `new` whose title those at `have` lack."""
+    def at(name):
+        code, text = git("show", f"{name}:docs/whats-new.md")
+        return computer.parse(text) if code == 0 else []
+
+    old = {n["title"] for n in at(have)}
+    return [{"title": outside(n["title"], TITLE), "lines": [outside(x, LINE) for x in n["lines"][:LINES]]}
+            for n in at(new) if n["title"] not in old][:NOTES]
+
+
+# --- the look ---
+
+def look(now=None, asked=False):
+    """Fetch, and write down what was seen: what is newer is told at once. `asked`: Run now, which also brings back what was put off."""
+    now = int(now or time.time())
+    new = fetch()
+    with changing() as looks:
+        v = looks["version"]
+        v["looked"] = now
+        v.setdefault("since", now)
+        if new:
+            v["reached"] = v["last"] = now
+            v["seen"] = new
+            told = v.get("told") or {}
+            # only what has something in it moves the line on, so a change to a test doesn't end "until the next update"
+            fresh = not commit(told.get("commit")) or (told["commit"] != new and brings(told["commit"], new))
+            if fresh and brings("HEAD", new):
+                v["told"] = {"commit": new}
+        if asked:
+            v.pop("put_away", None)
+            v.pop("until", None)
+    return new is not None
+
+
+def stands(kept):
+    """(how the folder stands now, the commit the line is about, what else is said). Read from the folder each time, so it is right after a pull.
+    One of: "" nothing new, "new" can update, "changed", "ahead", "elsewhere" (not on main), "not installed"."""
+    head, told = commit("HEAD"), commit((kept.get("told") or {}).get("commit"))
+    if not head:
+        return "", None, None
+    if told and brings(head, told):
+        branch = git("symbolic-ref", "--quiet", "--short", "HEAD")[1]
+        if branch != "main":
+            return "elsewhere", told, outside(branch, TITLE)
+        changed = git("status", "--porcelain", "--untracked-files=no")[1].splitlines()
+        if changed:
+            return "changed", told, len(changed)
+        if git("rev-list", "--count", f"{told}..{head}")[1] != "0":
+            return "ahead", told, None
+        return "new", told, None
+    installed = commit(kept.get("installed"))
+    if installed and installed != head and brings(installed, head):
+        return "not installed", head, None
+    return "", None, None
+
+
+def many(items):
+    return "small repairs" if not items else f"{len(items)} thing{'' if len(items) == 1 else 's'} new"
+
+
+def typed(path):
+    """A folder as it can be pasted into a terminal."""
+    home = os.path.expanduser("~")
+    short = "~" + path[len(home):] if path.startswith(home + "/") else path
+    return short if shlex.quote(short[1:] or "/") == (short[1:] or "/") else shlex.quote(path)
+
+
+def line(now=None):
+    """The line on Overview, or None."""
+    if not there():
+        return None
+    kept = state()["version"]
+    if kept.get("paused"):
+        return None
+    how, about, more = stands(kept)
+    if not how or about == kept.get("put_away") or (now or time.time()) < kept.get("until", 0):
+        return None
+    got = notes(kept["installed"] if how == "not installed" else "HEAD", about)
+    at = typed(ROOT)
+    commands = [f"git -C {at} pull --ff-only", f"sh {at}/install.sh"]
+    first = f"{got[0]['title']}{f', and {len(got) - 1} more' if len(got) > 1 else ''}" if got else "Small repairs."
+    blocked = {"changed": ("changes of your own", f"{more} file{' differs' if more == 1 else 's differ'} in {at}. Nothing is touched. "
+                                                  "Put them on a branch or undo them, then press Run now."),
+               "ahead": ("commits of its own", f"{at} has commits that the new version lacks. Nothing is touched."),
+               "elsewhere": ("another branch checked out", f"{at} is on {more or 'no branch'}, not on main. Nothing is touched.")}
+    if how in blocked:
+        head, said, commands = f"A new version is there, but this folder has {blocked[how][0]}", blocked[how][1], []
+    elif how == "not installed":
+        head, said, commands = "Updated, but not installed", first, commands[1:]
+    else:
+        head, said = f"A new version of Overview: {many(got)}", first
+    return {"id": ID, "state": how, "head": head, "said": said, "notes": got, "commands": commands}
+
+
+# --- the job ---
+
+def row(now=None):
+    """The look as a job, with its buttons; [] where there is none."""
+    if not there():
+        return []
+    now = now or time.time()
+    kept = state()["version"]
+    how, about, _ = stands(kept)
+    each, paused = every(kept), bool(kept.get("paused"))
+    reached = kept.get("reached")
+    lost = kept.get("looked") and reached != kept["looked"]
+    silent = lost and now - (reached or kept.get("since", now)) >= SILENT
+    result = {"": "Nothing new", "not installed": "Updated, but not installed"}.get(how) or f"A new version is there: {many(notes('HEAD', about))}"
+    if lost:
+        result = f"Not reached since {time.strftime('%b %-d %-H:%M', time.localtime(reached or kept.get('since', now)))}"
+    until = kept.get("until", 0)
+    off = "until the next update" if how and about == kept.get("put_away") else f"until {time.strftime('%b %-d %-H:%M', time.localtime(until))}" if how and now < until else ""
+    if off:
+        result = f"{result} · put off {off}"
+    press = ["resume"] if paused else ["run", *(["back"] if off else []), "pause", *(e for e in EVERY if e != each)]
+    return [{"id": ID, "name": "Is there a new Overview?", "group": "mac", "what": "Looks for a newer version and tells you. It never installs by itself.",
+             "result": result if kept.get("looked") else "", "link": "", "when": CRON[each], "last": kept.get("looked"),
+             "status": "off" if paused else "failed" if silent else "ok" if kept.get("looked") else "new",
+             "error": "not reached for a week" if silent and not paused else "", "ai": False, "cost": None, "next": None, "before": [], "press": press}]
+
+
+def press(do, run=subprocess.run, now=None):
+    """A button, on the job or the line: (code, what to say). Who may press is seen to by `gi`."""
+    if not there() or do not in ("run", "pause", "resume", "copy", "back", *PUT_OFF, *EVERY):
+        return 409, "Not done: there is no such button here."
+    if do == "copy":
+        text = "\n".join((line() or {}).get("commands", []))
+        try:
+            got = run(["pbcopy"], input=text, text=True, timeout=UNSURE).returncode if text else 1
+        except (OSError, subprocess.TimeoutExpired):
+            got = 1
+        return (502, "Not copied.") if got else (200, "Copied. Paste into Terminal.")
+    if do == "run":
+        if not look(asked=True):
+            return 502, "Looked, and couldn't reach it. Are you online?"
+        how = stands(state()["version"])[0]
+        return 200, "Looked: there is a new version." if how not in ("", "not installed") else "Looked: nothing new."
+    with changing() as looks:
+        v = looks["version"]
+        if do in PUT_OFF or do == "back":
+            v.pop("until", None)
+            v.pop("put_away", None)
+            if PUT_OFF.get(do):
+                v["until"] = int(now or time.time()) + PUT_OFF[do]
+            elif do in PUT_OFF and (about := stands(v)[1]):
+                v["put_away"] = about
+            return 200, "Brought back" if do == "back" else "Put off"
+        if do in EVERY:
+            v["every"] = do
+        else:
+            v["paused"] = do == "pause"
+    if not arm(run):
+        return 502, "Saved, but launchd didn't take the timer. Run install.sh again."
+    return 200, "Paused" if do == "pause" else "Turned on again" if do == "resume" else f"It looks every {do} now"
+
+
+# --- the timer ---
+
+def plist(folder, each):
+    return plistlib.dumps({"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", "-B", f"{folder}/adapters/news_mac.py"],
+                           "StartCalendarInterval": AT[each], "RunAtLoad": True, "ProcessType": "Background",
+                           "StandardOutPath": os.devnull, "StandardErrorPath": os.devnull})
+
+
+def wanted():
+    """How often the timer runs: as the most frequent look that is on; None with none on."""
+    on = [every(kept) for kept in state().values() if not kept.get("paused")]
+    return min(on, key=EVERY.get, default=None)
+
+
+def launchctl(run, *args):
+    try:
+        return run(["launchctl", *args], capture_output=True, text=True, timeout=UNSURE).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return 1
+
+
+def disarm(run=subprocess.run):
+    """The timer out of launchd and its file gone, so a new login doesn't bring it back."""
+    launchctl(run, "bootout", f"gui/{os.getuid()}/{LABEL}")
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(plist_file())
+
+
+def arm(run=subprocess.run, folder=None):
+    """The timer as the looks want it. True: launchd has it so."""
+    each = wanted()
+    if not each:
+        disarm(run)
+        return True
+    path, data = plist_file(), plist(folder or ROOT, each)
+    name = f"gui/{os.getuid()}/{LABEL}"
+    try:
+        with open(path, "rb") as f:
+            same = f.read() == data
+    except OSError:
+        same = False
+    if same and launchctl(run, "print", name) == 0:
+        return True
+    launchctl(run, "bootout", name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(f"{path}.new", "wb") as f:
+        f.write(data)
+    os.replace(f"{path}.new", path)
+    for _ in range(5):  # launchd may still be letting the old one go
+        if launchctl(run, "bootstrap", f"gui/{os.getuid()}", path) == 0:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def installed():
+    """`install.sh` has put this commit to use."""
+    head = commit("HEAD")
+    with changing() as looks:
+        looks["version"]["installed"] = head
+
+
+def main(now=None):
+    """What the timer starts: each look that is on and due. One that runs less often than the timer waits for its time."""
+    now = now or time.time()
+    timer = wanted()
+    for name, kept in state().items():
+        each = every(kept)
+        if name == "version" and not kept.get("paused") and (each == timer or now - kept.get("looked", 0) >= EVERY[each] * 0.9):
+            look(now)
+
+
+if __name__ == "__main__":
+    main()

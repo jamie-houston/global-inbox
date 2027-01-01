@@ -91,6 +91,8 @@ FILES = {
     "heartbeat.log": "log: that the jobs run",
     "history.log": "log: alerts raised",
     "jobs.json": "not ours: Hermes's cron jobs",
+    "made.json": "home: what install.sh made on this Mac, and whether the timer that looks for a newer version is among it",
+    "news.json": "home: what that look saw, whether it is paused, how often it looks and what was put off",
     "known.json": "home: alert, devices already known",
     "lead-edits.jsonl": "home: start-by dates moved by hand",
     "mac-check.json": "copy: what the Mac sees, sent for the nightly comparison",
