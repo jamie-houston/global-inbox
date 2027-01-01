@@ -3,7 +3,6 @@ import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as lib from "../screens/task-list/lib.js";
-import * as panel from "../screens/tasks/lib.js";
 import { filled } from "./fill.mjs";
 import { open } from "./mail_harness.mjs";
 import { ITEMS, answer } from "./mail_fixture.mjs";
@@ -33,14 +32,15 @@ test("a family request stands first under Needs you, with who asked and the pane
   assert.deepEqual(groups.slice(0, 2), [{ sect: "From the family", n: 1 }, lib.listRow(lib.needs(data).find((l) => l.id === "c:t:t1002"))]);
   assert.equal(groups[1].row.right, "From Pip");
   assert.equal(groups.filter((g) => g.row?.id === "c:t:t1002").length, 1);
-  assert.deepEqual(lib.REQUEST.map(([a]) => a), panel.REQUEST.map(([a]) => a));
+  const REQUEST = ["do-it", "not-now", "done", "cant"]; // what `task-session request` takes, as the old Tasks panel sent it
+  assert.deepEqual(lib.REQUEST.map(([a]) => a), REQUEST);
   for (const pick of ["c:t:t1002", "b:t1002"]) { // under Needs you, and under All tasks
     const c = lib.card(data, pick, null);
     assert.equal(c.text, "From Pip");
     assert.deepEqual(c.answers.map((a) => a.label), ["Do it", "Not now", "Done", "Can't"]);
     assert.deepEqual(c.standard, []); // no Done that only ticks it, no Move to backlog
     assert.ok(!c.words && !c.taskCard);
-    for (const [i, [action]] of panel.REQUEST.entries()) assert.deepEqual(lib.command("request", c, c.answers[i].value), ["request", "t1002", action]);
+    for (const [i, action] of REQUEST.entries()) assert.deepEqual(lib.command("request", c, c.answers[i].value), ["request", "t1002", action]);
     assert.equal(lib.command("request", c, "delete"), null);
   }
 });
@@ -65,14 +65,13 @@ test("Pause and Left off go by the panel's rules", () => {
   const data = dataOf();
   const t = data.board.columns.doing.find((x) => x.id === "t1004");
   assert.ok(t, "made up as being done");
-  assert.equal(panel.hasSession(t, [], new Set()), true);
   assert.equal(lib.card(data, "b:t1004", null).left, ""); // being done: the panel shows no "Left off"
   const paused = dataOf();
   const p = paused.board.columns.doing.find((x) => x.id === "t1004");
   paused.board.columns.doing = paused.board.columns.doing.filter((x) => x !== p);
   paused.board.columns.todo.push(p);
   const c = lib.card(paused, "c:t:t1004", null);
-  assert.equal(c.left, panel.leftOff(p));
+  assert.equal(c.left, "the second lens"); // the last "Left off:" line of its description
   assert.ok(!lib.card({ ...paused, board: filled({ ...paused.board, columns: { todo: [{ ...p, buttons: undefined }] } })[0] }, "b:t1004", null).rows.show.some((s) => s.id === "pause"));
 });
 
