@@ -138,7 +138,7 @@ minute, also when it isn't in front. Not macOS's timer, as a yes to a plan is co
 
 What is written or pressed on a topic's page or in a project's box can start a run or a session on the Mac, so more must hold than for a card:
 
-- **A fixed list of words** (`core/road.py`): on a topic `say`, `start`, `room`, `room-now`, `room-off`, `done`, `reopen`, `first`, `off` (1, 7 or 30 days), `unblock`, `ok`, `ok-off`, `not-right`; on a project
+- **A fixed list of words** (`core/road.py`): on a topic `say`, `start`, `room`, `room-now`, `room-off`, `hand-off`, `done`, `reopen`, `first`, `off` (1, 7 or 30 days), `unblock`, `ok`, `ok-off`, `not-right`; on a project
   `ask`, `new`, `room`, `ok` (what is done and was on the page: their ids and a time go along). The last four need a Mac of `road.VERSION` 5. Which of them a topic has now is `buttons` in `core/topics.py`, the same as the Mac's page offers (`tests/test_phone_same.mjs` holds the two together).
   It goes along in the topic's `view` line (`do`). `feed.act` on the hub refuses any other word, an id it was never sent, and a private topic, which has no buttons. The Mac
   checks all of it again on the topic as it is by then.
