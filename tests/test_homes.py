@@ -96,6 +96,7 @@ FILES = {
     "executions.db": "not ours: Hermes's record of its runs, only read",
     "made.json": "home: what install.sh made on this Mac, and whether the timer that looks for a newer version is among it",
     "news.json": "home: what that look saw, whether it is paused, how often it looks and what was put off",
+    "settings-seen.json": "home: which settings and built-in defaults were seen, so what an update brings is told once; no value of the owner's",
     "known.json": "home: alert, devices already known",
     "lead-edits.jsonl": "home: start-by dates moved by hand",
     "mac-check.json": "copy: what the Mac sees, sent for the nightly comparison",

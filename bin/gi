@@ -1599,7 +1599,8 @@ def jobs(a, s, record, routes):
             server = {"at": None, "list": [], "failed": True}
     own = mac_jobs(s, buttons=True)
     from adapters import news_mac
-    news = news_mac.line()  # only where there is one: a newer Overview, on a Mac without a server
+    from core import settings_list
+    news = settings_list.with_line(news_mac.line())  # only where there is one: a newer Overview, or settings an update brought
     macs = [{"machine": s["machine"], "at": int(time.time()), "list": own}] if own else []
     return {**vault_name(s.get("vault")), "server": server, "macs": macs, **({"news": news} if news else {})}
 
