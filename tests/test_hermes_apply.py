@@ -150,6 +150,18 @@ class Hermes(unittest.TestCase):
         self.run_tool("undo", "hermes")
         self.assertEqual(self.read(".local/share/gi/core/record.py"), "core/record.py\n")
 
+    def test_a_hermes_file_that_takes_one_from_the_top_of_the_repo_is_tried_with_it_and_only_if_it_is_listed(self):
+        self.write(f"{self.repo}/adapters/notes.py", "WORDS = 'made up'\n")
+        self.write(f"{self.source}/a.py", "import sys\nfrom pathlib import Path\nsys.path.append(str(Path(__file__).resolve().parent.parent))\nfrom adapters import notes\n")
+        self.write(f"{self.repo}/tests/hermes/test_a.py", "import sys, unittest\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'hermes'))\nimport a\n"
+                   "class T(unittest.TestCase):\n    def test_it(self):\n        self.assertEqual(a.notes.WORDS, 'made up')\nunittest.main()\n")
+        self.commit("a takes notes, and no row has them")
+        self.stops("No module named 'adapters'", "test_a.py")
+        self.list_targets(("a", "a.py", SCRIPT, "755"), ("notes", "../adapters/notes.py", NEW, "644"))
+        self.commit("the row")
+        self.assertIn("1 test file(s)", self.run_tool("install", "hermes"))
+        self.assertEqual(self.read(NEW), "WORDS = 'made up'\n")
+
     def with_a_private_module(self):
         self.write(f"{self.rules}/alerts/modules/money.py", "made up\n")
         self.write(f"{self.rules}/tests/test_money.py", self.a_test("alerts/modules/money.py"))
@@ -384,6 +396,12 @@ class Hermes(unittest.TestCase):
     def test_new_job_reading_code_alone_restarts_the_dashboard(self):
         self.list_targets(("j", "b.sh", ".hermes/scripts/jobslist.py", "644"))
         self.commit("jobs")
+        self.run_tool("install", "hermes")
+        self.assertTrue(os.path.exists(self.log), "task-dashboard was not restarted")
+
+    def test_new_note_reading_code_alone_restarts_the_dashboard(self):
+        self.list_targets(("n", "b.sh", ".hermes/scripts/job_notes.py", "644"))
+        self.commit("notes")
         self.run_tool("install", "hermes")
         self.assertTrue(os.path.exists(self.log), "task-dashboard was not restarted")
 

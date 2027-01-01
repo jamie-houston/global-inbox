@@ -25,3 +25,18 @@ test("which links of a plan's words may be pressed is worked out on a press, not
   assert.equal(typeof Object.getOwnPropertyDescriptor(got, "open").get, "function");
   assert.deepEqual([...got.open], ["https://example.invalid/a"]);
 });
+
+test("the longest result of a lookup: only a word with an address in it is searched for one, and the next draw works out nothing", () => {
+  const text = Array.from({ length: 180 }, (_, i) => `${i}. A made-up line about kettles, **as long** as one on a page${i % 60 ? "" : " at https://shop.example/a"}.`).join("\n").slice(0, 12000);
+  const was = RegExp.prototype[Symbol.split];
+  let searched = 0; // letters a pattern went through to split them: in Herdr the search for addresses took 60 ms and more on all of it, over its limit
+  RegExp.prototype[Symbol.split] = function (s, ...more) { if (this.source.includes("https?")) searched += s.length; return was.call(this, s, ...more); };
+  try {
+    const made = lib.madeWords(text);
+    assert.match(made, /<https:\/\/shop\.example\/a>/);
+    assert.ok(searched > 0 && searched < 200, String(searched));
+    searched = 0;
+    assert.equal(lib.madeWords(text), made);
+    assert.equal(searched, 0);
+  } finally { RegExp.prototype[Symbol.split] = was; }
+});

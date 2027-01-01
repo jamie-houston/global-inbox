@@ -105,7 +105,7 @@
   "optional": ["main", "thread", "replied", "waits", "none", "talk", "read"]
  },
  "gi-questions": {
-  "optional": ["main"]
+  "optional": ["main", "result", "left", "sites"]
  },
  "task-session-topics": {
   "optional": ["at", "until"]

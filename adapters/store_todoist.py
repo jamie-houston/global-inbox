@@ -122,6 +122,7 @@ class Store:
                 text = "\n".join(l for l in item["description"].splitlines() if not re.match(r"\s*(Continue:|obsidian://)", l))  # the owner's own links
                 found.append({"ref": item["id"], "title": item["title"], "text": text, "labels": labels, "agent": named[0] if named else None,
                               "never": refused(labels, item), "private": private(labels, item), "lookup": no_lookup(labels, item, board), "has": has(item, column, projects),
+                              "typed": not any(l.startswith("via-") for l in labels),  # by the owner, by hand
                               "busy": {"doing": "it is already in Doing", "waiting": "it waits for someone"}.get(column)})
         return found
 
