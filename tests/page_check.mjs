@@ -389,6 +389,15 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await shot("job-sure");
     await tap("Keep it on");
     assert.deepEqual(jobsPressed.map((p) => p.do), ["run"]);
+    await tap("Pause"); // left open, and the job opened anew: it asks nothing, and says nothing of an earlier press
+    await tap("‹ Jobs");
+    await tap("● Weekly note");
+    assert.doesNotMatch(await onPage(), /Pause it\?|Hermes says/);
+    await tap("Run now");
+    await until("document.getElementById('list').innerText.includes('Hermes says it went well')");
+    await tap("‹ Jobs");
+    await tap("● Weekly note");
+    assert.doesNotMatch(await onPage(), /Hermes says/);
     await tap("Pause");
     await tap("Yes, pause");
     await until("/Paused\\s[\\s\\S]*Weekly note[\\s\\S]*Turn on again/.test(document.getElementById('list').innerText)");
@@ -396,8 +405,8 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await shot("job-paused");
     await tap("Turn on again");
     await until("document.getElementById('list').innerText.includes('On again.')");
-    assert.deepEqual(jobsPressed.map((p) => [p.id, p.do]), [["Weekly note", "run"], ["Weekly note", "pause"], ["Weekly note", "resume"]]);
-    assert.equal(new Set(jobsPressed.map((p) => p.press)).size, 3);
+    assert.deepEqual(jobsPressed.map((p) => [p.id, p.do]), [["Weekly note", "run"], ["Weekly note", "run"], ["Weekly note", "pause"], ["Weekly note", "resume"]]);
+    assert.equal(new Set(jobsPressed.map((p) => p.press)).size, 4);
   });
 
   test("from a card, the word Jobs leads to the list, and Back from a job comes to the list", async () => {

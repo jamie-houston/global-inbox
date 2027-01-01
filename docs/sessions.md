@@ -414,7 +414,8 @@ version passes the lines by.
 
 - `task-session looks` lists what is due, then what is ahead, with the topics that wait until a day.
 - `looks add "WORDS" --on DATE [--at 09:00] [--project LABEL] [--job NAME]`. `--job`: the look is the next run of that job
-  (`speed-look`, `monthly-review`), and Jobs shows its day as Next instead of "no day set". Repeating: `--at 09:13,12:13 --until DATE` (`--on`: the first day, else today).
+  (`speed-look`, `monthly-review`), and Jobs shows its day as Next instead of "no day set"; a name
+  that isn't in the server's list of jobs is refused. Repeating: `--at 09:13,12:13 --until DATE` (`--on`: the first day, else today).
   `looks move ID DATE [--at TIME]` · `looks done ID "what came out"` (a repeating one goes to its next time and needs no sentence) ·
   `looks drop ID "why"`.
 - Words that name a private note are refused, and a session that counts as private adds none and leaves no sentence.

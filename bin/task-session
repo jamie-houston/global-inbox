@@ -160,7 +160,7 @@ import private_rules  # what is private, and what counts as asking for it
 import room_change
 import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of its sessions are reached only through it
 from sessions import Stop, local_time, records, run
-from adapters import own_tasks
+from adapters import jobs_dashboard, own_tasks
 from core import answers as record_answers
 from core import areas
 from core import at_hand
@@ -7348,14 +7348,26 @@ def topic_waits(now):
 def looks_list():
     now = time.time()
     stamp = lambda at: f"{datetime.datetime.fromtimestamp(at):%a %Y-%m-%d %H:%M}"
+    of_job = lambda x: f"  (job {x['job']})" if x.get("job") else ""
     rows = [(record_looks.due(x), x) for x in looks_kept().values()]
-    due = [f"  {x['look']}  {stamp(at)}  {look_words(x)}" + (f"  (project {x['project']})" if x.get("project") else "")
+    due = [f"  {x['look']}  {stamp(at)}  {look_words(x)}" + (f"  (project {x['project']})" if x.get("project") else "") + of_job(x)
            for at, x in sorted(rows, key=lambda r: r[0]) if at <= now]
-    ahead = [(at, f"  {x['look']}  {stamp(at)}  {look_words(x)}" + (f"  (repeats to {x['until']})" if x.get("times") else ""))
+    ahead = [(at, f"  {x['look']}  {stamp(at)}  {look_words(x)}" + (f"  (repeats to {x['until']})" if x.get("times") else "") + of_job(x))
              for at, x in rows if at > now]
     ahead += [(until, f"  -         {stamp(until)[:14]}        {words}  (a topic's wait: move it with `topic blocked`)") for until, words in topic_waits(now)]
     said = (["Due", *due] if due else []) + (["Ahead", *(line for _, line in sorted(ahead))] if ahead else [])
     return "\n".join(said) or "no looks"
+
+
+def job_checked(name):
+    """What to say of the job a look names: nothing if it is in the server's list, which is refused if it isn't there."""
+    try:
+        listed = jobs_dashboard.fetch(DASHBOARD)["list"]
+    except Exception:  # no server, or none in reach: the look is kept all the same
+        return f". Nobody could look whether there is a job {name}: not checked"
+    if name not in {j["id"] for j in listed}:
+        raise Stop(f"no job is called {name!r}, so Jobs would show its day nowhere. The reviews: {', '.join(sorted(j['id'] for j in listed if j['group'] == 'review'))}")
+    return ""
 
 
 def looks_command(a):
@@ -7406,6 +7418,7 @@ def looks_command(a):
         if a.job and not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,60}", a.job):  # its day goes to the phone under this name
             raise Stop(f"a job is named as in the list of jobs, like speed-look: not {a.job!r}")
         clocks = [clock(t) for t in (a.at or "09:00").split(",")]
+        checked = job_checked(a.job) if a.job else ""
         number = uuid.uuid4().hex[:6]
         by = (labelled().get(own_id()) or {}).get("name") if own_id() else None
         if a.until:
@@ -7422,10 +7435,12 @@ def looks_command(a):
         with book().record.alone():
             book().put(dated_line(number, "add", words=words, project=label, job=a.job, by=by, **more))
         at = record_looks.due(looks_kept()[number])
-        return f"added {number}: {datetime.datetime.fromtimestamp(at):%a %Y-%m-%d %H:%M}"
+        return f"added {number}: {datetime.datetime.fromtimestamp(at):%a %Y-%m-%d %H:%M}" + (f" (job {a.job})" if a.job else "") + checked
 
     if do not in ("move", "done", "drop") or not rest:
         raise Stop("task-session looks [add|move|done|drop]")
+    if a.job:
+        raise Stop("--job goes with `add` only: a look keeps its job when it is moved. For another job, drop it and add it anew")
     number, rest = rest[0], rest[1:]
     with book().record.alone():
         x = looks_kept().get(number)

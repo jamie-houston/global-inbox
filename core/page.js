@@ -1311,7 +1311,12 @@ function jobRow(j, now, sel) {
   return fixed(`job:${j.id}`, [j, sel === j.id, Math.floor(now / 60)], () => {
     const ring = j.status === "off" || j.status === "new", bad = !ring && j.status !== "ok", review = j.group === "review";
     const said = bad || j.status === "off" || !review ? viewRules.jobState(j) : viewRules.jobSaid(j) || viewRules.jobState(j);
-    return put(button(undefined, () => level(null, null, { id: j.id, type: "job" }, wide.matches), `pl jobl${bad ? " bad" : ""}${sel === j.id ? " sel" : ""}`),
+    const show = () => {
+      if (jobBusy !== j.id) delete jobSaid[j.id]; // what an earlier press was answered with, and a Pause left open
+      jobSure = null;
+      level(null, null, { id: j.id, type: "job" }, wide.matches);
+    };
+    return put(button(undefined, show, `pl jobl${bad ? " bad" : ""}${sel === j.id ? " sel" : ""}`),
       put(el("span", undefined, "l"), el("span", ring ? "○" : "●", `mark ${ring ? "planned" : bad ? "needs" : "done"}`), el("b", j.name), el("span", viewRules.jobRan(j, now), "c")),
       el("span", said, "sub"), j.asOf && review ? el("span", `as of ${j.asOf}`, "c") : null);
   });

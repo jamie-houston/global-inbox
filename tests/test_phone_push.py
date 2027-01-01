@@ -105,6 +105,15 @@ class Push(projects.Base):
         self.link.sync()
         self.assertEqual(hub.copies(record.Record(self.there, "hermes"))[0].heard["jobs"], [])
 
+    def test_the_page_gets_the_vault_s_name_from_the_mac_as_hermes_s_settings_have_none(self):
+        self.link.vault = "made-up"
+        self.carry()
+        shown = lambda vault=None: gi.jobs_shown({"at": 5, "failed": False, "list": []}, record.Record(self.there, "hermes"), vault).get("vault")
+        self.assertEqual((shown(), shown("its-own")), ("made-up", "its-own"))
+        self.link.vault = None  # an older `gi`, after an undo
+        self.link.sync()
+        self.assertIsNone(shown())
+
     def test_one_of_hermes_s_own_questions_shows_on_the_phone_and_is_not_listed(self):
         ts.take_asks([{"id": "made1", "text": "**Where is it?** A made-up class.", "choices": ["At home", "No address, don't ask again"]}])
         self.carry()

@@ -214,6 +214,30 @@ class Commands(Base):
         self.assertEqual(code, 1, said)
         self.assertIn("speed-look", said)
 
+    def test_a_job_that_is_not_in_the_list_is_refused_and_the_list_of_looks_names_the_job(self):
+        listed = unittest.mock.Mock(return_value={"at": 1, "list": [{"id": "speed-look", "group": "review"}, {"id": "monthly-review", "group": "review"}, {"id": "made-up mail", "group": "do"}]})
+        with unittest.mock.patch.object(ts.jobs_dashboard, "fetch", listed), unittest.mock.patch.object(ts, "DASHBOARD", "http://made-up.invalid"):
+            code, said = self.run_("looks", "add", "x", "--on", "2026-12-10", "--job", "sped-look")
+            self.assertEqual((code, "monthly-review, speed-look" in said, self.looks()), (1, True, "no looks\n"), said)
+            self.add("Run it", "2026-12-10", "--job", "speed-look")
+            self.assertIn("(job speed-look)", self.looks())
+            listed.side_effect = OSError  # no server in reach: it is kept, and says that nobody looked
+            self.assertIn("not checked", self.looks("add", "y", "--on", "2026-12-11", "--job", "monthly-review"))
+
+    def test_a_job_goes_on_through_a_move_and_ends_with_its_look_and_of_two_the_sooner_counts(self):
+        days = lambda: {job: datetime.datetime.fromtimestamp(at).day for job, at in jobs_mac.dated(ts.book().lines("dated")).items()}
+        one = self.add("Run it", "2026-12-10", "--job", "speed-look")
+        two = self.add("Run it again", "2026-12-12", "--job", "speed-look")
+        self.assertEqual(days(), {"speed-look": 10})
+        self.looks("move", one, "2026-12-14")
+        self.assertEqual(days(), {"speed-look": 12})
+        self.looks("drop", two, "one is enough")
+        self.assertEqual(days(), {"speed-look": 14})
+        code, said = self.run_("looks", "move", one, "2026-12-15", "--job", "monthly-review")
+        self.assertEqual((code, days()), (1, {"speed-look": 14}), said)
+        self.looks("done", one, "it ran")
+        self.assertEqual(days(), {})
+
     def test_move_and_drop(self):
         ident = self.add("Is the test box still off?", "2026-12-08")
         self.to(8)

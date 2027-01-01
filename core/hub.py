@@ -229,7 +229,8 @@ def take(record, batch):
         # `whole`: no more of its lines are still to come, so a card that looks open is
         copy.hear(touched=int(time.time()) - batch["idle"] if says else None, road=batch.get("road", 0), whole=not last or copy.last() >= last["n"])
         # that machine's own jobs, for the list of them. None sent: it has none, or is an older `gi`; what it said before goes
-        copy.hear(jobs=batch["jobs"] if type(batch.get("jobs")) is list else [], jobs_at=int(time.time()))
+        copy.hear(jobs=batch["jobs"] if type(batch.get("jobs")) is list else [], jobs_at=int(time.time()),
+                  vault=batch["vault"] if type(batch.get("vault")) is str else None)  # what it calls its vault, for the links to a job's notes
         # which numbered copy it runs and how many sources it has, for the phone's Settings. An older `gi` sends none
         copy.hear(computer=batch["computer"] if type(batch.get("computer")) is dict else None)
         pictured = keep_pictures(copy, batch)
@@ -251,10 +252,10 @@ def take(record, batch):
 
 
 class Hub:
-    def __init__(self, record, adapter, routes, say, idle=None, jobs=None):
+    def __init__(self, record, adapter, routes, say, idle=None, jobs=None, vault=None):
         """`record`: one of its own, as this runs beside the worker's. `idle()`: seconds since the person last used this machine, or None.
-        `jobs()`: the jobs that run by themselves on this machine."""
-        self.record, self.adapter, self.routes, self.say, self.idle, self.jobs = record, adapter, routes, say, idle, jobs
+        `jobs()`: the jobs that run by themselves on this machine. `vault`: the name of its vault, without the folder."""
+        self.record, self.adapter, self.routes, self.say, self.idle, self.jobs, self.vault = record, adapter, routes, say, idle, jobs, vault
         self.quit = threading.Event()
         self.phone = 0  # which road for the phone it knows: said in every reply, but not by an older one
 
@@ -306,7 +307,7 @@ class Hub:
             known = copy.heard.get("marks") or {}
             known = known if copy.heard.get("ours") == ours and copy.heard.get("pictures") == snapshots.digest(known) else {}
             delta = None if mine is None else {"whole": not known, "new": {of: e for of, e in mine.items() if known.get(of) != marks[of]}, "gone": [of for of in known if of not in marks]}
-            reply = self.adapter.swap({"pictures": delta, **({} if idle is None else {"idle": int(idle)}), **({"jobs": jobs} if jobs else {}), "computer": computer.short(), "road": road.VERSION, "machine": self.record.machine, "record": ours, "routes": self.routes.text, "lines": lines,
+            reply = self.adapter.swap({"pictures": delta, **({} if idle is None else {"idle": int(idle)}), **({"jobs": jobs} if jobs else {}), **({"vault": self.vault} if self.vault else {}), "computer": computer.short(), "road": road.VERSION, "machine": self.record.machine, "record": ours, "routes": self.routes.text, "lines": lines,
                                        "at": named(at) if at else None, "last": named(all_bare[-1] if all_bare else None),
                                        "got": {"of": copy.heard.get("of"), **named(copy.events[-1] if copy.events else None)}})
             if reply["machine"] != self.adapter.name:
