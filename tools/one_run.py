@@ -292,6 +292,7 @@ def run(copy, folder, names, node, said, stand_ins, took):
                 os.chmod(f.name, 0o755)
             env = {"HOME": home, "PATH": f"{home}/.local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
                    "LANG": os.environ.get("LANG", "en_US.UTF-8"), "TMPDIR": f"{home}/tmp", practice_lock.MARK: "1", **compiled}
+            env.update({k: os.environ[k] for k in ("GITHUB_ACTIONS",) if k in os.environ})  # a timing limit is wider there
             command = [sys.executable, file] if name.endswith(".py") else [node, "--test", file]
             if not practice_lock.locked():  # a test of `install` is locked already, and locks don't nest
                 command = practice_lock.command(command, [home])

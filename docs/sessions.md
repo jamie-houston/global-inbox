@@ -506,12 +506,12 @@ tokens first (free) and refuses a video over about an hour (~12 cents if the key
 
 ## A task in progress, and who has it
 
-The `doing` label is the owner's own press, `doing ID`, and only `doing ID --off` (or closing the task) ends it. A dashboard drag does the same.
+The `doing` label is the owner's own press, `doing ID`, and only `doing ID --off` (or closing the task) ends it.
 `open`, `unattended`, `start`, `pause` and `gi` neither write nor remove it. Work that starts on a backlog task takes it out of the backlog.
 
 A task is **in progress** when it has the label, when a topic **for** it is being worked on (or asks something with its session live), or when
 `gi` runs it. `board` moves such tasks into its `doing` column and gives each a `why`; `cards` does the same for tasks from To do. Hermes's
-own board, and the dashboard, go by the label only.
+own board goes by the label only.
 
 **A session and `gi` never both get a task.**
 

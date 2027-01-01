@@ -16,7 +16,7 @@ or a checkbox to a line keeps its id.
 Notes skipped: private/, _archive/, _templates/, _attachments/, dot-folders, and project notes
 whose status is someday or done (their tasks are parked; Obsidian still shows them).
 
-Used by what-now.py, todoist-ops.py, task-completion-sweep.py (done_items) and dashboard-build.py.
+Used by what-now.py, todoist-ops.py, task-completion-sweep.py (done_items).
 """
 import hashlib
 import os

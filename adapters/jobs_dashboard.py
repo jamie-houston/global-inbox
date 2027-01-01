@@ -19,6 +19,7 @@ PATIENCE, MOST, CUT = 30, 1_000_000, 120  # seconds and bytes a reading may take
 WORDS = ("id", "name", "group", "what", "result", "link", "when")
 STATUS = ("ok", "failed", "undelivered", "behind", "off", "new")
 DOES = ("run", "pause", "resume")
+NOTES = 60  # runs and notes of a job that are passed on
 DOING = 30  # seconds for the dashboard to do what a button asks
 SAME = 600  # seconds in which a press sent again is the same press and is done once
 CANT = "That job has no such button now. Nothing was done."
@@ -34,6 +35,15 @@ def clean(words):
     return HIDDEN if unsaved.told(words) else words  # the whole of it, before anything is cut off
 
 
+def ran(item):
+    """One earlier run or note: when, its one line, the note's path in the vault, and whether it failed."""
+    note = clean(item.get("note"))
+    if note == HIDDEN or note.startswith("/") or {"..", "private"} & {part.casefold() for part in note.split("/")}:
+        note = ""
+    return {"at": item.get("at") if type(item.get("at")) in (int, float) else None, "line": BARE.sub("…", clean(item.get("line")))[:220],
+            "note": note, "failed": item.get("failed") is True}
+
+
 def job(item):
     number = lambda n: n if type(n) in (int, float) else None
     cost = item.get("cost")
@@ -41,7 +51,8 @@ def job(item):
     return {**{k: clean(item.get(k)) for k in WORDS}, "error": BARE.sub("…", clean(item.get("error")))[:CUT], "last": number(item.get("last")),
             "status": item.get("status") if item.get("status") in STATUS else "new", "ai": bool(item.get("ai")),
             "cost": cost if cost and None not in cost.values() else None,
-            "press": [do for do in DOES if do in (item.get("press") or [])]}
+            "press": [do for do in DOES if do in (item.get("press") or [])], "next": number(item.get("next")),
+            "before": [ran(r) for r in (item.get("before") or [])[:NOTES] if isinstance(r, dict)]}
 
 
 def fetch(url):

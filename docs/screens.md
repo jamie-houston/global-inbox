@@ -224,7 +224,12 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   That is a settings file that reads and names no `server`, `dashboard`, `page`, `hub` or `store` (`alone` in `lib.js` and `core/settings.py`: one
   rule, held together by `test_alone.mjs`). A file that is gone, doesn't read or names part of it is a broken setup, and says so. Except a lost `hub` or `store`
   beside the rest: `gi status` says "No hub.", Overview doesn't yet.
-- "Jobs", the line at the foot of Projects, is what runs by itself: Hermes's jobs from `/api/jobs`, asked through `gi jobs --json
+- "Jobs" (`jobs.js`) is a list of its own on the Mac, a word on top or the button `jobs` at the left, with how many failed in red. A press opens the job as the topic
+  `jobs:ID`: beside the list, in Details, or under 700 px in the list's place with "‹ Jobs". One that is gone while open says so. A button row somebody kept isn't changed:
+  they add Jobs under Edit. The phone still has it as the line at the foot of Projects. Reviews come first (`review` in `JOB_GROUPS`), with one line from their newest note: its "In one line",
+  or the first sentence under the heading named for it, else "open the note" (`adapters/job_notes.py`, which opens nothing under `private/`). Earlier runs of other jobs are times only: no word of a job's kept output leaves
+  Hermes. Which notes: `_reviews`, and `notes` of a review the front desk starts (`desk`), in the home's `jobs.about.home.json`; `ReviewNotes` in a Mac job's agent.
+  It is what runs by itself: Hermes's jobs from `/api/jobs`, asked through `gi jobs --json
   --server`, and each Mac's own from launchd. Some of Hermes's jobs have buttons, the same on the Mac and the phone: Run now, Pause (asks once
   more) and Turn on again. Which job has which is the `press` word in `hermes/jobs.about.json`; the server decides, whatever a screen sends, and says
   what Hermes said. A paused job stands under Paused. An agent's session is refused a press by `gi`. A Mac's own jobs have none, except Run now on those that the settings name under `jobs` with `"run": true`: it is in the Mac's own list only (what a Mac
@@ -232,6 +237,12 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
   The rows and words are one set of rules in `core/view.js`, for Overview, Details and the phone. Hermes not reached: the Mac says so and shows its
   own, the phone too. A Mac away for five minutes: its part says as of when. No server in the settings: the Mac's own only. The words for a job are
   `hermes/jobs.about.json`, for a Mac's `adapters/jobs_mac.py`: a new job gets a line there, or the Sunday report says so. A job of your own has its words in the settings.
+- **A newer version**, on a Mac without a server that has Overview as a git clone: a line on top of Overview, "A new version of Overview: 3 things new"
+  with the newest title. It is no card and isn't counted among what waits on you. **Copy the two commands**, **What's new** and **Put off** (1 hour, Tomorrow,
+  Until the next update); a folder with changes, commits or a branch of its own gets the reason in place of the commands. It is told at the look that
+  finds it. In Jobs the row **Is there a new Overview?** has **Run now** (looks at once and brings the line back), **Bring it back** where it is put off,
+  **Pause** or **Turn on again**, and **Every hour**, **Every day**, **Every week**. Overview reads what the look wrote; it fetches nothing itself. Not on
+  the phone or the browser page.
 - `questions` needs a second, 0 px block with `"engine": true`, which notices questions while the tab is closed.
 - In `task-list`, a new attribute of a task shows by itself; making it changeable takes a line in the panel and in `task-session set`.
   `preview.js` there is empty when live; `tests/screens_check.mjs` writes made-up states into a throwaway copy.

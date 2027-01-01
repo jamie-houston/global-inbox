@@ -39,7 +39,7 @@ const listed = (p) => { p.ids(); return p.view.placed.filter((x) => typeof x ===
 test("exactly one button is lit in every state, also after a restart and after Sessions goes off while open", async () => {
   for (const pick of [null, "garden"]) {
     const p = await tab({ sessions: true, pick });
-    assert.deepEqual(strip(p), ["rail-topics", "rail-sessions", "rail-tasks", "rail-messages", "rail-mail"]);
+    assert.deepEqual(strip(p), ["rail-topics", "rail-sessions", "rail-tasks", "rail-messages", "rail-mail", "rail-jobs"]);
     assert.equal(p.ids().some((id) => id.startsWith("w-")), false, "in place of the words");
     for (const key of ["topics", "sessions", "tasks", "messages", "mail", "tasks", "topics"]) {
       await press(p, key);
@@ -199,7 +199,7 @@ test("the four switches in every mix: one button lit on each list, and with the 
   for (let mix = 0; mix < 16; mix++) {
     const on = (bit) => !!(mix & bit), sessions = on(1), rail = on(8);
     const p = await tab({ rail, sessions, view: { ...(on(2) && { pickOne: true, proj: "garden" }), ...(on(4) && { cards: true }) } });
-    const keys = ["topics", ...(sessions ? ["sessions"] : []), "tasks", "messages", "mail"];
+    const keys = ["topics", ...(sessions ? ["sessions"] : []), "tasks", "messages", "mail", "jobs"];
     assert.deepEqual(strip(p), rail ? keys.map((k) => `rail-${k}`) : [], `mix ${mix}`);
     assert.equal(p.ids().some((id) => id.startsWith("w-")), !rail, `mix ${mix}`);
     if (rail) for (const key of keys) { await press(p, key); assert.deepEqual(lit(p), [`rail-${key}`], `mix ${mix}`); }

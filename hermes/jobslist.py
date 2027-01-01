@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -13,10 +14,17 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+try:
+    import job_notes  # beside this file on Hermes
+except ImportError:  # in the repo
+    sys.path.append(str(HERE.parent))
+    from adapters import job_notes
 CRON = Path("/home/hermes/.hermes/cron")
 STATE = Path("/home/hermes/.hermes/state/model-prices.json")
 TIMERS = ("hermes-backup", "hermes-update-check")  # systemd user timers: jobs too, but not in Hermes's list
+VAULT = Path("/home/hermes/vault")
 LATE = timedelta(minutes=20)
+RUNS = 5  # times of a job's last runs that are said
 DAY = 86400
 HERMES = "/home/hermes/.local/bin/hermes"
 WAIT = 15  # seconds Run now waits for Hermes to say how it went; a job that asks an AI takes minutes
@@ -72,17 +80,63 @@ def buttons(about, on):
     return ["resume"] if "pause" in may else []
 
 
-def listing(jobs, words, audit, prices, timers, now):
+def seldom(job):
+    """Does it run daily or less often? By its schedule: one time of the day, or an interval of a day or more."""
+    schedule = job.get("schedule") or {}
+    if schedule.get("kind") == "interval":
+        return (schedule.get("minutes") or 0) >= 1440
+    parts = str(schedule.get("expr") or "").split()
+    return len(parts) == 5 and parts[0].isdigit() and parts[1].isdigit()
+
+
+def runs(folder, job_id):
+    """[{at, failed}] of the runs Hermes kept the output of, newest first. Only the time in a file's name and whether its heading says it
+    failed are taken: nothing of what the run wrote leaves."""
+    out = []
+    try:
+        names = sorted(os.listdir(Path(folder) / str(job_id)), reverse=True)
+    except OSError:
+        return out
+    for name in names:
+        stamp = re.fullmatch(r"(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)\.md", name)
+        if not stamp:
+            continue
+        try:
+            at = int(datetime.strptime(stamp[1], "%Y-%m-%d_%H-%M-%S").timestamp())
+            with open(Path(folder) / str(job_id) / name, encoding="utf-8", errors="replace") as f:
+                out.append({"at": at, "failed": f.readline(400).rstrip().endswith("(FAILED)")})
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def ran_before(job, notes, kept):
+    """A review's notes, with its failed runs among them; else the times of the last runs of one that runs seldom."""
+    if kept is None:
+        return notes
+    if notes:
+        failed = [{"at": r["at"], "line": "", "note": "", "failed": True} for r in runs(kept, job.get("id")) if r["failed"]]
+        return sorted([*notes, *failed], key=lambda n: n["at"], reverse=True)
+    return [{**r, "line": "", "note": ""} for r in runs(kept, job.get("id"))[:RUNS]] if seldom(job) else []
+
+
+def listing(jobs, words, audit, prices, timers, now, vault=None, kept=None):
     """One dict a job that is on, or is off and has words. Only these fields leave here. An error is whole: who shows it checks it first,
     and cuts it after (`adapters/jobs_dashboard.py`)."""
     since = min((datetime.fromisoformat(r["ts"].replace("Z", "+00:00")) for r in audit), default=now)
     days = max((now - since) / timedelta(days=1), 1)
     out = []
 
-    def add(ident, about, when, last, status, error="", ai=False, price=None, press=()):
+    where = words.get("_reviews") or {}  # a job's name -> {notes, heading}: where its review leaves them
+
+    def notes(name):
+        about = where.get(name) or words.get(name, {})
+        return [{**n, "failed": False} for n in job_notes.read(vault and str(vault), about.get("notes"), about.get("heading", ""))]
+
+    def add(ident, about, when, last, status, error="", ai=False, price=None, press=(), next=None, before=()):
         out.append({"id": ident, "name": about.get("name") or ident, "group": about.get("group") or "do", "what": about.get("what") or "no description yet",
                     "result": about.get("result", ""), "link": about.get("link", ""), "when": when, "last": last, "status": status, "error": error,
-                    "ai": ai, "cost": price, "press": list(press)})
+                    "ai": ai, "cost": price, "press": list(press), "next": next, "before": list(before)})
 
     for j in jobs:
         about, on = words.get(j["name"], {}), j.get("enabled", True)
@@ -93,12 +147,17 @@ def listing(jobs, words, audit, prices, timers, now):
                   "behind" if "behind" in found else "ok" if j.get("last_run_at") else "new")
         price = cost([r for r in audit if r.get("job_id") == j.get("id")], prices, now)
         add(j["name"], about, j.get("schedule_display", ""), moment(j.get("last_run_at")), status, found.get("err") or found.get("deliv") or "",
-            bool(not j.get("no_agent") or about.get("ai")), price and {"run": price["run"], "month": price["month"] * 30 / days}, buttons(about, on))
+            bool(not j.get("no_agent") or about.get("ai")), price and {"run": price["run"], "month": price["month"] * 30 / days}, buttons(about, on),
+            moment(j.get("next_run_at")) if on else None, ran_before(j, notes(j["name"]), kept))
     for t in timers:
         about = words.get(t["name"], {})
         # nobody pauses these: one that is off has stopped
         error = "its timer is off, or can't be asked" if not t["on"] else "its last run failed" if not t["ok"] else ""
         add(t["name"], about, t["when"], t["last"], "failed" if error else "ok" if t["last"] else "new", error)
+    for name, about in words.items():  # a review the front desk starts: no timer here, and its next day comes from the Mac's dated look
+        if about.get("desk"):
+            left = notes(name)
+            add(name, about, about.get("when", ""), left[0]["at"] if left else None, "ok" if left else "new", ai=True, before=left)
     return out
 
 
@@ -185,7 +244,8 @@ def read():
                               capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         show = ""
-    return {"at": int(now.timestamp()), "jobs": listing(jobs(), words(), audit, prices(STATE, fetch_prices, now.timestamp()), timers_said(show, TIMERS), now)}
+    return {"at": int(now.timestamp()), "jobs": listing(jobs(), words(), audit, prices(STATE, fetch_prices, now.timestamp()), timers_said(show, TIMERS), now,
+                                                        VAULT, CRON / "output")}
 
 
 # --- what is pressed ---

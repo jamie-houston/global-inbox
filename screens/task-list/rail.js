@@ -43,6 +43,7 @@ export function twoLines(name) {
 function number(view, key) {
   if (key === "messages") return ask.newWords(view.data).trim();
   if (key === "mail") return view.mail.label.slice(4).trim();
+  if (key === "jobs") return String(view.jobs.failed() || "");
   if (key === "sessions") return String(pick.sessions(view, view.allSessions.groups).find((g) => g.is === "you")?.rows.length || "");
   if (key.startsWith("view:")) return view.views.reds?.n[key.slice(5)] ?? "";
   if (!view.data) return "";
@@ -62,7 +63,7 @@ function opens(view, { pick: id, topic }) {
     const c = lib.card(data, id, null);
     return !!c && !c.item?.private && !marked;
   }
-  if (topic === lib.JOBS || topic?.startsWith(lib.TALKPAGE) || topic?.startsWith(lib.DEC) || topic?.startsWith(lib.SESSIONPAGE)) return true;
+  if (topic?.startsWith(lib.JOBS) || topic?.startsWith(lib.TALKPAGE) || topic?.startsWith(lib.DEC) || topic?.startsWith(lib.SESSIONPAGE)) return true;
   const t = glance && lib.topicOf(glance, topic);
   return glance ? !!t && !t.private : null;
 }

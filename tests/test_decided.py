@@ -1,5 +1,6 @@
 """One place for decisions: a session looks before it asks, writes an answer down before it is dealt with, and
 Messages says so on the Mac and the phone. Made-up sessions and notes in throwaway folders."""
+import datetime
 import json
 import os
 import subprocess
@@ -220,7 +221,7 @@ class Decided(Scene):
         self.put(f"{self.folder}/08-shed.md", "The guitar lesson takes 40 minutes.\nThe shed is 40 years old.\n")
         out = self.cmd("decide", "paint", "The guitar lesson is 45 minutes", "--instead", "guitar lesson", "--by", "Sam", "--where", "the live page", by=DESK)
         self.assertEqual(self.text(), FILE.replace("- The guitar lesson is 40 minutes. Sam, 12-21, the sheet.\n  Only for new people. (was: 30)",
-                                                   f"- The guitar lesson is 45 minutes. Sam, {time.strftime('%m-%d')}, the live page. (was: The guitar lesson is 40 minutes. Sam, 12-21, the sheet. Only for new people.)"))
+                                                   f"- The guitar lesson is 45 minutes. Sam, {decided.day(FILE, datetime.date.today())}, the live page. (was: The guitar lesson is 40 minutes. Sam, 12-21, the sheet. Only for new people.)"))
         self.assertIn("08-shed.md:1", out)
         self.assertNotIn("08-shed.md:2", out)
         was = self.text()

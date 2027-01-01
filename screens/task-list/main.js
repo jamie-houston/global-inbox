@@ -17,6 +17,7 @@ import { detailsPage, fold } from "./page.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
 import { Jobs } from "./jobs.js";
+import { newsLine } from "./news.js";
 import { Row } from "./row.js";
 import { InBrowser } from "./in-browser.js";
 
@@ -56,7 +57,7 @@ export default class NeedsMe extends View {
     this.data = null;
     this.mail = new Mail(this); // the Mail word: its own list, card and buttons
     this.topics = new Topics(this); // the Projects word, its two sides
-    this.jobs = new Jobs(this); // what runs by itself, at the foot of Projects
+    this.jobs = new Jobs(this); // what runs by itself, under the word Jobs
     this.inBrowser = new InBrowser(this); // under them: the page for this Mac's own browsers
     this.views = new Views(this); // All projects' buttons, and the list of a pressed one
     this.inPlace = null; // the card drawn in its place in a list, for the plan's button under it
@@ -502,12 +503,12 @@ export default class NeedsMe extends View {
     if (this.topics.open) this.sayBox(this.topics.open);
     this.projectBox(this.topics.proj);
     if (this.topics.proj?.startsWith("area:")) this.sayBox(lib.onThing("area", this.topics.proj.slice(5)));
-    for (const id of this.jobs.opened()) this.sayBox(lib.onThing("job", id));
     if (this.pick?.startsWith("p:")) this.sayBox(this.pick.slice(2)); // a topic the search found
   }
 
   /** The box to write in a topic, made once and never while drawing. Its words are kept like a card's. */
   sayBox(name) {
+    if (name.startsWith(lib.JOBS)) name = lib.onThing("job", name.slice(lib.JOBS.length));
     const id = `say:${name}`;
     if (name.startsWith(lib.DEC)) return this.findBox(name);
     if (name.startsWith("card:") || name.startsWith(lib.SESSIONPAGE) || this.inputs.has(id)) return;
@@ -1393,9 +1394,12 @@ export default class NeedsMe extends View {
       if (this.alone && key === "mail") continue;
       const on = !this.sought && this.word === key;
       const text = key === "topics" && n ? `${label} ${lib.needsLabel(this.data)}` : key === "messages" ? label + ask.newWords(this.data) : key === "mail" ? this.mail.label : key === "sessions" && this.allSessions.waits ? `${label} ${this.allSessions.waits}` : label; // only what waits for the user has a number
-      bar.child(div().id(`w-${key}`).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
+      const b = h_flex().id(`w-${key}`).gap(5).px(12).py(4).rounded(6).cursor_pointer().text_size(13).font_semibold()
         .bg(on ? t.selected : t.background).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.raised)).child(text)
-        .on_click((_e, cx) => this.choose(key, cx)));
+        .on_click((_e, cx) => this.choose(key, cx));
+      const failed = key === "jobs" && this.jobs.failed();
+      if (failed) b.child(div().text_color(t.blocked).child(String(failed)));
+      bar.child(b);
     }
     const mail = this.word === "mail"; // mail belongs to no project, and has its own line for what is snoozed
     if (n?.snoozed && this.allTasks) bar.child(div().pl(6).text_size(12).text_color(t.dim).child(`${n.snoozed} snoozed, not counted`));
@@ -1414,9 +1418,10 @@ export default class NeedsMe extends View {
         .on_key_down((e, cx) => { if (e.keystroke === "escape") this.endSearch(cx); }));
     }
     const about = div().w_full().min_w(0).px(10).pb(6).text_size(11.5).text_color(t.dim).child(this.sought ? `Everywhere${this.alone ? "" : " but Mail"}: tasks, questions, plans, messages and finished work. Esc clears.` : lib.ABOUT[this.list]);
-    const under = settingsPage.open(this) ? null : pick.line(this);
+    const under = settingsPage.open(this) || this.word === "jobs" ? null : pick.line(this); // jobs are of no project
     const all = v_flex().border_b(1).border_color(t.border).child(bar);
     if (under) all.child(under);
+    if (!settingsPage.open(this) && !this.sought) newsLine(this, all);
     return settingsPage.open(this) ? all.pb(2) : all.child(about);
   }
 
@@ -2167,6 +2172,10 @@ export default class NeedsMe extends View {
       return root.child(div().p(14).text_color(this.error ? t.blocked : t.dim).child(this.error ? `Can't read the queue: ${lib.plain(this.error, false)}` : "Loading…"));
     }
     const projects = this.word === "topics";
+    if (this.word === "jobs" && !this.sought) {
+      if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));
+      return this.jobs.draw(root);
+    }
     if (this.word === "sessions" && !this.sought) {
       for (const [list, why] of [["the projects", this.topics.error], ["the lists", this.error]]) if (why) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(`Can't refresh ${list}: ${lib.plain(why, false)}`));
       this.placed.push(!!this.topics.error, !!this.error); // those lines move the list

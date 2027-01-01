@@ -341,7 +341,7 @@ class Answers(Change):
         self.piece()
         for env in ({"CLAUDE_CODE_SESSION_ID": B}, {"CLAUDE_CODE_SESSION_ID": B, "GI_PRIVATE": "1"}, {"GI_JOB": "x"}):
             for words in ("Approve", "Write three", "No"):
-                with mock.patch.dict(os.environ, env), self.assertRaisesRegex(ts.Stop, "only Jordy"):
+                with mock.patch.dict(os.environ, env), self.assertRaisesRegex(ts.Stop, f"only {ts.OWNER} "):
                     ts.answer(self.question()["key"], words)
         self.assertEqual(self.at("desk")["steps"], [])
 

@@ -75,7 +75,7 @@ const answer = (items) => ({ groups: ["followup", "delete", "archived", "dated"]
 const lib = await import("../screens/email-review/lib.js");
 const shape = (cards) => cards.map((c) => c.items.map((i) => i.id).join("+"));
 
-const PAGE = new URL("../hermes/dashboard-build.py", import.meta.url).pathname;
+const PAGE = new URL("../hermes/review.html", import.meta.url).pathname;
 test("cards match the Review page's own grouping code", { skip: !existsSync(PAGE) }, () => {
   const src = readFileSync(PAGE, "utf8");
   const cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));

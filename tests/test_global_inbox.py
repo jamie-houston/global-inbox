@@ -122,6 +122,8 @@ class Install(unittest.TestCase):
         with open(f"{folder}/com.global-inbox.look.plist", "rb") as f:
             got = plistlib.load(f)
         self.assertEqual((got["ProgramArguments"], got["StartInterval"], got["StandardOutPath"]), ([f"{self.bin}/task-session", "look"], 60, "/dev/null"))
+        with open(f"{folder}/com.global-inbox.cost-facts.plist", "rb") as f:
+            self.assertEqual(plistlib.load(f)["ReviewNotes"], ["_hermes/logs/cost/????-??-??.md"])
         self.run_tool("timer", "off")
         self.assertEqual(os.listdir(folder), [])
 

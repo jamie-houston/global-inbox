@@ -2,6 +2,22 @@
 
 Newest first.
 
+## Jobs is a list of its own on the Mac, with the reviews on top
+
+Press **Jobs**, a word on top or a button at the left. A red number says how many failed. Press a job to see what it is for, what came of it and when it ran before;
+a review opens its notes. The line at the foot of Projects is gone from the Mac; the phone keeps it for now.
+**If you chose your own buttons at the left, Jobs isn't among them yet:** press **Edit** there and add it.
+
+## Overview tells you when there is a newer version
+
+On a Mac without a server, once an hour. A line on top says what is new, with **Copy the two commands**; it never installs by itself.
+**Put off** takes the line away for a while. In **Jobs**, **Is there a new Overview?** looks at once, sets how often, or pauses it.
+
+## The server's old web pages are gone, all but two
+
+**Alerts** and **Email** stay. The start page, Tasks, Board, Projects, Activity and System lead to Alerts: what they showed is in Overview and on the phone's page.
+The answer to a question you asked opens the phone's page, or its task in Todoist.
+
 ## Your own jobs in Jobs, with Run now
 
 Name your launchd jobs under `jobs` in `~/.config/gi/settings.json` ([how](install.md#settings)) and they stand in **Jobs**, at the foot of Projects, with what each

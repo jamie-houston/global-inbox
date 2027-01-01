@@ -464,28 +464,34 @@ Object.assign(scenarios, { "decisions-long": decisions(), "decisions-first-open"
   "view-details-decisions": detail(null, { unfolded: allOpen, topics: { data: topics, open: "dec:bandroom", proj: "bandroom", decided: { "dec:bandroom": decisionsGot() } } }),
   "decisions-button": topicked({ proj: "bandroom", data: { ...topics, lines: topics.lines.map((l) => (l.project === "bandroom" ? { ...l, decisions: true } : l)) } }) });
 
-// The jobs that run by themselves, the line at the foot of Projects and their page, at both widths and in Details
+// The jobs that run by themselves, their list under the word Jobs and one of them beside it, at both widths and in Details
 const ran = Math.floor(Date.now() / 1000) - 7200;
 const oneJob = (name, group, more = {}) => ({ id: name, name, group, what: `What ${name} is for.`, result: "A card on the phone", link: "", when: "0 8 * * *", last: ran, status: "ok", error: "", ai: false, cost: null, ...more });
-const jobsGot = { server: { at: ran + 7200, failed: false, list: [oneJob("Morning note", "tell", { status: "off" }), oneJob("Weekly check-in", "tell", { when: "0 18 * * 0", ai: true, cost: { run: 0.01, month: 0.05 } }),
+const notes = Array.from({ length: 6 }, (_, i) => ({ at: ran - i * 86400 * 7, line: i === 1 ? "" : `Made-up line ${i}: ${long}`, note: `made-up/review-${i}`, failed: i === 2 }));
+const reviewed = [oneJob("Monthly review", "review", { id: "monthly-review", before: notes }), oneJob("Weekly check-in", "review", { id: "weekly-checkin", next: ran + 86400, before: notes.slice(0, 1) }),
+  oneJob("Speed look", "review", { id: "speed-look", status: "new", last: null })];
+const jobsGot = { vault: "made-up", server: { at: ran + 7200, failed: false, list: [...reviewed, oneJob("Morning note", "tell", { status: "off" }), oneJob("Weekly news", "tell", { when: "0 18 * * 0", ai: true, cost: { run: 0.01, month: 0.05 } }),
   oneJob("Sort new mail", "do", { when: "15 7,12,17 * * *", ai: true, status: "failed", error: "the made-up server didn't answer, and these words are long so that they are cut off in the line" }),
   oneJob("Read the statements", "do", { when: "30 10 3 * *", ai: true, link: "https://example.invalid/sheet" }), oneJob("Build the pages", "keep", { when: "*/10 * * * *" })] },
   macs: [{ machine: "mac", at: ran + 7200, list: [oneJob("Nightly check", "mac", { when: "0 3 * * *" }), oneJob("To Hermes and back", "mac", { when: "*/1 * * * *" })] }] };
-const jobsAt = (more = {}, unfolded = []) => ({ word: "topics", data: real, status, ...more, jobs: { got: jobsGot, unfolded }, topics: { data: topics, open: "jobs:", inside: true } });
+const jobsAt = (more = {}, unfolded = [], id = "") => ({ word: "jobs", data: real, status, ...more, jobs: { got: jobsGot, unfolded }, topics: { data: topics, ...(id && { open: `jobs:${id}` }) } });
 // The foot on a thing that is no topic: a result's card (one box, with Ask beside it), an opened job and an area
 const footOn = (kind, id, n) => ({ ...topics, projects: [...topics.projects.filter((p) => p.project), { project: null, topics: [], cards: [], sessions: [], done: 0, quick: Array.from({ length: n }, (_, i) => (
   { id: `on${i}`, talk: `on${i}`, box: true, at: new Date(ran * 1000).toISOString(), text: `Made-up question ${i} ${long}`, state: "done", reply: `Made-up reply ${long}`, reply_at: new Date(ran * 1000).toISOString(), thing: { kind, id, said: "made up" } })) }] });
-Object.assign(scenarios, { "foot-result": { ...scenarios["not-right"], topics: { data: footOn("result", "fin", 7) } }, "foot-job": { ...jobsAt({}, ["job:Sort new mail"]), topics: { data: footOn("job", "Sort new mail", 2), open: "jobs:" } },
+Object.assign(scenarios, { "foot-result": { ...scenarios["not-right"], topics: { data: footOn("result", "fin", 7) } }, "foot-job": { ...jobsAt(), topics: { data: footOn("job", "Sort new mail", 2), open: "jobs:Sort new mail" } },
   "foot-area": { word: "topics", status, data: withBoard, topics: { data: footOn("area", "home", 2), proj: "area:home" } } });
-Object.assign(scenarios, { "jobs": jobsAt(), "jobs-open": jobsAt({}, ["job:Sort new mail", "job:Read the statements", "part:keep", "part:mac"]), "jobs-narrow": jobsAt({ narrow: true }),
+Object.assign(scenarios, { "jobs": jobsAt(), "jobs-unfolded": jobsAt({}, ["part:keep", "part:mac"]), "jobs-narrow": jobsAt({ narrow: true }), "jobs-rail": jobsAt({ rail: true }),
+  "job-open": jobsAt({}, [], "monthly-review"), "job-open-all": jobsAt({}, ["before:monthly-review"], "monthly-review"), "job-open-narrow": jobsAt({ narrow: true }, [], "monthly-review"),
+  "job-link": jobsAt({}, [], "Read the statements"), "job-gone": jobsAt({}, [], "nope"), "jobs-main": jobsAt({ main: true, there: { topic: "jobs:speed-look" } }),
   "jobs-away": { ...jobsAt(), jobs: { got: { server: { at: null, failed: true, list: [] }, macs: jobsGot.macs } } }, "jobs-unread": { ...jobsAt(), jobs: { got: null, error: "made up: gi didn't answer" } },
-  "view-details-jobs": detail(null, { jobs: { got: jobsGot, unfolded: ["job:Sort new mail"] }, topics: { data: topics, open: "jobs:" } }) });
+  "view-details-jobs": detail(null, { jobs: { got: jobsGot }, topics: { data: topics, open: "jobs:monthly-review" } }) });
 const ownJob = (name, more) => oneJob(name, "mac", { id: `mac-com.example.${name}`, press: [], ...more });
-Object.assign(scenarios, { "jobs-own": jobsAt({}, ["part:mac", "job:mac-com.example.Weekly summary", "job:mac-com.example.Gone"]) });
-scenarios["jobs-own"].jobs.got = { server: null, macs: [{ machine: "mac", at: ran + 7200, list: [ownJob("Weekly summary", { when: "weekdays 15:00", press: ["run"] }), ownJob("Gone", { status: "failed", error: "no plist of that name in LaunchAgents", when: "", last: null })] }] };
+Object.assign(scenarios, { "jobs-own": jobsAt({}, ["part:mac"], "mac-com.example.Weekly summary") });
+scenarios["jobs-own"].jobs.got = { server: null, macs: [{ machine: "mac", at: ran - 7200, list: [ownJob("Weekly summary", { when: "weekdays 15:00", press: ["run"] }), ownJob("Gone", { status: "failed", error: "no plist of that name in LaunchAgents", when: "", last: null })] }] };
 const pressable = { ...jobsGot, server: { ...jobsGot.server, list: jobsGot.server.list.map((j) => ({ ...j, press: j.status === "off" ? ["resume"] : j.group === "keep" ? [] : ["run", "pause"] })) } };
-const pressAt = (more, extra = {}) => ({ ...jobsAt(extra), jobs: { got: pressable, unfolded: ["job:Weekly check-in", "job:Morning note"], ...more } });
-Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly check-in", said: { "Morning note": ["Paused.", false] } }), "job-buttons-narrow": pressAt({ said: { "Weekly check-in": ["Not done. Hermes didn't take it.", true] } }, { narrow: true }) });
+const pressAt = (more, extra = {}, id = "Weekly news") => ({ ...jobsAt(extra, [], id), jobs: { got: pressable, ...more } });
+Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly news" }), "job-said": pressAt({ said: { "Morning note": ["Paused.", false] } }, {}, "Morning note"),
+  "job-buttons-narrow": pressAt({ said: { "Weekly news": ["Not done. Hermes didn't take it.", true] } }, { narrow: true }) });
 
 // Questions from the box on top of Messages: on their way, answered with a long reply not opened yet, failed; and one's own page
 const boxed = (id, state, more = {}) => ({ id, talk: id, kind: "say", at: new Date(now).toISOString(), box: true, state, project: null, text: long, key: null, task: null, session: null,

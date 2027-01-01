@@ -8,6 +8,9 @@ import sys
 
 HERE, REMOVE = sys.argv[1], sys.argv[2] == "--remove"
 HOME = os.path.expanduser("~")
+sys.path.insert(0, HERE)
+from adapters import news_mac  # noqa: E402  the job that looks for a newer version
+from core import settings as own_settings  # noqa: E402
 MADE = f"{HOME}/.local/share/overview"
 RECORD, BEFORE = f"{MADE}/made.json", f"{MADE}/claude-settings.before.json"
 PANEL = f"{HOME}/.config/herdr-app/mods/task-list"
@@ -23,6 +26,7 @@ COMMANDS = ("task-session", "gi", "job", "items", "session-start-hook", "private
 LINKS = {**{f"{HOME}/.local/bin/{n}": f"{HERE}/bin/{n}" for n in COMMANDS},
          f"{HOME}/.claude/skills/overview": f"{HERE}/share/skills/overview"}
 HOOK = '[ -x "$HOME/.local/bin/session-start-hook" ] && "$HOME/.local/bin/session-start-hook" || true'
+REPO = "https://github.com/jamie-houston/global-inbox.git"
 FIRST = """---
 type: project
 area: work
@@ -146,6 +150,8 @@ def install():
     for path, data in panel.items():
         if os.path.lexists(path) and not ours(path) and (os.path.islink(path) or not os.path.isfile(path) or read(path) != data):
             in_the_way.append(f"{short(path)} " + ("was changed since we made it" if path in made["files"] else "is there and isn't ours"))
+    if not made.get("timer") and os.path.lexists(news_mac.plist_file()) and news_mac.clone(HERE):
+        in_the_way.append(f"{short(news_mac.plist_file())} is there and isn't ours")
     if in_the_way:
         stop([*in_the_way, "Move these aside (rename them), then run this again"])
 
@@ -153,7 +159,8 @@ def install():
     gone = [p for p in made["files"] if p not in panel]
     old_links = {p: ours(p) for p in LINKS}
     new = {"links": LINKS, "files": {**made["files"], **{p: [*made["files"].get(p, []), digest(d)] for p, d in panel.items()}},
-           "folders": made["folders"], "hook": made["hook"] or not has_hook(settings), "claude_settings": made["claude_settings"] or not os.path.lexists(CLAUDE)}
+           "folders": made["folders"], "hook": made["hook"] or not has_hook(settings), "claude_settings": made["claude_settings"] or not os.path.lexists(CLAUDE),
+           "timer": made.get("timer", False)}
     write(RECORD, as_json(new))
     for name in COMMANDS + ("../skills/project/bin/launch",):
         path = f"{HERE}/bin/{name}"
@@ -186,11 +193,36 @@ def install():
         if not os.path.lexists(NOTES):
             write(f"{NOTES}/areas/work/first-project/first-project.md", FIRST.encode())
             print(f"Made a notes folder with a first project: {short(NOTES)}")
+    updates(new)
     if f"{HOME}/.local/bin" not in os.environ.get("OVERVIEW_PATH", "").split(":"):
         print("Your terminal doesn't look in ~/.local/bin yet. Paste this line, then open a new terminal:\n"
               "  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zprofile")
     print("A front desk, if you have one, talks Dry unless you picked another. To see all four, or to change it: task-session personality")
     print("Next: in Herdr press Cmd-Shift-P, type Overview, pick Overview: projects and tasks.")
+
+
+def updates(new):
+    """The timer that looks for a newer version: only on a Mac without a server, from a folder that git can fetch into."""
+    alone, clone = own_settings.alone(), news_mac.clone(HERE)
+    if not (alone and clone):
+        if new["timer"]:
+            news_mac.disarm()
+            new["timer"] = False
+            write(RECORD, as_json(new))
+        if alone:
+            print(f"This folder came without git, so Overview can't look for updates. For those: git clone {REPO} ~/global-inbox, "
+                  "then run install.sh there.")
+        return
+    first, new["timer"] = not new["timer"], True
+    write(RECORD, as_json(new))
+    folder(os.path.dirname(news_mac.plist_file()))
+    write(RECORD, as_json(new))
+    news_mac.installed()
+    if not news_mac.arm(folder=HERE):
+        print("launchd didn't take the timer that looks for updates. Run this again, or pull by hand as before.")
+    elif first:
+        print("Overview now looks once an hour for a newer version and tells you; it never installs by itself. "
+              "To switch that off: Jobs, in Overview, then Is there a new Overview?, then Pause.")
 
 
 def remove():
@@ -205,6 +237,11 @@ def remove():
             os.remove(os.path.realpath(path) + NEW)
     if os.path.lexists(PAGE):
         subprocess.run([sys.executable, f"{HERE}/bin/task-session", "local-page", "off"], stdin=subprocess.DEVNULL, capture_output=True)
+    if made.get("timer"):
+        news_mac.disarm()
+        for name in ("news.json", "news.lock", "news.json.new"):
+            if os.path.exists(f"{MADE}/{name}"):
+                os.remove(f"{MADE}/{name}")
     left = []
     for path in [*made["links"], *made["files"]]:
         if ours(path):

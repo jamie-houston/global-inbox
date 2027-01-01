@@ -32,8 +32,8 @@ async function tab(word = "tasks", lists = {}) {
   return { ...p, now, rows, ran };
 }
 
-test("the words on top are Projects, Messages and Mail; a view kept on Tasks opens All tasks, one on Needs you opens Needs me", async () => {
-  assert.deepEqual(lib.WORDS.map(([, label]) => label), ["Projects", "Messages", "Mail"]);
+test("the words on top are Projects, Messages, Mail and Jobs; a view kept on Tasks opens All tasks, one on Needs you opens Needs me", async () => {
+  assert.deepEqual(lib.WORDS.map(([, label]) => label), ["Projects", "Messages", "Mail", "Jobs"]);
   for (const [word, mode] of [["tasks", true], ["needs", false], ["topics", false]]) {
     const p = await tab(word);
     assert.deepEqual([p.view.word, p.view.allTasks], ["topics", mode], word);

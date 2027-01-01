@@ -5,8 +5,7 @@ Runs every 2 minutes as the pre-run script of the `capture-fast` cron. For each
 Todoist task labelled `capture`, Jev (a decisions model on OpenRouter, ~$0.00002
 a call) classifies it. A new timed reminder whose time this script can read is
 filed directly: title cleaned, moved to its area, context label, p3, due time,
-absolute reminder, drain-log line, label cleared. After filing anything, the
-dashboard is rebuilt (detached) so it doesn't lag up to 10 minutes.
+absolute reminder, drain-log line, label cleared.
 
 Anything else is left alone:
   - carries a time but can't be filed here → printed, which wakes the agent now
@@ -51,7 +50,6 @@ LOG = "/home/hermes/vault/_hermes/logs/capture-drain.md"
 DEFERRED = "/home/hermes/.hermes/cron/capture-fast-deferred.json"
 CAPTURE_DUE = "/home/hermes/.hermes/bin/capture-due"
 ANSWER = "/home/hermes/.hermes/scripts/answer-question.py"
-DASHBOARD = "/home/hermes/.hermes/scripts/dashboard-build.py"
 QUESTION = re.compile(r"^\s*(question\b|\?)", re.I)
 OFFICE = re.compile(rf"^\s*(?:{re.escape(EMPLOYER)}|work)\b[\s:,.-]*", re.I)
 MARKED = re.compile(rf"^\s*(\?|{re.escape(EMPLOYER)}\b|(question|work)\s*:)", re.I)  # on the phone's page "question" or "work" without the colon is just a word
@@ -291,7 +289,7 @@ def main():
     if "--answer" in sys.argv:
         return answer(sys.argv[sys.argv.index("--answer") + 1])
     dry = "--dry-run" in sys.argv
-    private_settings.require("dashboard_url", "home_assistant_url")  # for what it starts: an answer, the dashboard, a push
+    private_settings.require("home_assistant_url")  # for what it starts: an answer, a push
     now = datetime.now(TZ)
     token, key = taskstore.key(), env("OPENROUTER_API_KEY")
     try:
@@ -357,9 +355,6 @@ def main():
         json.dump(sorted(still_deferred), f)
     for line in done:
         print(line)
-    if done:
-        subprocess.Popen(["/home/hermes/.hermes/hermes-agent/venv/bin/python", DASHBOARD],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     if urgent:
         print("These timed captures need you now; the fast path could not file them:")
         for line in urgent:

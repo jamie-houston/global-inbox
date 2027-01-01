@@ -2,7 +2,7 @@
 
     python3 -m unittest test_jobs      (from this folder)
 """
-import json, tempfile, unittest
+import json, os, tempfile, unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -74,7 +74,7 @@ class Listing(unittest.TestCase):
 
     def test_only_named_fields_leave(self):
         for j in listed().values():
-            self.assertEqual(set(j), {"id", "name", "group", "what", "result", "link", "when", "last", "status", "error", "ai", "cost", "press"})
+            self.assertEqual(set(j), {"id", "name", "group", "what", "result", "link", "when", "last", "status", "error", "ai", "cost", "press", "next", "before"})
 
     def test_cost(self):
         well = listed()["well"]
@@ -124,13 +124,59 @@ class Listing(unittest.TestCase):
             self.assertEqual(len(asked), 3)
             self.assertEqual(jobslist.prices(Path(folder) / "prices.json" / "no-folder", fetch, 0 + 86400), {"made/model": [1, 2]})  # can't be kept: no reason to have no list
 
-    def test_the_words_file(self):
-        words = json.loads((HERE / "jobs.about.json").read_text())
+    def test_next_and_what_ran_before_with_nothing_of_the_kept_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            vault, kept = f"{folder}/vault", f"{folder}/output"
+            for path in (f"{vault}/reviews", f"{vault}/private", f"{kept}/id-a", f"{kept}/id-b"):
+                os.makedirs(path)
+            with open(f"{vault}/reviews/2026-01-04.md", "w") as f:
+                f.write("# Made up\n\n## ⚠️ Not working\n- One made-up thing. Another.\n")
+            with open(f"{vault}/private/2026-01-04.md", "w") as f:
+                f.write("In one line: PRIVATEWORD\n")
+            for job, stamp, head in (("id-a", "2026-01-11_18-00-00", "# Cron Job: a (FAILED)"), ("id-a", "2026-01-04_18-00-00", "# Cron Job: a"),
+                                     *(("id-b", f"2026-01-0{day}_03-00-00", "# Cron Job: b") for day in range(1, 8))):
+                with open(f"{kept}/{job}/{stamp}.md", "w") as f:
+                    f.write(f"{head}\n\nPRIVATEWORD\n")
+            daily = {"kind": "cron", "expr": "0 3 * * *"}
+            jobs = [{"id": f"id-{n}", "name": n, "enabled": True, "schedule": daily, "next_run_at": "2026-02-01T03:00:00+00:00"} for n in ("a", "b")]
+            words = {"_reviews": {"group": "review", "a": {"notes": ["reviews/*.md", "private/*.md"], "heading": "Not working"}},
+                     "by-desk": {"name": "By the desk", "group": "review", "desk": True, "notes": ["reviews/*.md"]},
+                     "none": {"name": "No notes", "group": "review", "desk": True, "notes": ["../*.md"]}}
+            got = jobslist.listing(jobs, words, [], {}, [], NOW, vault, kept)
+        self.assertNotIn("PRIVATEWORD", json.dumps(got))
+        by = {j["id"]: j for j in got}
+        self.assertEqual(set(by), {"a", "b", "by-desk", "none"})
+        self.assertEqual([(r["line"], r["note"], r["failed"]) for r in by["a"]["before"]],
+                         [("", "", True), ("One made-up thing.", "reviews/2026-01-04", False)])
+        self.assertEqual((len(by["b"]["before"]), by["b"]["next"]), (5, int(datetime(2026, 2, 1, 3, tzinfo=timezone.utc).timestamp())))
+        self.assertEqual((by["by-desk"]["status"], by["by-desk"]["next"], by["none"]["status"]), ("ok", None, "new"))
+
+    def right(self, words):
+        """The file as an install joins it: the repo's words and the home's. A review nobody here starts says so (`desk`); `_reviews` has only where others leave notes."""
+        review = {"notes", "heading"}
         for name, w in words.items():
-            self.assertLessEqual(set(w), {"name", "group", "what", "result", "link", "press", "ai"}, name)
-            self.assertIn(w["group"], ("tell", "do", "keep"), name)
+            if name == "_reviews":
+                self.assertEqual(w.get("group"), "review")
+                for job, where in w.items():
+                    if job != "group":
+                        self.assertIn(job, words)
+                        self.assertLessEqual(set(where), review, job)
+                continue
+            self.assertLessEqual(set(w), {"name", "group", "what", "result", "link", "press", "ai"} | (review | {"desk", "when"} if w.get("desk") else set()), name)
+            self.assertIn(w["group"], ("review", "tell", "do", "keep"), name)
             self.assertTrue(w["name"] and w["what"], name)
             self.assertLessEqual(set(w.get("press", [])), {"run", "pause"}, name)
+
+    def test_the_words_file(self):
+        self.right(json.loads((HERE / "jobs.about.json").read_text()))
+
+    def test_the_words_with_a_home_s_reviews_in_it(self):
+        made = {"name": "Made up", "group": "review", "what": "Made up."}
+        home = {"a": made, "by-desk": {**made, "desk": True, "when": "Sundays", "notes": ["made-up/*.md"], "heading": "Up"}, "_reviews": {"group": "review", "a": {"notes": ["made-up/*.md"]}}}
+        self.right(home)
+        for wrong in ({**home, "a": {**made, "notes": []}}, {"_reviews": home["_reviews"]}, {**home, "a": {**made, "press": ["pay"]}}):
+            with self.assertRaises(AssertionError):
+                self.right(wrong)
 
 
 if __name__ == "__main__":

@@ -58,8 +58,10 @@ hermes/capture-fast.py | openrouter | a model service Hermes calls
 hermes/capture-fast.py | https://openrouter.ai/api/alpha/decisions | OpenRouter's public address
 hermes/capture-fast.py | OPENROUTER | a model service Hermes calls
 hermes/costsection.py | OpenRouter | a model service Hermes calls
-hermes/dashboard-build.py | https://fonts.googleapis.com | Google's public fonts
-hermes/dashboard-build.py | https://fonts.gstatic.com | Google's public fonts
+hermes/alerts.html | https://fonts.googleapis.com | Google's public fonts
+hermes/review.html | https://fonts.googleapis.com | Google's public fonts
+hermes/alerts.html | https://fonts.gstatic.com | Google's public fonts
+hermes/review.html | https://fonts.gstatic.com | Google's public fonts
 hermes/dashboard-server.py | Home Assistant | a home automation program
 hermes/family-requests.py | Home Assistant | a home automation program
 hermes/gmail-triage.py | openrouter | a model service Hermes calls
@@ -109,7 +111,8 @@ share/fine.txt | discord | a chat service, where Hermes sends, in a line above
 share/fine.txt | monarch | a budget service, in a line above
 share/fine.txt | proxmox | the program the server runs under, in a line above
 share/fine.txt | Monarch | a budget service, in a line above
-hermes/dashboard-build.py | https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap | Google's public fonts
+hermes/alerts.html | https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap | Google's public fonts
+hermes/review.html | https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap | Google's public fonts
 tools/practice_hermes.py | proxmox | the program the server runs under, in a setting's name
 tests/hermes/made_up_private.py | proxmox | the program the server runs under, in a setting's name
 skills/hermes/SKILL.md | Proxmox | the program the server runs under
@@ -141,7 +144,6 @@ docs/room.md | https://platform.claude.com/docs/en/api/ip-addresses | Anthropic'
 docs/screens.md | https://github.com/sachin-philip/herdr-agent-ask | the public project two screens are adapted from
 docs/pictures/how-it-fits.svg | http://www.w3.org/2000/svg | the name of the picture format
 skills/project/bin/test_launch.py | ~/Documents/{launch.vault_name( | the folder of the rule, in a test
-docs/pictures/home-dashboard.png | 3648f26c5e19 | looked at: made-up projects, tasks and mail
 docs/pictures/home-mail.png | 0950635b6f98 | looked at: made-up projects, tasks and mail
 docs/pictures/home-one-person.png | 8d5e62092191 | looked at: made-up projects, tasks and mail
 docs/pictures/home-projects.png | bf518a63f46e | looked at: made-up projects, tasks and mail
@@ -716,3 +718,7 @@ share/fine.txt | https://github.com/jamie-houston/global-inbox/blob/main/LICENSE
 docs/index.html | 1.12;letter-spacing:-.02em;margin:0;text-wrap:balance | a line height in the page's own style
 tests/test_lookup_card.mjs | https://bank.example@evil.example/b | a made-up forged address: the test sees that it cannot be pressed
 share/fine.txt | https://bank.example@evil.example/b | the line above, in this list
+share/install.py | https://github.com/jamie-houston/global-inbox.git | where this repository is, for a folder that came without git
+share/install.py | ~/global-inbox, | where the guide has this folder put
+tests/test_news_mac.py | ~/overview | a made-up path
+tests/test_news_mac.py | ~/overview/install.sh | a made-up path

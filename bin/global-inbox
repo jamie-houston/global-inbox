@@ -992,6 +992,8 @@ def timer(on):
         plist = {"Label": f"com.global-inbox.{name}", "ProgramArguments": command, "StartInterval" if isinstance(when, int) else "StartCalendarInterval": when,
                  "StandardOutPath": log, "StandardErrorPath": log,
                  "EnvironmentVariables": {"PATH": f"{BIN}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": HOME}}
+        if name == "cost-facts":  # the list of jobs shows its notes from the vault (`adapters/jobs_mac.py`, which names no folder there)
+            plist["ReviewNotes"] = ["_hermes/logs/cost/????-??-??.md"]
         with open(path, "wb") as f:
             plistlib.dump(plist, f)
         r = subprocess.run(["launchctl", "bootstrap", domain, path], capture_output=True, text=True)
