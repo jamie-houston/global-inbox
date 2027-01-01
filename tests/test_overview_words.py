@@ -16,7 +16,7 @@ NO_NEED = set()  # headings that say all there is to say
 class Named(unittest.TestCase):
     def test_the_guide_names_each(self):
         heads = [m[1] for f in sorted(ROOT.glob("screens/task-list/*.js")) for m in HEADING.finditer(f.read_text())]
-        self.assertIn("Runs by itself", heads)
+        self.assertIn("What came of it", heads)
         guide = " ".join(re.sub(r"[*`]", "", (ROOT / "docs" / "overview.md").read_text()).split()).lower()
         names = {*heads, *strip.FIXED.values(), *(name for name, _ in views.START)}
         new = sorted(n for n in names - NO_NEED if n.lower() not in guide)

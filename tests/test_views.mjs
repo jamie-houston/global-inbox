@@ -351,41 +351,48 @@ test("on a project's page a view shows that project's things; one of another pro
   assert.ok(!p.lit("view-1") && !p.view.views.now, "a second press gives the whole page again");
 });
 
-test("the jobs: the line under Projects opens their page, a press on a job shows its facts, and Back returns", async () => {
+test("the jobs: the word on top opens their list, a press on a job shows its facts, and Back returns to the list", async () => {
   const row = (name, status) => ({ id: name, name, group: "tell", what: "A made-up job.", result: "Messages", link: "", when: "0 8 * * *", last: 1, status, error: "", ai: false, cost: null });
   const p = await tab({ jobs: { server: { at: Math.floor(Date.now() / 1000), failed: false, list: [row("Morning note", "failed"), row("Weekly note", "ok")] }, macs: [] } });
-  p.click("project-jobs");
-  assert.equal(p.view.topics.open, lib.JOBS);
-  assert.ok(p.find("job:Morning note") && p.find("job:Weekly note"));
-  p.click("job:Morning note");
-  assert.ok(p.view.jobs.unfolded.has("job:Morning note"));
+  p.click("w-jobs");
+  assert.ok(p.find("job-Morning note") && p.find("job-Weekly note"));
+  assert.doesNotMatch(p.text(), /A made-up job\./);
+  p.click("job-Morning note");
+  assert.equal(p.view.topics.open, `${lib.JOBS}Morning note`);
+  assert.match(p.text(), /A made-up job\./);
   p.view.topics.back(p.cx);
-  assert.equal(p.view.topics.open, null);
+  assert.deepEqual([p.view.word, p.view.topics.open], ["jobs", null]);
+  assert.ok(p.find("job-Morning note") && p.find("job-Weekly note"));
 });
 
 test("Run now on a job of the Mac's own, without a server: no address goes along", async () => {
   const row = { id: "mac-com.example.weekly-summary", name: "Weekly summary", group: "mac", what: "", result: "", link: "", when: "0 15 * * 5", last: 1, status: "ok", error: "", ai: false, cost: null, press: ["run"] };
   const p = await tab({ jobs: { server: null, macs: [{ machine: "mac", at: Math.floor(Date.now() / 1000), list: [row, { ...row, id: "mac-check", name: "Nightly check", press: undefined }] }] } });
-  for (const id of ["project-jobs", "jobs-mac", `job:${row.id}`, "job:mac-check"]) p.click(id);
+  for (const id of ["w-jobs", "jobs-mac", "job-mac-check"]) p.click(id);
+  assert.equal(p.view.topics.open, `${lib.JOBS}mac-check`);
   assert.ok(!p.find("job-run-mac-check"), "none on one of ours");
+  p.view.topics.back(p.cx);
+  p.click(`job-${row.id}`);
   p.view.jobs.url = null; // as settings without `dashboard` leave it
   p.click(`job-run-${row.id}`);
   await p.settle();
   assert.deepEqual(globalThis.fake.ran.map(([, a]) => a).filter((a) => a[0] === "jobs" && a.includes("--press")), [["jobs", "--json", "--press", row.id, "run"]]);
 });
 
-test("a card, then Jobs, then Back lands on the card", async () => {
+test("a card, then a job, then Back lands on the card; the word Jobs keeps the picked project", async () => {
   const row = { id: "n", name: "Morning note", group: "tell", what: "A made-up job.", result: "Messages", link: "", when: "0 8 * * *", last: 1, status: "ok", error: "", ai: false, cost: null };
   const p = await tab({ jobs: { server: { at: Math.floor(Date.now() / 1000), failed: false, list: [row] }, macs: [] } });
   p.view.topics.proj = "garden";
   p.view.pick = "c:q:q-due";
   p.cx.notify();
-  p.click("project-jobs");
-  assert.equal(p.view.topics.open, lib.JOBS);
-  assert.equal(p.view.topics.placeName(p.view.topics.mark()), "Jobs");
+  p.view.topics.show(`${lib.JOBS}n`, p.cx);
+  assert.equal(p.view.topics.open, `${lib.JOBS}n`);
+  assert.equal(p.view.topics.placeName(p.view.topics.mark()), "Morning note");
   p.view.topics.back(p.cx);
   await p.settle();
   assert.deepEqual([p.view.topics.open, p.view.topics.proj, p.view.pick], [null, "garden", "c:q:q-due"]);
+  for (const id of ["w-jobs", "job-n", "w-topics"]) p.click(id);
+  assert.deepEqual([p.view.topics.open, p.view.topics.proj], [null, "garden"]);
 });
 
 test("a list of areas that is handed in is what a view picks from and says, and a gone one is said to be gone", () => {
