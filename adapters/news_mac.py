@@ -29,7 +29,8 @@ EVERY = {"hour": 3600, "day": 86400, "week": 7 * 86400}  # the most frequent fir
 AT = {"hour": {"Minute": 0}, "day": {"Hour": 9, "Minute": 0}, "week": {"Weekday": 1, "Hour": 9, "Minute": 0}}
 CRON = {"hour": "0 * * * *", "day": "0 9 * * *", "week": "0 9 * * 1"}
 PUT_OFF = {"off-hour": 3600, "off-day": 86400, "off-next": None}  # None: until there is something newer
-SILENT = 7 * 86400  # not reached for this long: the job says it failed
+SILENT = 7 * 86400  # not reached for this long: the job says it failed. Once a week: after two misses
+AGAIN = (60, 300)  # seconds until the timer tries again what it couldn't reach: a Mac that just woke has no network yet
 FETCH, UNSURE = 30, 5  # seconds git and launchctl may take
 NOTES, TITLE, LINES, LINE = 10, 120, 6, 300  # how much of the release notes is shown
 
@@ -227,7 +228,7 @@ def line(now=None):
         return None
     got = notes(kept["installed"] if how == "not installed" else "HEAD", about)
     at = typed(ROOT)
-    commands = [f"git -C {at} pull --ff-only", f"sh {at}/install.sh"]
+    commands = [f"git -C {at} pull --ff-only origin main", f"sh {at}/install.sh"]
     first = f"{got[0]['title']}{f', and {len(got) - 1} more' if len(got) > 1 else ''}" if got else "Small repairs."
     blocked = {"changed": ("changes of your own", f"{more} file{' differs' if more == 1 else 's differ'} in {at}. Nothing is touched. "
                                                   "Put them on a branch or undo them, then press Run now."),
@@ -254,7 +255,7 @@ def row(now=None):
     each, paused = every(kept), bool(kept.get("paused"))
     reached = kept.get("reached")
     lost = kept.get("looked") and reached != kept["looked"]
-    silent = lost and now - (reached or kept.get("since", now)) >= SILENT
+    silent = lost and now - (reached or kept.get("since", now)) >= max(SILENT, 2 * EVERY[each])
     result = {"": "Nothing new", "not installed": "Updated, but not installed"}.get(how) or f"A new version is there: {many(notes('HEAD', about))}"
     if lost:
         result = f"Not reached since {time.strftime('%b %-d %-H:%M', time.localtime(reached or kept.get('since', now)))}"
@@ -274,7 +275,7 @@ def press(do, run=subprocess.run, now=None):
     if not there() or do not in ("run", "pause", "resume", "copy", "back", *PUT_OFF, *EVERY):
         return 409, "Not done: there is no such button here."
     if do == "copy":
-        text = "\n".join((line() or {}).get("commands", []))
+        text = " &&\n".join((line() or {}).get("commands", []))  # so a pull that fails installs nothing
         try:
             got = run(["pbcopy"], input=text, text=True, timeout=UNSURE).returncode if text else 1
         except (OSError, subprocess.TimeoutExpired):
@@ -366,14 +367,19 @@ def installed():
         looks["version"]["installed"] = head
 
 
-def main(now=None):
+def main(now=None, wait=time.sleep):
     """What the timer starts: each look that is on and due. One that runs less often than the timer waits for its time."""
+    if not there():  # a server came to this Mac after the timer
+        return
     now = now or time.time()
     timer = wanted()
     for name, kept in state().items():
         each = every(kept)
         if name == "version" and not kept.get("paused") and (each == timer or now - kept.get("looked", 0) >= EVERY[each] * 0.9):
-            look(now)
+            for seconds in (*AGAIN, None):
+                if look(now) or not seconds:
+                    break
+                wait(seconds)
 
 
 if __name__ == "__main__":
