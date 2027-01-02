@@ -10,7 +10,8 @@ is in the Queue under **Begins by itself**, each with what it waits for, and beg
 ## Turn a job off, or say how often it runs
 
 A job's page has **What starts it**: Turn off and Turn on, and **Change** for every few minutes, hour, day, weekday, week or month, with the times. It says what that costs a month
-where it uses AI, and **Back to how it came** undoes it. On the Mac and the phone ([how](screens.md)).
+where it uses AI, and **Back to how it came** undoes it. On the Mac and the phone ([how](screens.md)). The Mac's own jobs have this on the Mac only, and one of your own only with
+`"change": true` in its entry of `jobs` ([how](install.md)).
 
 ## Every setting on the Settings screen
 

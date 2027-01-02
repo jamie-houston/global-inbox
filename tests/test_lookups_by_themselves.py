@@ -253,7 +253,7 @@ class Switch(unittest.TestCase):
             self.assertTrue(alone_mac.is_on())
             alone_mac.off()
             self.assertFalse(alone_mac.is_on())
-        self.assertEqual(asked, ["bootout", "bootstrap", "bootout"])
+        self.assertEqual(asked, ["bootout", "enable", "bootstrap", "bootout"])
 
 
 if __name__ == "__main__":

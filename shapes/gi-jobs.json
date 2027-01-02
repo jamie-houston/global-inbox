@@ -89,6 +89,11 @@
      "ai": false,
      "cost": null,
      "next": 3000,
+     "press": [
+      "pause"
+     ],
+     "why": "Its time can't be changed: an alert counts on 3:00. Off works.",
+     "stop": "Nothing checks the install at night until you turn it on, and the alert about it stays quiet.",
      "before": []
     },
     {

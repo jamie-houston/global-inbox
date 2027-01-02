@@ -194,13 +194,13 @@ class Buttons(unittest.TestCase):
         words = json.loads((HERE / "jobs.about.json").read_text())
         self.assertLessEqual({"calendar-enrich", "gmail-triage", "sunday-dinners", "weekly-checkin"},  # An install adds the private jobs
                              {n for n, w in words.items() if "run" in w.get("press", [])})
-        guards = {"alert-runner", "ha-heartbeat", "hermes-backup", "hermes-update-check", "speed-look", "monthly-review"}
+        guards = {"alert-runner", "ha-heartbeat", "speed-look", "monthly-review"}
         jobs_ = {n for n in words if n != "_reviews"}
         self.assertEqual({n for n, w in words.items() if "pause" in w.get("press", [])}, jobs_ - guards)
         self.assertEqual({n for n in guards if n in words and words[n].get("often")}, set())
         self.assertNotIn("often", words["now-push"])  # a second push of a day, or one after two nudges, is not sent, and its held lines are cleared
         for name, w in words.items():
-            if w.get("often"):
+            if w.get("often") and name not in jobslist.TIMERS:  # a timer's usual time is read from systemd
                 usual = jobslist.often.read(w["usual"])
                 self.assertTrue(usual and jobslist.often.allowed(usual, w, w["usual"]), name)
                 self.assertEqual(jobslist.often.line(usual), w["usual"], name)
@@ -251,6 +251,65 @@ class HowOften(unittest.TestCase):
     def test_a_time_hermes_did_not_take_is_said(self):
         self.how("deaf")
         self.assertEqual(jobslist.press("digest", "often", {"kind": "hour", "minute": 0}, self.held()["schedule_display"]), (502, jobslist.NOT_DONE))
+
+
+class Timers(unittest.TestCase):
+    """Another time, off and on for the two systemd timers, with a stand-in for `systemctl` that reads the drop-in as systemd would."""
+    WORDS = {"hermes-backup": {"press": ["pause"], "often": ["day", "week"]}}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.units, self.on, self.asked, self.deaf = Path(folder.name), True, [], False
+        self.file = self.units / "hermes-backup.timer.d" / "often.conf"
+        for name, value in (("UNITS", self.units), ("systemctl", self.systemctl), ("words", lambda: self.WORDS)):
+            patch = mock.patch.object(jobslist, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def systemctl(self, *args):
+        self.asked.append(args[0])
+        if args[0] in ("enable", "disable") and not self.deaf:
+            self.on = args[0] == "enable"
+        line = "Sun *-*-* 03:30:00"
+        if self.file.exists() and not self.deaf:
+            line = self.file.read_text().rsplit("OnCalendar=", 1)[1].strip()
+        out = (f"Id=hermes-backup.timer\nActiveState={'active' if self.on else 'inactive'}\n"
+               f"TimersCalendar={{ OnCalendar={line} ; next_elapse=n/a }}\n")
+        return subprocess.CompletedProcess(args, 0, out if args[0] == "show" else "", "")
+
+    def now(self):
+        return jobslist.timers_now(["hermes-backup"])[0]
+
+    def test_another_time_in_a_drop_in_and_back(self):
+        twice = {"kind": "day", "hours": [7, 12], "minute": 15}
+        self.assertEqual(jobslist.press("hermes-backup", "often", twice, "30 3 * * 0"), (200, "Saved."))
+        self.assertIn("OnCalendar=\nOnCalendar=*-*-* 07,12:15:00\n", self.file.read_text())
+        self.assertEqual((self.now()["when"], self.now()["came"]), ("15 7,12 * * *", "30 3 * * 0"))
+        self.assertIn("restart", self.asked)
+        self.assertEqual(jobslist.press("hermes-backup", "often", {"kind": "week", "day": 0, "hours": [3], "minute": 30}, "15 7,12 * * *")[0], 200)
+        self.assertFalse(self.file.exists())
+
+    def test_off_is_kept_apart_from_stopped_and_not_restarted_by_a_new_time(self):
+        self.assertEqual(jobslist.press("hermes-backup", "pause"), (200, "Off."))
+        self.assertTrue(self.now()["off"])
+        self.asked.clear()
+        self.assertEqual(jobslist.press("hermes-backup", "often", {"kind": "day", "hours": [5], "minute": 0}, "30 3 * * 0"),
+                         (200, "Saved. It is off, so it starts once you turn it on."))
+        self.assertNotIn("restart", self.asked)
+        self.assertEqual(jobslist.press("hermes-backup", "resume"), (200, "On again."))
+        self.assertNotIn("off", self.now())
+
+    def test_systemd_not_doing_it_leaves_all_as_it_was(self):
+        self.deaf = True
+        self.assertEqual(jobslist.press("hermes-backup", "often", {"kind": "day", "hours": [5], "minute": 0}, "30 3 * * 0"), (502, jobslist.NOT_DONE))
+        self.assertEqual(jobslist.press("hermes-backup", "pause"), (502, jobslist.NOT_DONE))
+        self.assertEqual(list(self.units.rglob("*.*")) and [p.name for p in self.units.rglob("*") if p.is_file()], [])
+
+    def test_a_time_changed_meanwhile_or_not_of_its_kinds_saves_nothing(self):
+        self.assertEqual(jobslist.press("hermes-backup", "often", {"kind": "day", "hours": [5], "minute": 0}, "0 1 * * *"), (409, jobslist.CHANGED))
+        self.assertEqual(jobslist.press("hermes-backup", "often", {"kind": "min", "every": 5}, "30 3 * * 0"), (403, jobslist.NOT_A_BUTTON))
+        self.assertFalse(self.file.exists())
 
 
 if __name__ == "__main__":

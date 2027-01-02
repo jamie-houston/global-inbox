@@ -4,7 +4,7 @@
 # cooldown: 3d
 # area: home
 # closes: yes
-# description: The nightly look at the whole task system. Hermes side: every enabled job's script is there and compiles; the dashboard server started after its last install. Mac side: the Mac's `global-inbox check --report` result, left in ~/.hermes/state/mac-check.json; broken is a nudge, silent for 3 days is only a log line (the laptop may be closed); the status line says so from the first missed night.
+# description: The nightly look at the whole task system. Hermes side: every enabled job's script is there and compiles; the dashboard server started after its last install. Mac side: the Mac's `global-inbox check --report` result, left in ~/.hermes/state/mac-check.json; nothing is said while that check is turned off in Jobs; broken is a nudge, silent for 3 days is only a log line (the laptop may be closed); the status line says so from the first missed night.
 import hashlib, json, os, subprocess, sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -67,12 +67,17 @@ try:
     age = now - ts
 except (OSError, ValueError, KeyError, TypeError):
     mac = None
-if mac is None:
+off = bool(mac and mac.get("off"))  # turned off in Jobs on the Mac
+if off:
+    said = f"off since {ts:%Y-%m-%d}"
+elif mac is None:
     said = "never reported"
     print("mac-never\tThe Mac has never reported a check.\tlog")
 else:
     broken = mac.get("broken")
     said = "broken" if broken else "ok"
+    if mac.get("on_again"):  # turned on, and no run since
+        said = "on again, not run yet"
     if ts < night:  # asleep at 03:00 is normal, so no alert for it, but an old "ok" is not an ok
         said = f"NOT RUN since {ts:%Y-%m-%d %H:%M} (that one said {said})"
     if age > SILENT:

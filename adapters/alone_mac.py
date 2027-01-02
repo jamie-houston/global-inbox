@@ -37,6 +37,7 @@ def on(log):
         plistlib.dump({"Label": LABEL, "ProgramArguments": [sys.executable, program, "alone", "run"], "StartInterval": EVERY,  # the Python that typed `on`, as `gi run` has
                        "StandardOutPath": log, "StandardErrorPath": log,
                        "EnvironmentVariables": {"PATH": f"{home}/.local/bin:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": home}}, f)
+    launchctl("enable", f"gui/{os.getuid()}/{LABEL}")  # it may have been turned off in Jobs
     done = launchctl("bootstrap", f"gui/{os.getuid()}", path())
     if done.returncode:
         os.remove(path())  # or it would say it is on

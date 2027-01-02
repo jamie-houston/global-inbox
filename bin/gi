@@ -1595,16 +1595,17 @@ def jobs(a, s, record, routes):
     if a.press:  # a person's button: a session says what should run, and the person presses
         if person.agent():
             code, said = 403, "Only you can press this, on the screen or the phone."
-        elif a.press[0].startswith("mac-"):  # one of this machine's own: no server is in it
-            code, said = jobs_mac.press(*a.press, s.get("jobs"))
-        elif not a.server or a.press[1] not in jobs_dashboard.DOES:
-            code, said = 409, jobs_dashboard.CANT
         else:
             try:
                 choice = json.loads(a.often) if a.often else None
             except ValueError:
-                choice = None  # the dashboard refuses it
-            code, said = jobs_dashboard.send(a.server, *a.press, choice, a.was)
+                choice = None  # refused where it is looked at
+            if a.press[0].startswith("mac-"):  # one of this machine's own: no server is in it
+                code, said = jobs_mac.press(*a.press, s.get("jobs"), choice=choice, was=a.was)
+            elif not a.server or a.press[1] not in jobs_dashboard.DOES:
+                code, said = 409, jobs_dashboard.CANT
+            else:
+                code, said = jobs_dashboard.send(a.server, *a.press, choice, a.was)
         return {"ok": code == 200, "said": said}
     server = None
     if a.server:

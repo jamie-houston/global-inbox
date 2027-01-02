@@ -91,8 +91,15 @@ class Listing(unittest.TestCase):
         timers = [{"name": "hermes-backup", "on": True, "when": "30 3 * * 0", "last": 100, "ok": True},
                   {"name": "hermes-update-check", "on": False, "when": "0 9 * * 1", "last": None, "ok": True}]
         got = listed(jobs=[], timers=timers)
-        self.assertEqual({n: (j["status"], j["last"]) for n, j in got.items()}, {"hermes-backup": ("ok", 100), "hermes-update-check": ("failed", None)})  # nobody pauses these: one that is off has stopped
+        self.assertEqual({n: (j["status"], j["last"]) for n, j in got.items()}, {"hermes-backup": ("ok", 100), "hermes-update-check": ("failed", None)})  # not turned off here: one that is off has stopped
         self.assertEqual(listed(jobs=[], timers=[{**timers[0], "ok": False}])["hermes-backup"]["status"], "failed")
+
+    def test_a_timer_turned_off_here_is_off_and_one_day_or_week_can_be_changed(self):
+        words = {"hermes-backup": {"name": "Backup", "press": ["pause"], "often": ["day", "week"], "stop": "No more copies."}}
+        timer = {"name": "hermes-backup", "on": False, "off": True, "when": "30 3 * * 0", "came": "0 5 * * 0", "last": 100, "ok": True}
+        got = listed(jobs=[], timers=[timer], words=words)["hermes-backup"]
+        self.assertEqual((got["status"], got["error"], got["press"], got["next"], got["often"]["usual_line"]), ("off", "", ["resume", "often"], None, "0 5 * * 0"))
+        self.assertTrue(got["stop"].startswith("No more copies. The last one ran on "), got["stop"])
 
     def test_a_timer_systemd_says_nothing_of_is_not_left_out(self):
         timers = jobslist.timers_said("", ["hermes-backup"])

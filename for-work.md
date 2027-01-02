@@ -23,6 +23,12 @@ State of 01-01-2027. It is changed when something here starts or ends. **Your ne
 | How often a job runs | Being built |
 | Start when it can | Its plan is being written |
 
+## On, off and how often for a job of your own
+
+Being built, not on `main` yet. Once it is: add `"change": true` to the job's entry in the setting `jobs`, beside `"run": true`. Its page on the Mac then has **Turn off**,
+**Turn on** and, where its time is one that can be chosen again, **Change**. Only a plist that is a plain file of yours is written to, and of it only the time. If the
+job's own installer puts its time back, the page shows that one. The details: `docs/install.md` under `jobs`.
+
 ## News from here by itself
 
 The first job that starts on news is there: it looks every ten minutes whether this file changed on `main` here, and asks you on a card. To switch it on:
@@ -41,7 +47,8 @@ Read in the code, not tried with a real install unless it says so.
 
 ### 1 and 4. The walk-through, and a front desk for new people
 
-**We build the walk-through.** It waits for a plan here. Send what people at work stumble over. **A front desk, in it or by itself: not planned yet, asked.**
+**We build the walk-through.** It waits for a plan here. Send what people at work stumble over. **A front desk: decided on 01-01 that a new install can bring one,
+as a choice in the walk-through, off until the person switches it on.** The plan is written and waits for a yes, so it isn't promised for a day.
 
 ### 2. Installing ours and adding to it
 

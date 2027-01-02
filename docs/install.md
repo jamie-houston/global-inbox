@@ -118,6 +118,10 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
   `launchctl kickstart` of that label, which leaves a run that is going alone. Only you can press it. "Last run" is when the file in the plist's
   `StandardOutPath` was last written, so write there only on a real run. A job of launchd may not read Documents and other guarded folders, though
   a run by hand can: try it through launchd.
+  `"change": true` gives it **Turn off**, **Turn on** and **Change** (how often). It is for a plist that is a plain file of yours, not a link, with a time
+  (`StartInterval` or `StartCalendarInterval`) and no `KeepAlive`; only that time is written, and the time from before is kept, so **Back to how it came** puts it
+  back. A binary plist stays binary; comments in an XML one are lost when it is written. Off is `launchctl disable`, so it holds after a new login; it doesn't stop
+  a run that is going, and while one is, nothing is changed. What you chose is in `~/.local/state/gi/jobs.json`.
 - `shared`: repos with jobs that somebody shares, a name and an address for each: `"shared": {"team": "https://example.com/team/jobs.git"}`. A Mac only; without it
   nothing is read. A job is a folder `shared/NAME/` of such a repo, with its program (`.py` or `.sh`) and a `job.json` ([an example](../shapes/shared-job.json)).
   Your own git access reads it. On the screen it is all in Jobs ([how](screens.md)). In the terminal: `gi shared list` says what is there and `gi shared show team/NAME`

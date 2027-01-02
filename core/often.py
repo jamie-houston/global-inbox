@@ -68,6 +68,19 @@ def read(words):
     return clean({"kind": "month", "date": int(date), **times}) if day == "*" and NUMBER.fullmatch(date) else None
 
 
+def launchd(choice):
+    """The same choice as the time keys of a Mac's launchd file."""
+    if choice["kind"] == "min":
+        return {"StartInterval": choice["every"] * 60}
+    at = {"Minute": choice["minute"]}
+    if choice["kind"] == "month":
+        at["Day"] = choice["date"]
+    days = {"days5": range(1, 6), "week": [choice.get("day")]}.get(choice["kind"], [None])
+    times = [{**({} if day is None else {"Weekday": day}), **({} if hour is None else {"Hour": hour}), **at}
+             for day in days for hour in choice.get("hours", [None])]
+    return {"StartCalendarInterval": times[0] if len(times) == 1 else times}
+
+
 def allowed(choice, about, now):
     """May a job with these words, on the line `now`, have this choice? Minutes past the hour are in quarters, minutes between runs are
     the few of its words and a date ends at the 28th; what it has now or came with may always be kept."""

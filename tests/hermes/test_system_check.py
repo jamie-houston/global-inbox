@@ -108,6 +108,16 @@ class SystemCheck(unittest.TestCase):
         (self.home / ".hermes/state/mac-check.json").unlink()
         self.assertTrue(self.run_module()[0].endswith("\tlog"))
 
+    def test_nothing_is_said_while_the_macs_check_is_turned_off(self):
+        file = self.home / ".hermes/state/mac-check.json"
+        old = (datetime.now().astimezone() - timedelta(days=9)).isoformat(timespec="seconds")
+        file.write_text(json.dumps({"ts": old, "broken": [], "off": True}))
+        self.assertEqual(self.run_module(), [])
+        self.assertIn("Mac check off since", self.status())
+        file.write_text(json.dumps({"ts": datetime.now().astimezone().isoformat(timespec="seconds"), "broken": [], "on_again": True}))
+        self.assertEqual(self.run_module(), [])
+        self.assertNotIn("Mac check ok", self.status())
+
     def test_an_old_ok_is_never_shown_as_ok(self):
         self.mac([], ago=timedelta(0))
         self.assertIn("Mac check ok,", self.status())

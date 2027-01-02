@@ -184,7 +184,7 @@ class Named(unittest.TestCase):
         self.agent("com.global-inbox.check", StartInterval=60)
         named = {"com.global-inbox.check": entry()}
         got, = self.listed(named)
-        self.assertEqual((got["id"], got["name"], got.get("press", [])), ("mac-check", "Nightly check", []))
+        self.assertEqual((got["id"], got["name"], got.get("press", [])), ("mac-check", "Nightly check", ["pause"]))  # its own Off, not the named Run now
         self.assertEqual(self.press(named, ident="mac-check")[0], 409)
         self.assertEqual(self.kicked(), [])
 
@@ -226,6 +226,145 @@ class Named(unittest.TestCase):
         self.assertEqual(self.press({self.LABEL: entry()}), (504, "No answer from launchd, so it may have started. Look again."))
 
 
+class Changing(unittest.TestCase):
+    """Off, on and another time on this Mac's jobs, with a stand-in for `launchctl` that holds what is loaded and what is disabled."""
+    LABEL = "com.example.weekly-summary"
+    FRIDAY = {"StartCalendarInterval": {"Weekday": 5, "Hour": 15, "Minute": 0}}
+    MONDAY = {"kind": "week", "day": 1, "hours": [9], "minute": 30}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.state = folder.name, f"{folder.name}/jobs.json"
+        self.loaded, self.disabled, self.asked, self.going, self.refuse, self.server = set(), set(), [], False, 0, 0
+        self.named = {self.LABEL: entry(change=True)}
+        self.agent(self.LABEL, **self.FRIDAY)
+
+    def agent(self, label, **more):
+        with open(f"{self.folder}/{label}.plist", "wb") as f:
+            plistlib.dump({"Label": label, "ProgramArguments": ["/made/up"], **more}, f)
+        self.loaded.add(label)
+
+    def plist(self, label=None):
+        with open(f"{self.folder}/{label or self.LABEL}.plist", "rb") as f:
+            return plistlib.load(f)
+
+    def run_(self, argv, **_):
+        done = lambda code, out="": types.SimpleNamespace(returncode=code, stdout=out)
+        if argv[0] != "launchctl":
+            self.asked.append(argv)
+            return done(self.server)
+        verb, last = argv[1], argv[-1].rsplit("/", 1)[-1].removesuffix(".plist")
+        if verb == "print":
+            return done(0, "\tstate = running\n" if self.going else "\tstate = not running\n") if last in self.loaded else done(113)
+        self.asked.append([verb, last])
+        if verb == "bootstrap":
+            if self.refuse or last in self.disabled:
+                self.refuse = max(0, self.refuse - 1)
+                return done(5)
+            self.loaded.add(last)
+        elif verb == "bootout":
+            self.loaded.discard(last)
+        elif verb == "disable":
+            self.disabled.add(last)
+        elif verb == "enable":
+            self.disabled.discard(last)
+        return done(0)
+
+    def row(self, label=None):
+        label = (label or self.LABEL).removeprefix("com.global-inbox.")
+        got = jobs_mac.listing(self.folder, self.run_, self.named, True, state=self.state)
+        return next(j for j in got if j["id"] == f"mac-{label}")
+
+    def press(self, do, choice=None, was=None, ident=None):
+        if do == "often" and was is None:
+            was = self.row()["when"] if not ident else next(j for j in jobs_mac.listing(self.folder, self.run_, self.named, True, state=self.state) if j["id"] == ident)["when"]
+        with unittest.mock.patch("time.sleep"):
+            return jobs_mac.press(ident or f"mac-{self.LABEL}", do, self.named, self.folder, self.run_, choice=choice, was=was, state=self.state)
+
+    def test_only_one_that_says_change_has_the_buttons(self):
+        self.assertEqual(self.row()["press"], ["run", "pause", "often"])
+        self.named = {self.LABEL: entry()}
+        self.assertEqual(self.row()["press"], ["run"])
+        self.assertEqual(self.press("pause")[0], 409)
+        self.named = {self.LABEL: entry(change="yes")}
+        self.assertEqual(self.row()["error"], "its entry in the settings is wrong")
+
+    def test_a_link_a_shared_one_and_one_that_is_kept_alive_are_not_changed(self):
+        os.rename(f"{self.folder}/{self.LABEL}.plist", f"{self.folder}/real")
+        os.symlink(f"{self.folder}/real", f"{self.folder}/{self.LABEL}.plist")
+        self.assertEqual(self.row()["press"], ["run"])
+        for label, more in ((f"{jobs_mac.SHARED}x", self.FRIDAY), ("com.example.kept", {**self.FRIDAY, "KeepAlive": True})):
+            self.agent(label, **more)
+            self.named = {label: entry(change=True)}
+            self.assertEqual(self.row(label)["press"], ["run"], label)
+
+    def test_off_holds_and_on_brings_it_back(self):
+        self.assertEqual(self.press("pause"), (200, "Off."))
+        self.assertEqual((self.loaded, self.disabled), (set(), {self.LABEL}))
+        got = self.row()
+        self.assertEqual((got["status"], got["error"], got["next"], got["press"]), ("off", "", None, ["resume", "often"]))
+        self.assertEqual(self.press("run")[0], 409)
+        self.assertEqual(self.press("resume"), (200, "On again."))
+        self.assertEqual((self.loaded, self.disabled, jobs_mac.kept(self.state)), ({self.LABEL}, set(), {}))
+
+    def test_another_time_and_back_to_the_one_it_came_with(self):
+        code, said = self.press("often", self.MONDAY)
+        self.assertEqual(code, 200, said)
+        self.assertEqual(self.plist(), {"Label": self.LABEL, "ProgramArguments": ["/made/up"], "StartCalendarInterval": {"Weekday": 1, "Hour": 9, "Minute": 30}})
+        self.assertEqual((self.row()["when"], self.row()["often"]["usual_line"]), ("30 9 * * 1", "0 15 * * 5"))
+        self.assertEqual(jobs_mac.kept(self.state)[self.LABEL]["was"], self.FRIDAY)
+        self.assertEqual(self.press("often", {"kind": "week", "day": 5, "hours": [15], "minute": 0})[0], 200)
+        self.assertEqual((self.plist()["StartCalendarInterval"], jobs_mac.kept(self.state)), (self.FRIDAY["StartCalendarInterval"], {}))
+
+    def test_a_time_its_own_installer_put_back_is_the_one_shown(self):
+        self.press("often", self.MONDAY)
+        self.agent(self.LABEL, StartCalendarInterval={"Weekday": 2, "Hour": 8, "Minute": 0})
+        self.assertEqual((self.row()["when"], self.row()["often"]["usual_line"]), ("0 8 * * 2", "0 8 * * 2"))
+
+    def test_launchd_refusing_the_new_file_gets_the_old_one_back(self):
+        with open(f"{self.folder}/{self.LABEL}.plist", "rb") as f:
+            before = f.read()
+        self.refuse = 5  # every try with the new file
+        code, said = self.press("often", self.MONDAY)
+        self.assertEqual((code, said), (502, "Not done. launchd didn't take the new time, so the old one is back."))
+        with open(f"{self.folder}/{self.LABEL}.plist", "rb") as f:
+            self.assertEqual(f.read(), before)
+        self.assertEqual((self.loaded, jobs_mac.kept(self.state)), ({self.LABEL}, {}))
+
+    def test_nothing_while_it_runs_or_after_it_was_changed_meanwhile(self):
+        self.assertEqual(self.press("often", self.MONDAY, was="0 1 * * *"), (409, "It was changed meanwhile. Nothing was saved."))
+        self.going = True
+        self.assertEqual(self.press("often", self.MONDAY), (409, "It is running now. Nothing was done."))
+        self.assertEqual(self.press("pause"), (409, "It is running now. Nothing was done."))
+        self.assertEqual((self.asked, self.plist()["StartCalendarInterval"]), ([], self.FRIDAY["StartCalendarInterval"]))
+
+    def test_changed_while_off_is_saved_and_not_loaded(self):
+        self.press("pause")
+        self.assertEqual(self.press("often", self.MONDAY), (200, "Saved. It is off, so it starts once you turn it on."))
+        self.assertEqual((self.loaded, self.row()["when"], self.row()["status"]), (set(), "30 9 * * 1", "off"))
+
+    def test_the_nightly_check_tells_the_server_first(self):
+        label = "com.global-inbox.check"
+        self.agent(label, StartCalendarInterval={"Hour": 3, "Minute": 0})
+        self.assertEqual(self.row(label)["press"], ["pause"])
+        self.server = 1
+        self.assertEqual(self.press("pause", ident="mac-check"), (502, "Not done. The server couldn't be told, so it stays on."))
+        self.assertEqual((label in self.loaded, self.disabled), (True, set()))
+        self.server, self.asked = 0, []
+        self.assertEqual(self.press("pause", ident="mac-check")[0], 200)
+        self.assertEqual(self.asked[0], ["/made/up", "check", "--off"])
+        self.assertEqual(self.press("resume", ident="mac-check")[0], 200)
+        self.assertIn(["/made/up", "check", "--on"], self.asked)
+
+    def test_what_has_no_switch_says_why(self):
+        for name in ("sync", "look"):
+            self.agent(f"com.global-inbox.{name}", StartInterval=60)
+            got = self.row(f"com.global-inbox.{name}")
+            self.assertEqual((got["press"], got["why"][:10]), ([], "Always on,"))
+        self.assertNotIn("why", jobs_mac.listing(self.folder, self.run_, state=self.state)[0])  # the phone has no buttons
+
+
 class When(unittest.TestCase):
     def test_what_a_cron_line_can_say(self):
         at = lambda *times: jobs_mac.when({"StartCalendarInterval": list(times)})
@@ -237,7 +376,7 @@ class When(unittest.TestCase):
 
     def test_what_it_cannot_say_is_in_words(self):
         at = lambda *times: jobs_mac.when({"StartCalendarInterval": list(times)})
-        self.assertEqual(at(*({"Weekday": d, "Hour": 15, "Minute": 0} for d in range(1, 6))), "weekdays 15:00")
+        self.assertEqual(at(*({"Weekday": d, "Hour": 15, "Minute": 0} for d in range(1, 6))), "0 15 * * 1-5")
         self.assertEqual(at({"Weekday": 1, "Hour": 8, "Minute": 5}, {"Weekday": 3, "Hour": 8, "Minute": 5}), "Mon, Wed 8:05")
         for odd in ([{"Hour": 8, "Minute": 0}, {"Hour": 9, "Minute": 30}], [{"Month": 1, "Day": 1, "Hour": 0, "Minute": 0}], [{"Hour": 3}],
                     [{"Weekday": 1, "Minute": 0}], [{"Hour": "three", "Minute": 0}], ["soon"]):

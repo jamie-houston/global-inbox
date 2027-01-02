@@ -128,6 +128,24 @@ class Install(unittest.TestCase):
         self.run_tool("timer", "off")
         self.assertEqual(os.listdir(folder), [])
 
+    def test_timer_on_keeps_what_was_chosen_in_jobs(self):
+        import plistlib
+        shutil.copytree(f"{ROOT}/core", f"{self.repo}/core", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+        self.write(f"{self.home}/stand-ins/launchctl", '#!/bin/sh\necho "$1 ${3:-$2}" >> "$HOME/launchctl.log"\n', 0o755)
+        os.makedirs(f"{self.home}/.local/state/gi")
+        self.write(f"{self.home}/.local/state/gi/jobs.json", json.dumps({"com.global-inbox.check": {"off": True},
+                   "com.global-inbox.cost-facts": {"often": {"kind": "week", "day": 6, "hours": [9], "minute": 30}}}))
+        said = self.run_tool("timer", "on")
+        self.assertIn("timer check: off, as you set it in Jobs.", said)
+        with open(f"{self.home}/Library/LaunchAgents/com.global-inbox.cost-facts.plist", "rb") as f:
+            self.assertEqual(plistlib.load(f)["StartCalendarInterval"], {"Weekday": 6, "Hour": 9, "Minute": 30})
+        asked = self.read(f"{self.home}/launchctl.log")
+        self.assertIn(f"disable gui/{os.getuid()}/com.global-inbox.check", asked)
+        self.assertNotIn("com.global-inbox.check.plist", "".join(l for l in asked.splitlines() if l.startswith("bootstrap")))
+        self.write(f"{self.home}/stand-ins/ssh", '#!/bin/sh\ncat > "$HOME/sent.json"\n', 0o755)
+        self.run_tool("check", "--off")
+        self.assertEqual((json.loads(self.read(f"{self.home}/sent.json"))["off"], json.loads(self.read(f"{self.home}/sent.json"))["broken"]), (True, []))
+
     def test_a_failing_test_is_named_at_the_end_with_what_it_said(self):
         """However much was printed before it, the last lines say which file and why."""
         noise = 'print("noise\\n" * 500, flush=True)\n'

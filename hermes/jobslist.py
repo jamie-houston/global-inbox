@@ -1,5 +1,6 @@
 """Hermes's jobs as one list (global-inbox), for `GET /api/jobs`, and the one rule for a job that isn't well, which the alert
-module `hermes-jobs` uses too. Also `POST /api/jobs`: Run now, Off, on again and How often (`press`). Read when asked; no copy is kept. The words are `jobs.about.json`, their only home: time, state, model and
+module `hermes-jobs` uses too. Also `POST /api/jobs`: Run now, Off, on again and How often (`press`). A timer gets another time by a
+drop-in beside it, so its own file stays as it came; the drop-in keeps that time in a comment. Read when asked; no copy is kept. The words are `jobs.about.json`, their only home: time, state, model and
 last run come from Hermes's own list, systemd and the usage file."""
 import contextlib
 import json
@@ -28,6 +29,8 @@ except ImportError:
 CRON = Path("/home/hermes/.hermes/cron")
 STATE = Path("/home/hermes/.hermes/state/model-prices.json")
 TIMERS = ("hermes-backup", "hermes-update-check")  # systemd user timers: jobs too, but not in Hermes's list
+UNITS = Path("/home/hermes/.config/systemd/user")
+DROPIN, TURNED_OFF = "often.conf", "turned-off"  # in `NAME.timer.d`; systemd reads only the first
 VAULT = Path("/home/hermes/vault")
 LATE = timedelta(minutes=20)
 RUNS = 5  # times of a job's last runs that are said
@@ -250,10 +253,17 @@ def listing(jobs, words, audit, prices, timers, now, vault=None, kept=None, db=N
             moment(j.get("next_run_at")) if on else None, ran_before(j, notes(j["name"]), kept),
             run_facts(j, records.get(j.get("id"), []), kept))
     for t in timers:
-        about = words.get(t["name"], {})
-        # nobody pauses these: one that is off has stopped
-        error = "its timer is off, or can't be asked" if not t["on"] else "its last run failed" if not t["ok"] else ""
-        add(t["name"], about, t["when"], t["last"], "failed" if error else "ok" if t["last"] else "new", error, next=t.get("next"),
+        about, off = words.get(t["name"], {}), t.get("off", False)
+        # one that is off and wasn't turned off here has stopped
+        error = "" if off else "its timer is off, or can't be asked" if not t["on"] else "its last run failed" if not t["ok"] else ""
+        usual = t.get("came") or t["when"]
+        if not (often.read(usual) and often.read(t["when"]) or t.get("came")):  # no time that could be put back
+            about = {k: v for k, v in about.items() if k != "often"}
+        if t["name"] == "hermes-backup" and t["last"] and about.get("stop"):
+            about = {**about, "stop": f"{about['stop']} The last one ran on {datetime.fromtimestamp(t['last']):%b} {datetime.fromtimestamp(t['last']).day}."
+                     + ("" if t["ok"] else " It failed.")}
+        add(t["name"], {**about, "usual": usual}, t["when"], t["last"], "off" if off else "failed" if error else "ok" if t["last"] else "new",
+            error, press=buttons(about, not off), next=None if off else t.get("next"),
             ran={**NOT_RUN, "running": bool(t.get("since")), "since": t.get("since"), "usual": t.get("usual")})
     for name, about in words.items():  # a review the front desk starts: no timer here, and its next day comes from the Mac's dated look
         if about.get("desk"):
@@ -270,11 +280,18 @@ WEEKDAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 
 
 def calendar(words):
-    """An `OnCalendar` of one day a week or every day, as a cron line; anything else as it is."""
-    m = re.fullmatch(r"(?:(\w{3}) )?\*-\*-\* (\d\d):(\d\d):\d\d", words)
-    if not m or m[1] and m[1] not in WEEKDAYS:
+    """An `OnCalendar` of one day a week, weekdays or every day, as a cron line; anything else as it is."""
+    m = re.fullmatch(r"(?:(\w{3}|Mon\.\.Fri) )?\*-\*-\* (\d\d(?:,\d\d)*):(\d\d):\d\d", words)
+    if not m or m[1] and m[1] not in (*WEEKDAYS, "Mon..Fri"):
         return words
-    return f"{int(m[3])} {int(m[2])} * * {WEEKDAYS.index(m[1]) if m[1] else '*'}"
+    day = "1-5" if m[1] == "Mon..Fri" else WEEKDAYS.index(m[1]) if m[1] else "*"
+    return f"{int(m[3])} {','.join(str(int(h)) for h in m[2].split(','))} * * {day}"
+
+
+def on_calendar(choice):
+    """A choice of every day or every week, as systemd writes it."""
+    day = f"{WEEKDAYS[choice['day']]} " if choice["kind"] == "week" else ""
+    return f"{day}*-*-* {','.join(f'{h:02}' for h in choice['hours'])}:{choice['minute']:02}:00"
 
 
 def timers_said(show, names):
@@ -293,7 +310,14 @@ def timers_said(show, names):
         when = re.search(r"OnCalendar=(.*?) ;", timer.get("TimersCalendar", ""))
         began, over = at(service.get("ExecMainStartTimestamp", "")), at(service.get("ExecMainExitTimestamp", ""))
         going = service.get("ActiveState") in ("activating", "active")
-        out.append({"name": name, "on": timer.get("ActiveState") == "active", "when": calendar(when[1]) if when else "",
+        folder = UNITS / f"{name}.timer.d"
+        try:
+            came = re.search(r"^# came: (.+)$", (folder / DROPIN).read_text(), re.M)
+        except OSError:
+            came = None
+        on = timer.get("ActiveState") == "active"
+        out.append({"name": name, "on": on, "when": calendar(when[1]) if when else "",
+                    **({"off": True} if not on and (folder / TURNED_OFF).exists() else {}), **({"came": came[1]} if came else {}),
                     "ok": service.get("Result", "success") == "success",
                     "last": at(timer.get("LastTriggerUSec", ""))})
         more = {"next": at(timer.get("NextElapseUSecRealtime", "")), "since": began if going else None,
@@ -336,6 +360,22 @@ def jobs():
     return json.loads((CRON / "jobs.json").read_text())["jobs"]
 
 
+def systemctl(*args):
+    return subprocess.run(["systemctl", "--user", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+
+
+def timers_now(names=None):
+    """The timers as systemd has them now."""
+    names = TIMERS if names is None else names
+    units = [f"{n}.{kind}" for n in names for kind in ("timer", "service")]
+    try:
+        show = systemctl("show", *units, "-p", "Id", "-p", "ActiveState", "-p", "LastTriggerUSec", "-p", "TimersCalendar", "-p", "Result", "-p", "NextElapseUSecRealtime",
+                         "-p", "ExecMainStartTimestamp", "-p", "ExecMainExitTimestamp").stdout
+    except (OSError, subprocess.TimeoutExpired):
+        show = ""
+    return timers_said(show, names)
+
+
 def read():
     now = datetime.now().astimezone()
     audit = []
@@ -349,14 +389,7 @@ def read():
                 pass  # a line half written
     except OSError:
         pass
-    units = [f"{n}.{kind}" for n in TIMERS for kind in ("timer", "service")]
-    try:
-        show = subprocess.run(["systemctl", "--user", "show", *units, "-p", "Id", "-p", "ActiveState", "-p", "LastTriggerUSec", "-p", "TimersCalendar", "-p", "Result", "-p", "NextElapseUSecRealtime",
-                               "-p", "ExecMainStartTimestamp", "-p", "ExecMainExitTimestamp"],
-                              capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        show = ""
-    return {"at": int(now.timestamp()), "jobs": listing(jobs(), words(), audit, prices(STATE, fetch_prices, now.timestamp()), timers_said(show, TIMERS), now,
+    return {"at": int(now.timestamp()), "jobs": listing(jobs(), words(), audit, prices(STATE, fetch_prices, now.timestamp()), timers_now(), now,
                                                         VAULT, CRON / "output", CRON / "executions.db")}
 
 
@@ -381,6 +414,8 @@ def press(name, do, choice=None, was=None):
         return 403, NOT_A_BUTTON
     with PRESSING:
         try:
+            if name in TIMERS:
+                return timer_press(name, do, about, choice, was)
             job = job_named(name)
             if not job:
                 return 403, NOT_A_BUTTON
@@ -458,6 +493,68 @@ def switch(name, job, do):
     if due <= datetime.now().astimezone():
         return 200, "On again. A run was missed while it was off, so Hermes may run it once now."
     return 200, f"On again. Its next run is {said_time(due)}."
+
+
+def timer_press(name, do, about, choice, was):
+    """Another time, off or on again for a systemd timer. What systemd says after says whether it was done."""
+    one = lambda: timers_now([name])[0]
+    now, unit, folder = one(), f"{name}.timer", UNITS / f"{name}.timer.d"
+    if do == "often":
+        return timer_retime(name, now, about, choice, was)
+    on = do == "resume"
+    if on == now["on"] and on != now.get("off", False):
+        return 200, "On again." if on else "Off."
+    if not on:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / TURNED_OFF).touch()  # before: a reading in between doesn't call it broken
+    r = systemctl("enable" if on else "disable", "--now", unit)
+    if r.returncode or one()["on"] != on:
+        if not on:
+            (folder / TURNED_OFF).unlink(missing_ok=True)
+        print(f"a timer wasn't switched: exit {r.returncode}", flush=True)
+        return 502, NOT_DONE
+    if not on:
+        return 200, "Off."
+    (folder / TURNED_OFF).unlink(missing_ok=True)
+    return 200, "On again. A run was missed while it was off, so it may run once now." if one()["last"] else "On again."
+
+
+def timer_retime(name, now, about, choice, was):
+    came, unit = now.get("came") or now["when"], f"{name}.timer"
+    if was != now["when"]:
+        return 409, CHANGED
+    if not often.allowed(choice, {**about, "usual": came}, now["when"]):
+        return 403, NOT_A_BUTTON
+    new = often.line(choice)
+    if new != now["when"]:
+        folder = UNITS / f"{unit}.d"
+        file = folder / DROPIN
+        before = file.read_text() if file.exists() else None
+        active = now["on"]
+
+        def write(text):
+            if text is None:
+                file.unlink(missing_ok=True)
+            else:
+                folder.mkdir(parents=True, exist_ok=True)
+                file.with_suffix(".new").write_text(text)
+                os.replace(file.with_suffix(".new"), file)
+            done = systemctl("daemon-reload")
+            if active and not done.returncode:  # `restart` would start one that is off
+                done = systemctl("restart", unit)
+            return done.returncode
+
+        back = new == came
+        failed = write(None if back else f"# Written by the Jobs page. Without this file the timer runs as it came.\n# came: {came}\n"
+                                         f"[Timer]\nOnCalendar=\nOnCalendar={on_calendar(choice)}\n")
+        if failed or timers_now([name])[0]["when"] != new:
+            write(before)
+            print(f"a timer's time wasn't changed: exit {failed}", flush=True)
+            return 502, NOT_DONE
+    if now.get("off"):
+        return 200, "Saved. It is off, so it starts once you turn it on."
+    due = timers_now([name])[0].get("next")
+    return 200, f"Saved. Its next run is {said_time(datetime.fromtimestamp(due))}." if due else "Saved."
 
 
 def said_time(due):

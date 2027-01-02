@@ -29,6 +29,7 @@ What runs on the Mac is a numbered copy of a commit, so saving a file here chang
                    `main` and the branches joined don't change
                 Both forms of `check` also compare the Mac with Hermes and the phone's page: differences are notes, never broken
   check --report   the same, and leaves the result on Hermes for its nightly `system-check` alert
+  check --off|--on  only tells Hermes that the nightly check was turned off or on in Jobs; Jobs types it
   timer on|off     the Mac's nightly `check --report` at 03:00, Sunday 17:00's `cost-facts` and each minute's `task-session look` and `gi sync --only` (launchd; a missed one runs on waking); off removes all three
 Skills: `skills/{project,orchestrator,now,wrap-up,hermes,token-audit}` are linked from ~/.claude/skills by number too
 (`launch` is `skills/project/bin/launch`). Edit them here, commit, `global-inbox install mac`; a skill's own copy is read-only.
@@ -958,8 +959,7 @@ def check(report=False, compare=False):
     compared = nightly_comparison(n) if compare and not settings.missing() else None
     if report:
         try:
-            ssh("mkdir -p .hermes/state && cat > .hermes/state/mac-check.json.new && mv .hermes/state/mac-check.json.new .hermes/state/mac-check.json",
-                json.dumps({"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "n": n, "broken": broken, **({"compared": compared} if compared else {})}).encode())
+            tell_hermes_of_check({"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "n": n, "broken": broken, **({"compared": compared} if compared else {})})
         except (Stop, settings.Missing) as e:
             print(f"check: couldn't report to Hermes: {e}")
     if broken:
@@ -976,9 +976,33 @@ TIMERS = {"check": ([SELF, "check", "--report"], {"Hour": 3, "Minute": 0}, "nigh
           "sync": ([f"{BIN}/gi", "sync", "--only"], 60, "every minute", os.devnull)}  # what no command's own sync brought to Hermes. No log: it would grow by a line a minute; `gi status` says when Hermes was last heard from
 
 
+def check_switched(on):
+    """The Nightly check was turned off or on in Jobs: say it where its result goes, so `system-check` doesn't wait for one."""
+    said = {"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "broken": [], "on_again" if on else "off": True}
+    try:
+        tell_hermes_of_check(said)
+    except settings.Missing:
+        pass  # a Mac without a server: nobody waits
+
+
+def tell_hermes_of_check(result):
+    ssh("mkdir -p .hermes/state && cat > .hermes/state/mac-check.json.new && mv .hermes/state/mac-check.json.new .hermes/state/mac-check.json",
+        json.dumps(result).encode())
+
+
+def chosen_in_jobs():
+    """What was turned off or given another time in Jobs on this Mac (`adapters/jobs_mac.py` writes it), by label."""
+    try:
+        with open(os.path.join(os.path.expanduser(os.environ.get("GI_STATE") or f"{HOME}/.local/state/gi"), "jobs.json"), encoding="utf-8") as f:
+            return {k: v for k, v in json.load(f).items() if isinstance(v, dict)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def timer(on):
     """The Mac's timers (41, 58). launchd runs a missed one when the Mac wakes, and never two of one at once. `timer off` removes them all."""
     domain = f"gui/{os.getuid()}"
+    chosen = chosen_in_jobs()
     for name, (command, when, words, log) in TIMERS.items():
         path = f"{HOME}/Library/LaunchAgents/com.global-inbox.{name}.plist"
         subprocess.run(["launchctl", "bootout", domain, path], capture_output=True)  # not loaded is fine
@@ -989,13 +1013,25 @@ def timer(on):
             continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
         os.makedirs(os.path.dirname(log), exist_ok=True)
-        plist = {"Label": f"com.global-inbox.{name}", "ProgramArguments": command, "StartInterval" if isinstance(when, int) else "StartCalendarInterval": when,
+        entry = chosen.get(f"com.global-inbox.{name}", {})
+        at = {"StartInterval" if isinstance(when, int) else "StartCalendarInterval": when}
+        if entry.get("often"):
+            import often  # `core/`, which a made-up repo of the tests doesn't have
+        if entry.get("often") and (choice := often.clean(entry["often"])):
+            at, words = often.launchd(choice), f"as chosen in Jobs: {often.line(choice)}"
+        plist = {"Label": f"com.global-inbox.{name}", "ProgramArguments": command, **at,
                  "StandardOutPath": log, "StandardErrorPath": log,
                  "EnvironmentVariables": {"PATH": f"{BIN}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": HOME}}
         if name == "cost-facts":  # the list of jobs shows its notes from the vault (`adapters/jobs_mac.py`, which names no folder there)
             plist["ReviewNotes"] = ["_hermes/logs/cost/????-??-??.md"]
         with open(path, "wb") as f:
             plistlib.dump(plist, f)
+        if entry.get("off"):
+            subprocess.run(["launchctl", "disable", f"{domain}/com.global-inbox.{name}"], capture_output=True)
+            print(f"timer {name}: off, as you set it in Jobs.")
+            continue
+        if entry:
+            subprocess.run(["launchctl", "enable", f"{domain}/com.global-inbox.{name}"], capture_output=True)
         r = subprocess.run(["launchctl", "bootstrap", domain, path], capture_output=True, text=True)
         if r.returncode:
             raise Stop(f"launchctl couldn't load the {name} timer: {r.stderr.strip()}")
@@ -1901,6 +1937,7 @@ def main(argv):
                ("undo", "hermes"): undo_hermes, ("versions",): versions, ("check",): lambda: check(compare=True), ("test",): test,
                ("test", "--tell"): test_and_tell,
                ("check", "--report"): lambda: check(report=True, compare=True),
+               ("check", "--off"): lambda: check_switched(False), ("check", "--on"): lambda: check_switched(True),
                ("timer", "on"): lambda: timer(True), ("timer", "off"): lambda: timer(False)}.get(tuple(argv))
     found = re.fullmatch(r"test --part ([1-9]\d?)/([1-9]\d?)", " ".join(argv))
     if found and int(found[1]) <= int(found[2]):
