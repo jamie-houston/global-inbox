@@ -163,7 +163,7 @@ class Listing(unittest.TestCase):
                         self.assertIn(job, words)
                         self.assertLessEqual(set(where), review, job)
                 continue
-            self.assertLessEqual(set(w), {"name", "group", "what", "result", "link", "press", "ai"} | (review | {"desk", "when", "price"} if w.get("desk") else set()), name)
+            self.assertLessEqual(set(w), {"name", "group", "what", "result", "link", "press", "ai", "usual", "often", "mins", "only_day", "why", "stop", "told", "asks"} | (review | {"desk", "when", "price"} if w.get("desk") else set()), name)
             self.assertIn(w["group"], ("review", "tell", "do", "keep"), name)
             self.assertTrue(w["name"] and w["what"], name)
             self.assertLessEqual(set(w.get("press", [])), {"run", "pause"}, name)

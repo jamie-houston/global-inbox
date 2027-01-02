@@ -1,5 +1,5 @@
 """Hermes's jobs as one list (global-inbox), for `GET /api/jobs`, and the one rule for a job that isn't well, which the alert
-module `hermes-jobs` uses too. Also `POST /api/jobs`: Run now, Pause and Turn on again (`press`). Read when asked; no copy is kept. The words are `jobs.about.json`, their only home: time, state, model and
+module `hermes-jobs` uses too. Also `POST /api/jobs`: Run now, Off, on again and How often (`press`). Read when asked; no copy is kept. The words are `jobs.about.json`, their only home: time, state, model and
 last run come from Hermes's own list, systemd and the usage file."""
 import contextlib
 import json
@@ -21,6 +21,10 @@ try:
 except ImportError:  # in the repo
     sys.path.append(str(HERE.parent))
     from adapters import job_notes
+try:
+    import often
+except ImportError:
+    from core import often
 CRON = Path("/home/hermes/.hermes/cron")
 STATE = Path("/home/hermes/.hermes/state/model-prices.json")
 TIMERS = ("hermes-backup", "hermes-update-check")  # systemd user timers: jobs too, but not in Hermes's list
@@ -33,6 +37,7 @@ WAIT = 15  # seconds Run now waits for Hermes to say how it went; a job that ask
 TWICE = 60  # seconds a Run now is remembered, so that pressed twice counts once
 NOT_A_BUTTON = "That job has no such button. Nothing was done."
 NOT_DONE, NOT_ASKED = "Not done. Hermes didn't take it.", "Not done. Hermes couldn't be asked."
+CHANGED = "It was changed meanwhile. Nothing was saved."
 PRESSING, PRESSED, RUNNING = threading.Lock(), {}, {}  # one press at a time; name -> (when, answer); name -> the run still going
 YOURS = {}  # name -> the moment Run now was pressed last. A restart forgets it: then a run says "by hand", never a wrong "you"
 
@@ -76,11 +81,23 @@ def cost(rows, prices, now):
 
 
 def buttons(about, on):
-    """What may be pressed on a job now. `press` in its words is the whole list of what it allows; one that is off can only go on again."""
+    """What may be pressed on a job now. `press` in its words is what it allows, and one with `often` kinds there may be given another
+    time, also while it is off; one that is off can otherwise only go on again."""
     may = about.get("press", [])
+    how = ["often"] if about.get("often") else []
     if on:
-        return [do for do in ("run", "pause") if do in may]
-    return ["resume"] if "pause" in may else []
+        return [do for do in ("run", "pause") if do in may] + how
+    return (["resume"] if "pause" in may else []) + how
+
+
+def starts(about, line):
+    """What a screen needs to offer another time: the kinds the job's words allow, the choice it is on (None: one no choice stands for)
+    and the one it came with."""
+    kinds = about.get("often")
+    if not kinds:
+        return None
+    return {"kinds": kinds, "mins": about.get("mins", []), **({"only_day": about["only_day"]} if "only_day" in about else {}),
+            "now": often.read(line), "usual": often.read(about.get("usual")), "usual_line": about.get("usual", "")}
 
 
 def seldom(job):
@@ -216,7 +233,9 @@ def listing(jobs, words, audit, prices, timers, now, vault=None, kept=None, db=N
     def add(ident, about, when, last, status, error="", ai=False, price=None, press=(), next=None, before=(), ran=NOT_RUN):
         out.append({"id": ident, "name": about.get("name") or ident, "group": about.get("group") or "do", "what": about.get("what") or "no description yet",
                     "result": about.get("result", ""), "link": about.get("link", ""), "when": when, "last": last, "status": status, "error": error,
-                    "ai": ai, "cost": price, "press": list(press), "next": next, "before": list(before), **ran})
+                    "ai": ai, "cost": price, "press": list(press), "next": next, "before": list(before), **ran,
+                    **{k: about[k] for k in ("why", "stop", "told", "asks") if about.get(k)},
+                    **({"often": how} if (how := starts(about, when)) else {})})
 
     for j in jobs:
         about, on = words.get(j["name"], {}), j.get("enabled", True)
@@ -347,19 +366,26 @@ def job_named(name):
     return next((j for j in jobs() if j["name"] == name), None)
 
 
-def press(name, do):
+def press(name, do, choice=None, was=None):
     """(HTTP code, what to say) for one press. Only what the job's words allow, whatever a screen sent; what is said is what Hermes said or
-    what its own list shows after."""
+    what its own list shows after. `choice` and `was`, for `often`: how often it should run (`core/often.py`) and the time the screen
+    showed."""
     if not (isinstance(name, str) and isinstance(do, str)):
         return 403, NOT_A_BUTTON
-    may = words().get(name, {}).get("press", [])
-    if do not in ("run", "pause", "resume") or ("run" if do == "run" else "pause") not in may:
+    about = words().get(name, {})
+    if do == "often":
+        choice = often.clean(choice)
+        if not (about.get("often") and choice and isinstance(was, str)):
+            return 403, NOT_A_BUTTON
+    elif do not in ("run", "pause", "resume") or ("run" if do == "run" else "pause") not in about.get("press", []):
         return 403, NOT_A_BUTTON
     with PRESSING:
         try:
             job = job_named(name)
             if not job:
                 return 403, NOT_A_BUTTON
+            if do == "often":
+                return retime(name, job, about, choice, was)
             return run(name, job) if do == "run" else switch(name, job, do)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as e:
             print(f"a job's button wasn't taken: {type(e).__name__}", flush=True)
@@ -374,7 +400,7 @@ def run(name, job):
     if name in RUNNING and RUNNING[name].poll() is None:
         return 409, "It is still running, so it wasn't started again."
     if not job.get("enabled", True):  # `cron run` would turn it on
-        return 409, "It is paused. Turn it on first."
+        return 409, "It is off. Turn it on first."
     YOURS[name] = time.time()
     with tempfile.TemporaryFile("w+") as out:
         going = subprocess.Popen([HERMES, "cron", "run", job["id"]], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
@@ -408,7 +434,7 @@ def ran(code, out):
 
 
 def switch(name, job, do):
-    """Pause, or on again. Hermes's list is read after: that says whether it was done."""
+    """Off, or on again. Hermes's list is read after: that says whether it was done."""
     PRESSED.pop(name, None)
     on = do == "resume"
     if job.get("enabled", True) != on:
@@ -422,13 +448,39 @@ def switch(name, job, do):
             subprocess.run([HERMES, "cron", "edit", job["id"], "--schedule", job["schedule"]["expr"]], stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
             job = job_named(name) or job
             if job.get("fire_claim"):  # Hermes was quicker
-                return 200, "On again. A run was missed while it was paused, and Hermes has started it."
+                return 200, "On again. A run was missed while it was off, and Hermes has started it."
     if not on:
-        return 200, "Paused."
+        return 200, "Off."
     due = job.get("next_run_at")
     if not due:
         return 200, "On again. Hermes has no next run for it."
     due = datetime.fromisoformat(due)
     if due <= datetime.now().astimezone():
-        return 200, "On again. A run was missed while it was paused, so Hermes may run it once now."
-    return 200, f"On again. Its next run is {due:%A} at {due.hour % 12 or 12}:{due:%M} {'am' if due.hour < 12 else 'pm'}."
+        return 200, "On again. A run was missed while it was off, so Hermes may run it once now."
+    return 200, f"On again. Its next run is {said_time(due)}."
+
+
+def said_time(due):
+    return f"{due:%A}, {due:%b} {due.day} at {due.hour % 12 or 12}:{due:%M} {'am' if due.hour < 12 else 'pm'}"
+
+
+def retime(name, job, about, choice, was):
+    """Another time for a job. Only its schedule is given to Hermes, as a cron line made here; Hermes's list is read after: that says
+    whether it was done and when it is next."""
+    now = str((job.get("schedule") or {}).get("expr") or "")
+    if was != job.get("schedule_display", ""):
+        return 409, CHANGED
+    if not often.allowed(choice, about, now):
+        return 403, NOT_A_BUTTON
+    new = often.line(choice)
+    if new != now:
+        PRESSED.pop(name, None)
+        r = subprocess.run([HERMES, "cron", "edit", job["id"], "--schedule", new], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        job = job_named(name)
+        if r.returncode or not job or (job.get("schedule") or {}).get("expr") != new:
+            print(f"a job's time wasn't changed: exit {r.returncode}", flush=True)
+            return 502, NOT_DONE
+    if not job.get("enabled", True):
+        return 200, "Saved. It is off, so it starts once you turn it on."
+    due = job.get("next_run_at")
+    return 200, f"Saved. Its next run is {said_time(datetime.fromisoformat(due))}." if due else "Saved. Hermes has no next run for it."

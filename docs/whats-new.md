@@ -7,6 +7,11 @@ Newest first.
 On a Mac without a server you can press Start on all you want done. Two sessions work at once (the setting `at_once`), never two in the same code; the rest
 is in the Queue under **Begins by itself**, each with what it waits for, and begins while Overview is open ([how](sessions.md#start-waits-its-turn)).
 
+## Turn a job off, or say how often it runs
+
+A job's page has **What starts it**: Turn off and Turn on, and **Change** for every few minutes, hour, day, weekday, week or month, with the times. It says what that costs a month
+where it uses AI, and **Back to how it came** undoes it. On the Mac and the phone ([how](screens.md)).
+
 ## Every setting on the Settings screen
 
 **All settings** shows each one in its group, with what holds now. `local_page` and `tasks` switch with a press; for the others it says the line to add to your

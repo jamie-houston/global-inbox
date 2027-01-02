@@ -26,6 +26,7 @@ dashboard-alerts:alerts.html:/home/hermes/.hermes/scripts/alerts.html:644
 dashboard-review:review.html:/home/hermes/.hermes/scripts/review.html:644
 jobslist:jobslist.py:/home/hermes/.hermes/scripts/jobslist.py:644
 job-notes:../adapters/job_notes.py:/home/hermes/.hermes/scripts/job_notes.py:644
+often:../core/often.py:/home/hermes/.hermes/scripts/often.py:644
 jobs-about:jobs.about.json:/home/hermes/.hermes/scripts/jobs.about.json:644
 keep-picture:keep-picture.py:/home/hermes/.hermes/scripts/keep-picture.py:755
 private-settings:private_settings.py:/home/hermes/.hermes/scripts/private_settings.py:644
@@ -108,6 +109,7 @@ gi-guest:../core/guest.py:/home/hermes/.local/share/gi/core/guest.py:644
 gi-hub:../core/hub.py:/home/hermes/.local/share/gi/core/hub.py:644
 gi-job:../core/job.py:/home/hermes/.local/share/gi/core/job.py:644
 gi-mixes:../core/mixes.py:/home/hermes/.local/share/gi/core/mixes.py:644
+gi-often:../core/often.py:/home/hermes/.local/share/gi/core/often.py:644
 gi-one-view:../core/one_view.py:/home/hermes/.local/share/gi/core/one_view.py:644
 gi-page:../core/page.py:/home/hermes/.local/share/gi/core/page.py:644
 gi-page-html:../core/page.html:/home/hermes/.local/share/gi/core/page.html:644

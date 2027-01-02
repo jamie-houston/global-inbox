@@ -221,8 +221,8 @@ with **Update now**. It never installs by itself.
 - It changes nothing of yours: where you changed a file, made commits or switched branch in that folder, it says which and doesn't update. Where the
   install fails, you get the version you had back, and what the installer said. Cut off halfway, it offers **Finish**.
 - **What's new** on that line shows the release notes. **Put off** takes the line away for 1 hour, until tomorrow, or until the next update.
-- In **Jobs**, **Is there a new Overview?** says when it last looked. **Run now** looks at once. **Pause** switches it off, and it
-  stays off until you press **Turn on again**. **Every hour**, **Every day** or **Every week** sets how often.
+- In **Jobs**, **Is there a new Overview?** says when it last looked. **Run now** looks at once. **Turn off** switches it off, and it
+  stays off until you press **Turn on**. **Change** sets how often: every hour, day or week.
 
 To do it without the line, or to move it: put the new folder in the place of the old one (with git: `git -C ~/global-inbox pull`) and run `sh ~/global-inbox/install.sh` again. The same after you move or
 rename the folder. Your settings, notes, topics and answers stay. An open Overview tab takes the new version by itself; a session that is open goes on as it was.

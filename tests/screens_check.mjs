@@ -513,7 +513,15 @@ Object.assign(scenarios, { "jobs-own": jobsAt({}, ["part:mac"], "mac-com.example
 scenarios["jobs-own"].jobs.got = { server: null, macs: [{ machine: "mac", at: ran - 7200, list: [ownJob("Weekly summary", { when: "weekdays 15:00", press: ["run"] }), ownJob("Gone", { status: "failed", error: "no plist of that name in LaunchAgents", when: "", last: null })] }] };
 const pressable = { ...jobsGot, server: { ...jobsGot.server, list: jobsGot.server.list.map((j) => ({ ...j, press: j.status === "off" ? ["resume"] : j.group === "keep" ? [] : ["run", "pause"] })) } };
 const pressAt = (more, extra = {}, id = "Weekly news") => ({ ...jobsAt(extra, [], id), jobs: { got: pressable, ...more } });
-Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly news" }), "job-said": pressAt({ said: { "Morning note": ["Paused.", false] } }, {}, "Morning note"),
+// "What starts it": off and on, Change, and the picker with more than one time
+const day = { kind: "day", hours: [7, 12, 17], minute: 15 };
+const timed = { ...jobsGot, server: { ...jobsGot.server, list: jobsGot.server.list.map((j) => (j.id === "Sort new mail" ? { ...j, press: ["run", "pause", "often"], asks: "each run", cost: { run: 0.2, month: 18 }, why: long,
+  often: { kinds: ["hour", "day", "days5", "week"], mins: [], now: day, usual: { kind: "hour", minute: 15 }, usual_line: "15 * * * *" } } : j)) } };
+const startsAt = (more = {}, extra = {}) => ({ ...jobsAt(extra, [], "Sort new mail"), jobs: { got: timed, ...more } });
+const editing = { id: "Sort new mail", was: "15 7,12,17 * * *", draft: { ...day, hours: [7, 9, 12, 17] } };
+Object.assign(scenarios, { "job-starts": startsAt(), "job-off-sure": startsAt({ sure: ["Sort new mail", "pause"] }), "job-often": startsAt({ edit: editing }),
+  "job-often-narrow": startsAt({ edit: { ...editing, sure: true } }, { narrow: true }) });
+Object.assign(scenarios, { "job-buttons": pressAt({}), "job-sure": pressAt({ sure: "Weekly news" }), "job-said": pressAt({ said: { "Morning note": ["Off.", false] } }, {}, "Morning note"),
   "job-buttons-narrow": pressAt({ said: { "Weekly news": ["Not done. Hermes didn't take it.", true] } }, { narrow: true }) });
 
 // Shared jobs: the button, what the places have, one before it is added, an added one and its new version

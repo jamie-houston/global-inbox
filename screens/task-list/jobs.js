@@ -24,6 +24,7 @@ export class Jobs {
     this.said = {}; // a job's id -> [what Hermes answered to the last press, it wasn't done]
     this.sure = null; // [a job's id, the button] that waits for the second yes
     this.busy = null; // the job a press is under way for
+    this.edit = null; // {id, was: the time shown when Change was pressed, draft, sure} while a job's time is picked, or {id, back: true}
     this.shared = new SharedJobs(view); // the ones somebody else shared
   }
 
@@ -49,11 +50,12 @@ export class Jobs {
     });
   }
 
-  /** Run now, Pause or Turn on again. `gi` asks the dashboard and says what it answered; then the list is read anew.
+  /** Run now, Turn off or on, How often. `gi` asks the dashboard and says what it answered; then the list is read anew.
    *  Run now and Run tonight on a review the front desk starts are `task-session`'s: they are the person's words to it. */
-  press(id, what, cx) {
+  press(id, what, cx, choice, was) {
     if (this.busy) return;
-    [this.busy, this.sure, this.said[id]] = [id, null, ["Asking…", false]];
+    [this.busy, this.sure, this.edit, this.said[id]] = [id, null, null, ["Asking…", false]];
+    const more = choice ? ["--often", JSON.stringify(choice), "--was", was] : [];
     cx.spawn(async (cx) => {
       try {
         const when = { review: "now", "review-tonight": "tonight" }[what];
@@ -61,7 +63,7 @@ export class Jobs {
           const r = await this.view.session(["review-run", id, when], 90000);
           this.said[id] = [lib.plain((r.code === 0 ? r.stdout : r.stderr).trim()), r.code !== 0];
         } else {
-          const r = await this.view.gi(["jobs", "--json", ...(this.url ? ["--server", this.url] : []), "--press", id, what], 45000);
+          const r = await this.view.gi(["jobs", "--json", ...(this.url ? ["--server", this.url] : []), "--press", id, what, ...more], 45000);
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
           const got = JSON.parse(r.stdout);
           this.said[id] = [got.said, !got.ok];
@@ -82,7 +84,7 @@ export class Jobs {
     const out = v_flex().w_full().gap(5).px(10).pb(8);
     const row = (...list) => out.child(h_flex().gap(6).flex_wrap().children(list));
     const press = (what, words, onClick, strong) => this.view.button(`job-${what}-${j.id}`, words, onClick, strong);
-    const asked = this.sure?.[0] === j.id && j.press.includes(this.sure[1]) && this.sure[1], sure = asked && rules.jobSure(j, asked);
+    const asked = this.sure?.[0] === j.id && j.press.includes(this.sure[1]) && !["pause", "resume"].includes(this.sure[1]) && this.sure[1], sure = asked && rules.jobSure(j, asked);
     if (sure) {
       if (sure.ask) out.child(div().text_size(12).text_color(t.foreground).child(sure.ask));
       row(press("yes", sure.yes, (cx) => this.press(j.id, asked, cx), true), press("no", sure.no, () => (this.sure = null)));
@@ -94,6 +96,55 @@ export class Jobs {
     if (told?.seen && (!j.doing || j.doing.startsWith("Runs"))) delete this.said[j.id]; // what was answered stays until it runs, or the desk took it off
     const says = this.said[j.id] ? text : j.doing;
     if (says) out.child(div().w_full().min_w(0).text_size(12).text_color(bad ? t.blocked : t.dim).child(says));
+    return out;
+  }
+
+  /** "What starts it": the clock, Change, on or off, and the picker, with ‹ › for what the phone picks from a list. */
+  starts(j) {
+    const t = theme(), rules = globalThis.viewRules, starts = rules.jobStarts(j);
+    if (!starts) return null;
+    const edit = this.edit?.id === j.id ? this.edit : null, editing = !!edit?.draft && starts.change;
+    const out = v_flex().w_full().gap(6).px(10).pb(8);
+    const text = (words, color = t.foreground) => div().min_w(0).text_size(12).text_color(color).child(words);
+    const row = (...list) => out.child(h_flex().w_full().gap(6).flex_wrap().items_center().children(list.filter(Boolean)));
+    const button = (key, words, onClick, strong) => this.view.button(`job-${key}-${j.id}`, words, onClick, strong);
+    const ask = (next) => () => { [this.edit, this.sure] = [next, null]; delete this.said[j.id]; };
+    const send = ([what, choice], was, cx) => this.press(j.id, what, cx, choice, was);
+    this.view.topics.head(out, "What starts it");
+    if (starts.clock) row(text(starts.clock), starts.change && !editing && button("change", "Change", ask({ id: j.id, was: j.when, draft: rules.jobDraft(j) })));
+    const back = starts.back;
+    if (back && !editing) {
+      if (edit?.back) row(button("back-yes", back.sure, (cx) => send(back.send, j.when, cx), true), button("back-no", "Cancel", ask(null)));
+      else row(button("usual", back.words, (cx) => (back.sure ? ask({ id: j.id, back: true })() : send(back.send, j.when, cx))));
+    }
+    if (starts.press) {
+      const [what, words] = starts.press, sure = this.sure?.[0] === j.id && this.sure[1] === what && rules.jobSure(j, what);
+      if (sure) {
+        row(text(sure.ask));
+        row(button("yes", sure.yes, (cx) => this.press(j.id, what, cx), true), button("no", sure.no, () => (this.sure = null)));
+      } else row(text(starts.state), button(what, words, (cx) => {
+        if (!rules.jobSure(j, what)) return this.press(j.id, what, cx);
+        [this.sure, this.edit] = [[j.id, what], null];
+        delete this.said[j.id];
+      }));
+    }
+    if (!editing) {
+      if (starts.why) row(text(starts.why, t.dim));
+      return out;
+    }
+    const ed = rules.jobEditor(j, edit.draft, edit.sure);
+    const set = (draft) => Object.assign(edit, { draft, sure: false });
+    row(...ed.kinds.map(([kind, words, on]) => button(`kind-${kind}`, words, () => set(rules.jobPick(j, edit.draft, kind)), on)));
+    ed.picks.forEach((p, n) => {
+      const at = p.options.findIndex(([value]) => value === p.value);
+      const step = (by) => () => set(rules.jobSet(edit.draft, p.key, p.options[(at + by + p.options.length) % p.options.length][0], p.at));
+      row(div().w(NAMES).flex_none().text_size(12).text_color(t.dim).child(p.label), button(`less-${n}`, "‹", step(-1)),
+        text(p.options[at][1]), button(`more-${n}`, "›", step(1)), p.drop && button(`drop-${n}`, "✕", () => set(rules.jobDropTime(edit.draft, p.at))));
+    });
+    if (ed.add) row(button("add", "+ a time", () => set(rules.jobAddTime(edit.draft))));
+    for (const words of [ed.price, ...ed.notes]) row(text(words, words === ed.price && ed.dear ? t.blocked : t.dim));
+    row(ed.save && button("save", ed.save, (cx) => (ed.ask ? (edit.sure = true) : send(rules.jobSend(j, edit.draft), edit.was, cx)), true),
+      button("cancel", "Cancel", ask(null)));
     return out;
   }
 
@@ -158,7 +209,7 @@ export class Jobs {
 
   open(id, cx) {
     delete this.said[id];
-    this.sure = null;
+    this.sure = this.edit = null;
     this.view.topics.show(lib.JOBS + id, cx, null, true);
   }
 
@@ -207,6 +258,8 @@ export class Jobs {
     box.child(facts);
     if (j.link.startsWith("https://")) box.child(h_flex().px(10).pb(6).child(view.button(`open-${j.id}`, "Open the result", (cx) => view.mail.openUrl(lib.openable(j.link), cx))));
     box.child(this.actions(j));
+    const starts = this.starts(j);
+    if (starts) box.child(starts);
     if (j.shared) this.shared.added(box, j);
     if (j.mine) this.shared.own.button(box, j);
     const newest = j.group === "review" && j.before?.[0];

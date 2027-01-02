@@ -417,11 +417,13 @@ def row(now=None):
     off = "until the next update" if how and about == kept.get("put_away") else f"until {time.strftime('%b %-d %-H:%M', time.localtime(until))}" if how and now < until else ""
     if off:
         result = f"{result} · put off {off}"
-    press = ["resume"] if paused else ["run", *(["back"] if off else []), "pause", *(e for e in EVERY if e != each)]
+    press = ["resume"] if paused else ["run", *(["back"] if off else []), "pause", *(e for e in EVERY if e != each), "often"]
     return [{"id": ID, "name": "Is there a new Overview?", "group": "mac", "what": "Looks for a newer version and tells you. It never installs by itself.",
              "result": result if kept.get("looked") else "", "link": "", "when": CRON[each], "last": kept.get("looked"),
              "status": "off" if paused else "failed" if silent else "ok" if kept.get("looked") else "new",
-             "error": "not reached for a week" if silent and not paused else "", "ai": False, "cost": None, "next": None, "before": [], "press": press}, *others]
+             "error": "not reached for a week" if silent and not paused else "", "ai": False, "cost": None, "next": None, "before": [], "press": press,
+             # each kind is its button's word: the times of the day are `AT`'s, so there are none to pick
+             "often": {"kinds": list(EVERY), "mins": [], "now": {"kind": each}, "usual": {"kind": next(iter(EVERY))}, "usual_line": CRON[next(iter(EVERY))], "word": True}}, *others]
 
 
 def press(do, run=subprocess.run, now=None, ident=ID):
@@ -468,7 +470,7 @@ def press(do, run=subprocess.run, now=None, ident=ID):
             v["paused"] = do == "pause"
     if not arm(run):
         return 502, "Saved, but launchd didn't take the timer. Run install.sh again."
-    return 200, "Paused" if do == "pause" else "Turned on again" if do == "resume" else f"It looks every {do} now"
+    return 200, "Off" if do == "pause" else "On again" if do == "resume" else f"It looks every {do} now"
 
 
 # --- the timer ---

@@ -1,7 +1,8 @@
 # Dashboard server — serves the Alerts and Review pages (plain files beside this one) and the mock-ups and kept pictures, plus a
 # tiny JSON API. The address alone, and the names of the pages that are gone, lead to Alerts.
 #   GET  /api/jobs                   every job and timer: words, when, how the last run went, what its AI costs (jobslist.py)
-#   POST /api/jobs                   {"name","do": run|pause|resume}: only what the job's words allow → {"ok","said"} (jobslist.press)
+#   POST /api/jobs                   {"name","do": run|pause|resume|often}, with often also {"often": a choice, "was": the time shown}: only what the
+#                                    job's words allow → {"ok","said"} (jobslist.press)
 #   GET  /api/alerts                 every alert module + its config and last result + alert history
 #   POST /api/alerts/<id>            {"enabled": bool, "tier": "alarm|nudge|log"}
 #   POST /api/alerts/<id>/test       send a test through the alert's current class (a test nudge is not counted)
@@ -329,10 +330,10 @@ class H(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)) or 0) or b"{}")
         except ValueError:
             return self._send(400, {"error": "bad json"})
-        if self.path == "/api/jobs":  # Run now, Pause, Turn on again
+        if self.path == "/api/jobs":  # Run now, Off, Turn on again, How often
             if not isinstance(body, dict):
                 return self._send(400, {"error": "bad request"})
-            code, said = jobslist.press(body.get("name"), body.get("do"))
+            code, said = jobslist.press(body.get("name"), body.get("do"), body.get("often"), body.get("was"))
             return self._send(code, {"ok": True, "said": said} if code == 200 else {"error": said})
         ids = {m["id"]: m for m in alertlib.modules()}
         if self.path == "/api/alerts/review":
