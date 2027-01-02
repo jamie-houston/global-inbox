@@ -4,6 +4,7 @@ import contextlib
 import http.server
 import io
 import json
+import os
 import shutil
 import subprocess
 import threading
@@ -13,7 +14,7 @@ import unittest
 from paths import ROOT
 from adapters import mail_dashboard
 
-NODE = shutil.which("node")
+NODE = os.environ.get("NODE") or shutil.which("node")  # a whole run names it (tools/one_run.py)
 BUILD = f"""import {{ build }} from "{ROOT}/screens/task-list/mail-lib.js";
 import {{ ITEMS }} from "{ROOT}/tests/mail_fixture.mjs";
 const asleep = JSON.parse(process.argv[1] ?? "{{}}");
