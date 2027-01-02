@@ -157,7 +157,8 @@ print(json.dumps({{"columns": {{"backlog": [], "todo": [t], "doing": [], "waitin
                     self.assertEqual([line.strip() for line in f if lost.search(line)], [], file)
 
     def test_nor_on_a_command_that_moved(self):
-        """A family in `commands/` calls its own functions by name, so a stand-in for one of them goes on the family (`ts.cmd_looks`), not on `ts`."""
+        """A family in `commands/` calls its own functions by name, so a stand-in for one of them goes on the family (`ts.cmd_looks`), not on `ts`.
+        One that `task-session` calls too is looked up in both places: there it goes on both (`paths.stand_in`)."""
         names, others = set(), set()
         for path in glob.glob(f"{ROOT}/commands/cmd_*.py"):
             with open(path, encoding="utf-8") as f:
@@ -166,6 +167,14 @@ print(json.dumps({{"columns": {{"backlog": [], "todo": [t], "doing": [], "waitin
             inside = own & {n.id for n in seen} - {n.id for n in seen if isinstance(n.ctx, ast.Store)}  # `mail` is also the name of a list in `discuss`
             names |= inside
             others |= own - inside
+        # who else calls: `task-session` by the name it imported, and anyone by `ts.NAME`
+        trees = [ast.parse(task_session())]
+        with open(f"{ROOT}/bin/task-session", encoding="utf-8") as f:
+            main = ast.parse(f.read())
+        outside = {n.attr for t in trees for n in ast.walk(t) if isinstance(n, ast.Attribute) and getattr(n.value, "id", "") == "ts"} | {
+            n.id for n in ast.walk(main) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        both = names & outside
+        others |= both  # so a stand-in on the family alone is missed too
         lost = re.compile(rf"""\bts\.(?:{"|".join(sorted(names))}) *=[^=]|(?:setattr[(,]|\.object\()\s*(?:self\.)?ts, *"(?:{"|".join(sorted(names))})\"""")
         self.assertTrue(lost.search('mock.patch.object(ts, "looks_told")'))
         self.assertTrue(lost.search('mock.patch.object(ts, "press_on_talk")'))
@@ -174,6 +183,7 @@ print(json.dumps({{"columns": {{"backlog": [], "todo": [t], "doing": [], "waitin
         name = "|".join(sorted(others))
         unseen = re.compile(rf"""\bcmd_\w+\.(?:{name}) *=[^=]|(?:setattr[(,]|\.object\()\s*(?:self\.)?ts\.cmd_\w+, *"(?:{name})\"""")
         self.assertTrue(unseen.search('mock.patch.object(ts.cmd_mail, "discuss")'))
+        self.assertTrue(unseen.search('mock.patch.object(ts.cmd_say, "answer_claude", run)'))  # the family calls it, and `task-session` too
         for file in sorted(os.listdir(HERE)):
             if file.endswith(".py") and file != os.path.basename(__file__):
                 with open(f"{HERE}/{file}", encoding="utf-8") as f:
