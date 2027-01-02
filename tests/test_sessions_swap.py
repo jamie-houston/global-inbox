@@ -158,17 +158,24 @@ print(json.dumps({{"columns": {{"backlog": [], "todo": [t], "doing": [], "waitin
 
     def test_nor_on_a_command_that_moved(self):
         """A family in `commands/` calls its own functions by name, so a stand-in for one of them goes on the family (`ts.cmd_looks`), not on `ts`."""
-        names = set()
+        names, others = set(), set()
         for path in glob.glob(f"{ROOT}/commands/cmd_*.py"):
             with open(path, encoding="utf-8") as f:
                 body = ast.parse(f.read())
-            names |= {n.name for n in body.body if isinstance(n, ast.FunctionDef)} & {n.id for n in ast.walk(body) if isinstance(n, ast.Name)}
+            own, seen = {n.name for n in body.body if isinstance(n, ast.FunctionDef)}, [n for n in ast.walk(body) if isinstance(n, ast.Name)]
+            inside = own & {n.id for n in seen} - {n.id for n in seen if isinstance(n.ctx, ast.Store)}  # `mail` is also the name of a list in `discuss`
+            names |= inside
+            others |= own - inside
         lost = re.compile(rf"""\bts\.(?:{"|".join(sorted(names))}) *=[^=]|(?:setattr[(,]|\.object\()\s*(?:self\.)?ts, *"(?:{"|".join(sorted(names))})\"""")
         self.assertTrue(lost.search('mock.patch.object(ts, "looks_told")'))
+        # and the other way round: what only `task-session` calls (`discuss`, by a press on the phone) it has under its own name, so there it goes on `ts`
+        name = "|".join(sorted(others))
+        unseen = re.compile(rf"""\bcmd_\w+\.(?:{name}) *=[^=]|(?:setattr[(,]|\.object\()\s*(?:self\.)?ts\.cmd_\w+, *"(?:{name})\"""")
+        self.assertTrue(unseen.search('mock.patch.object(ts.cmd_mail, "discuss")'))
         for file in sorted(os.listdir(HERE)):
             if file.endswith(".py") and file != os.path.basename(__file__):
                 with open(f"{HERE}/{file}", encoding="utf-8") as f:
-                    self.assertEqual([line.strip() for line in f if lost.search(line)], [], file)
+                    self.assertEqual([line.strip() for line in f if lost.search(line) or unseen.search(line)], [], file)
 
 
 if __name__ == "__main__":
