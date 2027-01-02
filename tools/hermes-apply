@@ -17,7 +17,7 @@ STATE = (".hermes/state/*.json", ".hermes/alerts/state.json")  # copied aside be
 # what task-dashboard holds in memory; it reloads its other scripts on each call
 DASHBOARD = {".hermes/scripts/dashboard-server.py", ".hermes/scripts/reviewlib.py", ".hermes/scripts/source_gmail.py",
              ".hermes/scripts/tasklines.py", ".hermes/scripts/taskstore.py", ".hermes/alerts/alertlib.py",
-             ".hermes/scripts/private_settings.py", ".hermes/scripts/jobslist.py", ".hermes/scripts/job_notes.py"}
+             ".hermes/scripts/private_settings.py", ".hermes/scripts/jobslist.py", ".hermes/scripts/job_notes.py", ".hermes/scripts/often.py"}
 GI, GI_PAGE = ".local/share/gi/", ".config/systemd/user/gi-page.service"  # `gi`'s page holds its code too; it is on only after `tools/gi-page`
 # never restarted from here: they would cut off a running session
 CLAUDE = {".config/systemd/user/claude-remote.service": "claude-remote",
