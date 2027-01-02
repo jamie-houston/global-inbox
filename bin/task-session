@@ -941,9 +941,9 @@ def who_is_desk():
 
 
 def shared_desk(t):
-    """The session of a terminal the Front desk button opened (bin/shared-desk has it as its last word), or None."""
+    """The session of a terminal the Front desk button opened (the word after bin/shared-desk), or None."""
     argv = t.get("argv") or []
-    return argv[-1] if len(argv) > 1 and argv[-2].endswith("/bin/shared-desk") else None
+    return next((sid for program, sid in zip(argv, argv[1:]) if program.endswith("/bin/shared-desk")), None)
 
 
 def desks():
@@ -972,10 +972,14 @@ def front_desk():
     if found:
         app.show(max(found, key=lambda t: t.get("created_ms", 0))["address"])
         return "the front desk is open"
-    sid = str(uuid.uuid4())
-    term = app.new_tab("Front desk", VAULT if os.path.isdir(VAULT) else os.path.expanduser("~"), [sys.executable, f"{ROOT}/bin/shared-desk", sid])
-    app.label(term, f"{ROLE}=boss")  # at once: a second press must find it
+    open_desk(str(uuid.uuid4()))
     return "the front desk is open"
+
+
+def open_desk(sid, message=None):
+    term = app.new_tab("Front desk", VAULT if os.path.isdir(VAULT) else os.path.expanduser("~"), [sys.executable, f"{ROOT}/bin/shared-desk", sid, *([message] if message else [])])
+    app.label(term, f"{ROLE}=boss")  # at once: a second press must find it
+    return term
 
 
 def no_topic():
@@ -2642,6 +2646,8 @@ def answer(key, text):
         raise Stop(f"only {OWNER} answers this one, in Overview")
     if card.get("news") and text == NEWS_CHOICES[0] and not (news_mac.there() and card["news"]["look"] in news_mac.on()):
         raise Stop("this look for news isn't in the settings any more, so a yes would start nothing. Not now puts the card away")
+    if ALONE and any_session() and is_desk(own_id()) and not (text and re.search(rf"(?<!\w){re.escape(text)}(?!\w)", app.last_typed(own_id()), re.I)):
+        raise Stop(f"not saved: that isn't in what {OWNER} typed to you last. Ask them, and save their answer as they typed it")
     mid, gets, t, away, mine = save_answer(card, text)
     if card.get("news") and text in NEWS_CHOICES:  # the job reads it: no session is told
         if text != NEWS_CHOICES[0]:
@@ -3326,6 +3332,8 @@ def hears_words(sid, term):
 def hand_words(message, sid, term):
     """Type it into the session `sid`, else into the main one. -> (which one it was, `spot` of it before)"""
     before = app.spot(hears_words(sid, term))
+    if not HAS_DESK and (shared_desk(term) if term else sid and app.began_shared(sid)):
+        raise Stop("the front desk is switched off, so nothing is sent to it: switch it on in Settings, or write in the topic's own box")
     if term and app.state_of(term) != "blocked":
         type_into(term["address"], lambda: message)
         return sid, before
@@ -9325,6 +9333,10 @@ def resume(sid, message=None):
     facts = app.read_session(found, VAULT, OWNER, tops=project_tops())
     if not os.path.isdir(facts["cwd"]):
         raise Stop(f"its folder is gone: {facts['cwd']}")
+    if ALONE and app.began_shared(sid):  # as itself: reopened as any other, it would have no guard
+        if hand_pressed():
+            raise Stop(f"only {OWNER} opens the front desk")
+        return f"reopened the front desk ({open_desk(sid, message)})"
     topic = (session_lines().get(sid) or {}).get("topic")
     tid = next((t["for"] for t in topics_kept()[0].values() if t["id"] == topic), None)
     if tid:

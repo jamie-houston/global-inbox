@@ -18,7 +18,8 @@ and the desk's other commands go as without one. Its own program sets the label.
 **The front desk that comes with Overview** is switched on by `front_desk` (`desk`; a name of one's own counts as on): on from the start in a first
 install, and by a press in Settings otherwise. On starts nothing. The **Front desk** button runs `task-session front-desk`, which goes to an open one or
 opens `bin/shared-desk`: Claude on Sonnet with `share/desk-brief.md` and the person's personality, compacted at 200,000 tokens, refused the notes'
-`private/` by a guard of its own (also where `private` isn't set), and no Start, as no session has it. Nothing else of theirs changes, so Claude asks before
+`private/` by a guard of its own (also where `private` isn't set), and no Start, as no session has it. Reopened from Overview it is held to the same, and only the
+person opens it. It saves an answer to a card only in words the person typed to it last. Nothing else of theirs changes, so Claude asks before
 its commands as it does in their other sessions. Switched off, nothing more is typed to one that is open; it is theirs to close.
 
 - **The session app** is one file, `tools/sessions.py` (`app` in the code): the only one that runs `hc` and Herdr and reads what Claude keeps of its sessions. It lists, finds, opens, shows,

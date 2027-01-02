@@ -248,7 +248,8 @@ this folder. Delete those yourself if you want.
   none of it ([docs/code.md](docs/code.md)). Nor a session that watches and closes the others: the **Front desk** that comes with it makes topics and
   says what waits, and no more. Some help texts still name them. **Jobs** is there, with what runs on this Mac alone.
 - With an API key and no plan login: the quick replies to **Ask**. It says so and stops. Sessions do work.
-- A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on.
+- A folder that Claude is kept out of. The code is here (`bin/private-guard`), but nothing switches it on, except for the
+  **Front desk**, which is kept out of `private` in your notes.
 - Help: nobody promises to answer.
 
 ## Tasks for an agent that works alone

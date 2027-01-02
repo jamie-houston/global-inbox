@@ -455,6 +455,7 @@ def firing_claude():
 # --- what was said in one ---------------------------------------------------
 
 HEAD, TAIL = 2_000_000, 262_144
+DESK_FIRST = "Say in a few lines what waits for me, and take in what was sent to you."  # the shared desk's first words (bin/shared-desk), and what tells it from a desk of one's own
 BUILTIN = re.compile(r"<command-name>/(clear|model|login|effort|exit)<")
 COMMAND = re.compile(r"(?:<command-name>)?/(project|orchestrator)\b(?:</command-name>)?"
                      r"(?:\s*<command-args>(.*?)</command-args>|[ \t]+([^\n<]*))?", re.S)
@@ -562,6 +563,37 @@ def typed_by(line):
         return "own"
     words = said(d)
     return sender(words) if words else None
+
+
+def began_shared(sid):
+    """Did this session begin as the shared desk? A desk of the person's own begins with their words."""
+    found = history(sid)
+    if not found or found.startswith(devin.PATH):
+        return False
+    with open(found, "rb") as f:
+        return next(filter(None, map(said, records(f.read(HEAD)))), "").strip() == DESK_FIRST
+
+
+def last_typed(sid):
+    """What a person typed last in this Claude session, on one line, or "": not what another session sent."""
+    found, last = history(sid), ""
+    if not found or found.startswith(devin.PATH):
+        return last
+    with open(found, "rb") as f:
+        for line in f:
+            if b'"user"' not in line and b'"queued_command"' not in line:
+                continue
+            d = next(records(line), {})
+            if d.get("isSidechain") or d.get("isCompactSummary") or (d.get("origin") or {}).get("kind") == "task-notification":
+                continue
+            queued = d.get("attachment") or {}  # typed while it was working
+            words = queued.get("prompt") if queued.get("type") == "queued_command" else said(d)
+            if isinstance(words, list):
+                words = " ".join(x.get("text", "") for x in words if isinstance(x, dict))
+            words = " ".join((words or "").split())
+            if words and not re.match(r"(?:<pasted_content[^>]*>\s*)?<(?:hc[ >]|task-notification)", words):  # a long one that was sent comes as a paste
+                last = words
+    return last
 
 
 def sender(words):

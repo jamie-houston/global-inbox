@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The front desk of a Mac without a server: the Front desk button opens it (`task-session front-desk`). `shared-desk [SESSION_ID]`.
+"""The front desk of a Mac without a server: the Front desk button opens it (`task-session front-desk`). `shared-desk [SESSION_ID [MESSAGE]]`;
+a session that is there already is reopened, held to the same.
 It makes topics and projects and takes in what is sent to it. It builds nothing and starts no session: Start is the person's press."""
 import json
 import os
@@ -14,7 +15,6 @@ sys.path.insert(1, f"{CODE}/tools")
 from core import settings  # noqa: E402
 import sessions  # noqa: E402
 
-FIRST = "Say in a few lines what waits for me, and take in what was sent to you."
 WINDOW = "200000"  # the conversation is compacted there
 
 
@@ -36,9 +36,11 @@ def main(args):
                "permissions": {"deny": [f"Read({private})", f"Edit({private})"]},
                "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": guard, "timeout": 10, "onFailure": "block"}]}]}}
     launch = os.path.expanduser(os.environ.get("TASK_SESSION_LAUNCH") or settings.get("launcher") or f"{CODE}/skills/project/bin/launch")
+    sid, words = args[0] if args else None, args[1:]
+    back = bool(sid and sessions.transcript(sid))  # without these options it would come back with no guard and no brief
     os.chdir(vault)
-    os.execv(launch, [launch, "desk", "--model", "sonnet", "--project", "none", *(["--session-id", args[0]] if args else []),
-                      "--settings", json.dumps(held_to), "--append-system-prompt", says, "-n", name, FIRST])
+    os.execv(launch, [launch, "desk", "--model", "sonnet", "--project", "none", *(["--resume" if back else "--session-id", sid] if sid else []),
+                      "--settings", json.dumps(held_to), "--append-system-prompt", says, "-n", name, *(["--", *words] if words else [] if back else ["--", sessions.DESK_FIRST])])
 
 
 if __name__ == "__main__":

@@ -244,6 +244,14 @@ def transcript(sid):
     return bool(history(sid))
 
 
+def began_shared(sid):
+    return False  # the deck has no Front desk button
+
+
+def last_typed(sid):
+    return next((" ".join(t["words"].split()) for t in reversed(_turns(history(sid), 0)) if t["who"] == "person"), "") if history(sid) else ""
+
+
 def records(chunk):
     for line in chunk.split(b"\n"):
         try:
