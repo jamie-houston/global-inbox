@@ -604,6 +604,7 @@ export default class NeedsMe extends View {
     const q = this.searchBox.value().trim().toLowerCase();
     if (!q) return this.endSearch(cx);
     if (settingsPage.open(this)) this.views.shaping.shut(cx); // else what is opened from the results is under it
+    this.walk = null; // the same
     if (!this.sought) this.back = { pick: this.pick };
     if (q !== this.sought) {
       this.kind = "";

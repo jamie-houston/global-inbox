@@ -249,7 +249,7 @@ def remove():
         for name in ("news.json", "news.lock", "news.json.new", "update.lock"):
             if os.path.exists(f"{MADE}/{name}"):
                 os.remove(f"{MADE}/{name}")
-    for name in ("settings-seen.json", "settings-seen.json.new", "settings.lock", "walk.json", "walk.json" + NEW):
+    for name in ("settings-seen.json", "settings-seen.json.new", "settings.lock", "walk.json", "walk.json.new", "walk.json" + NEW):
         if os.path.exists(f"{MADE}/{name}"):
             os.remove(f"{MADE}/{name}")
     left = []

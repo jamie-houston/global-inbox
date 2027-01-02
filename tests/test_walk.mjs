@@ -108,3 +108,14 @@ test("Show me around writes no mark, and pressing a list leaves a first install'
   assert.equal(q.at(), null);
   assert.equal(q.page(), 2);
 });
+
+test("what a search finds isn't opened under it", async () => {
+  const p = await tab(2, { rail: true });
+  p.view.searchBox.set_value("made-up");
+  p.view.seek(p.cx);
+  await p.settle();
+  p.view.endSearch(p.cx); // as opening a topic from the results does
+  await p.settle();
+  assert.equal(p.at(), null);
+  assert.equal(p.page(), 2); // it comes back the next time
+});

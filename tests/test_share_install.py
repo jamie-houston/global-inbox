@@ -98,8 +98,9 @@ class Install(unittest.TestCase):
         self.run_it("--remove")
         os.remove(f"{self.home}/.config/gi/settings.json")
         self.run_it()
+        self.put(".local/share/overview/walk.json.new", "{}")  # Overview was cut off while it kept the page
         self.run_it("--remove")
-        self.assertFalse(os.path.exists(f"{self.home}/.local/share/overview/walk.json"))
+        self.assertFalse(os.path.exists(f"{self.home}/.local/share/overview"))
 
     def test_it_installs_twice_the_same_and_remove_leaves_what_is_the_persons(self):
         before = self.tree()
