@@ -284,5 +284,9 @@ test("the Front desk button opens the shared desk once, on Sonnet, and it may ne
   assert.match(read.stdout, /"permissionDecision": "deny"/);
   const start = await h.run("/bin/sh", ["-c", `CLAUDECODE=1 "$HOME/.local/bin/task-session" front-desk`]);
   assert.match(start.stderr, /only .* opens the front desk/);
+  const tell = await h.run("task-session", ["tell", "while it is on"]);
+  assert.match(tell.stdout, /told the front desk/, tell.stderr);
+  h.put(".config/gi/settings.json", "{}");
+  assert.match((await h.run("task-session", ["tell", "after it is off"])).stdout, /no front desk took it/, "switched off while open: nothing is typed into it");
   await h.close("t1");
 });

@@ -1076,7 +1076,8 @@ def to_front_desk(mid, text, own=None, unsure=None):
     `unsure`: a list that gets the address of one that didn't answer in time, so they may have been typed there."""
     try:
         # only into a claude: typed into a bare shell, a report would run as commands
-        desks = [t for t in app.terminals() if t.get("labels", {}).get(ROLE) in ("main", "boss") and t["address"] != own and app.runs_claude(t)]
+        desks = [t for t in app.terminals() if t.get("labels", {}).get(ROLE) in ("main", "boss") and t["address"] != own and app.runs_claude(t)
+                 and (HAS_DESK or not shared_desk(t))]  # switched off while open: nothing is typed into it
     except (Stop, subprocess.TimeoutExpired):
         desks = []
     for t in sorted(desks, key=lambda t: t.get("created_ms", 0), reverse=True):
