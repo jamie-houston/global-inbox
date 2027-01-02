@@ -1665,9 +1665,12 @@ def busy():
 
 def passed(head):
     """Is there a whole run of exactly the files of `head` that an install would trust? -> (yes, why not)"""
-    with tempfile.TemporaryDirectory() as tried:
+    with tempfile.TemporaryDirectory() as work:
         archive = subprocess.run(["git", "-C", REPO, "archive", head], capture_output=True, check=True).stdout
-        subprocess.run(["tar", "-x", "-C", tried], input=archive, check=True)
+        os.mkdir(f"{work}/archive")
+        subprocess.run(["tar", "-x", "-C", f"{work}/archive"], input=archive, check=True)
+        tried = f"{work}/copy"
+        one_run.copy_of(f"{work}/archive", tried)  # links as the files they lead to, as in a run's copy
         one_run.give_git(REPO, tried, head)
         run, why = one_run.trusted(one_run.fingerprint(tried, shutil.which("node")), tried)
     return bool(run), why

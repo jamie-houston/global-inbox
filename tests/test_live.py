@@ -15,14 +15,12 @@ import practice_lock
 
 practice_lock.require()
 
-# the pass that a whole run would have written, by the made repo's own code
+# the pass that a whole run would have written, by the made repo's own code, of the copy such a run makes
 PASS = """import runpy, shutil, subprocess, sys, tempfile
 g = runpy.run_path(sys.argv[1] + "/bin/global-inbox")
 with tempfile.TemporaryDirectory() as tried:
-    archive = subprocess.run(["git", "-C", sys.argv[1], "archive", sys.argv[2]], capture_output=True, check=True).stdout
-    subprocess.run(["tar", "-x", "-C", tried], input=archive, check=True)
-    g["one_run"].give_git(sys.argv[1], tried, sys.argv[2])
-    g["one_run"].write_passed(g["one_run"].fingerprint(tried, shutil.which("node")), tried, sys.argv[1], 1, 1)
+    g["one_run"].copy_of(sys.argv[3], tried + "/copy")
+    g["one_run"].write_passed(g["one_run"].fingerprint(tried + "/copy", shutil.which("node")), tried + "/copy", sys.argv[1], 1, 1)
 """
 
 
@@ -62,6 +60,7 @@ class Live(unittest.TestCase):
         for name, value in (("user.name", "t"), ("user.email", "t@t"), ("core.hookspath", f"{self.home}/hooks"), ("remote.origin.url", f"{self.home}/public.git")):
             self.git("config", name, value)
         self.write(f"{self.repo}/.gitignore", "__pycache__/\n")
+        os.symlink("../core/settings.py", f"{self.repo}/tools/linked.py")  # as `screens/` has links: a run's copy holds the file
         self.first = self.commit("first")
         self.git("push", "-q", "--no-verify", "origin", "main")  # a made-up repo, before the test's own pushes
         self.git("worktree", "add", "-q", "-b", "join-made-up", self.join)
@@ -111,7 +110,7 @@ class Live(unittest.TestCase):
         return self.commit(message, at=self.join)
 
     def passes(self):
-        r = subprocess.run([sys.executable, "-c", PASS, self.repo, self.head], env=self.env, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "-c", PASS, self.repo, self.head, self.join], env=self.env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def tool(self, *args, code=0):
