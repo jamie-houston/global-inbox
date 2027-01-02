@@ -248,13 +248,13 @@ class Update(unittest.TestCase):
         self.wait(lambda: self.read("reached") is not None or p.poll() is not None, "the step")
         self.assertIsNone(p.poll(), "it ended before the step")
         os.killpg(p.pid, signal.SIGKILL)
-        p.wait()
 
         def let_go():  # a program begun in the moment of the kill lives on with the lock (seen once in 600), so again until it is free
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(p.pid, signal.SIGKILL)
             return not update_mac.busy()
         self.wait(let_go, "the lock to be let go")
+        p.wait()  # only now: until then its number can't become another program's
         os.remove(f"{self.home}/reached")
 
     def hold_checkout(self, name):

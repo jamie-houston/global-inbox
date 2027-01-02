@@ -621,6 +621,8 @@ class Names(Base):
         self.assertEqual(self.topic("quiet-one")["title"], "Marmalade plans")
         kept = {name: ts.read(os.path.join(folder, name)) for folder, _, files in os.walk(ts.STATE) for name in files}
         self.assertEqual([name for name, text in kept.items() if "Marmalade plans" in text], ["private.jsonl"])
+        del os.environ["GI_PRIVATE"]
+        self.assertEqual([ts.may_go([words]) for words in ("Paint", "the marmalade plans")], ["yes", "there is a private word in it"])
 
     def test_a_note_and_a_session_from_before_hang_on_it(self):
         ts.topic_join("video-review", "Ask about a video")

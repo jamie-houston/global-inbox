@@ -2742,8 +2742,8 @@ def news_start(name, file, kept, off):
             app.new_tab(f"News in {file}", news_mac.ROOT, argv, focus=False)
         except (Stop, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
             started[card["id"]] = f"couldn't start: {gist_of(e) if isinstance(e, Stop) else type(e).__name__}"
-            if not any(not c["end"] for c in news_cards(name)):  # the yes is used up: ask again
-                news_ask(name, file, ids["old"], ids["new"], again=True)
+            newer = next((c for c in news_cards(name) if not c["end"]), None)  # the yes is used up: ask again, in one card with what came since
+            news_ask(name, file, ids["old"], newer["news"]["new"] if newer else ids["new"], stands=newer and newer["key"], again=True)
             continue
         kept["read"] = [*kept["read"], ids["new"]][-50:]
         started[card["id"]] = sid
@@ -5895,7 +5895,7 @@ def may_go(words):
     # what a private line says is a topic's name or title, a private item's id, or a note's name; the note may be on a topic that is open
     shut = {t["id"] for t in topics_kept()[0].values() if t["private"]}
     lines = [e for e in topic_lines() if (e.get("private") or e["topic"] in shut) and e["do"] in ("new", "rename", "note", "steps", "item")]
-    if any({"new": "name", "item": "ref"}.get(e["do"], "note") not in e for e in lines):
+    if any({"new": "name", "rename": "title", "item": "ref"}.get(e["do"], "note") not in e for e in lines):
         return "the words of a private topic are gone, so nothing here can tell if it is named"
     # however it is written: capitals, dashes, accents, and what `clean` takes out before it is saved there
     bare = lambda text: "".join(c for c in unicodedata.normalize("NFKD", clean(text)) if not unicodedata.combining(c)).casefold()

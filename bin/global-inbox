@@ -1672,7 +1672,8 @@ def passed(head):
         os.mkdir(f"{work}/archive")
         subprocess.run(["tar", "-x", "-C", f"{work}/archive"], input=archive, check=True)
         tried = f"{work}/copy"
-        one_run.copy_of(f"{work}/archive", tried)  # links as the files they lead to, as in a run's copy
+        # links as the files they lead to, as in a run's copy; not by `copy_of`, which leaves files out of a folder without git: another commit's pass would fit
+        shutil.copytree(f"{work}/archive", tried, ignore_dangling_symlinks=True)
         one_run.give_git(REPO, tried, head)
         run, why = one_run.trusted(one_run.fingerprint(tried, shutil.which("node")), tried)
     return bool(run), why

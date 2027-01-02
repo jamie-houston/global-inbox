@@ -268,6 +268,20 @@ class Looks(Scene):
         [card] = self.open_cards()
         self.assertIn("Your last yes started no session.", card["text"])
 
+    def test_a_start_that_failed_after_newer_news_asks_about_both(self):
+        self.run_job()
+        self.change("two\n")
+        self.run_job()
+        [first] = self.open_cards()
+        self.yes()
+        self.change("three\n")
+        self.ts.app.new_tab = mock.Mock(side_effect=self.ts.Stop("no room"))
+        now = self.git(self.origin, "rev-parse", "HEAD:for-work.md")
+        self.ts.news_look("for-work", now)  # the yes came while it fetched
+        [card] = self.open_cards()
+        self.assertEqual((card["news"]["old"], card["news"]["new"]), (first["news"]["old"], now))
+        self.assertIn("Your last yes started no session.", card["text"])
+
     def test_the_card_takes_yes_or_not_now_and_has_no_box(self):
         self.run_job()
         self.change("two\n")

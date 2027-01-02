@@ -260,6 +260,12 @@ class Live(unittest.TestCase):
             subprocess.run([sys.executable, "-c", code, self.repo, path], env={**self.env, "PYTHONPATH": f"{self.repo}/tools"}, check=True)
             self.assertIn("no whole run", self.live(code=1))
 
+    def test_a_pass_of_another_commit_doesnt_count_whatever_the_file_that_differs_is_called(self):
+        self.passes()
+        os.makedirs(f"{self.join}/.saved")
+        self.head = self.add_to_join("two", ".saved/b")
+        self.assertIn("no whole run", self.live(code=1))
+
     def test_a_push_the_guard_refuses_stops_it_before_anything_is_closed(self):
         self.passes()
         self.write(f"{self.home}/refuse", "")
