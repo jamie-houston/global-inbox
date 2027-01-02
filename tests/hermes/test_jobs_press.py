@@ -232,6 +232,12 @@ class HowOften(unittest.TestCase):
         self.assertEqual(differ, {"schedule", "schedule_display", "next_run_at"})
         self.assertEqual(self.calls(), ["edit id-digest"])
 
+    def test_a_time_saved_already_is_said_so(self):
+        shown, day = self.held()["schedule_display"], {"kind": "day", "hours": [7], "minute": 30}
+        jobslist.press("digest", "often", day, shown)
+        self.assertEqual(jobslist.press("digest", "often", day, shown), (200, jobslist.ALREADY))  # the screen didn't get the first answer
+        self.assertEqual(self.calls(), ["edit id-digest"])
+
     def test_one_that_is_off_is_saved_and_stays_off(self):
         self.jobs(job("digest", enabled=False, schedule={"expr": "0 8 * * *"}))
         self.assertEqual(jobslist.press("digest", "often", {"kind": "hour", "minute": 0}, self.held()["schedule_display"]),
@@ -293,6 +299,13 @@ class Timers(unittest.TestCase):
         self.assertIn("restart", self.asked)
         self.assertEqual(jobslist.press("hermes-backup", "often", {"kind": "week", "day": 0, "hours": [3], "minute": 30}, "15 7,12 * * *")[0], 200)
         self.assertFalse(self.file.exists())
+
+    def test_a_time_saved_already_is_said_so(self):
+        day = {"kind": "day", "hours": [5], "minute": 0}
+        jobslist.press("hermes-backup", "often", day, "30 3 * * 0")
+        self.asked.clear()
+        self.assertEqual(jobslist.press("hermes-backup", "often", day, "30 3 * * 0"), (200, jobslist.ALREADY))
+        self.assertNotIn("restart", self.asked)
 
     def test_off_is_kept_apart_from_stopped_and_not_restarted_by_a_new_time(self):
         self.assertEqual(jobslist.press("hermes-backup", "pause"), (200, "Off."))

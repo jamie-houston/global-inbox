@@ -245,6 +245,24 @@ class Morning(Base):
             self.assertEqual(self.push.main(), 0)
         self.assertEqual(self.pushes[0][0], "⚠️ Morning check failed")
 
+    def test_a_refused_push_keeps_what_it_didnt_send(self):
+        def queue():
+            self.clock = self.clock.replace(hour=7)
+            alertlib.nudge("k", "k", "queued in the night")
+            self.clock = self.clock.replace(hour=8)
+
+        self.push.main()  # today's push has gone
+        queue()
+        self.assertEqual(self.push.main(), 0)  # "dup"
+        self.assertEqual(len(self.state()["morning"]), 1)
+        self.look()
+        self.clock += timedelta(days=1)
+        with alertlib.nudge_state() as s:
+            s["count"], s["date"] = alertlib.NUDGE_CAP, self.clock.date().isoformat()
+        self.pushes.clear()
+        self.assertEqual(self.push.main(), 0)  # "held": looked, so it takes a slot and none is left
+        self.assertEqual((self.pushes, len(self.state()["morning"])), ([], 1))
+
     def test_failed_push_keeps_everything(self):
         self.clock = self.clock.replace(hour=7)
         alertlib.nudge("k", "k", "m")

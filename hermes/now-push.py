@@ -74,8 +74,9 @@ def main():
     if parts:
         title = ("☀️ Morning" if want else f"⏰ {len(starts)} start today" if starts
                  else queued[0]["title"] if len(queued) == 1 else f"🟡 {len(queued)} nudges")
-        if not alertlib.nudge(f"morning|{today}", title, "\n".join(parts), morning=True, free=want):
-            return 1  # everything stays queued for the next run; hermes-jobs reports the failure
+        sent = alertlib.nudge(f"morning|{today}", title, "\n".join(parts), morning=True, free=want)
+        if sent != "phone":  # everything stays queued for the next run
+            return 0 if sent else 1  # a push that failed is reported by hermes-jobs; "dup" and "held" were refused
     # held lines were in this Digest, or the owner has looked and their tasks are in the queue
     done(queued, held, datetime.now().astimezone().isoformat(timespec="seconds"))
     return 0

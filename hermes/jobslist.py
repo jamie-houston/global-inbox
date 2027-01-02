@@ -41,6 +41,7 @@ TWICE = 60  # seconds a Run now is remembered, so that pressed twice counts once
 NOT_A_BUTTON = "That job has no such button. Nothing was done."
 NOT_DONE, NOT_ASKED = "Not done. Hermes didn't take it.", "Not done. Hermes couldn't be asked."
 CHANGED = "It was changed meanwhile. Nothing was saved."
+ALREADY = "It is set to that time already."  # saved, and the answer came too late for the screen
 PRESSING, PRESSED, RUNNING = threading.Lock(), {}, {}  # one press at a time; name -> (when, answer); name -> the run still going
 YOURS = {}  # name -> the moment Run now was pressed last. A restart forgets it: then a run says "by hand", never a wrong "you"
 
@@ -530,7 +531,7 @@ def timer_after(said, timer, pressed):
 def timer_retime(name, now, about, choice, was):
     came, unit = now.get("came") or now["when"], f"{name}.timer"
     if was != now["when"]:
-        return 409, CHANGED
+        return (200, ALREADY) if often.line(choice) == now["when"] else (409, CHANGED)
     if not often.allowed(choice, {**about, "usual": came}, now["when"]):
         return 403, NOT_A_BUTTON
     new, pressed = often.line(choice), int(time.time())
@@ -573,7 +574,7 @@ def retime(name, job, about, choice, was):
     whether it was done and when it is next."""
     now = str((job.get("schedule") or {}).get("expr") or "")
     if was != job.get("schedule_display", ""):
-        return 409, CHANGED
+        return (200, ALREADY) if often.line(choice) == now else (409, CHANGED)
     if not often.allowed(choice, about, now):
         return 403, NOT_A_BUTTON
     new = often.line(choice)
