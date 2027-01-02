@@ -171,6 +171,12 @@ What is written or pressed on a topic's page or in a project's box can start a r
 - **In an agent's brief** everything said earlier and the tests' output is quoted with `>`; only the worker writes the other lines, so
   `**Answer from NAME:**` is real only unquoted. On screen, later lines of an agent's words begin with `|`, and what to type is on a line of its own.
 
+## The weekly look
+
+A review like the others (`monthly-review stale`, its guide `skills/orchestrator/references/stale-look.md`): an AI that holds the open cards against what
+came later. Code finds the material first (`task-session stale`, no AI, private things only counted), and with nothing new since the last look no AI
+starts. It files one card or none, and closes nothing itself.
+
 ## Settings
 
 `~/.config/gi/settings.json`: `me`, `machine`, `agent` (the default), `routes`, `hub`, `store`, `may_go` ([views](#views)), `repos`, `cleared`, below. Per repo: `path`;
@@ -495,7 +501,9 @@ each project by where it stands, then "Private", then what has no project by its
 what the page has (`feed.first_level`); the page only draws them. A card's link (the address with its name after `#`) opens that card, or says
 that it is answered (with the answer), put off, closed or not here, with its topic as a link. The page makes a hash of the name (`called` in `core/road.py`, the first 16 of its SHA-256) and asks `GET /card/HASH` (`feed.linked`); a card that isn't private carries that hash, and
 never its name. A private card is "not here". The topic of an answered one comes from the pictures, so one older than its topic's newest 20 answers has none. From a Mac or a `gi page` of before there is no such hash or address: then "All projects" opens with the cards
-of the project the name starts with all shown, and a name it knows no waiting card for changes nothing. Messages and the search have what was written on topics (the newest 20 of each) and projects (the newest 10) as well (`feed.written`); a press opens it there. **All projects** has [the views](#views) of this phone on top, with Filter under them (below). With none pressed it has an answer that wasn't used, what waits for the person by
+of the project the name starts with all shown, and a name it knows no waiting card for changes nothing. Messages and the search have what was written on topics (the newest 20 of each) and projects (the newest 10) as well (`feed.written`); a press opens it there. **Mail** (`core/page.mail.js`) is Overview's Mail: `gi page` reads the list, the rules and the senders from Hermes's dashboard only when the page shows them
+(`GET /mail`, `adapters/mail_dashboard.py`) and sends each button there (`POST /mail`); nothing of it goes into the record or a file, and only the number of lines is kept, in memory.
+Send feedback alone goes by the record, as words on the Messages box: "mail ID ID | words" (road 14), and the Mac reads the email itself (`discuss`). **All projects** has [the views](#views) of this phone on top, with Filter under them (below). With none pressed it has an answer that wasn't used, what waits for the person by
 project, under "Due" the tasks that are only due (a subtask isn't only due), one line if they are more than three, then one line each for all other tasks, the finished work of the last week, what was pressed and hasn't reached the Mac ("On its way") and what is put off. A card that waits for a reply, and what was answered, are talks in Messages.
 A project folds [by state](screens.md), as on the Mac: which states are open comes from the Mac with each project (`open`), and what a topic waits for with the topic (`waiting`). From an older Mac neither comes, and then every state is open. The words of a folded line and the groups of what waits are
 `core/view.js`'s, for both screens. A topic whose question stands there isn't listed beside it; the opened question has the way to it. What is unfolded is kept on the phone (`gi-folds`). A line opens to its cards, tasks and topics, a topic to its page, in the order [the Mac has](screens.md), its sessions in words only. "Next new" in

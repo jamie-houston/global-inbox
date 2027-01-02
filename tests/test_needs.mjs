@@ -293,7 +293,7 @@ test("a plan shows all its points", async () => {
   const plan = { ...cards.items.find((i) => i.kind === "plan"), summary: points };
   const p = await tab("needs", { cards: { ...cards, items: [plan] } });
   p.click(`row-c:${plan.id}`);
-  for (const point of points) assert.ok(p.text().includes(`•\n${point}`), point); // the dot stands beside its line
+  for (const point of points) assert.ok(p.text().includes(`• ${point}`), point); // the dot starts its line
 });
 
 test("a task's card starts it with Claude, or only marks it, from Needs you and from Tasks", async () => {

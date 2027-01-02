@@ -29,21 +29,50 @@ function goTo(view, [kind, id, project], cx) {
   });
 }
 
-/** One line of a message: as it was typed, the names of topics, plans and cards in it pressable. */
-export function messageLine(view, id, line) {
+/** The names of topics, plans and cards in a line, which can be pressed. */
+function namesOn(view, line) {
   const here = view.topics?.open; // no link to the page that is open
-  const pieces = globalThis.viewRules.namesIn(line, names(view)).map(([words, to]) => [words, to?.[1] === here || (to && `c:${to[1]}` === view.pick) ? null : to]);
-  if (!pieces.some((p) => p[1])) return line;
-  return TextView.markdown(id, lib.namedLine(pieces)).raw_html(false).selectable(true)
-    .on_link_click((url, cx) => { const to = url.startsWith(lib.NAMED_AT) && pieces[url.slice(lib.NAMED_AT.length)]?.[1]; if (to) goTo(view, to, cx); });
+  return globalThis.viewRules.namesIn(line, names(view)).map(([words, to]) => [words, to?.[1] === here || (to && `c:${to[1]}` === view.pick) ? null : to]);
 }
+
+/** Lines as one text that can be selected. `open`: the addresses that may be pressed; null for words that stay as typed. `named`: names are pressable. */
+function selectable(view, id, lines, { open, named }) {
+  const { markdown, pieces, bold } = lib.linesMarkdown(lines, !!open, named ? (line) => namesOn(view, line) : null);
+  let words = TextView.markdown(id, markdown).raw_html(false).selectable(true)
+    .on_link_click((url, cx) => { // always taken: nothing opens but a name, or an address in `open`
+      if (url.startsWith(lib.NAMED_AT)) { const to = pieces[url.slice(lib.NAMED_AT.length)]?.[1]; if (to) goTo(view, to, cx); }
+      else if (open?.has(lib.openable(url))) view.mail.openUrl(lib.openable(url), cx);
+    });
+  for (const [from, to] of bold) words = words.highlight_range(from, to, theme().border); // Herdr's font shows no bold
+  return words;
+}
+
+/** A block of code: as it was typed, and with `copy` the one button that takes all of it. */
+export function codeBox(view, id, text, copy) {
+  const box = v_flex().w_full().min_w(0).gap(2).child(TextView.markdown(id, lib.fenced(text)).raw_html(false).selectable(true));
+  const key = `block\n${id}\n${text}`;
+  if (copy) box.child(h_flex().child(view.button(`copy-${id}`, view.copied === key ? "Copied" : "Copy", (cx) => { cx.write_to_clipboard(text); view.copied = key; cx.notify(); })));
+  return box;
+}
+
+/** A text on a card or in Details, as what to draw: its words, which can be selected over several lines, and each ``` block as a box with Copy.
+ *  `lines`: how a run of words is cut into lines. `plain`: ``` marks are words like any other (somebody else's words). */
+export function written(view, id, text, { open = null, named = false, plain = false, lines = asTyped } = {}) {
+  const parts = plain ? [{ code: false, text: String(text ?? "") }] : globalThis.planRules.blocks(text);
+  return parts.map((p, i) => (p.code ? codeBox(view, `${id}-${i}`, p.text, true) : selectable(view, `${id}-${i}`, lines(p.text), { open, named })));
+}
+
+/** The same in one element, for a line that was a plain one. */
+export const said = (view, id, text, opts) => v_flex().w_full().min_w(0).gap(4).children(written(view, id, text, opts));
+
+const asTyped = (text) => text.split(/\r?\n/).map((line) => (line.trim() ? { mark: "", text: line } : { gap: true }));
 
 /** `x`: {key, mine, who, when, text, fresh}. `view`: for the text's size and what is unfolded. */
 export function bubble(view, x) {
-  const t = theme(), id = `b-${x.key}`, long = x.text.length > LONG && !view.unfolded.has(id);
+  const t = theme(), id = `b-${x.key}`, long = x.text.length > LONG && !view.unfolded.has(id) && !x.text.includes("```"); // a block is never cut: Copy takes all of it
   const words = v_flex().min_w(0).max_w(640).px(10).py(6).rounded(10).gap(1).bg(x.mine ? t.selected : t.raised)
     .child(div().text_size(view.big(11.5)).text_color(x.fresh ? t.accent : t.dim).child([x.who, x.when].filter(Boolean).join(" · ")));
-  (long ? `${x.text.slice(0, LONG)} …` : x.text).split("\n").forEach((line, i) => words.child(div().w_full().min_w(0).min_h(8).text_size(view.big(13)).child(messageLine(view, `${id}-${i}`, line))));
+  words.child(v_flex().w_full().min_w(0).gap(4).text_size(view.big(13)).children(written(view, id, long ? `${x.text.slice(0, LONG)} …` : x.text, { named: true })));
   if (long) words.child(div().id(id).cursor_pointer().text_size(view.big(12)).text_color(t.accent).child("All of it").on_click((_e, cx) => { view.unfolded.set(id, true); cx.notify(); }));
   if (x.mine) return h_flex().id(`m-${x.key}`).w_full().min_w(0).justify_end().pl(36).py(2).child(words.border_r(3).border_color(t.accent));
   return h_flex().id(`m-${x.key}`).w_full().min_w(0).items_start().gap(6).pr(24).py(2)

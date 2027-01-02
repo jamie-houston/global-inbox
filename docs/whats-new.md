@@ -8,10 +8,30 @@ One Claude session you talk to about everything: what waits, a new topic, a ques
 on, then press **Front desk**. A new install has it on; yours stays as it is. It uses your own Claude plan while you talk to it, and nothing while it is
 off or not opened ([how](overview.md)).
 
+## The weekly look: nothing out of date
+
+Once a week, and whenever the desk starts it for one project, a look finds cards that something newer has overtaken and puts them on one card to mark, each
+with the line that overtakes it. It changes nothing by itself. Jobs has **Run now** and **Turn off** for it, on the Mac and the phone; update both before the phone has them ([how](screens.md)).
+
 ## It shows you around
 
 The first time Overview opens after a new install, a few pages say how it works and let you pick how it looks. A new install starts with the buttons at
 the left on. Already using it? Nothing changes; **⚙ Settings**, **Show me around** has the pages if you want them ([how](overview.md)).
+
+## A topic's line says when it last had news
+
+Under a project, a topic's line ends in **last news** with the day and time, on the Mac and the phone, so you see how old it is. A card says when it was asked in the Mac's lists and on a topic's page too ([how](screens.md)).
+
+## Copy the words of a card
+
+The words of a card and of a topic's page can be selected over several lines and copied on the Mac. What stands between two lines of ``` is a box with one
+**Copy** button, on the Mac and the phone. A very long text ends in a box too, so that it still draws.
+
+## Mail on the phone
+
+The phone's page has **Mail** on top: the same emails, groups and buttons as Overview's Mail on the Mac. A tap opens an email under its line ([how](phone.md#mail)).
+At the foot of Mail, on both, are **What Hermes has learned** (your “always” rules, with Remove) and **Senders to leave**. The dashboard's Review page is gone:
+its address leads to Alerts.
 
 ## Start waits its turn
 

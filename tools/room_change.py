@@ -32,7 +32,7 @@ GUARDS = (
     "bin/private-guard", "bin/shared-desk", "bin/session-start-hook", "tools/private_rules.py", "tools/check-private.py", "tools/lock-pushes.py", "tools/move_rehearsal.py", "core/unsaved.py", "core/at_hand.py", "hermes/calendar-ahead.py", "core/items.py", "core/sources.py", "bin/items", "sources/*", "core/road.py", "core/hub.py", "core/said.py",
     "core/record.py", "core/snapshots.py", "hermes/private_settings.py", "tools/at_home.py", "share/*", "tools/share_list.py", "core/share_list.py",
     # who gets in to the phone's page, and to the server
-    "core/page.py", "core/feed.py", "core/local_page.py", "core/page.local.js", "adapters/local_page_mac.py", "adapters/jobs_dashboard.py", "core/settings.py", "core/__init__.py", "adapters/ssh.py", "adapters/hub_ssh.py", "hermes/dashboard-server.py", "hermes/gi.sh",
+    "core/page.py", "core/feed.py", "core/local_page.py", "core/page.local.js", "adapters/local_page_mac.py", "adapters/jobs_dashboard.py", "adapters/mail_dashboard.py", "core/settings.py", "core/__init__.py", "adapters/ssh.py", "adapters/hub_ssh.py", "hermes/dashboard-server.py", "hermes/gi.sh",
     "hermes/*.service", "tools/gi-page*", "tools/gi-user*", "tools/ask-*",
     # the practice lock, the fence, the tests' runner, installing and undoing
     "bin/global-inbox", "adapters/fence_mac.py", "adapters/fences.py", "adapters/fence_tries.py", "adapters/gatekeeper.py", "adapters/shared_mac.py", "adapters/own_job_mac.py", "core/shared.py", "tools/practice_lock.*", "tools/practice_hermes.py", "tools/locked.py", "tools/one_run.py", "tools/github_run.py", "tools/rehearse.py",

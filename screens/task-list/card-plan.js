@@ -181,7 +181,7 @@ export class Plans {
   text(id, words, find = "") {
     const plan = lib.planText(words), { text } = plan;
     const press = (url, cx) => { const to = lib.openable(url); if (plan.open.has(to)) this.view.mail.openUrl(to, cx); };
-    let shown = TextView.markdown(id, text).raw_html(false).on_link_click(press);
+    let shown = TextView.markdown(id, text).raw_html(false).selectable(true).on_link_click(press);
     for (const [from, to] of lib.foundRanges(text, find)) shown = shown.highlight_range(from, to, theme().border);
     return div().w_full().min_w(0).text_size(this.view.big(13)).child(shown);
   }

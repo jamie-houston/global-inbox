@@ -58,7 +58,7 @@ export class Jobs {
     const more = choice ? ["--often", JSON.stringify(choice), "--was", was] : [];
     cx.spawn(async (cx) => {
       try {
-        const when = { review: "now", "review-tonight": "tonight" }[what];
+        const when = { review: "now", "review-tonight": "tonight", "review-off": "off", "review-on": "on" }[what];
         if (when) {
           const r = await this.view.session(["review-run", id, when], 90000);
           this.said[id] = [lib.plain((r.code === 0 ? r.stdout : r.stderr).trim()), r.code !== 0];

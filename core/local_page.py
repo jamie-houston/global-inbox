@@ -291,6 +291,7 @@ def drawn():
     """The phone's page.html, with this page's own script in place of the others: it starts them once the browser has a key (core/page.local.js)."""
     with open(f"{page.HERE}/page.html", encoding="utf-8") as f:
         text = f.read()
+    text = text.replace('<script type="module" src="/page.mail-lib.js"></script>\n', "")  # mail isn't on this page
     others = re.findall(r'<script src="([^"]+)"></script>\n', text)
     return re.sub(r'(<script src="[^"]+"></script>\n)+', f'<script src="/page.local.js" data-then="{" ".join(others)}"></script>\n', text).encode()
 

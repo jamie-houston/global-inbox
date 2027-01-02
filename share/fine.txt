@@ -61,9 +61,7 @@ hermes/capture-fast.py | https://openrouter.ai/api/alpha/decisions | OpenRouter'
 hermes/capture-fast.py | OPENROUTER | a model service Hermes calls
 hermes/costsection.py | OpenRouter | a model service Hermes calls
 hermes/alerts.html | https://fonts.googleapis.com | Google's public fonts
-hermes/review.html | https://fonts.googleapis.com | Google's public fonts
 hermes/alerts.html | https://fonts.gstatic.com | Google's public fonts
-hermes/review.html | https://fonts.gstatic.com | Google's public fonts
 hermes/dashboard-server.py | Home Assistant | a home automation program
 hermes/family-requests.py | Home Assistant | a home automation program
 hermes/gmail-triage.py | openrouter | a model service Hermes calls
@@ -114,7 +112,6 @@ share/fine.txt | monarch | a budget service, in a line above
 share/fine.txt | proxmox | the program the server runs under, in a line above
 share/fine.txt | Monarch | a budget service, in a line above
 hermes/alerts.html | https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap | Google's public fonts
-hermes/review.html | https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap | Google's public fonts
 tools/practice_hermes.py | proxmox | the program the server runs under, in a setting's name
 tests/hermes/made_up_private.py | proxmox | the program the server runs under, in a setting's name
 skills/hermes/SKILL.md | Proxmox | the program the server runs under
@@ -751,3 +748,7 @@ share/settings.example.json | ~/src/global-inbox | the same
 tests/test_settings_list.py | sam@made.up | a made-up server in a test
 tests/test_settings_list.py | https://made.up:1 | the same
 tests/test_settings_screen.mjs | ~/made-up.json | a made-up settings file in a test
+tests/page_check.mjs | https://mail.google.com/mail/u/0/#search/x | made-up search under Gmail's public address
+tests/page_check.mjs | shop@example | made-up sender: example.com, with the dot escaped in a pattern
+tests/test_mail.mjs | shop@example | made-up sender: example.com, with the dot escaped in a pattern
+tests/test_phone_mail.py | https://mail.google.com/mail/u/0/#all/{ident} | made-up mail under Gmail's public address

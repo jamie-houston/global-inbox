@@ -182,6 +182,16 @@
     return { sub: state === "needs" ? "" : [doing, left].filter(Boolean).join(" · "), side: side || (at ? dayOfGuess(at, now) : ""), long };
   }
 
+  /** "last news", the day and the time for a topic's line in a project, on both screens: the newest of what came, read or not, and since when it stands as it does.
+   *  "" of a private topic, without a moment, and where the line is about the queue's times. */
+  function lastNews(t) {
+    const came = (t.page?.came ?? []).filter((x) => x.kind !== "you").map((x) => x.at); // `new_at` alone goes once it was read, and the line would jump back
+    const at = Math.max(0, (t.since ?? 0) * 1000, ...[t.page?.new_at, ...came].filter(Boolean).map((x) => Date.parse(x)));
+    if (t.private || !at || (t.state === "works" || t.state === "planned") && (t.time?.now || t.time?.at)) return "";
+    const d = new Date(at);
+    return `last news ${MONTH[d.getMonth()]} ${d.getDate()}, ${clock(d)}`;
+  }
+
   /** What a session's line says of time, on both screens: {long, cache}; "" where there is nothing to say. `since`: when it began to work, or when an
    *  idle one last spoke; `cache`: when its cache ends. Both in seconds. */
   function sessionTimes({ state, since, cache }, now) {
@@ -615,6 +625,8 @@
     "speed-look": { costs: "not measured yet, $5 at most", buttons: [["review", "Run now · $5 at most", "Yes, run it · it uses your plan, $5 at most"]] },
     "monthly-review": { costs: "$4 to $9 a run, $10 at most", buttons: [["review", "Run now · $4 to $9", "Yes, run it · it uses your plan, $10 at most"],
       ["review-tonight", "Run tonight", "Yes, tonight · it uses your plan, $10 at most"]] },
+    "stale-look": { costs: "not measured yet, $3 at most", buttons: [["review", "Run now · $3 at most", "Yes, run it · it uses your plan, $3 at most"],
+      ["review-off", "Turn off"], ["review-on", "Turn on"]] },
   };
   const reviewRuns = (j) => REVIEW_RUNS[j.id.split(":").pop()];
   const priced = (j, what, words) => (what === "run" && j.group === "review" && j.cost ? `${words} · about ${money(j.cost.run)}` : words);
@@ -735,7 +747,7 @@
   }
 
   // the reviews in the order they were planned in; one that isn't here comes after them
-  const REVIEW_ORDER = ["weekly-checkin", "gmail-audit", "mac-com.global-inbox.cost-facts", "speed-look", "monthly-review"];
+  const REVIEW_ORDER = ["weekly-checkin", "gmail-audit", "mac-com.global-inbox.cost-facts", "speed-look", "monthly-review", "stale-look"];
   const reviewPlace = (j) => { const n = REVIEW_ORDER.indexOf(j.id.split(":").pop()); return n < 0 ? REVIEW_ORDER.length : n; };
   /** What came of a review, as its newest note says it. */
   const jobSaid = (j) => { const b = j.before?.[0]; return !b ? "" : b.line || (b.failed ? "Failed" : b.note ? "open the note" : ""); };
@@ -773,10 +785,12 @@
     const days = new Map(looks.filter((j) => j.next).map((j) => [named(j), j.next]));
     const desk = new Map(looks.filter((j) => j.desk && !(j.desk === "runs" && j.asOf)).map((j) => [named(j), j]));
     const said = Math.min(...(macs ?? []).map((m) => m.at ?? now), now), away = now - said > MAC_AWAY;
+    const off = new Set(looks.filter((j) => j.off).map(named)); // turned off here: it doesn't start by itself
     const pressed = (j) => {
       if (!REVIEW_RUNS[j.id]) return j;
       const words = doing(desk.get(j.id), asked?.[j.id], now, away), busy = desk.has(j.id) || asked?.[j.id]?.state === "waiting";
-      return { ...j, press: busy ? [] : REVIEW_RUNS[j.id].buttons.map(([what]) => what), ...(words ? { doing: words } : {}) };
+      const not = off.has(j.id) ? "review-off" : "review-on", line = words || (off.has(j.id) && "Turned off: it doesn't start by itself.");
+      return { ...j, press: busy ? [] : REVIEW_RUNS[j.id].buttons.map(([what]) => what).filter((what) => what !== not), ...(line ? { doing: line } : {}), ...(off.has(j.id) ? { next: undefined } : {}) };
     };
     const there = (server?.list ?? []).map((j) => pressed(days.has(j.id) ? { ...j, next: days.get(j.id) } : j));
     const all = [...(server?.failed ? there.map((j) => ({ ...j, press: [] })) : there), ...own.filter((j) => j.group !== "look")]; // nothing to press on what is from before
@@ -999,5 +1013,5 @@
       sitesHead: sites.length > 3 ? `Sites it opened · ${sites.length}` : null, sitesLine: `Sites it opened: ${sites.join(", ")}` };
   }
 
-  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, jobSure, jobStarts, jobPick, jobDraft, jobSet, jobAddTime, jobDropTime, jobEditor, jobSend, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, jobThings, byClock, wholeQueue, stepRows };
+  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, jobSure, jobStarts, jobPick, jobDraft, jobSet, jobAddTime, jobDropTime, jobEditor, jobSend, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, lastNews, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, jobThings, byClock, wholeQueue, stepRows };
 })();

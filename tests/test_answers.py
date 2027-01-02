@@ -2,6 +2,7 @@
 after a crash, and the way back to held answers in state.json. Made-up sessions in throwaway folders."""
 import contextlib
 import io
+import datetime
 import json
 import os
 import shutil
@@ -162,6 +163,7 @@ class WhoHears(Scene):
             self.cmd("answer", key, words)
             self.assertIn(f"→ {words}", self.desk_hears())
             self.assertIn(f"→ {words}", self.cmd("answers", "paint"))
+            self.assertRegex(self.cmd("answers", "paint"), r"- .*, asked \w{3} \d+, \d+:\d\d, answered \w{3} \d+, \d+:\d\d\n")
         self.assertEqual((self.sent, len(self.ids())), ([], 2))
 
     def test_the_desks_own_card_waits_for_it_and_nothing_is_typed(self):
@@ -308,7 +310,9 @@ class StillOpen(Scene):
             self.assertNotIn(word, out)
         self.assertIn('task-session answer KEY', out)
         self.assertIn('task-session settle KEY', out)
-        self.assertEqual(len(json.loads(self.cmd("questions"))), 3)
+        asked = json.loads(self.cmd("questions"))
+        self.assertEqual(len(asked), 3)
+        self.assertTrue(all(datetime.datetime.fromisoformat(q["at"]) for q in asked))
 
     def test_only_the_same_task_or_project_and_nothing_when_there_are_none(self):
         self.assertEqual(self.out(WORKER).count("\n"), 2)  # that it was asked, and its link

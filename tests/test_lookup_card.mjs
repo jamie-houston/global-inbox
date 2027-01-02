@@ -41,7 +41,7 @@ function phone(card) {
   const context = createContext({ console, document: dom, URL, AbortSignal, crypto, scrollY: 0, scrollTo: nothing, setTimeout: () => 0, clearTimeout: nothing, setInterval: nothing, addEventListener: nothing, Option: Node,
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } }, matchMedia: () => ({ matches: false, addEventListener: nothing }), location: { hash: "" }, history: { state: null, pushState() {} },
     fetch: async () => { throw new Error("no server"); }, localStorage: { getItem: () => null, setItem: nothing } });
-  runInContext(`${["delta.js", "plan.js", "view.js", "page.views.js", "page.js"].map(core).join("\n")}\ndraw = () => {};
+  runInContext(`${["delta.js", "plan.js", "view.js", "page.views.js", "page.mail.js", "page.js"].map(core).join("\n")}\ndraw = () => {};
     const give = (d) => { data = d; phoneViews.fresh(data); }, opened = () => node(data.cards[0], "card").make();`, context);
   context.given = { machines: [{ name: "mac", at: new Date().toISOString(), saved: 0 }], views: [], cards: [card], projects: [], pressed: [], finished: [], msgs: [], tasks: { list: [] } };
   runInContext("give(given)", context);
@@ -187,4 +187,16 @@ const PHONE_CODE = [
   "DIV.btns:(BUTTON.:Close it)",
   "DIV.btns:(BUTTON.link quiet:More)",
 ].join("\n");
-const MAC_CODE = "claude · finished · made-up · DATE\nMend the fence\nDone\\, see <https://code.example/pr/1>\nClose it\nSend";
+const MAC_CODE = "claude · finished · made-up · DATE\nMend the fence\nDone, see <https://code.example/pr/1>\nClose it\nSend";
+
+test("a ``` block in a card's words is one block with one Copy button on the phone", () => {
+  const drawn = phone(row({ kind: "finished", project: "made-up", title: "Send it", text: "Send this:\n```\nHello,\n  two\n```\nThen close it." })).all()[0].children.map(tree).join("\n");
+  assert.ok(drawn.includes("DIV.copy:(PRE.:Hello,\n  two,BUTTON.link:Copy)"), drawn);
+  assert.equal(drawn.match(/BUTTON\.link:Copy\)/g).length, 1);
+});
+
+test("a lookup's summary has no Copy button of its own on the Mac: a web page may have steered it", async () => {
+  const text = "Do this:\n```\nrm x\n```", copies = (p) => p.nodes().filter((n) => n.id_?.startsWith("copy-w-text-")).length;
+  assert.equal(copies(await mac(question({ text, result: "Model A." }))), 0);
+  assert.equal(copies(await mac(question({ text }))), 1, "any other card has one");
+});

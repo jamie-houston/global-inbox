@@ -41,6 +41,7 @@
                                        arrived, which session has them, whether it is alive and what came back (JSON)
     task-session again MESSAGE         hand the answers a session ended on to it once more
     task-session enough MESSAGE        no answer is needed to them any more
+    task-session stale [PROJECT]       what may be out of date on the cards and topics, as JSON; for the weekly look
     task-session look                  write into the record what became of the sessions (the once-a-minute timer; most commands do it too)
     task-session topics [--json]       the things being worked on, by whose turn it is
     task-session topic NAME [--json]   one of them: whose turn, what is left, what came out
@@ -186,6 +187,7 @@ from core import reviews
 from core import room as record_room
 from core import said as record_said
 from core import snapshots as record_snapshots
+from core import stale as record_stale
 from core import talks as record_talks
 from core import settings, sources
 from core import take_in as record_take_in
@@ -290,7 +292,7 @@ NOTE_MOST = 4000  # characters of a hand-off's note: all of it goes into the nex
 SAVES_NOTHING = ("find", "snoozes")  # these keep no words: what is typed after any other may hold no card number or password
 TAKES_HELD = ("start", "open", "continue", "unattended")  # these hand a task's held answers to a session
 # these start a session or type into one: the same press again, while the first still runs, does nothing
-USES_CARDS = ("ask", "questions", "cards", "read", "url", "topics", "topic", "projects-at-a-glance", "answer", "answers", "took", "decide", "decided", "told", "talk", "talk-task", "reply", "settle", "later", "snooze", "unsnooze", "board", "projects",
+USES_CARDS = ("ask", "questions", "cards", "read", "url", "topics", "topic", "projects-at-a-glance", "answer", "answers", "took", "decide", "decided", "stale", "told", "talk", "talk-task", "reply", "settle", "later", "snooze", "unsnooze", "board", "projects",
               "presses", "person", "private", "messages", "linked", "review", "start", "open", "continue", "unattended", "back", "news-look")  # these first take in what is still in a note
 ONCE = ("front-desk", "start", "open", "continue", "pause", "unattended", "again", "answer", "talk", "talk-task", "discuss", "review", "handover", "begin", "resume")
 # what an unattended run may never do, on top of being told: send mail, close or delete a task, or
@@ -1138,6 +1140,9 @@ def review_run(ident, when, mid=None, pressed_at=None, later=None):
         raise Stop(f"that is {OWNER}'s button, in Overview")
     if when not in reviews.RUNS.get(ident, ()):
         raise Stop("that review has no such button")
+    if when in ("off", "on"):  # a switch, which needs no front desk
+        reviews.switch(ident, when == "on")
+        return "It starts by itself again." if when == "on" else "Turned off. It won't start by itself."
     if ALONE:
         raise Stop("no front desk here, which starts a review")
     name = ident.replace("-", " ")
@@ -1148,10 +1153,10 @@ def review_run(ident, when, mid=None, pressed_at=None, later=None):
             raise Unused("ran", f"the {name} was started since it was pressed")
         if reviews.state(ident, said_log()):
             raise Unused("busy", f"the {name} runs or is sent already, so nothing was sent")
-        command = f"{'speed ' if ident == 'speed-look' else ''}{when} --pressed {int(pressed_at or time.time())}"
+        command = f"{ {'speed-look': 'speed ', 'stale-look': 'stale '}.get(ident, '')}{when} --pressed {int(pressed_at or time.time())}"
         text = (f"{Owner} pressed {'Run now' if when == 'now' else 'Run tonight'} on the {name}. Start it, once, and say in a line what it said: "
                 f"`~/.claude/skills/orchestrator/bin/monthly-review {command}`")
-        new = said_line("discuss", text, project="global-inbox", private=False, mid=mid, review=ident)
+        new = said_line("discuss", text, project="global-inbox", mark=text, private=False, mid=mid, review=ident)
         book().add(new)
     if later is not None:
         later["typed"].append(lambda: to_front_desk(new["id"], text))
@@ -1957,7 +1962,7 @@ def open_questions():
 def answered_questions():
     """The answered ones that no session has: neither handed to one nor said to be dealt with. Each with its `answer`."""
     log, live = {m["id"]: m for m in said_log()}, app.running_ids()
-    return [{**shown_card(c), "answer": log[c["said"]]["text"]} for c in all_cards().values()
+    return [{**shown_card(c), "answer": log[c["said"]]["text"], "answered": log[c["said"]]["at"]} for c in all_cards().values()
             if c["end"] and c["end"]["how"] == "answered" and c["said"] in log and not log[c["said"]]["over"] and not log[c["said"]].get("hermes")
             and not (c.get("news") and log[c["said"]]["text"] in NEWS_CHOICES)  # the news job's own
             and untaken(log[c["said"]], live)]
@@ -2042,6 +2047,8 @@ def questions():
             q["title"] = t["title"]
         q["session"] = bool(t and (mac_session(t) or t["id"] in in_main))
         q["thread"] = threads.get(q["key"], [])
+        if q["text"] != HIDDEN:  # of a private one, not even since when
+            q["at"] = datetime.datetime.fromtimestamp(q["card"]["at"]).astimezone().isoformat(timespec="seconds")
         del q["until"], q["card"]
     return json.dumps(found, indent=1)
 
@@ -2818,10 +2825,19 @@ READ_AT = (f"(private: {OWNER} reads it in Overview, in its topic under Your ans
 TAKE = "Answered, and nobody took it yet. Once it is dealt with: task-session took KEY\n"
 
 
+def day_said(at):
+    """month, day and time, of a moment in seconds or as ISO words; "" without one."""
+    if not at:
+        return ""
+    d = datetime.datetime.fromtimestamp(at) if isinstance(at, (int, float)) else datetime.datetime.fromisoformat(at).astimezone()
+    return f"{d:%b} {d.day}, {d.hour}:{d:%M}"
+
+
 def card_rows(q, name=None):
     kind = {"todo": " (to try or do)", "yesno": " (yes or no)", "plan": f" (a plan: [[{q.get('file')}]])", "send": f" ({OWNER}'s Send: a session can't answer it)", "heard": f" ({HEARD})"}.get(q["kind"], "")
     off = "" if due(q) else f", put off until {datetime.datetime.fromtimestamp(q['until']):%Y-%m-%d %H:%M}"
-    rows = [f"- {name or q['key']}{kind}{off}", *q["text"].split("\n"), *(f"· {x}" for x in q.get("summary") or []),
+    when = "" if q["text"] == HIDDEN else f", asked {day_said(q['card']['at'])}" + (f", answered {day_said(q['answered'])}" if q.get("answer", HIDDEN) != HIDDEN else "")
+    rows = [f"- {name or q['key']}{kind}{off}{when}", *q["text"].split("\n"), *(f"· {x}" for x in q.get("summary") or []),
             *(heard_rows(q["card"]) if q["kind"] == "heard" and q["text"] != HIDDEN else ()),
             *(f"{i}. {c}{' (recommended)' if i - 1 == q['recommended'] else ''}" for i, c in enumerate(q["choices"], 1)),
             *([] if ALONE else [card_link(name or q["key"])])]
@@ -2883,6 +2899,95 @@ def took(keys, nothing=False):
     return f"{len(ids)} dealt with"
 
 
+# --- the weekly look (core/stale.py): what is open, and what came later, for an AI to hold against each other ------
+
+def stale_look(name=None):
+    """`stale [PROJECT]`: one read of the record and the notes. It only reads, and gives no private word: those are counted."""
+    now = datetime.datetime.fromisoformat(os.environ["GI_NOW"]).timestamp() if os.environ.get("GI_NOW") else time.time()
+    notes, cards, log = project_notes(), all_cards(), book().log()
+    said = {m["id"]: m for m in log}
+    covered, labels = road.covered(book().record.events), labelled()  # once: each is a read of the whole
+    shut_topics = {x for name_, t in topics_kept()[0].items() if t["private"] for x in (t["id"], name_)}
+    private_card = lambda c, m=None: c.get("topic") in shut_topics or kept_private(c, m, covered, labels)
+    own = topic_name("Weekly look")  # what the look itself wrote is no news
+    talks = {}  # a card's key -> when the owner last asked the desk about it, what, and what came back
+    for m in log:
+        if m.get("key") and m["kind"] in ("discuss", "reply") and not unreadable(m) and not m.get("mac") and m["id"] not in covered:
+            if m["kind"] == "discuss":
+                talks[m["key"]] = (m["at"], m["text"], "")
+            elif m["key"] in talks:
+                talks[m["key"]] = (m["at"], talks[m["key"]][1], m["text"])
+    seen = glance(numbers=True)["projects"]
+    names = lambda p: (card_place(p), p["label"] or p["name"], p["name"])
+    found = {}  # the name a card has for its project -> its note, where there is one
+    for c in cards.values():
+        if not c["end"] and not str(c.get("note", "")).startswith("stale-"):  # the look's own card
+            p = next((p for p in notes if c.get("project") in names(p)), None)
+            found.setdefault(card_place(p) if p else c.get("project") or "overview", p)
+    for row in seen:
+        if any(t["list"] != "done" for t in row["topics"]):
+            p = next((p for p in notes if row["project"] in names(p)), None)
+            found.setdefault(card_place(p) if p else row["project"] or "overview", p)
+    done_tasks = {t["id"] for t in ((load_cache()["tasks"] or {}).get("columns") or {}).get("done", ())}
+    hidden = {e["note"] for e in topic_lines() if isinstance(e.get("note"), str) and (e.get("private") or e["topic"] in shut_topics)}  # a note's name is a private word too
+    hidden |= {c["note"] for c in cards.values() if c.get("note") and private_card(c)}
+    projects = []
+    for place, p in sorted(found.items()):
+        here = names(p) if p else (place,)
+        if name and name not in (place, *here):
+            continue
+        topics = [t for row in seen if row["project"] in here for t in row["topics"]]
+        stands = {t["name"]: t["list"] for t in topics}
+        mine = [c for c in cards.values() if c.get("project") in here or place == "overview" and not c.get("project")]
+        open_, private = [], 0
+        for c in mine:
+            if c["end"] or str(c.get("note", "")).startswith("stale-"):
+                continue
+            if private_card(c):
+                private += 1
+                continue
+            talk = talks.get(c["key"])
+            open_.append({**{k: c.get(k) or "" for k in ("id", "key", "topic", "at")}, "until": c.get("until") or 0,
+                          **({"talk": (talk[0], *(" ".join(w.split())[:400] for w in talk[1:]))} if talk and talk[2] and talk[0] > c["at"] else {}), "text": " ".join(c["text"].split()), "summary": " ".join(c.get("summary") or ()),
+                          "done": stands.get(c.get("topic")) == "done" or c.get("todo") in done_tasks})
+        private += sum(bool(t["private"]) for t in topics if t["list"] != "done")
+        lines, files, changed = [], [], max([0, *(t["since"] or 0 for t in topics if not t["private"] and t["name"] != own),
+                                         *(max(c["at"], (c["end"] or {}).get("at", 0)) for c in mine if not private_card(c) and not str(c.get("note", "")).startswith("stale-"))])
+        for m in log:
+            if m["kind"] in ("report", "reply", "say") and m.get("project") in here and not unreadable(m) and not m.get("mac") and m["id"] not in covered and m.get("topic") not in (own, *shut_topics):
+                lines.append((m["at"], m["kind"], " ".join(f"{m.get('result') or ''} {m['text']}".split())[:600]))
+                changed = max(changed, m["at"])
+        if p:
+            lines += [(m["at"], f"answer on card {c['id']}", f"{' '.join(c['text'].split())} -> {' '.join(m['text'].split())}")
+                      for c, m in answered_here(p, cards, said) if not private_card(c, m)]
+            path = decisions_path(p)
+            text = record_decided.content(path) or ""
+            year = re.search(r"(?m)^Dates are (\d{4}) unless", text)
+            for first, _, _, words in record_decided.rows(text):
+                days = re.findall(r"\b(?:(\d{4})-)?(\d\d)-(\d\d)\b", record_decided.parts(words)["src"])
+                if days:
+                    y, month, day = days[-1]
+                    with contextlib.suppress(ValueError):  # a day's end: it counts as later than a card of that morning
+                        end = datetime.datetime(int(y or (year[1] if year else time.localtime(now).tm_year)), int(month), int(day), 23, 59)
+                        if not y and not year and end.timestamp() > now + 86400:  # December, read in January
+                            end = end.replace(year=end.year - 1)
+                        lines.append((end.timestamp(),
+                                      f"{os.path.basename(path)}:{first + 1}", words))
+            folder = f"{VAULT}/{p['folder']}"
+            paths = glob.glob(f"{glob.escape(folder)}/**/*.md", recursive=True) if p["own"] else [p["path"]]
+            stamps = {x: os.path.getmtime(x) for x in paths if os.path.isfile(x) and not private_rules.is_private(os.path.realpath(x))
+                      and not os.path.basename(x).startswith("stale-") and os.path.basename(x).removesuffix(".md") not in hidden}
+            changed = max([changed, *stamps.values()])
+            recent = sorted((x for x in stamps if stamps[x] > now - 7 * 86400), key=stamps.get, reverse=True)[:15]
+            files = [x for x in dict.fromkeys([p["path"], path, *recent]) if x in stamps]
+        projects.append({"project": place, "cards": sorted(open_, key=lambda c: c["at"]), "lines": lines, "read": files, "changed": changed, "private": private,
+                         "topics": [{"title": t["title"], "about": t["about"], "stands": record_topics.STANDS.get(t["list"], t["list"]), "at": t["since"] or now}
+                                    for t in topics if t["list"] != "done" and not t["private"] and t["name"] != own]})
+    if name and not projects:
+        raise Stop(f"nothing open on {name!r}")
+    return json.dumps(record_stale.look(projects, now, record_stale.kept()), ensure_ascii=False, indent=1)
+
+
 # --- decisions: `decisions.md` in the project's folder (core/decided.py) -------------
 
 def decisions_path(p):
@@ -2902,10 +3007,10 @@ def card_name(card, cards):
     return card["id"] if len(same) > 1 else card["key"]
 
 
-def kept_private(card, m=None):
+def kept_private(card, m=None, covered=None, labels=None):
     """Are these words that stay in Overview on this Mac: on a private card, or of a session that has read private notes, by now or then?"""
-    return bool(shut(card) or card.get("mac") or m and (unreadable(m) or m.get("mac")) or {card["id"], m and m["id"]} & road.covered(book().record.events)
-                or (labelled().get(card.get("by")) or {}).get("private"))
+    return bool(shut(card) or card.get("mac") or m and (unreadable(m) or m.get("mac")) or {card["id"], m and m["id"]} & (road.covered(book().record.events) if covered is None else covered)
+                or ((labelled() if labels is None else labels).get(card.get("by")) or {}).get("private"))
 
 
 def owes(card, m):
@@ -2913,10 +3018,10 @@ def owes(card, m):
     return not card.get("hermes") and not card.get("news") and record_decided.owes(card, m["text"]) and not kept_private(card, m)
 
 
-def answered_here(p):
+def answered_here(p, cards=None, log=None):
     """[(card, its answer)] of this project, private ones too, oldest first."""
-    log = {m["id"]: m for m in book().log()}
-    return [(c, log[c["said"]]) for c in all_cards().values() if c["end"] and c["end"]["how"] == "answered" and c["said"] in log
+    log = {m["id"]: m for m in book().log()} if log is None else log
+    return [(c, log[c["said"]]) for c in (all_cards() if cards is None else cards).values() if c["end"] and c["end"]["how"] == "answered" and c["said"] in log
             and (c.get("project") == card_place(p) or log[c["said"]].get("project") in (p["label"] or p["name"], p["name"]))]
 
 
@@ -3578,12 +3683,12 @@ def person(what=None, name=None):
 
 SAID_DAYS = 30  # older answers are still listed: nobody looks for their words in a transcript any more, and none makes a card
 FINISHED_DAYS, FINISHED_MOST = 7, 500  # the reports, apart: a busy week of them doesn't fit among the newest
-SHOWS_SAID = ("messages", "mail", "decided", "decide", "cards", "questions", "answers", "topics", "topic", "projects-at-a-glance", "reports", "projects", "linked", "read", "person")  # the commands that print what was said or asked
+SHOWS_SAID = ("messages", "mail", "stale", "decided", "decide", "cards", "questions", "answers", "topics", "topic", "projects-at-a-glance", "reports", "projects", "linked", "read", "person")  # the commands that print what was said or asked
 HIDDEN = "(private: read it on the Mac)"
 HIDE = False  # `main` sets it: one of those, run by a session that may not read private words. The others send the words on, and need them
 STARTING = 60  # seconds a session gets to register itself before it counts as ended
 # these don't look at the sessions first: asked by the hook or a terminal many times over, or going back to an older version. `topics` looks itself
-NO_LOOK = ("project-of", "main", "snoozes", "find", "back", "topics", "answer-run", "room", "room-run", "room-again", "room-see", "news-look")
+NO_LOOK = ("stale", "project-of", "main", "snoozes", "find", "back", "topics", "answer-run", "room", "room-run", "room-again", "room-see", "news-look")
 
 
 def log(event, file, **more):
@@ -5488,6 +5593,16 @@ def page_press(press, broke, later):
         if do == "box-on":  # "area home | words"; a result has a line of its own and is asked on there
             on, _, asked = words.partition(" | ")
             kind, _, ident = on.partition(" ")
+            if kind == "mail" and ident and asked.strip():  # Send feedback on the phone: the ids came, `discuss` reads the mail itself
+                if ALONE:
+                    return "failed"
+                if broke:
+                    return "broke"  # cut off halfway: the words may have gone, and twice is worse
+                try:
+                    discuss(ident.split(), asked)
+                except Stop:
+                    return "failed"  # the email left the Review, or no front desk could be had
+                return None
             if kind == "task" and ident and asked.strip():  # as Ask on the Mac's task: its session gets the words, else the front desk
                 if ALONE:
                     return "failed"  # no front desk to read it
@@ -8511,18 +8626,21 @@ def topic_text(words, as_json=False):
         return json.dumps({**t, "tasks_as_of": data["tasks_as_of"]})
     head_ = record_topics.GROUPS[record_topics.group(t)]
     at = next((x for p in glance(numbers=True, paged=True)["projects"] for x in p["topics"] if x["name"] == name), None)
-    parts = [("NEEDS YOU", [c["text"] for c in t["cards"] if c["needs"]] or ([t["act"]] if t["turn"] == "you" else [])),
-             ("WITH THE DESK", [t["act"]] if t["turn"] == "desk" else []),
+    secret = t["title"] == "A private topic" or bool(at and at["private"])  # no date on it, nor on a private line of another topic
+    dated = lambda text, when, how="from": f"{text}  ({how} {day_said(when)})" if when and not secret and HIDDEN not in text else text
+    began = None if not at or at.get("since_shut") else at["since"]  # since when it stands as it does
+    parts = [("NEEDS YOU", [dated(c["text"], c.get("at")) for c in t["cards"] if c["needs"]] or ([dated(t["act"], began, "since")] if t["turn"] == "you" else [])),
+             ("WITH THE DESK", [dated(t["act"], began, "since")] if t["turn"] == "desk" else []),
              ("OPEN SESSIONS", [f"{e['name']}: {e['kept']}" for e in (at or {}).get("sessions", []) if "kept" in e]),
              ("LEFT AFTER THAT", t["left"]),
-             ("WHAT CAME OUT", [f"{m['text']}  ({', '.join(filter(None, [ago(m['at']) + ' ago', m['by']]))})" for m in t["came"]] + [f"Note: {n}" for n in t["notes"]]),
-             ("WHAT YOU SAID", [f"{m['about']} → {m['text']}" for m in t["said"]])]
+             ("WHAT CAME OUT", [f"{m['text']}  ({', '.join(filter(None, [*([] if secret or HIDDEN in m['text'] else [day_said(m['at'])]), ago(m['at']) + ' ago', m['by']]))})" for m in t["came"]] + [f"Note: {n}" for n in t["notes"]]),
+             ("WHAT YOU SAID", [dated(f"{m['about']} → {m['text']}", m["at"]) for m in t["said"]])]
     if at:
-        parts[:0] = [("WHERE IT STANDS", [" · ".join(filter(None, [head_, at["line"]]))]),
+        parts[:0] = [("WHERE IT STANDS", [dated(" · ".join(filter(None, [head_, at["line"]])), began, "since")]),
                      ("ISSUES AND PULL REQUESTS", on_topics.lines(topics_kept()[0][name]["items"], typist.place(), turned=turned_private(name))),
                      ("STEPS", [f"{'✓' if s['done'] else '○'} {s['name']}" for s in at["steps"]]),
-                     ("WHAT YOU DECIDED ON", [f"{d['text']} → {d['said']}  (task-session plan {d['id']})" if d["kind"] == "plan" else
-                                              f"Picture: {d['text']}  ({d['file'] or 'not kept: ' + WHY_NOT.get(d['why'], '')})" for d in at["decided"]])]
+                     ("WHAT YOU DECIDED ON", [dated(f"{d['text']} → {d['said']}  (task-session plan {d['id']})" if d["kind"] == "plan" else
+                                              f"Picture: {d['text']}  ({d['file'] or 'not kept: ' + WHY_NOT.get(d['why'], '')})", d.get("at")) for d in at["decided"]])]
     head = f"{t['title']:<50}{' · '.join(filter(None, [head_, t['project']]))}\n{t['about']}\n{todoist_age(data['tasks_as_of']) if t['tasks'] else ''}"
     return head + "".join(f"\n{name}\n" + "\n".join(f"  {x}" for x in lines_) + "\n" for name, lines_ in parts if lines_)
 
@@ -9396,7 +9514,7 @@ def main(argv):
     rs.add_argument("--taken", nargs="+", default=[], metavar="ID")
     rr = sub.add_parser("review-run")
     rr.add_argument("ident")
-    rr.add_argument("when", choices=["now", "tonight"])
+    rr.add_argument("when", choices=["now", "tonight", "off", "on"])
     tp = sub.add_parser("told")
     tp.add_argument("words", nargs="+")
     tp.add_argument("--started", metavar="TOPIC")
@@ -9430,6 +9548,7 @@ def main(argv):
     tk = sub.add_parser("took")
     tk.add_argument("keys", nargs="+", metavar="key")
     tk.add_argument("--nothing-decided", action="store_true")
+    sub.add_parser("stale").add_argument("project", nargs="?")
     dd = sub.add_parser("decided")
     dd.add_argument("project")
     dd.add_argument("words", nargs="*")
@@ -9670,6 +9789,9 @@ def main(argv):
             return 0
         if a.cmd == "took":  # no lock: it only adds
             print(took(a.keys, a.nothing_decided))
+            return 0
+        if a.cmd == "stale":  # no lock: it only reads
+            print(stale_look(a.project))
             return 0
         if a.cmd == "decided":  # no lock: it only reads
             print(decided(a.project, " ".join(a.words), a.missing))

@@ -13,7 +13,7 @@ const STUBS = `
     return (...a) => { o.set[k] = a.length > 1 ? a : a[0]; return p; };
   } }); return p; };
   export const div = () => make("div"), v_flex = () => make("v"), h_flex = () => make("h");
-  export const Input = { new: () => make("input") }, TextView = { markdown: () => make("text") }, InputState = { new: () => ({}) };
+  export const Input = { new: () => make("input") }, TextView = { markdown: (_id, words) => { const t = make("text"); t.kids.push(words); return t; } }, InputState = { new: () => ({}) };
   export const ScrollHandle = { new: () => ({ went: [], scroll_to_item(i) { this.went.push(i); }, offset: () => ({ y: 0 }), viewport_size: () => ({ height: 0 }), content_size: () => ({ height: 0 }) }) };
   export const theme = () => ({ selected: "SELECTED", accent: "ACCENT" });
   const no = () => null;
@@ -74,7 +74,7 @@ const CASES = {
   "a new reply under a result that is folded away": [{ came: [came(1, OLD, { thread: [{ text: "Rain", at: NEW }] }), ...list(14, (n) => came(n + 1))] }, /Result 1 .*Rain/, /Result 1/],
   "a talk with a new reply": [{ talk: [say(1), say(2, NEW)] }, /Talk 2/, /^▾ Talks · 2 · 1 new$/],
   "a new reply in the oldest of many talks": [{ talk: [{ ...say(0, OLD), at: "2029-01-01T10:00:00Z", reply_at: NEW }, ...list(14, (n) => ({ ...say(n), at: `2030-02-${10 + n}T10:00:00Z`, reply_at: null, reply: null }))] }, /Talk 0/, /Talk 0/],
-  "the new card, not the first one": [{ cards: [card(1), { ...card(3), at: undefined }, card(2, NEW)] }, /^Card 2$/, /Card 2/],
+  "the new card, not the first one": [{ cards: [card(1), { ...card(3), at: undefined }, card(2, NEW)] }, /^Card 2 Jan 3, \d+:\d\d [AP]M$/, /Card 2/],
   "the first of several, as they stand on the page": [{ cards: [card(1)], answers: [answer(1, NEW)], came: [came(1, NEW)], talk: [say(1, NEW)] }, /Answer 1/, /^▾ Your answers · 1 · 1 new$/],
 };
 for (const [name, [data, shows, goes]] of Object.entries(CASES)) {

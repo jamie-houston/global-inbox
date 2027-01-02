@@ -131,7 +131,7 @@ COMMANDS = {
     "told": [["@"], ["hall", "@"], ["hall", "Which?", "@"], ["say:x", "--not-needed", "@"], ["say:x", "--started", "@"]],
     "prompt": [["@"], ["t9", "--is", "x", "--text", "@"], ["t9", "--is", "x", "--text=@"], ["t9", "--is", "@", "--pick", "1"]],
     "board": [["--area", "@"]], "may-go": [["@"], ["--", "Paint", "@"]]}
-SAVES_NOTHING = {"find": "it only looks", "linked": "it only reads", "snoozes": "the panel's own list of ids and times",
+SAVES_NOTHING = {"find": "it only looks", "stale": "it only reads", "walk": "it takes only a page's number or done", "linked": "it only reads", "snoozes": "the panel's own list of ids and times",
                  "read": "it only reads", "review-run": "its words are the program's own, and a review it doesn't know is refused", "this-computer": "it only reads this Mac's version, its sources' names and the release notes", "setting": "it takes only a listed name and one of that setting's listed words", "topic-items": "it only reads", "url": "it only makes an address, of hashed or changed ids"}
 
 

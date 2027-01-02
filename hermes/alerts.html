@@ -119,7 +119,7 @@ pre{white-space:pre-wrap;font:13px/1.5 'IBM Plex Mono',ui-monospace,monospace;ma
 .foot{padding-bottom:32px;text-align:center;font-size:13px;color:var(--muted)}
 @media (max-width:700px){
  .wrap{padding-inline:16px}.top .wrap{flex-wrap:wrap;gap:0 12px;min-height:0;padding-top:6px}.brand{margin-right:auto}.pill{height:32px}
- .tabs{order:3;flex:1 0 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:2px -16px 0}
+ .tabs{order:3;flex:1 0 100%;display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:2px -16px 0}
  .tabs a{flex-direction:column;justify-content:center;gap:2px;height:52px;padding:0;border-radius:0;font-size:11px;border-bottom:2px solid transparent}
  .tabs .n{position:absolute;top:2px;left:calc(50% + 4px);font-size:10px}
  .tabs a.on{background:none;border-bottom-color:var(--accent);font-weight:600}.tabs svg{width:20px;height:20px}
@@ -131,7 +131,7 @@ pre{white-space:pre-wrap;font:13px/1.5 'IBM Plex Mono',ui-monospace,monospace;ma
  .alert .top{flex-wrap:wrap}}
 </style></head><body>
 <header class="top"><div class="wrap"><a class="brand" href="alerts.html"><i>H</i>Hermes</a>
-<nav class="tabs" aria-label="Dashboard sections"><a href="alerts.html" class=on aria-current=page><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/></svg>Alerts</a><a href="review.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Email<b class="n"></b></a></nav></div></header>
+<nav class="tabs" aria-label="Dashboard sections"><a href="alerts.html" class=on aria-current=page><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/></svg>Alerts</a></nav></div></header>
 <div class="wrap head"><h1>Alerts</h1></div>
 <main class="wrap">
 <section id="review"><div class="sh"><h2>Needs review <small id="rcount"></small></h2><span class="meta">last 14 days</span></div>

@@ -82,7 +82,7 @@ function phone(more) {
   const context = createContext({ console, document: dom, URL, AbortSignal, crypto, scrollY: 0, scrollTo: nothing, setTimeout: () => 0, clearTimeout: nothing, setInterval: nothing, addEventListener: nothing,
     matchMedia: () => ({ matches: false, addEventListener: nothing }), location: { hash: "" }, history: { state: null, pushState(s) { this.state = s; } }, fetch: async () => { throw new Error("no server"); },
     localStorage: { getItem: () => null, setItem: nothing } });
-  runInContext(`${["delta.js", "plan.js", "view.js", "page.views.js", "page.js"].map(core).join("\n")}\nfunction look(what) { draw = () => {}; return what === "msgs" ? msgs() : needsMe(false).asks; }
+  runInContext(`${["delta.js", "plan.js", "view.js", "page.views.js", "page.mail.js", "page.js"].map(core).join("\n")}\nfunction look(what) { draw = () => {}; return what === "msgs" ? msgs() : needsMe(false).asks; }
     const give = (d) => { data = d; phoneViews.fresh(data); };`, context);
   context.given = { machines: [{ name: "mac", at: new Date().toISOString(), saved: 0 }], views: [], cards: [], fin: [], msgs: [], pressed: [], projects: [], ...more };
   runInContext("give(given)", context);
