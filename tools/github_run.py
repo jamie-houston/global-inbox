@@ -149,7 +149,10 @@ def wait(repo, head, branch, end):
 
 
 def cancel(repo, run):
-    api(f"repos/{repo}/actions/runs/{run['id']}/cancel", "-X", "POST")
+    for _ in range(3):  # one call that doesn't arrive would leave it there, with the Macs
+        if api(f"repos/{repo}/actions/runs/{run['id']}/cancel", "-X", "POST") is not None:
+            return
+        time.sleep(EVERY / 10)
 
 
 def count(head, passed, why, seconds):

@@ -40,6 +40,9 @@ if "/workflows/" in path:
         run["event"] = "pull_request"
     print(json.dumps({{"workflow_runs": [run]}}))
 elif path.endswith("/cancel"):
+    if os.path.exists(home + "/lost"):  # this call doesn't arrive, the next one does
+        os.remove(home + "/lost")
+        sys.exit(1)
     print("{{}}")
 elif "/jobs" in path:
     jobs = [{{"name": "tests (%d)" % n, "head_sha": sha, "status": "completed", "conclusion": "success"}} for n in range(1, 6)]
@@ -137,6 +140,11 @@ class GitHub(unittest.TestCase):
     def test_a_run_that_is_given_up_is_cancelled(self):
         self.answer("silent")
         self.assertIn("repos/made-up/repo/actions/runs/7/cancel -X POST", self.read("asked"))
+
+    def test_a_cancel_that_does_not_arrive_is_sent_again(self):
+        self.write(f"{self.home}/lost", "")
+        self.answer("silent")
+        self.assertEqual(self.read("asked").count("/cancel -X POST"), 2)
 
     def test_a_part_still_queued_ends_the_try_long_before_the_limit(self):
         self.patch(mock.patch.object(github_run, "LIMIT", 40))

@@ -11,8 +11,9 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
-from paths import made_up_settings, part, ROOT
+from paths import made_up_settings, part, ROOT, stand_in
 import practice_lock
 
 practice_lock.require()
@@ -1071,6 +1072,22 @@ class Private(Base):
         self.old_file({"ev": "add", "at": 9, "name": "hall", "task": "t2"})
         self.assertEqual((ts.topics_kept()[0]["hall"]["for"], ts.topics_kept()[0]["hall"]["tasks"]), ("t1", ["t1", "t2"]))
 
+    def test_the_phone_gets_20000_characters_of_a_long_note(self):
+        """Not the 4000 that a hand-off note may have."""
+        ts.topic_join("hall", "Paint it")
+        t = ts.topics_kept()[0]["hall"]
+        ts.write(f"{ts.STATE}/long.md", "word " * 5000)
+        with mock.patch.object(ts, "topics_kept", lambda: ({"hall": {**t, "notes": ["long"]}}, None)), stand_in(ts, "cmd_cards", "plan_path", lambda note: f"{ts.STATE}/long.md"):
+            view, = ts.cmd_views.note_views({t["id"]}).values()
+        self.assertEqual(view["text"], ("word " * 4000) + "\n\nThe rest is on the Mac.")
+
+    def test_put_in_sets_a_damaged_list_of_sessions_aside(self):
+        ts.write(f"{ts.STATE}/sessions.json", '{"damaged')
+        ts.put_record(A)
+        kept = [f for f in os.listdir(ts.STATE) if f.startswith("sessions.json.broken-")]
+        self.assertEqual([ts.read(f"{ts.STATE}/{f}") for f in kept], ['{"damaged'])
+        self.assertEqual(list(ts.labelled()), [A])
+
     def test_back_sets_a_damaged_list_of_sessions_aside(self):
         ts.topic_join("hall", "Paint it")
         self.session(A, "hall")
@@ -1139,6 +1156,16 @@ class Move(unittest.TestCase):
             ordinary = f"{self.home}/.local/state/gi/record.jsonl"
             if os.path.exists(ordinary):
                 self.assertEqual(words_in(ordinary, "Roof", "Fix it"), [], damaged)
+        # and when a new session has written a fresh list since: the damaged one lies beside it
+        r = subprocess.run([sys.executable, f"{ROOT}/bin/session-start-hook"], env=env, input=json.dumps({"session_id": A, "source": "startup", "cwd": "/"}), capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        aside, = [f for f in os.listdir(self.state) if f.startswith("sessions.json.broken-")]
+        r = subprocess.run([sys.executable, f"{ROOT}/bin/task-session", "topics"], env=env, capture_output=True, text=True, timeout=60)
+        self.assertIn(f"{aside} is damaged", r.stderr)
+        self.assertTrue(os.path.exists(f"{self.state}/topics.jsonl"))
+        if os.path.exists(ordinary):
+            self.assertEqual(words_in(ordinary, "Roof", "Fix it"), [])
+        os.remove(f"{self.state}/{aside}")
         self.put(f"{self.state}/sessions.json", json.dumps({B: private}))  # put right: it goes in, and as private
         self.run_as("topics")
         self.assertEqual(words_in(f"{self.home}/.local/state/gi/record.jsonl", "Roof", "Fix it"), [])

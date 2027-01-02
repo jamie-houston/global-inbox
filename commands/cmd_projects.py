@@ -113,7 +113,7 @@ def put_record(sid, project="none", how="put-in"):
     path = os.path.join(ts.STATE, "sessions.json")
     with open(os.path.join(ts.STATE, "sessions.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        saved = labelled()
+        saved = ts.private_rules.sessions_to_write(path)
         saved[sid] = {"role": "hand", "started": "", **saved.get(sid, {}), "project": project, "from": how}
         tmp = f"{path}.{os.getpid()}.tmp"
         with open(tmp, "w") as f:

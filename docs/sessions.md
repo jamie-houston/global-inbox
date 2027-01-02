@@ -520,6 +520,8 @@ lock. It stops mistakes, not intent. Words a private session passes on by hand a
 - A session's record in `sessions.json` says `guard: true` (guarded from its start), and `private: true` with `private_since` once it is private.
   Both: it was ordinary until then. Neither: from before
   the guard, started inside `private/`, or a copy made with `/fork`.
+- A damaged `sessions.json` is put aside as `sessions.json.broken-TIME` by whoever writes it next, never written over. Old topics aren't taken into the
+  record while one lies there.
 - **Was a session private at a time?** `why_private` in `task-session` says why, or None for an ordinary one. Private: not guarded from its start,
   no record, Codex, started before the time of `guard-off`, turned private by then, or it can't be told. What a session only heard, in a
   message or a handover, doesn't count.

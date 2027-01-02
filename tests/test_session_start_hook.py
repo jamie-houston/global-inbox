@@ -85,6 +85,20 @@ class Hook(unittest.TestCase):
         self.fire("s3", source="resume")  # nothing stopped it this time
         self.assertEqual(self.opens("s3"), {"guard": True, "private": True})
 
+    def test_a_damaged_list_is_put_aside_and_the_session_starts(self):
+        """Only the damaged file says which session or topic was private."""
+        os.makedirs(f"{self.dir}/state")
+        for n, damaged in enumerate(('{"s0": {"private": true', "[]", '{"s0": "private"}')):
+            self.write(f"{self.dir}/state/sessions.json", damaged)
+            self.fire(f"s{n + 1}")
+            self.assertEqual(list(self.records()), [f"s{n + 1}"])
+            kept = [f"{self.dir}/state/{f}" for f in os.listdir(f"{self.dir}/state") if f.startswith("sessions.json.broken-")]
+            self.assertEqual([open(f).read() for f in kept], [damaged])
+            os.rename(kept[0], f"{self.dir}/seen-{n}")
+        self.write(f"{self.dir}/state/sessions.json", "{}", 0o000)  # it can't be read: not written over either
+        self.fire("s9")
+        self.assertEqual(os.stat(f"{self.dir}/state/sessions.json").st_size, 2)
+
     def test_a_topic_is_written_and_labelled_and_a_resume_adds_one_only_where_there_was_none(self):
         """An earlier story."""
         self.fire(env={"GI_PROJECT": "alpha", "GI_ROLE": "impl", "GI_TOPIC": "phone-page"}, terminal="t5")

@@ -5,6 +5,7 @@ import collections
 import contextlib
 import datetime
 import fcntl
+import glob
 import hashlib
 import json
 import os
@@ -731,7 +732,12 @@ def take_topics():
         if full:
             with open(f"{ts.STATE}/{ts.TOPICS}", "rb") as f:
                 data = f.read()
-            ts.book().add(*old_topics(data), known=True)
+            lines, kept = old_topics(data), ts.topics_kept()[0]
+            aside = glob.glob(f"{glob.escape(ts.STATE)}/sessions.json.broken-*")  # a writer put a damaged list there and began a new one
+            if aside and any(e["do"] == "new" and e["name"] not in kept for e in lines):
+                raise Stop(f"{os.path.basename(aside[0])} is damaged, so nothing here can tell which topic is private. "
+                           "Put what it says back into sessions.json and take it away")
+            ts.book().add(*lines, known=True)
         with open(os.path.join(ts.STATE, "sessions.lock"), "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             saved = ts.labelled()
@@ -788,13 +794,7 @@ def back_topics():
             with open(os.path.join(ts.STATE, "sessions.lock"), "w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 path = os.path.join(ts.STATE, "sessions.json")
-                try:  # damaged: put aside as `turn_private` does, not written over
-                    with contextlib.suppress(FileNotFoundError):
-                        if not isinstance(json.loads(ts.read(path)), dict):
-                            raise ValueError
-                except ValueError:
-                    os.replace(path, f"{path}.broken-{int(time.time())}")
-                saved = ts.labelled()
+                saved = ts.private_rules.sessions_to_write(path)
                 for sid, name in on.items():
                     saved[sid] = {"role": "hand", "project": "none", "from": "put-in", "started": "", **(saved.get(sid) or {}), "topic": name}
                 ts.write(os.path.join(ts.STATE, "sessions.json"), json.dumps(saved, indent=1, sort_keys=True))

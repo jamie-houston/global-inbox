@@ -49,15 +49,13 @@ def project_from_folder(cwd):
 
 def write(sid, record):
     """Add the record unless the session has one, which only gets a topic if it had none, or turns private. True if it's new or got a topic."""
+    sys.path.insert(1, f"{os.path.dirname(os.path.dirname(os.path.realpath(__file__)))}/tools")
+    import private_rules
     os.makedirs(STATE, exist_ok=True)
     path = os.path.join(STATE, "sessions.json")
     with open(os.path.join(STATE, "sessions.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            with open(path) as f:
-                records = json.load(f)
-        except (OSError, ValueError):
-            records = {}
+        records = private_rules.sessions_to_write(path)
         old, topic = records.get(sid), True
         if old is not None:
             topic = "topic" in record and not old.get("topic")

@@ -1264,6 +1264,22 @@ def came_back(tool, given, result, cwd):
     return False
 
 
+def sessions_to_write(path):
+    """The list of sessions, for whoever writes it again and holds its lock. A damaged one is put aside, never written over: only it says
+    what was private. Every session without a record counts as private."""
+    try:
+        with open(path) as f:
+            records = json.load(f)
+        if not isinstance(records, dict) or not all(isinstance(r, dict) for r in records.values()):
+            raise ValueError("not a list of sessions")
+        return records
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        os.replace(path, f"{path}.broken-{int(time.time())}")
+        return {}
+
+
 def turn_private(sid):
     """Note in the session's record that it is private from now on. False if it was already. `guard` stays as it was: it says whether the
     session was ordinary until then."""
@@ -1272,16 +1288,7 @@ def turn_private(sid):
     path = f"{STATE}/sessions.json"
     with open(f"{STATE}/sessions.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            with open(path) as f:
-                records = json.load(f)
-            if not isinstance(records, dict):
-                raise ValueError("not a list of sessions")
-        except FileNotFoundError:
-            records = {}
-        except ValueError:  # damaged: put aside, and every session without a record counts as private
-            os.replace(path, f"{path}.broken-{int(time.time())}")
-            records = {}
+        records = sessions_to_write(path)
         if records.get(sid, {}).get("private"):
             return False
         records[sid] = {**records.get(sid, {}), "private": True, "private_since": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
