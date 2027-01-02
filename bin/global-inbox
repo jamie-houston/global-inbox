@@ -547,8 +547,10 @@ def watch(path, fd):
                " A review that said \"safe if the whole run passes\" is now safe.")
     elif code == 0:
         count = re.findall(r"^(\d+) test file\(s\) in (\d+) seconds", out, re.M)
+        left_out = re.search(r"^(\d+) test\(s\) were skipped, or there is no git here", out, re.M)
+        uncounted = f" {left_out[1]} test(s) were skipped (or there is no git), so it doesn't count for an install, which runs them all again." if left_out else ""
         say = (f"The whole run of {note['about']} PASSED" + (f": {count[-1][0]} files in {count[-1][1]} seconds" if count else "")
-               + f".{ran} A review that said \"safe if the whole run passes\" is now safe.{slept}")
+               + f".{ran}{uncounted} A review that said \"safe if the whole run passes\" is now safe.{slept}")
     elif failed:
         say = f"The whole run of {note['about']} FAILED: {failed[1]}. It is not safe.{ran}{slept}"
         blocks = re.split(r"^(?=--- )", out[:failed.start()].replace("global-inbox: --- ", "--- "), flags=re.M)[1:]

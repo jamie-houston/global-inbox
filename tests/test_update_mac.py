@@ -1,5 +1,6 @@
 """Update now, and the way back (adapters/update_mac.py), on made-up repos in a made-up home. The clone holds a copy of the code and a made-up
 `install.sh`, so the updater runs as on a Mac: a process of its own, from the folder it changes. Where it is cut off, that process is really killed."""
+import contextlib
 import os
 import shutil
 import signal
@@ -248,7 +249,12 @@ class Update(unittest.TestCase):
         self.assertIsNone(p.poll(), "it ended before the step")
         os.killpg(p.pid, signal.SIGKILL)
         p.wait()
-        self.wait(lambda: not update_mac.busy(), "the lock to be let go")
+
+        def let_go():  # a program begun in the moment of the kill lives on with the lock (seen once in 600), so again until it is free
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(p.pid, signal.SIGKILL)
+            return not update_mac.busy()
+        self.wait(let_go, "the lock to be let go")
         os.remove(f"{self.home}/reached")
 
     def hold_checkout(self, name):

@@ -525,6 +525,13 @@ class NobodyWaits(Scene):
         self.assertIn("main", text)
         self.assertEqual(len(os.listdir(f"{self.home}/.local/state/global-inbox/passed")), 1)
 
+    def test_a_pass_with_a_skipped_test_says_it_does_not_count(self):
+        self.suite("import unittest\nclass A(unittest.TestCase):\n    def test_a(self): pass\n    @unittest.skip('no')\n    def test_b(self): pass\nunittest.main()\n")
+        self.start()
+        self.until(lambda: self.told() and not self.waits())
+        self.assertIn("PASSED", self.told()[0][1])
+        self.assertIn("1 test(s) were skipped (or there is no git), so it doesn't count for an install", self.told()[0][1])
+
     def two_branches(self, a, b):
         """`main` with a test, and two branches cut from it, each with one more file."""
         self.suite(ONE)
