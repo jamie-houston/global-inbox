@@ -1113,7 +1113,7 @@ def review_run(ident, when, mid=None, pressed_at=None, later=None):
         command = f"{'speed ' if ident == 'speed-look' else ''}{when} --pressed {int(pressed_at or time.time())}"
         text = (f"{Owner} pressed {'Run now' if when == 'now' else 'Run tonight'} on the {name}. Start it, once, and say in a line what it said: "
                 f"`~/.claude/skills/orchestrator/bin/monthly-review {command}`")
-        new = said_line("discuss", text, project="global-inbox", private=False, mid=mid, review=ident)
+        new = said_line("discuss", text, project="global-inbox", mark=text, private=False, mid=mid, review=ident)
         book().add(new)
     if later is not None:
         later["typed"].append(lambda: to_front_desk(new["id"], text))
