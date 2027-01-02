@@ -167,7 +167,7 @@ from sessions import Stop, local_time, records, run
 from adapters import jobs_dashboard, news_mac, own_tasks
 from commands import cmd_looks, cmd_settings
 from commands.cmd_looks import dated_line, looks_command, looks_for_desk, looks_kept, tell_looks
-from commands.cmd_settings import personality, setting, this_computer
+from commands.cmd_settings import personality, setting, this_computer, walk
 from core import answers as record_answers
 from core import areas
 from core import at_hand
@@ -9471,6 +9471,7 @@ def main(argv):
     zp.add_argument("when", choices=tuple(record_cards.SNOOZE))
     sub.add_parser("unsnooze").add_argument("item")
     sub.add_parser("this-computer")  # what Overview's Settings screen shows: version, server, sources, release notes
+    sub.add_parser("walk").add_argument("page", choices=(*map(str, range(1, 9)), "done"))  # Overview keeps the walk-through's page with it
     sp = sub.add_parser("setting")  # every setting and what holds now; NAME VALUE changes one, for the person only
     sp.add_argument("name", nargs="?")
     sp.add_argument("value", nargs="?")
@@ -9497,6 +9498,13 @@ def main(argv):
         return 0
     if a.cmd == "this-computer":  # nor here: the screen only reads
         print(json.dumps(this_computer()))
+        return 0
+    if a.cmd == "walk":  # nor here: one small file
+        try:
+            walk(a.page)
+        except OSError as e:
+            print(f"task-session: {e}", file=sys.stderr)
+            return 1
         return 0
     if a.cmd == "setting":
         try:

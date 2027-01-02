@@ -48,6 +48,7 @@ docs/pictures/overview-project.png | 021e972199fd | looked at: Overview with mad
 docs/pictures/overview-projects.png | 853fd5a8455b | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-rail.png | 171a500abe26 | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-sessions.png | 71ab05269d84 | looked at: Overview with made-up projects (tests/pictures.mjs)
+docs/pictures/overview-walk.png | 9be2aaa2ce29 | looked at: the walk-through of a new install with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-search.png | f74f67418b1d | looked at: Overview with made-up projects (tests/pictures.mjs)
 docs/pictures/overview-topic.png | d80eb9867c0c | looked at: Overview with made-up projects (tests/pictures.mjs)
 tools/check-private.py | 1::2 | every second one of a list, in Python

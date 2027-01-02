@@ -6,12 +6,14 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
 import * as lib from "./lib.js";
+import * as walk from "./walk.js";
 
 const NOTES = 8; // release notes at a time: a draw has a limit
 
 export const open = (view) => view.views.shaping.box === "edit";
 
 export function show(view, cx) {
+  view.walk = null; // opened over it: a first install's comes back the next time Overview opens
   view.endSearch(cx, false);
   view.views.shaping.shut(cx);
   view.views.shaping.open("edit");
@@ -61,6 +63,7 @@ export function draw(view, root) {
   if (view.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(view.notice));
   const page = v_flex().id("settings").flex_1().min_h(0).w_full().overflow_y_scrollbar().track_scroll(view.settingsScroll).gap(14).px(10).py(6).pb(16);
   const head = (box, words) => box.child(div().text_size(12).font_semibold().child(words));
+  page.child(h_flex().w_full().child(view.button("tour", "Show me around", (cx) => walk.show(view, cx), false, t)));
   if (view.computer?.settings?.length) page.child(fresh(view, head, t));
   for (const part of shaping.sections(head, t)) page.child(part);
   page.child(look(view, head, t)).child(all(view, head, t)).child(computer(view, head, t)).child(news(view, head, t));
@@ -112,39 +115,61 @@ function fresh(view, head, t) {
 function all(view, head, t) {
   const box = v_flex().id("all-settings").w_full().gap(8), got = view.computer?.all;
   head(box, "All settings");
-  const line = (words, color = t.dim) => div().w_full().min_w(0).text_size(11.5).text_color(color).child(words);
-  if (!got?.groups) return box.child(line(!view.computer ? "Reading…" : `Can't read ${got?.file ?? "the settings"}.`));
-  box.child(line(`What has no buttons is changed in ${got.file}.`));
-  const [asked, said] = view.settingSaid ?? [];
+  if (!got?.groups) return box.child(line(unread(view), t.dim));
+  box.child(line(`What has no buttons is changed in ${got.file}.`, t.dim));
   for (const group of got.groups) {
     box.child(div().pt(4).text_size(12).text_color(t.muted).child(group.name));
-    for (const row of group.rows) {
-      const one = v_flex().w_full().min_w(0).gap(2).child(line(row.what, t.foreground))
-        .child(line(`${row.name} · ${lib.clip(row.now, 80)}${row.add ? ` · to set it: ${row.add}` : ""}`));
-      if (row.choices.length) {
-        if (row.note) one.child(line(row.note));
-        const buttons = row.choices.map((c, i) => view.button(`all-${row.name}-${i}`, c.label,
-          (cx) => { if (!c.on) choose(view, row.name, JSON.stringify([row.shown, c.value]), cx, "mac-setting-turn-"); }, c.on));
-        one.child(h_flex().flex_wrap().gap(6).children(buttons));
-      }
-      if (asked === row.name && row.choices.length) one.child(line(said, t.blocked));
-      box.child(one);
-    }
+    for (const row of group.rows) box.child(settingRow(view, row, t));
   }
   return box;
 }
+
+const line = (words, color) => div().w_full().min_w(0).text_size(11.5).text_color(color).child(words);
+const unread = (view) => (!view.computer ? "Reading…" : `Can't read ${view.computer.all?.file ?? "the settings"}.`);
+
+/** Where the notes and the code are: their two rows, as under All settings. Also a page of the walk-through. */
+export function folders(view, t) {
+  const box = v_flex().id("folders").w_full().gap(8), got = view.computer?.all;
+  const rows = got?.groups?.flatMap((g) => g.rows).filter((r) => r.name === "vault" || r.name === "repos_folder");
+  if (!rows) return box.child(line(unread(view), t.dim));
+  for (const row of rows) box.child(settingRow(view, row, t));
+  return box.child(line(`What has no buttons is changed in ${got.file}.`, t.dim));
+}
+
+function settingRow(view, row, t) {
+  const [asked, said] = view.settingSaid ?? [];
+  const one = v_flex().w_full().min_w(0).gap(2).child(line(row.what, t.foreground))
+    .child(line(`${row.name} · ${lib.clip(row.now, 80)}${row.add ? ` · to set it: ${row.add}` : ""}`, t.dim));
+  if (row.choices.length) {
+    if (row.note) one.child(line(row.note, t.dim));
+    const buttons = row.choices.map((c, i) => view.button(`all-${row.name}-${i}`, c.label,
+      (cx) => { if (!c.on) choose(view, row.name, JSON.stringify([row.shown, c.value]), cx, "mac-setting-turn-"); }, c.on));
+    one.child(h_flex().flex_wrap().gap(6).children(buttons));
+  }
+  if (asked === row.name && row.choices.length) one.child(line(said, t.blocked));
+  return one;
+}
+
+const switches = (t, words) => h_flex().w_full().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child(words));
+
+/** Lines or Cards. */
+export function showAs(view, t) {
+  const cards = (on) => (cx) => { view.asCards = on; view.save(); cx.notify(); };
+  return switches(t, "Show as").child(view.button("cards-off", "Lines", cards(false), !view.asCards, t)).child(view.button("cards-on", "Cards", cards(true), !!view.asCards, t));
+}
+
+function onOff(view, t, id, words, is, set) {
+  return switches(t, words).child(view.button(`${id}-off`, "Off", (cx) => view[set](false, cx), !is, t)).child(view.button(`${id}-on`, "On", (cx) => view[set](true, cx), !!is, t));
+}
+
+export const railSwitch = (view, t) => onOff(view, t, "rail", "Buttons at the left", view.rail, "showRail");
 
 /** The switches, and the front desk's way to talk. */
 function look(view, head, t) {
   const box = v_flex().id("look").w_full().gap(6);
   head(box, "Look");
-  const line = (words) => h_flex().w_full().flex_wrap().gap(6).items_center().child(div().text_size(12).text_color(t.dim).child(words));
-  const one = (id, words, on, set) => view.button(id, words, set, on, t);
-  const cards = (on) => (cx) => { view.asCards = on; view.save(); cx.notify(); };
-  box.child(line("Show as").child(one("cards-off", "Lines", !view.asCards, cards(false))).child(one("cards-on", "Cards", !!view.asCards, cards(true))));
-  for (const [id, words, is, set] of [["sessions", "All live sessions", view.listSessions, "showSessions"], ["pick", "Pick a project once", view.pickOne, "showPick"], ["rail", "Buttons at the left", view.rail, "showRail"]]) {
-    box.child(line(words).child(one(`${id}-off`, "Off", !is, (cx) => view[set](false, cx))).child(one(`${id}-on`, "On", !!is, (cx) => view[set](true, cx))));
-  }
+  box.child(showAs(view, t)).child(onOff(view, t, "sessions", "All live sessions", view.listSessions, "showSessions"))
+    .child(onOff(view, t, "pick", "Pick a project once", view.pickOne, "showPick")).child(railSwitch(view, t));
   tones(view, box, t);
   return box;
 }

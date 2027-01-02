@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 
 import { CLOCK } from "./pictures_clock.mjs"; // before the world, which reads the clock
 import { browser, goesWithMe, myTurn } from "./browser.mjs";
-import { cardsTried, lookupShown, mac, macBox, NEWS, newsShown, overOnes, ownShown, phone, phoneBox, picking, sessionsShown, settingsShown, view, views, workShown } from "./pictures_world.mjs";
+import { cardsTried, lookupShown, mac, macBox, NEWS, newsShown, overOnes, ownShown, phone, phoneBox, picking, sessionsShown, settingsShown, view, views, walkShown, workShown } from "./pictures_world.mjs";
 
 const code = new URL("..", import.meta.url).pathname, OUT = `${code}docs/pictures`, MOST = 200_000, TALL = 900; // bytes, window px
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), run = promisify(execFile);
@@ -27,6 +27,7 @@ const MAC = { // name: [width, height, panel, state, how the state goes in]; the
   "overview-topic": [1180, 800, "task-list", () => mac.alone({}, { proj: "recipe-site", open: "search-box" })],
   "overview-done": [1180, 500, "task-list", () => mac.alone({ views: overOnes })],
   "overview-plan": [1180, 790, "task-list", () => mac.alone({ pick: "c:q:recipe-site:dark" })],
+  "overview-walk": [1180, 900, "task-list", () => walkShown(6)],
   "overview-messages": [1180, 520, "task-list", () => mac.alone({ word: "messages", pick: "m:s:m2" })],
   "overview-search": [1180, 520, "task-list", () => mac.alone({ search: "photo", pick: "c:q:photo-book:cover" })],
   "overview-column": [340, 520, "task-list", () => mac.alone({ column: true })],

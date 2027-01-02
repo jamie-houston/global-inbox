@@ -13,6 +13,7 @@ import * as ask from "./ask-box.js";
 import * as pick from "./pick.js";
 import * as rail from "./rail.js";
 import * as settingsPage from "./settings.js";
+import * as walk from "./walk.js";
 import { detailsPage, fold } from "./page.js";
 import { Plans } from "./card-plan.js";
 import preview from "./preview.js";
@@ -171,6 +172,7 @@ export default class NeedsMe extends View {
     this.refresh(cx);
     this.mail.refresh(cx);
     this.takeLink(cx); // a link that opened this tab
+    if (this.mod !== lib.DETAILS) walk.look(this, cx); // a first install: it shows itself
     // What was pressed on the phone's page: taken in once a minute, also when the tab isn't in front. A failure waits for the next minute.
     // Then, if there is room, the next look at a topic that was handed over begins: only here, so with Overview shut none does.
     cx.timer.every(60000, () => this.session(["presses"], 180000).catch(() => {}).then(() => this.session(["room"], 60000)).catch(() => {}));
@@ -417,6 +419,7 @@ export default class NeedsMe extends View {
   }
 
   apply(s) {
+    this.walk = s.walk ?? null;
     this.listSessions = !!s.sessions;
     this.pickOne = !!s.pickOne;
     this.rail = !!s.rail;
@@ -1010,6 +1013,7 @@ export default class NeedsMe extends View {
   /** Picking another word clears the filter (a filter left on by accident hides things). */
   /** `word`: a word on top, or "tasks" for All projects' table of tasks, which is picked like one. `view`: the view pressed there. */
   choose(word, cx, view = "") {
+    this.walk = null; // left for a list: a first install's comes back the next time Overview opens
     this.views.on = view;
     this.views.draft = word === "tasks" && !view ? TASKS : null;
     this.views.shaping.shut(cx);
@@ -1427,11 +1431,12 @@ export default class NeedsMe extends View {
         .on_key_down((e, cx) => { if (e.keystroke === "escape") this.endSearch(cx); }));
     }
     const about = div().w_full().min_w(0).px(10).pb(6).text_size(11.5).text_color(t.dim).child(this.sought ? `Everywhere${this.alone ? "" : " but Mail"}: tasks, questions, plans, messages and finished work. Esc clears.` : lib.ABOUT[this.list]);
-    const under = settingsPage.open(this) || this.word === "jobs" ? null : pick.line(this); // jobs are of no project
+    const own = settingsPage.open(this) || walk.open(this); // a screen of its own: nothing of the lists stands over it
+    const under = own || this.word === "jobs" ? null : pick.line(this); // jobs are of no project
     const all = v_flex().border_b(1).border_color(t.border).child(bar);
     if (under) all.child(under);
-    if (!settingsPage.open(this) && !this.sought) newsLine(this, all);
-    return settingsPage.open(this) ? all.pb(2) : all.child(about);
+    if (!own && !this.sought) newsLine(this, all);
+    return own ? all.pb(2) : all.child(about);
   }
 
   /** The "whose" choices as buttons: All, then areas, then projects. Used in the row under the picker and in the popup. */
@@ -2172,6 +2177,7 @@ export default class NeedsMe extends View {
       .on_size_change((size, cx) => this.sized(size.width, cx));
     if (this.linked) root.child(this.linkedBar());
     if (settingsPage.open(this) && !this.sought) return settingsPage.draw(this, root);
+    if (walk.open(this) && !this.sought) return walk.draw(this, root);
     if (this.sought && this.data) {
       for (const trouble of [lib.failedWords(this.data), lib.saidFailed(this.data)]) if (trouble) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(trouble));
       if (this.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(this.notice));

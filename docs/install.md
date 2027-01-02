@@ -81,6 +81,9 @@ each file. Keep that list for as long as those numbers can be undone to.
 
 ## Settings
 
+A first install (no record of an earlier one and no settings file) leaves `~/.local/share/overview/walk.json`: Overview then opens its walk-through once,
+with the buttons at the left on. Done or Skip all removes the file, and so does `install.sh --remove`. **Show me around** on the Settings screen shows it again.
+
 The Settings screen shows every one of them that counts on this computer, in groups, with what holds now. A choice is there for `local_page`, `tasks` and `at_once`; for
 the others it says the line for the file. `task-session setting` says the same in a terminal, and `task-session setting NAME VALUE` changes one of those three,
 for you only. Of a server both say only that it is set. [`share/settings.example.json`](../share/settings.example.json) has made-up lines to copy from: never copy the whole of it.

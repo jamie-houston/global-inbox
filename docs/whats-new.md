@@ -2,6 +2,11 @@
 
 Newest first.
 
+## It shows you around
+
+The first time Overview opens after a new install, a few pages say how it works and let you pick how it looks. A new install starts with the buttons at
+the left on. Already using it? Nothing changes; **⚙ Settings**, **Show me around** has the pages if you want them ([how](overview.md)).
+
 ## Start waits its turn
 
 On a Mac without a server you can press Start on all you want done. Two sessions work at once (the setting `at_once`), never two in the same code; the rest

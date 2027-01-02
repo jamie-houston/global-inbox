@@ -263,4 +263,6 @@ const BROUGHT = [
 ];
 export const settingsShown = (said, more = {}) => mac.alone({ views: { list: [], on: "", shaping: { box: "edit" } }, settingSaid: said,
   computer: { version: "61", server: false, sources: [], news: [{ title: "Update Overview with a press", lines: ["The line that tells you about a newer version has Update now."] }], tones: { soul: false, own: false, ready: [] }, settings: BROUGHT }, ...more });
+/** A page of a first install's walk-through. */
+export const walkShown = (page) => mac.alone({ walk: { page }, rail: true, computer: { version: "1", server: false, sources: [], news: [], settings: [], tones: { soul: false, own: false, ready: [] } } });
 export const newsShown = (name, more = {}) => mac.alone({ jobs: { got: { server: null, macs: [], news: NEWS[name === "open" ? "new" : name] } }, newsOpen: name === "open", ...more });

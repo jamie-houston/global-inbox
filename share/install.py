@@ -14,6 +14,7 @@ from core import settings_list  # noqa: E402
 from core import settings as own_settings  # noqa: E402
 MADE = f"{HOME}/.local/share/overview"
 RECORD, BEFORE = f"{MADE}/made.json", f"{MADE}/claude-settings.before.json"
+WALK = f"{MADE}/walk.json"  # there until the walk-through of a first install ended (screens/task-list/walk.js)
 PANEL = f"{HOME}/.config/herdr-app/mods/task-list"
 DETAILS = f"{HOME}/.config/herdr-app/mods/view-details"  # the tab where a card opens large
 PANELS = {PANEL: "task-list", DETAILS: "view-details"}
@@ -163,6 +164,9 @@ def install():
            "folders": made["folders"], "hook": made["hook"] or not has_hook(settings), "claude_settings": made["claude_settings"] or not os.path.lexists(CLAUDE),
            "timer": made.get("timer", False),
            "path": os.environ.get("OVERVIEW_PATH") or made.get("path")}  # where a press of Update now looks for what install.sh needs
+    first = not os.path.lexists(RECORD) and not os.path.lexists(SETTINGS)  # never ran here, and nothing of an older program
+    if first:  # before the record, so that a run cut off here is still a first install when it is repeated
+        write(WALK, as_json({"page": 0}))  # 0: not opened yet
     write(RECORD, as_json(new))
     for name in COMMANDS + ("../skills/project/bin/launch",):
         path = f"{HERE}/bin/{name}"
@@ -201,7 +205,7 @@ def install():
         print("Your terminal doesn't look in ~/.local/bin yet. Paste this line, then open a new terminal:\n"
               "  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zprofile")
     print("A front desk, if you have one, talks Dry unless you picked another. To see all four, or to change it: task-session personality")
-    print("Next: in Herdr press Cmd-Shift-P, type Overview, pick Overview: projects and tasks.")
+    print("Next: in Herdr press Cmd-Shift-P, type Overview, pick Overview: projects and tasks." + (" It shows you around." if first else ""))
 
 
 def updates(new):
@@ -245,7 +249,7 @@ def remove():
         for name in ("news.json", "news.lock", "news.json.new", "update.lock"):
             if os.path.exists(f"{MADE}/{name}"):
                 os.remove(f"{MADE}/{name}")
-    for name in ("settings-seen.json", "settings-seen.json.new", "settings.lock"):
+    for name in ("settings-seen.json", "settings-seen.json.new", "settings.lock", "walk.json", "walk.json" + NEW):
         if os.path.exists(f"{MADE}/{name}"):
             os.remove(f"{MADE}/{name}")
     left = []

@@ -149,6 +149,8 @@ You should see: a tab named Overview, with **first-project** on the left. Keep t
 
 ## Your first session
 
+The first time, Overview shows you around: a few pages you can page through or **Skip all**. The buttons at the left are on from the start.
+
 1. Click **first-project**. Type this in the box and press **New topic**:
 
    ```
