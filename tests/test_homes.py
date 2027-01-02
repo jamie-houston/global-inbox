@@ -196,15 +196,16 @@ DEBTS = (
 # --- who may look at the marks of an answer or a card ---------------------------------------------------------------------------------------
 
 HOMES = ("core/answers.py", "core/record.py", "core/said.py")  # where a state is worked out from its lines
-PLACES = ("bin/", "core/", "adapters/")
+PLACES = ("bin/", "commands/", "core/", "adapters/")
 PY_MARKS = ("over", "held", "sent", "dealt")
 # Functions outside the homes that look at a mark today: to decide what to DO, or (talks, topics) as that fact's own home. None words an answer's state.
 LOOKERS = {
     "adapters/mail_dashboard.py": ("at",),  # when an email was sent, for the list's order: no answer's mark
     "bin/gi": ("forward",),
-    "bin/task-session": ("answered_questions", "ask_person", "back_cards", "blocks_over", "came_back", "decided", "discuss", "messages", "news_start", "next_for_a_run",
+    "bin/task-session": ("answered_questions", "ask_person", "back_cards", "blocks_over", "came_back", "decided", "discuss", "messages", "next_for_a_run",
                          "passed_on", "sent_waits", "shown", "take_held", "takes_work", "told", "took", "topic_blocked", "topic_change", "unsent_asks", "untaken",
                          "waiting_reports", "write_stands", "written"),
+    "commands/cmd_news.py": ("news_start",),
     "core/buttons.py": ("task",),
     "core/guest.py": ("look",),
     "core/reviews.py": ("waits",),

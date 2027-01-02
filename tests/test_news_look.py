@@ -63,7 +63,7 @@ class Looks(Scene):
         self.news.main(at, lambda s: None)
 
     def cards(self):
-        return self.ts.news_cards("for-work")
+        return self.ts.cmd_news.news_cards("for-work")
 
     def open_cards(self):
         return [c for c in self.cards() if not c["end"]]
@@ -296,7 +296,7 @@ class Looks(Scene):
         self.setting({"a": {"file": "../x"}, "b": {"run": "rm"}, "c": {"file": "private/x"}, "d": {"file": "docs/x.md", "run": "y"}, "e": {"file": "-o"}})
         self.assertEqual([(j["status"], j["press"]) for j in self.news.row(NOW) if j["id"] != "mac-news-version"], [("failed", [])] * 5)
         self.run_job()
-        self.assertEqual((self.started, self.ts.news_cards("a")), ([], []))
+        self.assertEqual((self.started, self.ts.cmd_news.news_cards("a")), ([], []))
         self.setting({})
         self.assertEqual([j["id"] for j in self.news.row(NOW)], ["mac-news-version"])
 
