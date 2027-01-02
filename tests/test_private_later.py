@@ -222,9 +222,9 @@ class Turned(Base):
     def test_the_words_of_a_picture_kept_by_hand_go_with_the_session_that_wrote_them(self):
         page = f"{self.root}/page.html"
         ts.write(page, "<p>made up</p>")
-        with mock.patch.object(ts, "keep_both", lambda data, private: ({"file": "a.html", "there": True}, private)):
+        with mock.patch.object(ts.cmd_kept, "keep_both", lambda data, private: ({"file": "a.html", "there": True}, private)):
             self.by(E, lambda: ts.topic_picture("shed", page, "GONEpicture"))
-        with mock.patch.object(ts, "keep_both", lambda data, private: ({"file": "b.html", "there": True}, private)):
+        with mock.patch.object(ts.cmd_kept, "keep_both", lambda data, private: ({"file": "b.html", "there": True}, private)):
             self.by(C, lambda: ts.topic_picture("shed", page, "STAYSpicture"))
         self.carry()
         self.assertIn("GONEpicture", self.ways())

@@ -339,8 +339,8 @@ class OverSsh(Base):
         ts.write(f"{root}/dashboard/mockup-shed.html", page)
         ts.write(f"{self.root}/old.html", page + "old")
         with mock.patch.object(ts, "hermes", HERMES), mock.patch.object(ts, "SCRIPTS", "/home/hermes/.hermes/scripts"):
-            got, _ = ts.take_picture("mockup-shed.html", False, ts.time.time() + 60)
-            self.assertEqual(ts.take_picture("mockup-shed.html", False, 5), ({"why": "changed"}, False))
+            got, _ = ts.cmd_kept.take_picture("mockup-shed.html", False, ts.time.time() + 60)
+            self.assertEqual(ts.cmd_kept.take_picture("mockup-shed.html", False, 5), ({"why": "changed"}, False))
             self.assertIn("kept for", ts.topic_picture("shed", f"{self.root}/old.html", "The old one"))
         self.assertEqual((sorted(n for n in os.listdir(f"{root}/dashboard") if "kept" in n), len(self.here())), (self.here(), 2))
         with open(f"{ts.KEPT}/{got['file']}", encoding="utf-8") as f:
