@@ -1,8 +1,7 @@
 // How mail is grouped and worded, with no UI in it. Tested by tests/test_email.mjs. The old Email panel shows the same: its
 // `groups.js` is a link to this file, until that panel goes.
 
-// REC, APPROVE, OTHER, LEVELS and build() are copies of the Review page's (hermes/review.html).
-// tests/test_email.mjs runs both on one fixture, so a change there shows up here.
+// The phone's page uses this file too (core/page.mail.js); what it counts there is adapters/mail_dashboard.py, and tests/test_phone_mail.py runs both on one fixture.
 export const REC = { archive: "Archive", read: "I’ve read it, archive", trash: "Trash", task: "Make a task",
   keep: "Keep in inbox", made: "Keep the task" };
 export const HINT = { done: "Already out of your inbox. This only clears the card.", read: "Worth reading first: click the title.",

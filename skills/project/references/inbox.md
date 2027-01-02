@@ -48,6 +48,7 @@ opens that card.
 
 - **Write a card to be read.** The question first, on a line of its own, then short labelled lines (`**Found:** …`), one thing each; steps
   numbered, one to a line. Never one long paragraph: `ask` says so when it gets one. Lines are kept as typed, in an argument too.
+- **Text to be pasted elsewhere** (a message to send, a command) goes on the card or in the reply, between two ``` lines, which gives it a Copy button. Never only in a note the card names.
 - The project is its label, note name or folder. Add `--yesno`, `--todo` or `--choice "…"` (once per choice, "(recommended)" on
   yours); none of them means a typed answer. `--topic NAME` if it isn't this session's own (a new one first: `task-session topic new`).
 - Only on Hermes, which has no `task-session`: `### [slug]`, the words, an empty line and `**Answer:**`, at the bottom.

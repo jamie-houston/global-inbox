@@ -1,6 +1,7 @@
 """Run now on the speed look and the monthly review: a press on the Mac or the phone reaches the front desk once, as the
 user's message, saved before it is sent. The real `task-session` on a made-up vault; nothing is reviewed."""
 import fcntl
+import json
 import os
 import unittest
 from unittest import mock
@@ -57,6 +58,35 @@ class Runs(test_phone_press.Base):
         self.assertFalse(m.get("private"))
         self.assertEqual(self.waiting(), [m["id"]])
         self.assertEqual(reviews.state("speed-look", ts.said_log()), {"desk": "sent"})
+
+    def handed_to_the_desk(self):
+        """The press's words typed into a session that has a transcript, with its answer after them."""
+        sid, m = "11111111-2222-3333-4444-555555555555", self.messages()[-1]
+        os.makedirs(f"{self.root}/transcripts/p", exist_ok=True)
+        with open(f"{self.root}/transcripts/p/{sid}.jsonl", "w") as f:
+            for row in ({"type": "user", "message": {"content": m["text"]}},
+                        {"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "It runs."}]}}):
+                f.write(json.dumps(row) + "\n")
+        ts.handed(m["id"], sid, (sid, 0))
+        there = mock.patch.object(ts.app, "PROJECTS", f"{self.root}/transcripts")
+        there.start()
+        self.addCleanup(there.stop)
+
+    def test_once_a_session_has_it_the_screens_still_read_and_its_answer_is_found(self):
+        ts.review_run("monthly-review", "tonight")
+        self.handed_to_the_desk()
+        row, = (r for r in ts.messages()["messages"] if r["kind"] == "discuss")
+        self.assertEqual(row["came"]["text"], "It runs.")
+        ts.cards()
+
+    def test_words_kept_without_a_mark_are_not_seen_arriving_and_break_no_screen(self):
+        """As a version before this one saved a press, and no mark, which is in every line, is never taken for one."""
+        for mark in (None, "", "  "):
+            ts.book().add(ts.said_line("discuss", "Run it.", mark=mark, private=False, review="monthly-review"))
+            self.handed_to_the_desk()
+            rows = [r for r in ts.messages()["messages"] if r["kind"] == "discuss"]
+            self.assertEqual({r["came"] for r in rows}, {None})
+            ts.cards()
 
     def test_the_words_say_which_review_and_when(self):
         ts.review_run("monthly-review", "tonight")

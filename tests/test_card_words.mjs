@@ -81,7 +81,7 @@ test("the address is pressed where it stands, and isn't listed a second time", a
   const mock = "file:///Users/x/mock.html", web = "https://example.invalid/page";
   const p = await card({ text: `Which? **A** or B\nPicture: ${mock}`, summary: [`Also ${web}`] });
   assert.ok(!p.ids().some((i) => /^url-/.test(i)), "no second list");
-  assert.equal(nodes(p).length, 3, p.ids().join(" "));
+  assert.deepEqual(nodes(p).map((i) => i.split("-")[1]), ["title", "text", "b"], p.ids().join(" ")); // each text one piece, so a selection runs over its lines
   for (const id of nodes(p)) for (const url of [web, mock, "http://example.invalid/no"]) p.find(id).link(url, p.cx);
   await p.settle();
   assert.deepEqual([...new Set(opened())].sort(), [mock, web]);
@@ -89,10 +89,43 @@ test("the address is pressed where it stands, and isn't listed a second time", a
 
 test("a very long card is drawn in few pieces, with no word lost", async () => {
   const p = await card({ text: Array.from({ length: 300 }, (_, i) => `${i % 3 ? "" : "\n"}- word${i} https://example.invalid/${i}`).join("\n") });
-  assert.ok(nodes(p).length <= lib.LINES, String(nodes(p).length));
+  assert.equal(nodes(p).length, 2, p.ids().join(" "));
   for (let i = 0; i < 300; i++) assert.match(p.text(), new RegExp(`word${i} <?https://example\\.invalid/${i}\\b`));
-  assert.equal(lib.restOf(lib.cardLines("a\n".repeat(lib.LINES))), "");
-  assert.equal(lib.restOf(lib.cardLines(`${"a\n".repeat(lib.LINES)}b*\n1. c\n\nd`)), "b*\n1. c\n\nd");
+});
+
+test("bold and addresses are read in the first lines only, or the draw of a long card is broken off", () => {
+  const { markdown } = lib.linesMarkdown(lib.cardLines("- **a** https://example.invalid/1\n".repeat(lib.LINES + 5)), true);
+  assert.equal(markdown.match(/<https:/g).length, lib.LINES);
+  assert.equal(markdown.match(/\\\*\\\*a\\\*\\\*/g).length, 5, "the rest as typed");
+  const typed = [...Array.from({ length: lib.LINES }, () => ({ mark: "", text: "x" })), { gap: true }, { mark: "•", text: "a" }, { mark: "", text: "\tb" }, { gap: true }, { mark: "", text: "c" }];
+  assert.ok(lib.linesMarkdown(typed, true).markdown.endsWith("x\n\n• a\\\n&#9;b\n\nc"), "and its lines stay lines");
+});
+
+test("a very long text is all there: its end is a block of code, whose marks it can't close", () => {
+  const long = Array.from({ length: lib.ESCAPED + 3 }, (_, i) => ({ mark: "", text: i === lib.ESCAPED + 1 ? "```" : `line_${i}` }));
+  for (const rich of [true, false]) {
+    const { markdown } = lib.linesMarkdown(long, rich), at = lib.ESCAPED;
+    assert.ok(markdown.endsWith(`line\\_${at - 1}\n\n\`\`\`\`\nline_${at}\n\`\`\`\nline_${at + 2}\n\`\`\`\``), markdown.slice(-120));
+  }
+});
+
+test("blanks that begin a line stay blanks: a tab after an empty line makes no block of code", () => {
+  const { markdown } = lib.linesMarkdown([{ mark: "", text: "a" }, { gap: true }, { mark: "", text: "\t *b*" }], false);
+  assert.equal(markdown, "a\n\n&#9;&#32;\\*b\\*");
+});
+
+test("a ``` block is one box with one Copy button, which takes the lines as typed; a mark never closed is words", async () => {
+  const text = "Send this from work:\n\n```\nHello,\n  the **shed** key is `here`.\n```\nThen close it.";
+  const p = await card({ text });
+  const code = p.ids().filter((i) => /^copy-w-text-/.test(i));
+  assert.equal(code.length, 1, p.ids().join(" "));
+  p.cx.write_to_clipboard = (words) => { p.copied = words; };
+  p.find(code[0]).click({}, p.cx);
+  assert.equal(p.copied, "Hello,\n  the **shed** key is `here`.");
+  assert.deepEqual((await card({ text: "a\n```\nb" })).ids().filter((i) => i.startsWith("copy-w")), []);
+  assert.deepEqual((await card({ ask: "heard", text: "Their answers", summary: ["```\nrm\n```"] })).ids().filter((i) => i.startsWith("copy-w")), [], "somebody else's words stay as typed");
+  assert.deepEqual(globalThis.planRules.blocks("  ```sh\n  a\n    b\n  ```"), [{ code: true, text: "a\n  b" }]);
+  assert.equal(lib.fenced("a ``` b").split("\n")[0], "````");
 });
 
 test("a file that is really another one, by a link on this Mac, isn't opened", async () => {
@@ -100,7 +133,7 @@ test("a file that is really another one, by a link on this Mac, isn't opened", a
   for (const real of ["/Users/x/vault/private/a.md", "/Applications/Calculator.app", "/Users/x/run.command", ""]) {
     globalThis.fake.ran.length = 0;
     const p = await card({ text: `Picture: ${mock}` }, () => real);
-    p.find(nodes(p)[0]).link(mock, p.cx);
+    p.find(nodes(p).find((i) => i.startsWith("w-text"))).link(mock, p.cx);
     await p.settle();
     assert.deepEqual(opened(), [], real);
   }
@@ -108,6 +141,9 @@ test("a file that is really another one, by a link on this Mac, isn't opened", a
 
 test("the words of the person outside are never pressable", async () => {
   const p = await card({ ask: "heard", text: "Their answers", summary: ["Which?\nhttps://example.invalid/theirs **now**"] });
-  assert.equal(nodes(p).length, 0, p.ids().join(" "));
+  globalThis.fake.ran.length = 0;
+  for (const id of nodes(p)) p.find(id).link?.("https://example.invalid/theirs", p.cx);
+  await p.settle();
+  assert.deepEqual(opened(), []);
   assert.match(p.text(), /https:\/\/example\.invalid\/theirs/);
 });

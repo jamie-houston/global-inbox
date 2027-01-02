@@ -411,14 +411,25 @@ class Practice(unittest.TestCase):
             got = json.load(r)
         self.assertIn("columns", got)
         self.assertNotIn("put_off", got)  # mail ids: the Mac's, not the phone's
+
+        def mail(body=None):  # the phone's page puts an email off here, on the one list the Mac reads too
+            asked = urllib.request.Request(f"http://127.0.0.1:{self.dash}/api/{'mail/snooze' if body else 'review?kind=email'}",
+                                           body and json.dumps(body).encode(), {"Content-Type": "application/json", "X-Dash": "1"})
+            with urllib.request.urlopen(asked, timeout=30) as r:
+                return json.load(r)
+        self.assertEqual(mail()["asleep"], {})
+        mail({"ids": ["madeup1"], "when": "day"})
+        self.assertEqual(list(mail()["asleep"]), ["madeup1"])
+        mail({"ids": ["madeup1"], "when": "back"})
+        self.assertEqual(mail()["asleep"], {})
+        self.assertIn("archived_today", mail())
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            mail({"ids": ["madeup1"], "when": "ever"})
+        self.assertEqual(refused.exception.code, 400)
         base = f"http://127.0.0.1:{self.dash}"
-        for old in ("/", "/index.html", "/index.html#answers", "/tasks.html", "/board.html", "/projects.html", "/activity.html", "/system.html"):
+        for old in ("/", "/index.html", "/index.html#answers", "/tasks.html", "/board.html", "/projects.html", "/activity.html", "/system.html", "/review.html?kind=mail"):
             with urllib.request.urlopen(base + old, timeout=30) as r:
                 self.assertEqual(r.url.split("#")[0], f"{base}/alerts.html", old)
-        with urllib.request.urlopen(f"{base}/review.html?kind=mail", timeout=30) as r:
-            page = r.read()
-        self.assertIn(b"/app/task/${encodeURIComponent(t)}", page)
-        self.assertNotIn(b"@TASK@", page)  # the server put the tasks' address in
         os.makedirs(f"{self.root}/dashboard", exist_ok=True)
         for name in ("mockup-one", "kept-one"):  # a picture of a page goes out as it was saved
             with open(f"{self.root}/dashboard/{name}.html", "w") as f:

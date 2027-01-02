@@ -15,13 +15,14 @@ import { answered, browser, goesWithMe, myTurn } from "./browser.mjs";
 import { heard, sendOne, sendTwo } from "./guest_fixture.mjs";
 import { PLANS } from "./plans_fixture.mjs";
 import { LOOKUP } from "./pictures_world.mjs";
+import { ITEMS } from "./mail_fixture.mjs";
 import { AGENT, CARDS, OFF, P, SAID, TASKS, TOPICS, WANTED, phone } from "./buttons_world.mjs";
 
 const CHROME = browser();
 const WIDTHS = process.env.GI_WIDTHS?.split(",").map(Number) ?? [374, 720, 884]; // some of them: a part of this file, to run beside the other parts
 let done; // gives up the turn at the browser
 const CORE = new URL("../core/", import.meta.url);
-const FILES = { "/": ["page.html", "text/html"], "/delta.js": ["delta.js", "text/javascript"], "/plan.js": ["plan.js", "text/javascript"], "/view.js": ["view.js", "text/javascript"], "/page.views.js": ["page.views.js", "text/javascript"], "/page.js": ["page.js", "text/javascript"], "/page.css": ["page.css", "text/css"] };
+const FILES = { "/": ["page.html", "text/html"], "/delta.js": ["delta.js", "text/javascript"], "/plan.js": ["plan.js", "text/javascript"], "/view.js": ["view.js", "text/javascript"], "/page.views.js": ["page.views.js", "text/javascript"], "/page.js": ["page.js", "text/javascript"], "/page.css": ["page.css", "text/css"], "/page.mail.js": ["page.mail.js", "text/javascript"], "/page.mail-lib.js": ["page.mail-lib.js", "text/javascript"], "/mail-lib.js": ["mail-lib.js", "text/javascript"] };
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:"; // as core/page.py sends it
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -36,6 +37,7 @@ let slow = 0, refused = {}; // An answer takes this long; and of these cards it 
 let linkedTo = {}; // what a card's link leads to, by what the page makes of its name
 const called = (key) => createHash("sha256").update(key).digest("hex").slice(0, 16); // as `called` in core/road.py
 let jobsPressed = []; // what a button on a job sent
+let mailShown = null, mailPressed = [], mailRefuses = false; // what `/mail` gives, as adapters/mail_dashboard.py does, and what was pressed there
 let jobsShown = null; // the jobs that run by themselves, as `jobs_shown` in bin/gi gives them
 let boxes = [], acted = [], machineAt = null; // what may be written on, what was pressed there, and when the Mac was last heard (null: now)
 
@@ -50,7 +52,7 @@ const lines = () => {
   const given = openSync(GIVEN, "r");
   try { return JSON.parse(execFileSync("python3", ["-c", LINES, new URL("..", CORE).pathname], { stdio: [given, "pipe", "inherit"], maxBuffer: 1 << 28 })); } finally { closeSync(given); }
 };
-const list = () => ({ ...(onMessages && { ask: onMessages }), tasked, machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...lines() });
+const list = () => ({ ...(onMessages && { ask: onMessages }), tasked, machines: [{ name: "mac", at: machineAt ?? new Date().toISOString(), saved: 0 }], fin, msgs, pressed, views, views_failed: viewsFailed, ...(jobsShown && { jobs: jobsShown }), ...(mailShown && { mail: { n: mailShown.items.length } }), ...lines() });
 // what may be in a view is the server's own too
 const CHANGED = "import json,sys; sys.path.insert(0, sys.argv[1]); from core import views as v; was, words = json.load(sys.stdin); print(json.dumps(v.changed(was, words)))";
 const changedView = (was, words) => JSON.parse(execFileSync("python3", ["-c", CHANGED, new URL("..", CORE).pathname], { input: JSON.stringify([was, words]) }));
@@ -63,6 +65,7 @@ const server = createServer((req, res) => {
   };
   if (FILES[req.url]) return reply(200, readFileSync(new URL(FILES[req.url][0], CORE)), FILES[req.url][1]);
   if (req.url === "/sent") return reply(200, JSON.stringify({ agent: "Robo", sent: talk })); // not the real one's name: the page shows what it is told
+  if (req.url === "/mail" && req.method === "GET") return reply(mailShown ? 200 : 502, JSON.stringify(mailShown ?? {}));
   if (req.url === "/waiting") {
     if (noList) return reply(502, "{}");
     const body = JSON.stringify(list(), bare ? (k, v) => (k === "buttons" ? undefined : v) : null); // as it is now, however late it arrives
@@ -86,6 +89,15 @@ const server = createServer((req, res) => {
         board.list = board.list.flatMap((t) => (t.id !== got.id ? [t] : got.do === "done" || got.do === "cant" ? [] : [{ ...t, ...change }]));
       }
       return void setTimeout(() => reply(ok ? 200 : 409, JSON.stringify({ ok, text })), 150);
+    }
+    if (req.url === "/mail") {
+      const got = JSON.parse(body);
+      mailPressed.push(got);
+      if (mailRefuses) return reply(502, JSON.stringify({ ok: false, text: "made-up refusal", failed: got.ids }));
+      if (got.do === "act" && got.action !== "undo") mailShown.items = mailShown.items.filter((i) => !got.ids.includes(i.id));
+      if (got.do === "forget") mailShown.rules = mailShown.rules.filter((r) => r.id !== got.id);
+      if (got.do === "leave") mailShown.leave = mailShown.leave.filter((i) => i.id !== got.id);
+      return reply(200, JSON.stringify({ ok: true, text: "", ...(got.do === "titles" && { titles: ["Subject bank", "Another"] }), ...(got.do === "labels" && { labels: ["Bills", "School"], on: [] }) }));
     }
     if (req.url === "/job") { // as the adapter: done, the list is already read anew when it answers
       const given = JSON.parse(body);
@@ -265,7 +277,7 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
   afterEach(async () => { slow = 0; await until("typeof release !== 'function' || (release(), !held.length)").catch(() => {});
     await js("typeof drafts === 'object' && Object.keys(drafts).forEach((k) => delete drafts[k])").catch(() => {}); // nor words typed into a box
   });
-  beforeEach(async () => { await js("localStorage.clear()").catch(() => {}); sent = []; adds = []; addReply = null; answering = true; holding = false; held = null; cards = []; plans = {}; talk = []; noList = false; projects = []; boxes = []; acted = []; machineAt = null; fin = []; pressed = []; msgs = []; board = null; asked = []; views = []; viewsFailed = null; changed = []; refuse = null; slow = 0; refused = {}; jobsShown = null; jobsPressed = []; onMessages = null; tasked = []; });
+  beforeEach(async () => { await js("localStorage.clear()").catch(() => {}); sent = []; adds = []; addReply = null; answering = true; holding = false; held = null; cards = []; plans = {}; talk = []; noList = false; projects = []; boxes = []; acted = []; machineAt = null; fin = []; pressed = []; msgs = []; board = null; asked = []; views = []; viewsFailed = null; changed = []; refuse = null; slow = 0; refused = {}; jobsShown = null; jobsPressed = []; onMessages = null; tasked = []; mailShown = null; mailPressed = []; mailRefuses = false; });
 
   test("a topic's line in its project ends in when it last had news, whole at every width, and a private one has none", async () => {
     const was = width, since = Date.now() / 1000 - 2 * HOUR;
@@ -317,6 +329,106 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await press("● Build the pages");
     await press("‹ Jobs");
     await until("document.getElementById('list').innerText.includes('8 jobs') && !document.getElementById('list').innerText.includes('What for')");
+  });
+
+  test("mail: the word on top, a tap opens the email under its line, a decision and Always, the rules and the senders", async () => {
+    mailShown = { items: ITEMS.map((i) => (i.id === "bank" ? { ...i, summary: "A made-up statement is ready.", title: "Subject bank with a title long enough to need a second line on a phone" } : i)), asleep: {}, archived_today: 2,
+      leave: [{ id: "news.example.com", title: "A made-up newsletter", link: "https://mail.google.com/mail/u/0/#search/x", addr: "news@news.example.com" }],
+      rules: [{ id: "0a1b2c", addr: "shop@example.com", bucket: "archive", added: "2026-12-01", example: "Sale 9", subject_contains: "" }] };
+    onMessages = { id: "ask", on: true, pressed: [] };
+    const shot = async (name) => process.env.SHOTS && writeFileSync(`${process.env.SHOTS}/${width}-mail-${name}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
+    const fits = async () => assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+    const all = structuredClone(mailShown);
+    for (width of [320, 720]) { // and 390, below, where the buttons are pressed
+      mailShown = structuredClone(all);
+      await start();
+      await word("Mail");
+      await until("document.getElementById('list').innerText.includes('Rules and senders')");
+      await fits();
+      await shot("list");
+      await press("Subject bank");
+      await fits();
+      await shot("card");
+    }
+    mailShown = structuredClone(all);
+    width = 390;
+    const sentDo = () => mailPressed.map((p) => `${p.do} ${p.action ?? p.when ?? ""} ${(p.ids ?? [p.id]).join("+")}`.replace(/  /, " "));
+    await start();
+    await word("Mail");
+    await until("document.getElementById('list').innerText.includes('Rules and senders')");
+    assert.match(await onPage(), /left[\s\S]*Now · \d+[\s\S]*Worth knowing · \d+[\s\S]*Routine · \d+[\s\S]*Hermes archived 2 emails today by itself\./);
+    assert.deepEqual(mailPressed, []); // looking decides nothing
+    await fits();
+    await shot("list");
+    await press("Subject bank");
+    assert.match(await onPage(), /A made-up statement is ready\./);
+    await fits();
+    await shot("card");
+    await press("Label ▾");
+    await until("document.getElementById('list').innerText.includes('Your Gmail labels')");
+    await press("Put off");
+    assert.match(await onPage(), /Put off for[\s\S]*Tomorrow/);
+    await press("Trash");
+    await until("document.getElementById('foot')?.innerText.includes('Always trash')");
+    await shot("always");
+    await press("this sender");
+    await until("document.getElementById('foot').innerText.includes('Last 30 days: 2 of 2')");
+    await press("Yes, always");
+    await until("document.getElementById('foot').innerText.includes('Rule saved.')");
+    assert.deepEqual(sentDo().slice(1), ["act trash bank", "correct bank", "titles bank", "rule trash bank"]);
+    await press("Undo");
+    await until("document.getElementById('foot').innerText.includes('The rule stays.')");
+    await press("What Hermes has learned");
+    assert.match(await onPage(), /Archive · shop@example\.com/);
+    await shot("rules");
+    await press("Remove");
+    assert.equal(mailPressed.filter((p) => p.do === "forget").length, 0);
+    await press("Remove it?");
+    await until("document.getElementById('list').innerText.includes('No rules.')");
+    await press("‹ Mail");
+    await press("Senders to leave");
+    await fits();
+    await shot("senders");
+    await press("Done");
+    await until("document.getElementById('list').innerText.includes('No senders left.')");
+    assert.equal(sentDo().at(-1), "leave done news.example.com");
+    assert.doesNotMatch(await js("document.body.innerText"), /newsletter: done/); // that line outlives Mail, so it names no mail
+    await press("‹ Mail");
+    await until("document.getElementById('list').innerText.includes('Rules and senders')");
+    // decided here and put back somewhere else: it is here again at the next reading
+    const bank = ITEMS.find((i) => i.id === "bank");
+    mailShown.items.push({ ...bank, title: "Subject bank back" });
+    await js("mailLoad()");
+    await until("document.getElementById('list').innerText.includes('Subject bank back')");
+    await press("Subject bank back");
+    await press("Trash");
+    await until("mail.waiting === 0 && !mail.loading && !document.getElementById('list').innerText.includes('Subject bank')");
+    mailShown.items.push({ ...bank, title: "Subject bank again" });
+    await js("mailLoad()");
+    await until("document.getElementById('list').innerText.includes('Subject bank again')");
+    // it can't be read: the list stays, and says from when it is
+    const had = mailShown;
+    mailShown = null;
+    await js("mailLoad()");
+    await until("document.getElementById('list').innerText.includes('This list is from')");
+    assert.match(await onPage(), /Subject bank again/);
+    mailShown = had;
+    await js("mailLoad()");
+    await until("!document.getElementById('list').innerText.includes('This list is from')");
+    // a decision that failed logs no correction, and the email stays
+    mailRefuses = true;
+    mailPressed = [];
+    await press("Subject bank again");
+    await press("Trash");
+    await until("document.getElementById('foot')?.innerText.includes('did not go through')");
+    await until("mail.waiting === 0");
+    assert.deepEqual(sentDo(), ["act trash bank"]);
+    assert.match(await onPage(), /Subject bank again/);
+    // Settings over Mail is not Mail: nothing of it stays
+    await js("document.getElementById('gear').click()");
+    await until("!document.getElementById('list').innerText.includes('Subject bank')");
+    assert.equal(await js("mail.got"), null);
+    assert.equal(await js("JSON.stringify({ ...localStorage }).includes('made-up') || JSON.stringify(history.state ?? {}).includes('Subject')"), false); // no mail is kept
   });
 
   test("an added shared job, still switched off: on the phone like the others, without buttons", async () => {

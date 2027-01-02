@@ -657,7 +657,10 @@ def spot(sid):
 
 
 def heard(path, start, mark):
-    """(did the words arrive, the session's first finished answer after them or None, when that was), from its transcript."""
+    """(did the words arrive, the session's first finished answer after them or None, when that was), from its transcript.
+    Words kept without a mark are not seen to arrive."""
+    if not (mark or "").split():  # an empty one is in every line
+        return False, None, None
     if path.startswith(devin.PATH):
         return devin.heard(path, start, mark)
     arrived, mark = False, " ".join(mark.split())

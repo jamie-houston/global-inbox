@@ -22,7 +22,7 @@ else:
     import delta
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-FILES = {"/": ("page.html", "text/html"), "/plan.js": ("plan.js", "text/javascript"), "/view.js": ("view.js", "text/javascript"), "/page.views.js": ("page.views.js", "text/javascript"), "/delta.js": ("delta.js", "text/javascript"), "/page.js": ("page.js", "text/javascript"), "/page.css": ("page.css", "text/css")}
+FILES = {"/": ("page.html", "text/html"), "/plan.js": ("plan.js", "text/javascript"), "/view.js": ("view.js", "text/javascript"), "/page.views.js": ("page.views.js", "text/javascript"), "/delta.js": ("delta.js", "text/javascript"), "/mail-lib.js": ("mail-lib.js", "text/javascript"), "/page.mail-lib.js": ("page.mail-lib.js", "text/javascript"), "/page.mail.js": ("page.mail.js", "text/javascript"), "/page.js": ("page.js", "text/javascript"), "/page.css": ("page.css", "text/css")}
 WORDS, BODY = 4000, 30000  # characters in an answer (what the record keeps), bytes in a request
 ON_THE_MAC = "On the Mac: Cmd-click the link in Herdr, and it opens in Overview.\n".encode()
 MESSAGE = 500  # characters in a message
@@ -68,7 +68,7 @@ class Lock:
         return None
 
 
-def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None, job=None):
+def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None, job=None, mail=None):
     before = delta.Sent()
 
     class Handler(BaseHTTPRequestHandler):
@@ -109,6 +109,8 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
                 self.changed(waiting())
             elif self.path == "/sent":  # its own request: whoever is slow to reply must not hold up the cards. It takes nothing from the caller
                 self.changed(sent())
+            elif self.path == "/mail" and mail:  # only while the page shows Mail; nothing of it is kept
+                self.reply(*mail.read())
             elif self.path.startswith("/plan/"):  # a plan's text comes when it is opened, not with the list
                 text = plan(self.path[len("/plan/"):])
                 self.reply(200 if text else 404, {"plan": text})
@@ -141,6 +143,8 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
                 return self.on_topic(body)
             if self.path == "/job" and job:
                 return self.on_job(body)
+            if self.path == "/mail" and mail:
+                return self.on_mail(body)
             if self.path == "/view" and view:
                 return self.on_view(body)
             try:
@@ -184,6 +188,16 @@ def handler(lock, waiting, answer, plan, add, sent, task, act, title=None, view=
                 return self.reply(400, {"ok": False, "text": "That isn't a button."})
             code, text = job(ident, do, press, *more)
             self.reply(code, {"ok": code == 200, "text": text})
+
+        def on_mail(self, body):
+            """A button on an email, a rule or a sender to leave. Whether it is one is `mail`'s."""
+            try:
+                given = json.loads(body)
+                if not isinstance(given, dict):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                return self.reply(400, {"ok": False, "text": "That isn't a button."})
+            self.reply(*mail.press(given))
 
         def on_topic(self, body):
             """A button or words on a topic's page or a project's: its id, a word, what was typed and the press's own name. Whether they fit is `act`'s."""
@@ -237,7 +251,7 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         print(f"a request broke off: {sys.exc_info()[0].__name__}", file=sys.stderr, flush=True)  # the type only: no words
 
 
-def serve(path, lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None, job=None):
+def serve(path, lock, waiting, answer, plan, add, sent, task, act, title=None, view=None, card=None, job=None, mail=None):
     """`waiting()`: what to show. `answer(card's id, words, "answer" or "discuss")`: why it wasn't taken, or None. `plan(card's id)`: its text or None.
     `add(a message's words, the press)`: (code, what to say). `sent()`: the messages added here and their replies, with the agent's name.
     `task(a task's id, a word, its value, the press)`: (code, what to say), for a button on a task.
@@ -250,5 +264,5 @@ def serve(path, lock, waiting, answer, plan, add, sent, task, act, title=None, v
         raise ValueError("others can open the folder the socket would be in, so it isn't opened")
     if os.path.lexists(path):
         os.unlink(path)  # left by the last run
-    with Server(path, handler(lock, waiting, answer, plan, add, sent, task, act, title, view, card, job)) as server:
+    with Server(path, handler(lock, waiting, answer, plan, add, sent, task, act, title, view, card, job, mail)) as server:
         server.serve_forever()

@@ -8,7 +8,7 @@ import { Mail, TODOIST } from "./mail.js";
 import { TASKS, keeps } from "./list-shape.js";
 import { Views } from "./list-views.js";
 import { kidsOf, Topics } from "./topics.js";
-import { bubble, messageLine, note } from "./talks.js";
+import { bubble, codeBox, note, written } from "./talks.js";
 import * as ask from "./ask-box.js";
 import * as pick from "./pick.js";
 import * as rail from "./rail.js";
@@ -1792,27 +1792,11 @@ export default class NeedsMe extends View {
     return this.cardEl = this.fillCard(box, c);
   }
 
-  /** A card's words, line by line (`planRules.cardLines`): **bold** as bold and each address pressable where it stands. `open`: the addresses
-   *  that may be pressed; null for the words of somebody else, which stay as typed. */
-  words(id, text, open) {
-    const box = v_flex().w_full().min_w(0).gap(2), lines = lib.cardLines(text);
-    lines.slice(0, lib.LINES).forEach((l, i) => {
-      if (l.gap) return box.child(div().h(6));
-      const rich = open && /\*\*|`|(https?|file):\/\//.test(l.text);
-      let words = id === "w-text" && !rich && open?.message ? messageLine(this, `${id}-${i}`, l.text) : l.text;
-      if (rich) {
-        const markdown = lib.marked(l.text);
-        words = TextView.markdown(`${id}-${i}`, markdown).raw_html(false)
-          .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.mail.openUrl(to, cx); })
-          .selectable(true); // so an address can be copied
-        for (const [from, to] of lib.boldRanges(markdown)) words = words.highlight_range(from, to, theme().border); // Herdr's font shows no bold
-      }
-      // flex_1 only beside a mark: in a column it would take the line's height away
-      box.child(l.mark ? h_flex().w_full().min_w(0).gap(6).items_start().child(div().flex_none().child(l.mark)).child(div().flex_1().min_w(0).child(words)) : div().w_full().min_w(0).child(words));
-    });
-    const rest = lib.restOf(lines); // Herdr breaks off a draw that takes too long, and the tab would stay empty
-    if (rest) box.child(div().w_full().min_w(0).child(rest));
-    return box;
+  /** A card's words (`planRules.cardLines`): **bold** as bold and each address pressable where it stands, all of it selectable, ``` blocks
+   *  with Copy (`written`). `open`: the addresses that may be pressed; null for the words of somebody else, which stay as typed. */
+  words(id, text, open, plain = false) {
+    const named = id.startsWith("w-text-") && !!open?.message;
+    return v_flex().w_full().min_w(0).gap(4).children(written(this, id, text, { open, named, plain, lines: lib.cardLines }));
   }
 
   /** What a lookup found (`viewRules.found`): left for the person and the result in the marked block, then copy and the sites. */
@@ -1858,9 +1842,9 @@ export default class NeedsMe extends View {
     const topic = lib.topicWith(this.topics.data, c.item, { task: c.task, message: c.pick.startsWith("m:s:") && c.pick.slice(4) });
     if (topic && topic.name !== this.topics.open) side.child(h_flex().child(this.button("card-topic", `Topic: ${lib.clip(topic.title, 60)} ›`, (cx) => this.topics.fromCard(topic, c, cx))));
     const theirs = c.item?.ask === "heard"; // the lines under it are the answers of the person outside: nothing in them is pressed
-    const open = c.found ? null : new Set(lib.addresses(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report)); // a lookup's summary has nothing to press either
+    const open = c.found ? null : lib.pressable(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report); // a lookup's summary has nothing to press either
     if (open) open.message = c.pick.startsWith("m:"); // its words name topics and plans
-    side.child(this.words("w-title", c.title, open).text_size(this.big(15)).font_semibold());
+    side.child(this.words(`w-title-${c.pick}`, c.title, open).text_size(this.big(15)).font_semibold());
     detailsPage(this, side, { top: page ? lib.cardTop(this.data, c) : null, needs: () => this.cardBody(side, c, foot, open, theirs) });
     return side;
   }
@@ -1869,17 +1853,17 @@ export default class NeedsMe extends View {
   cardBody(side, c, foot, open, theirs) {
     const t = theme();
     if (c.chat) side.child(bubble(this, { ...c.chat, key: `${c.pick}-own` }));
-    else if (c.text) side.child(this.words("w-text", c.text, open).text_size(this.big(13)));
+    else if (c.text) side.child(this.words(`w-text-${c.pick}`, c.text, open, !!c.found).text_size(this.big(13)));
     if (c.found) this.foundBlock(side, c);
     if (c.code) { // all of it, as it stands: no mark-up is read in it, and nothing is folded away
       const box = v_flex().w_full().min_w(0).border(1).border_color(ORANGE).rounded(6).px(8).py(6).text_size(this.big(12.5));
-      for (const l of c.code.split("\n")) box.child(div().w_full().min_w(0).child(l || " "));
-      side.child(box);
+      side.child(box.child(codeBox(this, `w-code-${c.pick}`, c.code)));
     }
-    if (c.has) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).text_color(t.muted).child(c.has));
-    if (c.left) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).child(`Where you left off: ${c.left}`));
-    c.bullets.forEach((b, i) => side.child(this.words(`w-b${i}`, `• ${b}`, theirs ? null : open).text_size(this.big(13))));
-    if (c.plan) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.dim).child(`Plan: ${c.plan}`));
+    if (c.has) side.child(this.words(`w-has-${c.pick}`, c.has, null, true).text_size(this.big(12.5)).text_color(t.muted));
+    if (c.left) side.child(this.words(`w-left-${c.pick}`, `Where you left off: ${c.left}`, null, true).text_size(this.big(12.5)));
+    // one text, so that a selection runs from one into the next
+    if (c.bullets.length) side.child(this.words(`w-b-${c.pick}`, c.bullets.map((b) => (b.startsWith("```") ? b : `• ${b}`)).join("\n"), theirs ? null : open, theirs).text_size(this.big(13)));
+    if (c.plan) side.child(this.words(`w-plan-${c.pick}`, `Plan: ${c.plan}`, null, true).text_size(this.big(12)).text_color(t.dim));
     if (c.record) side.child(this.plans.block(c));
     if (c.came) side.child(bubble(this, { key: `${c.pick}-came`, who: "Reply", when: c.came.when, text: c.came.text }));
     const dates = [c.due && `Due ${c.due}`, c.deadline && `Deadline ${c.deadline}`].filter(Boolean).join(" · ");
@@ -1896,7 +1880,7 @@ export default class NeedsMe extends View {
       if (!under(this.changing)) this.choicesOf(side, c);
     }
     if (c.tick) side.child(div().w_full().min_w(0).text_size(this.big(12.5)).text_color(t.blocked).child(c.tick));
-    if (c.report && c.report !== c.text) side.child(this.words("w-report", `Report: ${c.report}`, open).text_size(this.big(12.5)).text_color(t.muted));
+    if (c.report && c.report !== c.text) side.child(this.words(`w-report-${c.pick}`, `Report: ${c.report}`, open).text_size(this.big(12.5)).text_color(t.muted));
     const mix = this.views.worked;
     const start = c.unstarted && lib.startWhere(c, lib.worker(this.status, Date.now(), mix, this.data.queue), mix, !!mix && this.views.table().all.some((r) => r.id === c.pick));
     if (start) {
@@ -1904,8 +1888,8 @@ export default class NeedsMe extends View {
       side.child(h_flex().child(this.button("to-start", start.label, (cx) => (start.go === "views" ? this.choose("topics", cx) : this.show(null, cx)), true)));
     }
     if (c.proof) {
-      side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.muted).child(`Changes on ${c.proof.branch}: ${c.proof.files.join(", ") || "none"}`));
-      if (c.proof.tests) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.muted).child(`Tests: ${c.proof.tests}`));
+      side.child(this.words(`w-proof-${c.pick}`, `Changes on ${c.proof.branch}: ${c.proof.files.join(", ") || "none"}`, null, true).text_size(this.big(12)).text_color(t.muted));
+      if (c.proof.tests) side.child(this.words(`w-tests-${c.pick}`, `Tests: ${c.proof.tests}`, null, true).text_size(this.big(12)).text_color(t.muted));
     }
     if (this.busy.has(this.keyOf(c))) return foot.child(div().text_size(12).text_color(t.working).child("Working…"));
     if (this.holds.has(this.keyOf(c))) return foot.child(h_flex().child(this.button("undo-answer", "Undo (sending in a moment)", (cx) => this.unhold(this.keyOf(c), cx), true)));
@@ -2120,7 +2104,7 @@ export default class NeedsMe extends View {
         }
       });
     }
-    if (c.looked) side.child(div().w_full().min_w(0).text_size(this.big(13)).text_color(t.foreground).child(c.looked));
+    if (c.looked) side.child(this.words(`w-looked-${c.pick}`, c.looked, null, true).text_size(this.big(13)).text_color(t.foreground));
     return side;
   }
 

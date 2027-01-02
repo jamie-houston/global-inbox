@@ -64,6 +64,14 @@ test("nothing is posted or run for an email until Jordy clicks, however long the
   assert.deepEqual([...new Set(p.ran().map((a) => a[0]))].sort(), ["board", "mail", "messages", "projects-at-a-glance"]);
 });
 
+test("an email's words can be selected, as typed: no link, no block with a Copy button", async () => {
+  const p = await tab({ items: [item("m1", "followup", "now", "task", "account", { summary: "See [x](https://example.invalid/x)\n```\nrm y\n```", why: "**new** sender" })] });
+  pickCard(p, "m1");
+  for (const part of ["summary", "why"]) assert.ok(p.ids().includes(`email-${part}-m1-0`), part);
+  assert.match(p.text(), /See \[x\]\(https:\/\/example\.invalid\/x\)\n```\nrm y\n```/);
+  assert.ok(!p.ids().some((id) => id.startsWith("copy-email-")));
+});
+
 test("each decision posts its own action, the next line is shown, a double click decides once", async () => {
   for (const [button, action] of [["first", "archive"], ["do-trash", "trash"], ["do-task", "task"], ["do-keep", "keep"]]) {
     const p = await tab({ items: ["a1", "a2", "a3"].map((id) => item(id, "followup", "know", "read", "other")) });
@@ -224,8 +232,36 @@ test("the title opens the email in Gmail", async () => {
   const p = await tab();
   pickCard(p, "bank"); p.click("title");
   assert.deepEqual(globalThis.fake.ran.at(-1), ["open", ["https://mail.google.com/mail/u/0/#all/bank"]]);
-  p.click("rules");
-  assert.deepEqual(globalThis.fake.ran.at(-1), ["open", [`${BASE}/review.html?kind=email`]]);
+});
+
+test("the rules and the senders to leave are a page each; Remove asks once more", async () => {
+  const p = await tab();
+  const sent = [];
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const path = url.slice(BASE.length);
+    const reply = (j) => ({ status: 200, ok: true, json: async () => j });
+    if (path === "/api/rules" && !options?.method) return reply({ rules: [{ id: "0a1b2c", addr: "shop@example.com", bucket: "archive", added: "2026-12-01T10:00:00", example: "Sale 9" }] });
+    if (path === "/api/review?kind=unsub") return reply({ groups: [{ group: "unsub", items: [{ id: "news.example.com", title: "A newsletter", link: "https://mail.google.com/x" }] }] });
+    if (path.startsWith("/api/rules/") || options?.body?.includes('"unsub"')) { sent.push([options.method, path, options.body && JSON.parse(options.body)]); return reply({ ok: true }); }
+    return before(url, options);
+  };
+  p.click("page-rules");
+  await p.settle();
+  assert.match(p.text(), /What Hermes has learned[\s\S]*Archive · shop@example\.com/);
+  p.click("forget-0a1b2c");
+  assert.deepEqual(sent, []);
+  assert.match(p.text(), /Remove it\?/);
+  p.click("forget-0a1b2c");
+  await p.settle();
+  assert.deepEqual(sent, [["DELETE", "/api/rules/0a1b2c", undefined]]);
+  assert.match(p.text(), /No rules\./);
+  p.mail.openPage("leave", p.cx);
+  await p.settle();
+  p.click("done-news.example.com");
+  await p.settle();
+  assert.deepEqual(sent[1], ["POST", "/api/review", { kind: "unsub", id: "news.example.com", action: "done" }]);
+  assert.match(p.text(), /No senders left\./);
 });
 
 test("Label lists what exists, adds to every email on the card and leaves the card", async () => {

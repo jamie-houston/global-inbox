@@ -11,7 +11,7 @@ import * as lib from "./lib.js";
 import { detailsPage, doneRow, fold } from "./page.js";
 import * as pick from "./pick.js";
 import * as rail from "./rail.js";
-import { bubble, freshLine, note } from "./talks.js";
+import { bubble, freshLine, note, said } from "./talks.js";
 
 const LIT = 2000; // ms that the new thing gone to stands out
 
@@ -864,7 +864,7 @@ export class Topics {
   offLine(box, key, x) {
     const t = theme(), view = this.view, picking = this.putting === x.id;
     box.child(h_flex().flex_wrap().gap(8).items_center().px(10).py(2)
-      .child(div().flex_1().min_w(160).text_size(13).child(x.text))
+      .child(said(view, `off-${x.id}`, x.text).flex_1().min_w(160).text_size(13))
       .child(div().flex_none().text_size(12).text_color(t.dim).child(x.when))
       .child(view.button(`put-${x.id}`, "Put it in a topic", (cx) => { this.putting = picking ? null : x.id; cx.notify(); }, picking)));
     if (picking) this.picker(box, key, x.id);
@@ -894,8 +894,8 @@ export class Topics {
     if (a.topic) return this.one(box, a.topic, false, new Set(["answers"]), scroll);
     const key = a.project ?? "", words = (x, size = 13, color = t.foreground) => div().px(10).w_full().min_w(0).text_size(size).text_color(color).child(x);
     box.child(words("Your answer, on no topic", 16));
-    if (a.about) box.child(words(a.about, 13, t.muted));
-    box.child(words(a.text));
+    if (a.about) box.child(words(said(this.view, `one-about-${a.id}`, a.about), 13, t.muted));
+    box.child(words(said(this.view, `one-${a.id}`, a.text)));
     box.child(words([a.project ?? "No project", a.at && lib.ago(a.at)].filter(Boolean).join(" · "), 12, t.dim));
     const row = h_flex().flex_wrap().gap(8).px(10).pt(6)
       .child(this.view.button(`put-${a.id}`, "Put it in a topic", (cx) => { this.putting = this.putting === a.id ? null : a.id; cx.notify(); }, this.putting === a.id));
@@ -1177,11 +1177,11 @@ export class Topics {
       .on_key_down((e, cx) => { if (e.keystroke === "escape") { input.set_value(""); view.save(); cx.notify(); } }));
     const item = (id, x) => {
       if (x.smaller !== undefined) return div().px(10).pt(6).w_full().min_w(0).text_size(view.big(12)).font_semibold().text_color(t.muted).child(lib.shownText(x.smaller));
-      if (x.text !== undefined && !/[[`*]|:\/\//.test(x.text)) return say(x.text); // words with nothing to press or set are dim, as "who said it" is
+      if (x.text !== undefined && !/[[`*]|:\/\//.test(x.text)) return say(said(view, `said-${id}`, x.text)); // words with nothing to press or set are dim, as "who said it" is
       if (x.words === undefined) return div().px(10).w_full().min_w(0).text_color(x.rows ? t.foreground : t.dim).child(view.plans.text(id, x.rows ? lib.tableMarkdown(x) : x.text, find));
       const words = v_flex().flex_1().min_w(0).child(view.plans.text(id, x.words, find));
       const source = lib.wasWords(x);
-      if (source) words.child(div().w_full().min_w(0).text_size(view.big(11.5)).text_color(t.dim).child(lib.shownText(source).replaceAll("`", "")));
+      if (source) words.child(said(view, `was-${id}`, lib.shownText(source).replaceAll("`", ""), { plain: true }).text_size(view.big(11.5)).text_color(t.dim));
       const key2 = `dec:${id}`, open = this.more === key2, n = id.replace(/^(dec-)?/, "");
       const line = h_flex().gap(8).items_start().px(10).py(2).w_full().min_w(0).child(div().flex_none().text_size(view.big(13)).text_color(t.dim).child("•")).child(words);
       if (x.words === this.linkedLine) line.bg(t.raised);
@@ -1355,7 +1355,7 @@ export class Topics {
   /** How a done topic can be seen: its addresses pressed, everything else as it was typed. */
   seeWords(words) {
     const open = new Set(lib.addresses(words));
-    if (!open.size) return words;
+    if (!open.size) return said(this.view, "topic-see", words, { plain: true });
     return TextView.markdown("topic-see", lib.marked(words)).raw_html(false).selectable(true) // so an address can be copied
       .on_link_click((url, cx) => { const to = lib.openable(url); if (open.has(to)) this.view.mail.openUrl(to, cx); });
   }
@@ -1415,7 +1415,7 @@ export class Topics {
         box.child(h_flex().gap(8).px(10).py(1).child(div().w(lib.COLS.mark).flex_none().text_size(12).text_color(t.muted).child(s.mark))
           .child(div().flex_1().min_w(0).text_size(this.view.big(13)).child(s.name)).child(div().flex_none().text_size(12).text_color(t.dim).child(s.side)));
       }
-      for (const x of c.tasks) box.child(text(`For you to do: ${x}`));
+      c.tasks.forEach((x, i) => box.child(text(said(this.view, `todo-${c.name}-${i}`, `For you to do: ${x}`))));
       for (const h of c.holds) box.child(div().px(10).w_full().min_w(0).text_size(12).text_color(t.muted).id(`holds-${h.name}`).cursor_pointer().hover((s) => s.text_color(t.accent))
         .child(`Holds up: ${h.title}`).on_click((_e, cx) => this.show(h.name, cx, c.key)));
       if (c.time) box.child(text(c.time, t.muted, 12));
@@ -1434,8 +1434,8 @@ export class Topics {
       for (const a of list) {
         if (a.fresh) mark(`answer:${a.id}`);
         answers.child(this.light(c.name, `answer:${a.id}`, v_flex()).px(10).py(2).w_full()
-          .child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(a.about))
-          .child(h_flex().gap(8).w_full().child(div().flex_1().min_w(0).text_size(this.view.big(13)).font_semibold().child(a.text))
+          .child(said(this.view, `about-${a.id}`, a.about).text_size(12).text_color(t.muted))
+          .child(h_flex().gap(8).w_full().child(said(this.view, `a-${a.id}`, a.text).flex_1().text_size(this.view.big(13)).font_semibold())
             .child(div().flex_none().text_size(12).text_color(a.fresh ? t.accent : t.dim).child(a.fresh ? `new · ${a.when}` : a.when))
             .child(this.view.button(`change-${a.id}`, "Change my answer", (cx) => { this.changing = this.changing === a.id ? null : a.id; this.view.box(`change:${a.id}`, "Your answer now"); cx.notify(); }, this.changing === a.id))));
         const input = this.changing === a.id && this.view.inputs.get(`change:${a.id}`);
@@ -1474,16 +1474,16 @@ export class Topics {
         }
         const row = this.light(c.name, `came:${x.id}`, v_flex()).px(10).py(2).w_full().child(h_flex().gap(10).w_full()
           .child(x.note ? div().flex_1().min_w(0).text_size(this.view.big(13)).id(x.id).cursor_pointer().hover((s) => s.text_color(t.accent)).child(x.text).on_click((_e, cx) => this.read(name, x.note, cx))
-            : div().flex_1().min_w(0).text_size(this.view.big(13)).child(x.text))
+            : said(this.view, `came-${x.id}`, x.text).flex_1().text_size(this.view.big(13)))
           .child(div().flex_none().text_size(12).text_color(t.dim).child(x.when)));
-        if (x.left) row.child(div().w_full().min_w(0).text_size(12).text_color(t.muted).child(x.left));
-        for (const m of x.thread ?? []) row.child(h_flex().gap(10).w_full().child(div().flex_1().min_w(0).pl(12).text_size(this.view.big(12.5)).child(m.text)).child(div().flex_none().text_size(12).text_color(m.fresh ? t.accent : t.dim).child(m.fresh ? `new · ${m.when}` : m.when)));
+        if (x.left) row.child(said(this.view, `left-${x.id}`, x.left).text_size(12).text_color(t.muted));
+        for (const [i, m] of (x.thread ?? []).entries()) row.child(h_flex().gap(10).w_full().child(said(this.view, `thread-${x.id}-${i}`, m.text).flex_1().pl(12).text_size(this.view.big(12.5))).child(div().flex_none().text_size(12).text_color(m.fresh ? t.accent : t.dim).child(m.fresh ? `new · ${m.when}` : m.when)));
         if (x.note && this.reading?.key === `${name}/${x.note}`) this.noteText(row, this.reading.text);
         box.child(row);
       }
     });
     shut("about", "What it is, notes and issues", null, () => {
-      if (c.description || c.about) box.child(text(c.description || c.about, t.muted));
+      if (c.description || c.about) box.child(text(said(this.view, `about-${c.name}`, c.description || c.about), t.muted));
       this.itemLines(box, c.name);
       for (const s of c.steps.filter((s) => s.mark === "✓" && !c.reported.some((x) => x.includes(s.name)))) box.child(text(`✓ ${s.name}`, t.muted, 12));
     });
@@ -1549,7 +1549,7 @@ export class Topics {
   /** A note's lines, the first two hundred: more than that stops a draw. */
   noteText(box, words) {
     const t = theme(), lines = words.split("\n"), all = v_flex().w_full().min_w(0).mt(4).px(8).py(4).border_l(1).border_color(t.border);
-    for (const line of lines.slice(0, 200)) all.child(div().w_full().min_w(0).min_h(8).text_size(12).child(line));
+    all.child(said(this.view, "note-text", lines.slice(0, 200).join("\n"), { plain: true }).text_size(12));
     if (lines.length > 200) all.child(div().text_size(12).text_color(t.dim).child(`${lines.length - 200} more lines: open it in Obsidian.`));
     box.child(all);
   }

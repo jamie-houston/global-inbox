@@ -46,8 +46,10 @@ CORRECTIONS = os.environ.get("REVIEWLIB_CORRECTIONS", "/home/hermes/vault/_herme
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 OPS = os.path.join(SCRIPTS, "todoist-ops.py")
 KEEP_DAYS = 30
-LINKS = {"cleanup": "In the Orchestrator chat say: cleanup review\n"   # kinds with no review.html page
-                    "obsidian://open?vault={vault}&file=_hermes%2Flogs%2Fcleanup.md"}
+LINKS = {"cleanup": "In the Orchestrator chat say: cleanup review\n"   # what a kind's Todoist task says of where it is done
+                    "obsidian://open?vault={vault}&file=_hermes%2Flogs%2Fcleanup.md",
+         "email": "Open Mail, on the phone's page or in Overview on the Mac.",
+         "unsub": "Open Mail, on the phone's page or in Overview on the Mac: Senders to leave."}
 CLEANUP_GROUPS = ("fake date", "needs deadline", "needs steps", "stale", "other")
 CLEANUP_ACTIONS = ("accept", "edit", "skip", "backlog", "drop")
 
@@ -64,7 +66,7 @@ KINDS = {
                        "archived": ("archive", "trash", "task", "keep", "drop"), "dated": ("drop",)}},
     "unsub": {"name": "Unsubscribe", "area": "personal", "groups": {"sender": "senders"},
               "actions": {"sender": ("done", "skip")}},
-    # the one-off migration cleanup. No review.html page yet, so its task links the log (LINKS).
+    # the one-off migration cleanup. No screen of its own, so its task links the log (LINKS).
     "cleanup": {"name": "Cleanup", "area": "personal",
                 "groups": {**{g: g for g in CLEANUP_GROUPS}, "applied": "applied-fix list"},
                 "actions": {**{g: CLEANUP_ACTIONS for g in CLEANUP_GROUPS}, "applied": ("ok",)}},
@@ -273,7 +275,8 @@ def sync(kind, alerts_n=None):
         title = title_for(kind, counts, n)
         did = "none"
         if n and not k["task"]:
-            url = f"{base}/alerts.html#review" if kind == "alerts" else LINKS[kind].format(vault=private_settings.need("vault_name")) if kind in LINKS else f"{base}/review.html?kind={kind}"
+            url = (f"{base}/alerts.html#review" if kind == "alerts" else LINKS[kind].format(vault=private_settings.need("vault_name")) if kind in LINKS
+                   else f"{base}/alerts.html")
             out = ops("create", "--title", title, "--area", KINDS[kind]["area"], "--context", "phone", "--minutes", "10",
                       "--label", "review", "--description", url)
             k["task"], k["title"], did = out["task_id"], title, "create"
@@ -291,6 +294,21 @@ def sync(kind, alerts_n=None):
             did = "close"
         save(data)
     return did
+
+
+def archived_today():
+    """How many emails were archived today by itself, from gmail-triage's log; None where that can't be read."""
+    day, put_away = datetime.now().strftime("%Y-%m-%d"), set()
+    try:
+        with open(os.path.join(os.path.dirname(CORRECTIONS), "gmail-triage.md"), encoding="utf-8") as f:
+            for row in (line.split(" | ") for line in f if line.startswith(day)):
+                if len(row) > 3 and row[1] == "archive":
+                    put_away.add(row[3])
+                elif len(row) > 3 and row[1:3] == ["undone", "archive"]:
+                    put_away.discard(row[3])
+    except OSError:
+        return None
+    return len(put_away)
 
 
 def _triage():  # for its ledger

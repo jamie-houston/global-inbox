@@ -919,6 +919,12 @@ export function addresses(...texts) {
   return [...out];
 }
 
+/** The addresses in these texts, as `has`: looked for at a press, since a draw has little time. */
+export function pressable(...texts) {
+  let all = null;
+  return { has: (to) => (all ??= new Set(addresses(...texts))).has(to) };
+}
+
 // Every mark of Markdown is escaped, so a card's words stay words: no link with other words over it, no heading, nothing fetched.
 const literal = (words) => words.replace(/[!-/:-@[-`{-~]/g, "\\$&");
 const linked = (words) => words.split(ADDRESS).map((bit, i) => {
@@ -927,9 +933,11 @@ const linked = (words) => words.split(ADDRESS).map((bit, i) => {
   return to ? `<${to}>${literal(bit.slice(found.length))}` : literal(bit);
 }).join("");
 
+const blanks = (s) => [...s].map((c) => `&#${c.charCodeAt(0)};`).join(""); // at a line's start: written so, they stay and are copied as blanks
+
 /** A message's line in pieces (`viewRules.namesIn`) as Markdown in which only the names can be pressed, at `NAMED_AT` + the piece's place. */
 export const NAMED_AT = "https://name.invalid/";
-export const namedLine = (pieces) => pieces.map(([words, to], i) => (to ? `[${literal(words)}](${NAMED_AT}${i})` : literal(words))).join("").replace(/^ +/, (s) => "\u00a0".repeat(s.length));
+export const namedLine = (pieces, from = 0) => pieces.map(([words, to], i) => (to ? `[${literal(words)}](${NAMED_AT}${from + i})` : literal(words))).join("").replace(/^[ \t]+/, blanks);
 
 /** One line of a card as Markdown that shows **bold**, `code` and the addresses that can be pressed, and everything else as it was typed. */
 export function marked(line) {
@@ -961,10 +969,50 @@ export function madeWords(text) {
   return made.get(text);
 }
 
-export const LINES = 60; // lines of a card drawn each by itself
+const RICH = /\*\*|`|(https?|file):\/\//;
+const richLines = new Map(); // kept from draw to draw, as `made` is
+function richLine(line) {
+  if (!richLines.has(line)) {
+    if (richLines.size > 2000) richLines.clear();
+    richLines.set(line, marked(line));
+  }
+  return richLines.get(line);
+}
 
-/** The lines after those as one plain text, "" if there are none. */
-export const restOf = (lines) => lines.slice(LINES).map((l) => (l.gap ? "" : [l.mark, l.text].filter(Boolean).join(" "))).join("\n");
+export const LINES = 60; // of a card, the lines in which bold, addresses and names are looked for: Herdr breaks off a draw that takes too long, and the tab would stay empty
+export const ESCAPED = 300; // and the lines after these are one block of code, which needs no escaping
+
+/** Lines ([{mark, text}], {gap: true} for an empty one) as one Markdown text, so that a selection runs over all of them; each line stays a line.
+ *  `rich`: **bold**, `code` and addresses are read. `piecesOf`: a line's names that can be pressed (`viewRules.namesIn`); `pieces` is all of them.
+ *  Of a `rich` text both are for its first `LINES` lines; the rest stays as typed, from `ESCAPED` on as a block of code. `bold`: where the bold words stand in it. */
+export function linesMarkdown(lines, rich, piecesOf) {
+  const pieces = [], early = rich ? LINES : ESCAPED, late = lines.slice(early, ESCAPED); // the late ones together: line by line takes too long
+  let markdown = "", gap = false;
+  for (const l of lines.slice(0, early)) {
+    if (l.gap) { gap = !!markdown; continue; }
+    let words;
+    if (rich && RICH.test(l.text)) words = richLine(l.text);
+    else {
+      const got = piecesOf?.(l.text) ?? [[l.text, null]];
+      words = namedLine(got, pieces.length);
+      pieces.push(...got);
+    }
+    markdown += (markdown ? (gap ? "\n\n" : "\\\n") : "") + (l.mark ? `${literal(l.mark)} ` : "") + words;
+    gap = false;
+  }
+  const bold = rich ? boldRanges(markdown) : [];
+  if (late[0]?.gap) gap = !!late.shift();
+  const typed = (some) => some.map((l) => (l.gap ? "" : `${l.mark ? `${l.mark} ` : ""}${l.text}`)).join("\n"), rest = typed(late);
+  if (rest) markdown += (gap ? "\n\n" : "\\\n") + literal(rest).replace(/^[ \t]+/gm, blanks).replace(/\n+/g, (s) => (s.length > 1 ? "\n\n" : "\\\n"));
+  if (lines.length > ESCAPED) markdown += `\n\n${fenced(typed(lines.slice(ESCAPED)))}`;
+  return { markdown, pieces, bold };
+}
+
+/** A block shown as code, with more backticks round it than it has in it. */
+export function fenced(text) {
+  const marks = "`".repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((m) => m.length + 1)));
+  return `${marks}\n${text}\n${marks}`;
+}
 
 /** Where the bold words stand in what `marked` returned, as [start, end]: a star of the card's own is escaped there, so none is taken. */
 export const boldRanges = (markdown) => [...markdown.matchAll(/(?<!\\)\*\*(.*?[^\\])\*\*/g)].map((m) => [m.index + 2, m.index + 2 + m[1].length]);
