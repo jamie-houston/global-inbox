@@ -88,7 +88,7 @@ too if Hermes can't be reached or has an older version. Anybody may switch it of
 
 A card, report or message that was ordinary when it was written goes to the phone. Its session may turn private after that. Then the page has it no more, within a minute or two of the Mac being on:
 
-- **The Mac's look works out which** (`turned_since` in `bin/task-session`): what that session asked, reported or replied, what was written on a page and told to it or answered by it, and what was said on its cards and results; what is on a private topic;
+- **The Mac's look works out which** (`turned_since` in `commands/cmd_views.py`): what that session asked, reported or replied, what was written on a page and told to it or answered by it, and what was said on its cards and results; what is on a private topic;
   and a plan whose note names a private one now, or is in neither `areas/` nor `resources/` any more (moved, renamed or deleted: nobody can tell which).
   With a plan go the names of its steps, which are its headings. An answer to another session's question stays, whoever took it.
 - **It covers those in the pictures of topics and projects, and writes one `cover` line for each,** once. The hub reads a covered card or message as if it had been private from the start (`lines` in `core/feed.py`): "a private card" in the list,

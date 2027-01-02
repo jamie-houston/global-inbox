@@ -221,7 +221,7 @@ from core import unsaved
 from core.record import clean
 from core.topics import how_long, one_line
 from core.worker import lock
-from adapters import awake_mac, fence_mac
+from adapters import awake_mac
 from adapters import local_page_mac as launched
 from adapters import person as typist
 from core.copies import CopyError

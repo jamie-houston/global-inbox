@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest import mock
 
-from paths import ROOT, stand_in, stand_in
+from paths import ROOT, stand_in
 import test_phone_press
 from test_steps import A, PLAN, ts
 from core import feed, hub, road, said, topics

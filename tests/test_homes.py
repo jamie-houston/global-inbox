@@ -484,7 +484,7 @@ class SameWords(Scene):
         self.assertEqual(mac["state"], state)
         self.assertEqual((phone["state"], phone["says"], phone["text"]), (mac["state"], mac["says"], mac["text"]),
                          "\nThe phone says something else of this answer than the Mac.\nWhat to do: both take `state` and `says` from `answers.stands`; "
-                         "the phone gets them by `write_stands` (bin/task-session) and core/feed.py. Don't word it in either.\n")
+                         "the phone gets them by `write_stands` (commands/cmd_views.py) and core/feed.py. Don't word it in either.\n")
 
     def filed(self, words="Which colour?"):
         self.ts.book().add(road.line(True))
