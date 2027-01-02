@@ -168,7 +168,9 @@ print(json.dumps({{"columns": {{"backlog": [], "todo": [t], "doing": [], "waitin
             others |= own - inside
         lost = re.compile(rf"""\bts\.(?:{"|".join(sorted(names))}) *=[^=]|(?:setattr[(,]|\.object\()\s*(?:self\.)?ts, *"(?:{"|".join(sorted(names))})\"""")
         self.assertTrue(lost.search('mock.patch.object(ts, "looks_told")'))
-        # and the other way round: what only `task-session` calls (`discuss`, by a press on the phone) it has under its own name, so there it goes on `ts`
+        self.assertTrue(lost.search('mock.patch.object(ts, "press_on_talk")'))
+        # and the other way round: what a family doesn't call itself is looked up on `ts` by whoever does (`discuss`, by a press on the phone,
+        # `commands/cmd_press.py`), so there the stand-in goes on `ts`
         name = "|".join(sorted(others))
         unseen = re.compile(rf"""\bcmd_\w+\.(?:{name}) *=[^=]|(?:setattr[(,]|\.object\()\s*(?:self\.)?ts\.cmd_\w+, *"(?:{name})\"""")
         self.assertTrue(unseen.search('mock.patch.object(ts.cmd_mail, "discuss")'))

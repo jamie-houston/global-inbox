@@ -162,7 +162,7 @@ import room_change
 import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of its sessions are reached only through it
 from sessions import Stop, local_time, records, run
 from adapters import jobs_dashboard, news_mac, own_tasks
-from commands import cmd_board, cmd_cards, cmd_decisions, cmd_kept, cmd_looks, cmd_mail, cmd_news, cmd_person, cmd_projects, cmd_room, cmd_say, cmd_settings, cmd_unattended, cmd_views
+from commands import cmd_board, cmd_cards, cmd_decisions, cmd_kept, cmd_looks, cmd_mail, cmd_news, cmd_person, cmd_press, cmd_projects, cmd_room, cmd_say, cmd_settings, cmd_unattended, cmd_views
 from commands.cmd_board import (
     CHANGES, FILTERS, board, bring_back, captured, doing, done, forget, not_now, read_board, request, send_put_offs, set_one, set_snoozes, snooze, unsent, unsnooze,
     waiting, woken_here,
@@ -183,6 +183,7 @@ from commands.cmd_looks import dated_line, looks_command, looks_for_desk, looks_
 from commands.cmd_mail import discuss, mail, mail_keys
 from commands.cmd_news import news_look
 from commands.cmd_person import ask_person, guest_page, heard_rows, person, sent_out, take_heard
+from commands.cmd_press import page_press
 from commands.cmd_projects import (
     all_sessions, by_folder, cards, hushed_sessions, inside, labelled, load_cache, own_id, project_notes, projects_json, put_record, save_cache, task_project,
     tasks_all_done, why_private,
@@ -201,7 +202,6 @@ from core import areas
 from core import buttons
 from core import cards as record_cards
 from core import decided as record_decided
-from core import feed as record_feed
 from core import guest, hub, on_topics, one_view, road
 from core import local_page as local
 from core import starts as record_starts
@@ -241,7 +241,7 @@ class Lent:
             raise AttributeError(name) from None
 
 
-cmd_board.ts = cmd_cards.ts = cmd_decisions.ts = cmd_kept.ts = cmd_looks.ts = cmd_mail.ts = cmd_news.ts = cmd_person.ts = cmd_projects.ts = cmd_room.ts = cmd_say.ts = cmd_settings.ts = cmd_unattended.ts = cmd_views.ts = Lent(globals())
+cmd_board.ts = cmd_cards.ts = cmd_decisions.ts = cmd_kept.ts = cmd_looks.ts = cmd_mail.ts = cmd_news.ts = cmd_person.ts = cmd_press.ts = cmd_projects.ts = cmd_room.ts = cmd_say.ts = cmd_settings.ts = cmd_unattended.ts = cmd_views.ts = Lent(globals())
 
 # where things are on this machine: ~/.config/gi/settings.json (core/settings.py). What is missing there says its name where it is used
 HOST, *AWAY = settings.get("server.hosts") or [settings.Unset("server.hosts")]
@@ -1927,13 +1927,6 @@ def talk_task(tid, text):
     return send_words(message, sid, term, "discuss", text or NO_WORDS, {"private": task_private(t)}, **more)
 
 
-def save_task_talk(t, text, mid):
-    """The same from the phone: saved first and told after (`tell`), so with nobody in reach it waits, as what is said there on a card."""
-    _, sid, term, more = on_task(t, text)
-    private = bool(why_private(hears_words(sid, term), time.time()))
-    book().add(said_line("discuss", text, mid=mid, private=private, **more), passed_line(mid, "held"))
-
-
 def hearer(t):
     """The session that gets what the user answers on this task: its own, else the main one if that has it, else None: nobody is told."""
     session = mac_session(t)
@@ -3316,201 +3309,6 @@ def take_page_press(press, later):
 def mac_job_runs(press):
     from adapters import jobs_mac
     return jobs_mac.runs(press["card"].rpartition(":")[2])
-
-
-def mac_job_press(press):
-    """On, off or how often for a job of this Mac's own, with what its screen does (`adapters/jobs_mac.py`). -> why not, or None."""
-    from adapters import jobs_mac
-    do, choice, was = road.ON_MAC[press["do"]], None, None
-    if do == "often":
-        given = json.loads(press["text"])
-        choice, was = given["often"], given["was"]
-    return jobs_mac.from_phone(press["card"].rpartition(":")[2], do, choice, was)
-
-
-def page_press(press, broke, later):
-    """Do it, with the same command as the Mac's button. -> why not, in one word, or None."""
-    do, words, switch, mid = press["do"], " ".join(clean(press["text"]).split()), road.on(book().record.events), made_up("press", press["id"])
-    if do in road.ON_MAC:
-        return mac_job_press(press)
-    if do in road.ON_JOB:
-        if ALONE:
-            return "failed"  # no front desk starts a review
-        review_run(press["card"], reviews.WHEN[do], mid, press["at"], later)
-        return None
-    sent = record_snapshots.newest(book().record)
-    of = switch and next((i for i in sent if road.changed(switch["secret"], i) == press["card"]), None)
-    what = sent.get(of) or {}
-    if do in road.ON_BOX:  # a question in the box on top of Messages: it does nothing but ask
-        if what.get("kind") != "box":
-            return "old"
-        if not words:
-            return "empty"
-        if private_rules.names_private(words):
-            return "private"  # said on the phone, where the question would otherwise just vanish: a private one's words don't come back there
-        if any(m["id"] == mid for m in book().log()):
-            return None  # cut off after its words were saved
-        if do == "box-on":  # "area home | words"; a result has a line of its own and is asked on there
-            on, _, asked = words.partition(" | ")
-            kind, _, ident = on.partition(" ")
-            if kind == "mail" and ident and asked.strip():  # Send feedback on the phone: the ids came, `discuss` reads the mail itself
-                if ALONE:
-                    return "failed"
-                if broke:
-                    return "broke"  # cut off halfway: the words may have gone, and twice is worse
-                try:
-                    discuss(ident.split(), asked)
-                except Stop:
-                    return "failed"  # the email left the Review, or no front desk could be had
-                return None
-            if kind == "task" and ident and asked.strip():  # as Ask on the Mac's task: its session gets the words, else the front desk
-                if ALONE:
-                    return "failed"  # no front desk to read it
-                try:
-                    t = task(ident)
-                except Gone:
-                    return "moved"
-                except Stop:
-                    return "failed"  # the list can't be read now: nothing changed
-                if task_private(t):
-                    return "private"
-                save_task_talk(t, asked, mid)
-                later["typed"].append(lambda: tell([mid]))
-                return None
-            if kind not in ("area", "job") or not ident or not asked.strip() or kind == "area" and ident not in {p.get("area") for p in project_notes()}:
-                return "old"
-            ask_thing(kind, ident, asked, None, mid, later)
-            return None
-        topic_ask(None, words, mid, later)
-        return None
-    if do in road.ON_TALK:
-        return press_on_talk(press["card"], do, words, switch, mid, later)
-    if do in road.ON_RESULT and not what:
-        return press_on_result(press["card"], do, words, switch, mid, later)
-    if not what or what["kind"] not in ("topic", "project"):
-        return "old"  # nothing the page had, or it had it before the phone was last switched on
-    if do in road.ON_ORDER:
-        found = record_feed.order_words(words)
-        ids = {road.changed(switch["secret"], t["id"]): t["id"] for t in topics_kept()[0].values()}
-        if not found or not all(i in ids for i in found[1]):
-            return "moved"
-        with locked("topics.lock"):
-            try:
-                queue_save(*([ids[i] for i in some] for some in found), page=True)
-            except Stop:
-                return "moved"
-        return None
-    if private_rules.names_private(words):
-        return "private"
-    if any(m["id"] == mid for m in book().log()):
-        return None  # cut off after its words were saved
-    if broke and do in STARTS:
-        return "broke"
-    if what["kind"] == "project":
-        label = what["project"]
-        if do == "ok":
-            until, *there = words.split() or [""]  # the page's own ids
-            topic_ok_all(label, until, [i for i in sent if road.changed(switch["secret"], i) in there])
-            return None
-        if not what.get("box") or do not in road.ON_PROJECT or not words:
-            return "moved"
-        if do == "ask":
-            topic_ask(label, words, mid, later)
-            return None
-        line = words if ":" in words else f"{words}: {words}"
-        with locked("topics.lock"):
-            topic_new(line, label) if do == "new" else topic_room(line, project=label)
-        return None
-    name = next((n for n, t in topics_kept()[0].items() if t["id"] == of), None)
-    row = name and next({**t, "project": p["project"]} for p in glance(lambda e, text: text, paged=True)["projects"] for t in p["topics"] if t["id"] == of)
-    if not row or row["private"] or what.get("private"):
-        return "private" if row else "old"
-    if do not in buttons.pressable(row):
-        return "moved"  # it stands elsewhere since the page was drawn
-    if do == "say":
-        if not words or private_words(name, words):
-            return "private" if words else "empty"
-        topic_say(name, words, mid, later)
-        return None
-    if do == "not-right":
-        if not words:
-            return "empty"
-        topic_not_right(name, words, mid, later)
-        return None
-    if do == "ok" and row["ended"] > press["at"]:
-        return "moved"  # reopened and finished once more since: that one nobody has looked at
-    if do == "hand-off":
-        topic_hand_off(name, later=later)
-        return None
-    if do == "start":
-        done = {e["press"] for e in book().record.events if e.get("ev") == "taken" and (e.get("how") == "taken" or e.get("why") == "broke") and e["at"] > time.time() - road.CLAIM}
-        if any(p.get("ev") == "press" and p.get("do") == "start" and p.get("card") == press["card"] and p.get("id") in done
-               for copy in hub.copies(book().record) for p in copy.events):
-            return "moved"  # one was started a moment ago, and its session may not be in the record yet
-        topic_start(name, later=later)
-        return None
-    if do == "show-plan":  # as the Mac's button does it: `planCard` in Overview's lib.js
-        with locked():
-            ask_plan(row["project"], f"Plan for: {re.sub(r'[][]', '', row['title'])}", ["Read it, then say yes or what to change"], row["wait"]["note"], topic=name)
-        return None
-    with locked("topics.lock"):
-        if do == "off":
-            if words not in road.PUT_OFF:
-                return "empty"
-            day = datetime.date.fromtimestamp(press["at"]) + datetime.timedelta(days=int(words))  # from when it was pressed, as a snooze
-            if day <= datetime.date.fromtimestamp(time.time()):
-                return "late"
-            topic_blocked(name, "Put off", until=day.isoformat())
-        else:
-            {"room": lambda: topic_room(name), "room-now": lambda: topic_room(name, now=True), "room-off": lambda: topic_room(name, off=True), "done": lambda: topic_done(name),
-             "reopen": lambda: topic_reopen(name), "first": lambda: topic_order([name]), "ok": lambda: topic_ok(name), "ok-off": lambda: topic_ok(name, off=True), "unblock": lambda: topic_unblock(name)}[do]()
-    return None
-
-
-def press_on_talk(card, do, words, switch, mid, later):
-    """Go on with a talk from the phone, or make a topic of it. The page has a private one without its words, and no button there."""
-    log = [m for m in book().log() if m["kind"] == "say"]
-    m = switch and next((m for m in log if road.changed(switch["secret"], record_talks.first(m)) == card), None)
-    if not m:
-        return "old"
-    if private_rules.names_private(words) or (do == "make" and m.get("private")):
-        return "private"
-    start = record_talks.first(m)
-    if do == "unfile":
-        head = next((x for x in log if x["id"] == start), m)
-        if not head.get("box") or not head.get("project") or topic_of_say(head):
-            return "moved"
-        with as_owner():
-            topic_unfile(start)
-    elif do == "desk":
-        if m.get("private"):
-            return "private"
-        with as_owner():
-            talk_to_desk(start)
-    elif do == "make":
-        if topic_of_say(next((x for x in log if x["id"] == start), m)):
-            return "moved"
-        with locked("topics.lock"):
-            topic_make(start)
-    elif not words:
-        return "empty"
-    elif not any(x["id"] == mid for x in log):  # else it was cut off after they were saved
-        topic_more(start, words, mid, later)
-    return None
-
-
-def press_on_result(card, do, words, switch, mid, later):
-    """Not right or Ask, on something that came out. The page has a private one without its words, and no button there."""
-    m = switch and next((m for m in said_log() if m["kind"] == "report" and road.changed(switch["secret"], m["id"]) == card), None)
-    if not m or ALONE:  # by itself there is no front desk to read it
-        return "old"
-    if m.get("private") or private_rules.names_private(words):
-        return "private"
-    if not words:
-        return "empty"
-    if not any(x["id"] == mid for x in book().log()):  # else it was cut off after they were saved, and the desk finds them under `reports`
-        ask_thing("result", m["id"], words, None, mid, later) if do == "ask" else not_right(m["id"], words, mid, later)
-    return None
 
 
 def save_talk(card, text, mid, taken):
