@@ -166,7 +166,7 @@ class HandOff(base.Buttons):
         with self.assertRaisesRegex(ts.Stop, "say one"):
             self.note(None)
         with self.assertRaisesRegex(ts.Stop, "under"):
-            self.note("x" * (ts.NOTE_MOST + 1))
+            self.note("x" * 4001)  # it goes whole into the next session's first message
 
     def test_a_start_that_failed_leaves_the_note_waiting(self):
         self.working()

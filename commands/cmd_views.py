@@ -235,8 +235,8 @@ def note_views(idents):
             text = re.sub(r"\A---\n.*?\n---[ \t]*\n", "", ts.read(path), flags=re.S).strip()
             if ts.private_rules.names_private(text):
                 text = ts.HIDDEN
-            elif len(unsaved.cut(text)) > ts.NOTE_MOST:  # cut first: a value cut in half here would not be known for one
-                text = unsaved.cut(text)[:ts.NOTE_MOST] + "\n\nThe rest is on the Mac."
+            elif len(unsaved.cut(text)) > ts.PHONE_NOTE_MOST:  # cut first: a value cut in half here would not be known for one
+                text = unsaved.cut(text)[:ts.PHONE_NOTE_MOST] + "\n\nThe rest is on the Mac."
             out[f"note:{t['id']}:{note}"] = {"kind": "note", "topic": t["id"], "name": note, "text": text}
     return out
 

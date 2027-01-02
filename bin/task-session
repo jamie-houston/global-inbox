@@ -4345,7 +4345,7 @@ def local_page(what, given=None):
     return "The page is off."
 
 
-NOTE_MOST = 20000  # characters of a topic's note that the phone gets
+PHONE_NOTE_MOST = 20000  # characters of a topic's note that the phone gets
 
 
 def glance(cover=covered_words, paged=False, numbers=False, labels=None, running=None):
