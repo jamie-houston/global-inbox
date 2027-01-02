@@ -1210,7 +1210,7 @@ class Questions(unittest.TestCase):
         self.assertRaisesRegex(ts.Stop, "already running", ts.unattended, "t1")
         self.assertEqual(self.calls, [])
         ts.app.terminals = lambda wait=None: [term("done"), term("idle"), term("working"), term("idle", age=1)]
-        self.assertEqual(len(ts.unattended_running()), 2)  # finished ones free their place
+        self.assertEqual(len(ts.cmd_unattended.unattended_running()), 2)  # finished ones free their place
         ts.app.terminals = lambda wait=None: [term("working")]
         opened, real = [], ts.app.new_tab
         ts.app.new_tab = lambda name, folder, argv, focus=True: opened.append((argv, focus)) or "t9"

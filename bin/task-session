@@ -166,11 +166,12 @@ import room_change
 import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of its sessions are reached only through it
 from sessions import Stop, local_time, records, run
 from adapters import jobs_dashboard, news_mac, own_tasks
-from commands import cmd_kept, cmd_looks, cmd_news, cmd_settings
+from commands import cmd_kept, cmd_looks, cmd_news, cmd_settings, cmd_unattended
 from commands.cmd_kept import keep_pictures, topic_picture
 from commands.cmd_looks import dated_line, looks_command, looks_for_desk, looks_kept, tell_looks
 from commands.cmd_news import news_look
 from commands.cmd_settings import personality, setting, this_computer, walk
+from commands.cmd_unattended import unattended
 from core import answers as record_answers
 from core import areas
 from core import at_hand
@@ -218,7 +219,7 @@ class Lent:
             raise AttributeError(name) from None
 
 
-cmd_kept.ts = cmd_looks.ts = cmd_news.ts = cmd_settings.ts = Lent(globals())
+cmd_kept.ts = cmd_looks.ts = cmd_news.ts = cmd_settings.ts = cmd_unattended.ts = Lent(globals())
 
 # where things are on this machine: ~/.config/gi/settings.json (core/settings.py). What is missing there says its name where it is used
 HOST, *AWAY = settings.get("server.hosts") or [settings.Unset("server.hosts")]
@@ -288,7 +289,6 @@ NOT_THE_DESKS = "on a Mac without a server that isn't the front desk's"
 STATE = os.environ.get("TASK_SESSION_STATE") or os.path.expanduser("~/.local/state/task-session")
 MODES = ("default", "acceptEdits", "auto", "plan")  # never one that skips permission checks
 ROLE = os.environ.get("TASK_SESSION_ROLE_LABEL") or "role"  # set it to test without relabelling real terminals
-MAX_UNATTENDED = 2
 AFTER_NOTE = 60  # seconds a session may take to end its turn after its hand-off's note: one that says more later has gone on
 NOTE_MOST = 4000  # characters of a hand-off's note: all of it goes into the next session's first message
 SAVES_NOTHING = ("find", "snoozes")  # these keep no words: what is typed after any other may hold no card number or password
@@ -297,13 +297,6 @@ TAKES_HELD = ("start", "open", "continue", "unattended")  # these hand a task's 
 USES_CARDS = ("ask", "questions", "cards", "read", "url", "topics", "topic", "projects-at-a-glance", "answer", "answers", "took", "decide", "decided", "stale", "told", "talk", "talk-task", "reply", "settle", "later", "snooze", "unsnooze", "board", "projects",
               "presses", "person", "private", "messages", "linked", "review", "start", "open", "continue", "unattended", "back", "news-look")  # these first take in what is still in a note
 ONCE = ("front-desk", "start", "open", "continue", "pause", "unattended", "again", "answer", "talk", "talk-task", "discuss", "review", "handover", "begin", "resume")
-# what an unattended run may never do, on top of being told: send mail, close or delete a task, or
-# click, type, upload or run script in Chrome (it may open and read pages)
-NEVER = ("mcp__claude_ai_Gmail__send_message", "mcp__claude_ai_Gmail__reply", "mcp__claude_ai_Gmail__forward",
-         "mcp__claude_ai_Todoist__complete-tasks", "mcp__claude_ai_Todoist__delete-object",
-         "Bash(task-session done:*)", "Bash(task-session set:*)",
-         *(f"mcp__claude-in-chrome__{n}" for n in
-           ("computer", "browser_batch", "form_input", "file_upload", "upload_image", "javascript_tool")))
 # these are about a task on the list: where there is none they say so, and not that the task is closed
 NEEDS_LIST = ("start", "open", "continue", "pause", "link", "leftoff", "find", "doing", "done", "not-now", "bring-back", "set", "waiting", "unattended", "request",
               "captured", "talk-task", "discuss")
@@ -9194,48 +9187,6 @@ def begin(name):
     s.setdefault("begun", {})[name] = term if settings.get("session_agent") == "devin" else sid
     save(s)
     return f"started a session for {name} in {folder} ({term})"
-
-
-# --- unattended ---------------------------------------------------
-
-def unattended_running():
-    """Live unattended terminals still at work; a finished, stopped or crashed one frees its place."""
-    return [t for t in app.terminals() if t.get("labels", {}).get("unattended")
-            and (app.state_of(t) in ("working", "blocked") or time.time() * 1000 - t["created_ms"] < 60000)]
-
-
-def unattended(tid):
-    t = task(tid)
-    if "needs-triage" in t.get("topics", []):
-        raise Stop("that task hasn't been looked at yet; press one of its buttons or refile it first")
-    session = mac_session(t)
-    if session and app.running(session[0])[0]:
-        raise Stop("that task's session is already open; close it first, or tell it what to do")
-    if len(unattended_running()) >= MAX_UNATTENDED:
-        raise Stop(f"{MAX_UNATTENDED} unattended tasks are already running; this one was not started")
-    not_gis(tid)
-    sid, folder = session or (str(uuid.uuid4()), folder_for(t))
-    resume = bool(session) and app.transcript(sid)
-    brief = (f"Run task {tid} unattended: {OWNER} is not watching, so do not wait for them. {ask_line(tid)} "
-             f"After asking, stop. Never send, buy, cancel, call or pay anything without {OWNER}'s OK: ask. "
-             f"Use web pages only to read and review; change nothing on any site. "
-             f"Never mark the task done or close it; only {OWNER} does. When you stop, run "
-             f'`task-session leftoff {tid} "finished: …"` or `task-session leftoff {tid} "stuck: …"`. {REPORT_LINE}')
-    words, done = taking(tid, sid)
-    message, before = "\n\n".join(filter(None, [brief, words(), None if resume else task_text(t)])), app.spot(sid)
-    argv = [launch(), "unattended", *claude_only(), *project_arg(t), "--resume" if resume else "--session-id", sid, "--permission-mode", "auto",
-            "--disallowedTools", ",".join(NEVER), "--", message]
-    if not session:
-        hermes("todoist-ops.py", "edit", tid, "--append", f"Continue: mac {sid} {folder}", "--via", "claude")
-    out_of_backlog(t)
-    claim(t, sid, "unattended")
-    term = app.new_tab(t["title"], folder, argv, focus=False)
-    app.label(term, f"todoist={tid}", "unattended=1")
-    done(sid, before)
-    s = state()
-    s["in_main"] = [i for i in s["in_main"] if i != tid]
-    save(s)
-    return f"running {tid} unattended in {folder} ({term})"
 
 
 def main(argv):

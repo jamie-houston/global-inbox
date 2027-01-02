@@ -56,7 +56,7 @@
   "hermes/todoist-ops.py",
   "hermes/what-now.py",
   "hermes/dashboard-server.py",
-  "bin/task-session"
+  "commands/cmd_unattended.py"
  ],
  "dropped": [
   "hermes/task-completion-sweep.py",
