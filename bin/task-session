@@ -7598,12 +7598,16 @@ def handed_off(note, held):
     return f"{said_}\nHanded off: end your turn now. This session is closed once it is idle."
 
 
+OVERVIEW_SKILL = os.path.expanduser("~/.claude/skills/overview/SKILL.md")
+
+
 def start_at_once(name, t, step, folder, message, kind, key, note=None, tab=False, focus=False, waited=None, in_turn=False):
     """Start where there is no front desk. The session begins without a tab and asks on cards; Go to session gives it one. A Devin session keeps its
     tab, as nothing takes the question dialog from it. Its line is in the record before it runs, so the topic shows it at once and a second press starts nothing.
     `in_turn`: only if its turn is there (core/starts.py); else the press is written down and `begin_waiting` starts it. `waited`: as in `topic_start`."""
-    message += ("\nThe skill `overview` says how you ask, report and take a step here: use it."
-                f"\nThe press was the go: begin now, and don't ask in the chat whether to start or go on, as {OWNER} isn't reading it. What only {OWNER} can decide goes on a card."
+    if os.path.exists(OVERVIEW_SKILL):  # only `install.sh` of a copy others get puts it there
+        message += "\nThe skill `overview` says how you ask, report and take a step here: use it."
+    message += (f"\nThe press was the go: begin now, and don't ask in the chat whether to start or go on, as {OWNER} isn't reading it. What only {OWNER} can decide goes on a card."
                 + ("" if kind in ("plan", "review") else " If it has no approved plan, make a plan first."))
     sid, devin = str(uuid.uuid4()), settings.get("session_agent") == "devin"
     argv = [launch(), kind, "--project", t["project"] or "none", "--topic", name, *(["--step", key] if key else []), *([] if devin or tab else ["--dispatched"]), "--session-id", sid, "--", message]

@@ -32,6 +32,7 @@ function home(t, settings = {}) {
   const put = (path, text) => { mkdirSync(dirname(`${dir}/${path}`), { recursive: true }); writeFileSync(`${dir}/${path}`, text); };
   put(".config/gi/settings.json", JSON.stringify(settings));
   put(".claude/settings.json", JSON.stringify({ model: "their-own", hooks: { SessionStart: [{ hooks: [{ type: "command", command: HOOK }] }] } }));
+  put(".claude/skills/overview/SKILL.md", "---\nname: overview\ndescription: made up\n---\n");  // the installer's
   put(".claude/skills/theirs/SKILL.md", "---\nname: theirs\ndescription: made up\n---\n");
   put("areas/work/gate/gate.md", "---\ntype: project\narea: work\nstatus: active\ntodoist-label: gate\n---\nThe garden gate.\n"); // no inbox note beside it
   put("areas/work/small/fence.md", "---\ntype: project\narea: work\nstatus: active\ntodoist-label: fence\n---\n"); // two projects in one folder

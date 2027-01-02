@@ -63,6 +63,12 @@ class Alone(base.Buttons):
         self.assertNotIn("say go", argv[-1])
         for words in ("goes on a card", "begin now", "If it has no approved plan"):
             self.assertIn(words, argv[-1])
+        self.assertNotIn("skill `overview`", argv[-1])  # it isn't installed here
+
+    def test_the_skill_is_named_where_it_is(self):
+        with mock.patch.object(ts, "OVERVIEW_SKILL", __file__):  # any file that is there
+            self.press()
+        self.assertIn("skill `overview` says how you ask", self.hidden[1]["argv"][-1])
 
     def test_the_topic_shows_it_at_once_and_a_second_press_starts_nothing(self):
         self.press()
