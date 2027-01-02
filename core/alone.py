@@ -67,6 +67,15 @@ def stop(record, routes, me, why):
     write(record.folder, {**read(record.folder), "stopped": today()})  # after the card: cut off between the two, the next turn says it again, and no day is lost in silence
 
 
+def over(record, why):
+    """It isn't so any more: its card goes by itself."""
+    with record.alone():
+        state = record.state()
+        for c in state.open_cards():
+            if c["kind"] == "alert" and c["text"] == why:
+                record.add(*record.closing(state.tasks[c["task"]], False))
+
+
 def ask(program, *args):
     """A `gi` command of its own: (exit code, what it printed)."""
     try:

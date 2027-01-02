@@ -81,7 +81,7 @@ global-inbox practice run python3 tests/hermes/test_reaching.py        # one of 
 - `test_gi_page.py` plays Tailscale's proxy and `test_gi_page_root.py` runs the two root scripts on stand-ins. Neither can show that the real
   Tailscale and Linux hold the lock; only tries as `hermes` on the server can.
 - `node tests/screens_check.mjs` is by hand, and not locked: it has the real `herdr-app` draw the "Overview" screen off screen.
-- `node --test tests/page_check.mjs` is by hand too. It drives Playwright's headless shell (`tests/browser.mjs`), never your Chrome, and a second run
+- `node --test tests/page_check.mjs` is by hand too, and not locked: inside the lock it finds no browser, and fails. It drives Playwright's headless shell (`tests/browser.mjs`), never your Chrome, and a second run
   waits for the first. `GI_WIDTHS=374` runs one of its three widths; a script that starts several side by side takes the turn itself (`myTurn`) and gives them `GI_TURN=held`. Any other browser a test needs comes from there.
 - `tests/ask_page_linux.sh` is by hand, and needs Docker: `tools/ask-walls`, `ask-page` and its undo on a throwaway Ubuntu with Hermes's systemd. Run it after a change to one of them.
   `test_ask_page_root.py` runs the last two on stand-ins.

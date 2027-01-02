@@ -330,13 +330,15 @@ class OnlyThat(Base):
         self.carry()
 
 
+REVIEW = json.dumps({"email": {"groups": [{"items": [{"id": "abc123", "title": "Made-up bill", "sender": "A shop"}]}]}})
+
+
 class OnEmails(Base):
     """Send feedback on the phone: "mail ID ID | words" goes to `discuss`, which reads the mail itself."""
     def setUp(self):
         super().setUp()
         self.typed = []
-        review = {"email": {"groups": [{"items": [{"id": "abc123", "title": "Made-up bill", "sender": "A shop"}]}]}}
-        for name, new in (("hermes", lambda *a, **kw: json.dumps(review)), ("to_main", lambda message, focus=True: self.typed.append(message)), ("ALONE", False)):
+        for name, new in (("hermes", lambda *a, **kw: REVIEW), ("to_main", lambda message, focus=True: self.typed.append(message)), ("ALONE", False)):
             there = mock.patch.object(ts, name, new)
             there.start()
             self.addCleanup(there.stop)
@@ -408,7 +410,8 @@ class NoServer(Base):
         ts.book().add(ts.said_line("report", "The shed is painted.", mid="made-fin", private=False, project="proj"))
         self.carry()
         box, result = self.shown()["id"], self.phone()["fin"][0]["id"]
-        with mock.patch.object(ts, "ALONE", True), mock.patch.object(ts, "to_main", mock.Mock()) as typed:
+        with mock.patch.object(ts, "ALONE", True), mock.patch.object(ts, "to_main", mock.Mock()) as typed, \
+                mock.patch.object(ts, "hermes", lambda *a, **kw: REVIEW):  # the email is there: only the missing server stops it
             for card, do, text, why in ((box, "box-on", "mail abc123 | Is this paid?", "failed"), (box, "box-on", "task t1 | Which colour?", "failed"),
                                         (result, "ask", "Which colour?", "old"), (result, "not-right", "Wrong colour", "old")):
                 with self.subTest(text):

@@ -420,6 +420,8 @@ Turn it on after a few lookups by `gi run` went well.
 - **Five runs a day,** one at a time, at most three a turn. Two in a row that couldn't be done stop it for the day, with a card.
 - **Before the day's first run** it tries the fences (`gi fences`), and after an update of Claude also `gi try claude`, which costs some cents. If one fails, nothing
   starts until tomorrow and a card says which. `gi alone on` tries again at once.
+- **Before every run** it asks Claude whether it is signed in. If Claude says no, nothing starts until tomorrow and a card says so; `gi alone on` tries again at once.
+  The card goes at the first lookup after you signed in. No answer within 30 seconds, or one that can't be read, stops nothing.
 - macOS keeps a job of launchd out of a vault in the Documents folder: `gi fences` then says "not tried: list the vault" (`global-inbox install mac` does try it), and the
   routes are the last good copy.
 - `gi stop` stops the run that is going; the next turn may start its task again. To stop for longer: `gi alone off`.

@@ -135,12 +135,22 @@ g = l.SourceFileLoader('gi', {HERE!r} + '/bin/gi'); g.exec_module(u.module_from_
         self.assertEqual(self.started(), ["t1"])
         alert, = [c for c in self.json("questions") if c["kind"] == "alert"]
         self.assertIn("signed out", alert["text"])
+        tomorrow = time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400))
+        self.turn(also=out, day=tomorrow)
+        self.assertEqual([c["kind"] for c in self.json("questions")].count("alert"), 1)  # still one
+        self.gi("close", "t2")
+        self.look_up("A third")
+        self.turn(day=time.strftime("%Y-%m-%d", time.localtime(time.time() + 2 * 86400)))  # signed in again
+        self.assertNotIn("alert", [c["kind"] for c in self.json("questions")])
 
     def test_claude_is_signed_out_only_where_it_says_so_itself(self):
         from adapters import agent_claude
         for printed, code, out in (('{"loggedIn": false}', 1, True), ('{"loggedIn": true}', 0, False), ("error: unknown command", 1, False), ("[]", 0, False)):
             with mock.patch.object(agent_claude.subprocess, "run", return_value=subprocess.CompletedProcess([], code, printed, "")):
                 self.assertIs(agent_claude.signed_out(), out, printed)
+        for failed in (subprocess.TimeoutExpired("claude", 30), FileNotFoundError()):
+            with mock.patch.object(agent_claude.subprocess, "run", side_effect=failed):
+                self.assertIs(agent_claude.signed_out(), False)
 
     def test_two_cants_in_a_row_stop_the_day_with_a_card(self):
         self.agent(CANT)

@@ -263,6 +263,17 @@ class Morning(Base):
         self.assertEqual(self.push.main(), 0)  # "held": looked, so it takes a slot and none is left
         self.assertEqual((self.pushes, len(self.state()["morning"])), ([], 1))
 
+    def test_a_line_kept_from_a_refused_push_isnt_there_twice_the_next_morning(self):
+        self.push.main()  # today's push has gone
+        for day in range(2):
+            self.clock = self.clock.replace(hour=7) + timedelta(days=day)
+            alertlib.nudge("k", "k", "queued in the night")
+            self.clock = self.clock.replace(hour=8)
+            self.pushes.clear()
+            self.assertEqual(self.push.main(), 0)
+        self.assertEqual(self.pushes[0][1].count("queued in the night"), 1)
+        self.assertEqual(self.state()["morning"], [])
+
     def test_failed_push_keeps_everything(self):
         self.clock = self.clock.replace(hour=7)
         alertlib.nudge("k", "k", "m")

@@ -351,7 +351,8 @@ def nudge(key, title, message, url=HISTORY_URL, morning=False, free=False, keep=
             return "later"
         if not morning and now().hour < MORNING:
             result = "queued"
-            s["morning"].append(item)
+            if item not in s["morning"]:  # still there from a push that was refused
+                s["morning"].append(item)
         elif not free and s["count"] >= NUDGE_CAP:
             result = "held"
         elif _phone(title, message, url=url):

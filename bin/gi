@@ -555,6 +555,9 @@ class Alone(Real):
         why = by_itself.check(self.record.folder, os.path.realpath(__file__), agent, getattr(adapter, "build", str)(), getattr(adapter, "signed_out", bool))
         if why:
             by_itself.stop(self.record, self.routes, self.settings["me"], why)
+        signed_out = by_itself.SIGNED_OUT.format(agent=agent)
+        if why != signed_out:
+            by_itself.over(self.record, signed_out)
         return why is None
 
 
