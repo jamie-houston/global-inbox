@@ -143,6 +143,7 @@ class Command(Scene):
         self.ask(WORKER, "paint", "Which colour?", "--looked", "the notes; the order goes by it")
         card_, = self.ts.all_cards().values()
         later = time.time() + 60
+        os.makedirs(os.path.dirname(stale.reviews.path("stale-look", "json")), exist_ok=True)  # a whole run's home has none yet
         self.addCleanup(os.remove, stale.reviews.path("stale-look", "json"))
         stale.keep(lambda kept: kept.update(looked={"paint": later}))
         self.ts.book().add({"ev": "card", "id": "hidden1", "key": "hid", "at": later + 60, "text": f"{SECRET}?", "project": card_["project"], "private": True})
