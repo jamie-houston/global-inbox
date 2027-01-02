@@ -156,6 +156,20 @@ def state_after_some_use(m):
 WRITERS["task-session-state"] = state_after_some_use
 
 
+# Asked in the box on Messages, on a project its words name: one that needs work done, one with no answer, one the front
+# desk was asked to do, and one made a topic
+BOXED = """ts.note_passed(ts.note_said("say", "Can the gate be mended?", project="{label}", private=False, box=True), "came", text="It can.\\nNEEDS WORK: mend the gate")
+ts.note_passed(ts.note_said("say", "Is the gate shut?", project="{label}", private=False, box=True), "failed", why="The run broke off.")
+mended = ts.note_said("say", "Can the latch be oiled?", project="{label}", private=False, box=True)
+ts.note_passed(mended, "came", text="It can.\\nNEEDS WORK: oil the latch")
+ts.note_passed(mended, "did-asked")
+made_topic = ts.note_said("say", "Is the hedge cut?", project="{label}", private=False, box=True)
+ts.note_passed(made_topic, "came", text="Not yet.")
+ts.topic_log("new", "hedge", title="Hedge", about="A hedge", project="{label}")
+ts.topic_log("put", "hedge", report=made_topic)
+ts.note_passed(mended, "did-started-" + ts.topics_work()["hedge"]["id"], topic=ts.topics_work()["hedge"]["id"])"""
+
+
 def messages_of_every_kind(m, more=""):
     """`task-session messages` after an answer a session answered, one nobody has, a report, and what was written on a plan, a topic and a project: with a
     reply, on its way, and with none."""
@@ -180,6 +194,7 @@ for words, more in (("On the plan?", dict(topic="shed", key="made-up:plan", card
     ts.note_passed(ts.note_said("say", words, project="made-up", private=False, **more), "came", text="Yes.")
 ts.note_said("say", "Is it dry?", project="made-up", private=False, topic="shed")
 ts.note_passed(ts.note_said("say", "Is it red?", project="made-up", private=False), "failed", why="The run broke off.")
+{BOXED.format(label="made-up")}
 {more}
 print(json.dumps(ts.messages()))""")
     return json.loads(out)
@@ -293,6 +308,7 @@ ts.ask_plan("demo-label", "Plan for the door", ["one"], "70-phone", slug="door-p
 card = next(c for c in ts.all_cards().values() if c["key"] == "demo:door-plan")
 ts.note_passed(ts.note_said("say", "Why oak?", topic="door", project="demo-label", private=False, key=card["key"], card=card["id"], about=card["text"]), "failed", why="The run failed.")
 ts.note_passed(ts.note_said("say", "How many doors?", project="demo-label", private=False), "came", text="Two.")
+""" + BOXED.format(label="demo-label") + r"""
 report = next(m["id"] for m in ts.book().log() if m["kind"] == "report" and m.get("by") == sids[0])
 ts.note_passed(ts.note_said("discuss", "Not right: it is off", project="demo-label", mark="it is off", private=False, on_report=report), "came", text="It is on again.")
 """ + more)
