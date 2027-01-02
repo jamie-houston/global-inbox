@@ -27,7 +27,7 @@ LOOKS = {"address": r"(?<![\d.])(?:10\.0\.1|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-
 class NothingBuiltIn(unittest.TestCase):
     def test_no_address_vault_path_or_server_folder_is_left_in_the_macs_code(self):
         found = []
-        for top in ("bin", "core", "adapters", "screens", "skills", "tools"):
+        for top in ("bin", "commands", "core", "adapters", "screens", "skills", "tools"):
             for folder, dirs, files in os.walk(f"{ROOT}/{top}"):
                 dirs[:] = [d for d in dirs if d != "__pycache__"]
                 for name in files:

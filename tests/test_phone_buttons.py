@@ -14,7 +14,7 @@ import unittest
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from paths import ROOT
+from paths import ROOT, task_session
 import practice_hermes as ph
 import practice_lock
 import shapes
@@ -211,8 +211,7 @@ class Refusals(unittest.TestCase):
         self.assertEqual(self.press("t1", "doing"), (502, "Not done. Hermes's dashboard is down."))
 
     def test_the_places_and_the_times_are_the_same_everywhere(self):
-        with open(f"{ROOT}/bin/task-session", encoding="utf-8") as f:
-            self.assertIn(f"CONTEXTS = {one_view.PLACES!r}".replace("'", '"'), f.read())
+        self.assertIn(f"CONTEXTS = {one_view.PLACES!r}".replace("'", '"'), task_session())
         with open(f"{ROOT}/hermes/todoist-ops.py", encoding="utf-8") as f:
             self.assertIn(f"PLACES = {one_view.PLACES!r}".replace("'", '"'), f.read())
         self.assertEqual(tuple(cards.SNOOZE), tasks_dashboard.SNOOZE)

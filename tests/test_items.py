@@ -244,7 +244,7 @@ class Levels(unittest.TestCase):
         It reads the code, so a name put together from parts gets past."""
         ways = {r"_held_words|__slots__": ("core/items.py",), r"\.cache/gi\b": ("core/sources.py",), r"\bsources\.(ask|copy_of|folder|put)\b": ("bin/items",),
                 r"""\.out\(\s*(place\s*=\s*)?["']screen""": ()}
-        for folder in ("adapters", "bin", "core", "hermes", "screens", "skills", "sources", "tools"):
+        for folder in ("adapters", "bin", "commands", "core", "hermes", "screens", "skills", "sources", "tools"):
             for at, _, names in os.walk(f"{ROOT}/{folder}"):
                 for name in sorted(n for n in names if not n.endswith((".pyc", ".png"))):
                     path = os.path.relpath(f"{at}/{name}", ROOT)

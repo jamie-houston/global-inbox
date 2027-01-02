@@ -13,7 +13,7 @@ import unittest
 
 from paths import ROOT
 
-FOLDERS = ("adapters", "bin", "core", "hermes", "screens", "skills", "sources", "tools")
+FOLDERS = ("adapters", "bin", "commands", "core", "hermes", "screens", "skills", "sources", "tools")
 SKIP = (".md", ".json", ".d.ts", ".pyc", "LICENSE")  # words and data; Herdr's own files
 
 

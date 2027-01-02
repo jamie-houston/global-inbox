@@ -14,12 +14,11 @@ import time
 import unittest
 import unittest.mock
 
-from paths import own, THEIRS, made_up_settings, ROOT
+from paths import own, owners_settings, ROOT
 import practice_lock
 
 practice_lock.require()
-if THEIRS and os.path.exists(os.path.expanduser("~/.config/gi/settings.json")):
-    made_up_settings(os.path.expanduser("~"), over=True, **THEIRS)  # with the owner's values: `own` puts those in the words
+owners_settings()
 SIDS = [f"{n:08d}-1111-1111-1111-111111111111" for n in range(4)]
 OLD_FILES = ("said.jsonl", "reports.md")
 DAY = 86400
