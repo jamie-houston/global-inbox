@@ -1126,6 +1126,24 @@ class Move(unittest.TestCase):
         with open(f"{self.home}/.local/state/gi/record.jsonl") as f:
             return [e for e in map(json.loads, f) if e["ev"] in kinds]
 
+    def test_a_damaged_list_of_sessions_stops_the_move_so_no_private_topic_goes_in_as_ordinary(self):
+        """Only that list says that `launch --private` made `roof`."""
+        private = {"project": "paint", "role": "impl", "from": "launch", "private": True, "topic": "roof",
+                   "started": "1970-01-01T00:02:00+0000", "private_since": "1970-01-01T00:02:00+0000"}
+        for damaged in ('{"damaged "topic"', "[]", f'{{"{B}": "topic"}}'):
+            self.put(f"{self.state}/sessions.json", damaged)
+            env = {"HOME": self.home, "PATH": f"{self.home}/.local/bin:/usr/bin:/bin", "TMPDIR": self.home}
+            r = subprocess.run([sys.executable, f"{ROOT}/bin/task-session", "topics"], env=env, capture_output=True, text=True, timeout=60)
+            self.assertIn("sessions.json is damaged", r.stderr, damaged)
+            self.assertTrue(os.path.exists(f"{self.state}/topics.jsonl"), damaged)
+            ordinary = f"{self.home}/.local/state/gi/record.jsonl"
+            if os.path.exists(ordinary):
+                self.assertEqual(words_in(ordinary, "Roof", "Fix it"), [], damaged)
+        self.put(f"{self.state}/sessions.json", json.dumps({B: private}))  # put right: it goes in, and as private
+        self.run_as("topics")
+        self.assertEqual(words_in(f"{self.home}/.local/state/gi/record.jsonl", "Roof", "Fix it"), [])
+        self.assertTrue(words_in(f"{self.home}/.local/state/gi/private.jsonl", "Roof"))
+
     def test_the_move_keeps_the_list_and_what_the_way_back_wrote_comes_in_again(self):
         before = self.listed()
         self.assertEqual(sorted(t["name"] for t in before), ["attic", "hall", "roof"])

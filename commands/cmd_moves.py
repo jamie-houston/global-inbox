@@ -716,6 +716,16 @@ def take_topics():
     with ts.locked("topics.lock"):
         if not topics_there():
             return
+        # only that list says which topic `launch --private` made, and `labelled` reads a damaged one as empty
+        try:
+            with open(os.path.join(ts.STATE, "sessions.json"), "rb") as f:
+                got = json.load(f)
+            if not isinstance(got, dict) or not all(isinstance(r, dict) for r in got.values()):
+                raise ValueError
+        except FileNotFoundError:
+            pass
+        except ValueError:
+            raise Stop("sessions.json is damaged, so nothing here can tell which topic is private")
         full = os.path.exists(f"{ts.STATE}/{ts.TOPICS}")  # the whole move; without it only a session that has just started
         data = b""
         if full:
