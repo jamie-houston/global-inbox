@@ -96,6 +96,7 @@ FILES = {
     "ha-push.log": "log: pushes sent",
     "global-inbox-monthly-review.log": "log: the monthly review's runs",
     "global-inbox-speed-look.log": "log: the speed look's runs",
+    "global-inbox-stale-look.log": "log: the weekly look's runs",
     "heartbeat.log": "log: that the jobs run",
     "history.log": "log: alerts raised",
     "jobs.json": "not ours: Hermes's cron jobs",

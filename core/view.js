@@ -624,6 +624,8 @@
     "speed-look": { costs: "not measured yet, $5 at most", buttons: [["review", "Run now · $5 at most", "Yes, run it · it uses your plan, $5 at most"]] },
     "monthly-review": { costs: "$4 to $9 a run, $10 at most", buttons: [["review", "Run now · $4 to $9", "Yes, run it · it uses your plan, $10 at most"],
       ["review-tonight", "Run tonight", "Yes, tonight · it uses your plan, $10 at most"]] },
+    "stale-look": { costs: "not measured yet, $3 at most", buttons: [["review", "Run now · $3 at most", "Yes, run it · it uses your plan, $3 at most"],
+      ["review-off", "Turn off"], ["review-on", "Turn on"]] },
   };
   const reviewRuns = (j) => REVIEW_RUNS[j.id.split(":").pop()];
   const priced = (j, what, words) => (what === "run" && j.group === "review" && j.cost ? `${words} · about ${money(j.cost.run)}` : words);
@@ -744,7 +746,7 @@
   }
 
   // the reviews in the order they were planned in; one that isn't here comes after them
-  const REVIEW_ORDER = ["weekly-checkin", "gmail-audit", "mac-com.global-inbox.cost-facts", "speed-look", "monthly-review"];
+  const REVIEW_ORDER = ["weekly-checkin", "gmail-audit", "mac-com.global-inbox.cost-facts", "speed-look", "monthly-review", "stale-look"];
   const reviewPlace = (j) => { const n = REVIEW_ORDER.indexOf(j.id.split(":").pop()); return n < 0 ? REVIEW_ORDER.length : n; };
   /** What came of a review, as its newest note says it. */
   const jobSaid = (j) => { const b = j.before?.[0]; return !b ? "" : b.line || (b.failed ? "Failed" : b.note ? "open the note" : ""); };
@@ -782,10 +784,12 @@
     const days = new Map(looks.filter((j) => j.next).map((j) => [named(j), j.next]));
     const desk = new Map(looks.filter((j) => j.desk && !(j.desk === "runs" && j.asOf)).map((j) => [named(j), j]));
     const said = Math.min(...(macs ?? []).map((m) => m.at ?? now), now), away = now - said > MAC_AWAY;
+    const off = new Set(looks.filter((j) => j.off).map(named)); // turned off here: it doesn't start by itself
     const pressed = (j) => {
       if (!REVIEW_RUNS[j.id]) return j;
       const words = doing(desk.get(j.id), asked?.[j.id], now, away), busy = desk.has(j.id) || asked?.[j.id]?.state === "waiting";
-      return { ...j, press: busy ? [] : REVIEW_RUNS[j.id].buttons.map(([what]) => what), ...(words ? { doing: words } : {}) };
+      const not = off.has(j.id) ? "review-off" : "review-on", line = words || (off.has(j.id) && "Turned off: it doesn't start by itself.");
+      return { ...j, press: busy ? [] : REVIEW_RUNS[j.id].buttons.map(([what]) => what).filter((what) => what !== not), ...(line ? { doing: line } : {}), ...(off.has(j.id) ? { next: undefined } : {}) };
     };
     const there = (server?.list ?? []).map((j) => pressed(days.has(j.id) ? { ...j, next: days.get(j.id) } : j));
     const all = [...(server?.failed ? there.map((j) => ({ ...j, press: [] })) : there), ...own.filter((j) => j.group !== "look")]; // nothing to press on what is from before

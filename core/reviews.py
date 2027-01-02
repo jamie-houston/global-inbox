@@ -4,14 +4,28 @@ import contextlib
 import fcntl
 import os
 
-RUNS = {"speed-look": ("now",), "monthly-review": ("now", "tonight")}  # the ids of their rows under Jobs, and what may be pressed
-WHEN = {"review": "now", "review-tonight": "tonight"}  # the words on the phone's road (`ON_JOB` in core/road.py)
-FILES = {"speed-look": "global-inbox-speed-look.log", "monthly-review": "global-inbox-monthly-review.log"}  # the logs; the others stand beside them
+RUNS = {"speed-look": ("now",), "monthly-review": ("now", "tonight"), "stale-look": ("now", "off", "on")}  # the ids of their rows under Jobs, and what may be pressed
+WHEN = {"review": "now", "review-tonight": "tonight", "review-off": "off", "review-on": "on"}  # the words on the phone's road (`ON_JOB` in core/road.py)
+FILES = {"speed-look": "global-inbox-speed-look.log", "monthly-review": "global-inbox-monthly-review.log", "stale-look": "global-inbox-stale-look.log"}  # the logs; the others stand beside them
 
 
 def path(ident, end):
     """`lock`: held while it runs. `planned`: held while it waits for tonight. `asked`: when one was last started or planned. `log`."""
     return os.path.expanduser(f"~/.local/state/{FILES[ident].removesuffix('log')}{end}")
+
+
+def off(ident):
+    """Has the person turned off what starts by itself?"""
+    return os.path.exists(path(ident, "off"))
+
+
+def switch(ident, on):
+    if on:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path(ident, "off"))
+    else:
+        os.makedirs(os.path.dirname(path(ident, "off")), exist_ok=True)
+        open(path(ident, "off"), "w").close()
 
 
 def held(file):
@@ -50,7 +64,7 @@ def state(ident, log):
 def marked(rows, log):
     """This machine's rows for the list of jobs, with each review's state on the row of its dated look, or on a new one like it."""
     for ident in RUNS:
-        now = state(ident, log)
+        now = {**state(ident, log), **({"off": True} if off(ident) else {})}
         if now:
             row = next((r for r in rows if r["group"] == "look" and r["id"].split(":")[-1] == ident), None)
             if row is None:

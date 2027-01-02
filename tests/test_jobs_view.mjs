@@ -123,6 +123,17 @@ const looked = (more = {}, at = NOW - 60) => [{ machine: "mac", at, list: [{ id:
 const reviewed = (data) => Object.fromEntries(jobs({ server: { at: NOW, list: [desk("speed-look"), desk("monthly-review"), desk("gmail-audit")] }, macs: [], ...data }, NOW)
   .parts.flatMap((p) => p.rows).map((r) => [r.id, r]));
 
+test("the weekly look has Run now and Turn off, or Turn on while it is off", () => {
+  const get = (more) => Object.fromEntries(jobs({ server: { at: NOW, list: [desk("stale-look")] }, macs: looked(more).map((m) => ({ ...m, list: m.list.map((j) => ({ ...j, id: "stale-look" })) })) }, NOW)
+    .parts.flatMap((p) => p.rows).map((r) => [r.id, r]))["stale-look"];
+  assert.deepEqual(jobButtons(get({})), [["review", "Run now · $3 at most"], ["review-off", "Turn off"]]);
+  const off = get({ off: true, next: NOW + 60 });
+  assert.deepEqual(jobButtons(off), [["review", "Run now · $3 at most"], ["review-on", "Turn on"]]);
+  assert.equal(off.doing, "Turned off: it doesn't start by itself.");
+  assert.equal(off.next, undefined);
+  assert.equal(jobSure(off, "review-on"), undefined);
+});
+
 test("the speed look and the monthly review have their buttons with the price, and ask once more", () => {
   const got = reviewed({});
   assert.deepEqual(jobButtons(got["speed-look"]), [["review", "Run now · $5 at most"]]);

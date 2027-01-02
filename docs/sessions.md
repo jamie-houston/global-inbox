@@ -446,9 +446,10 @@ The front desk's command (`bin/front-desk`, installed under the name in `tools/a
 A check promised for a day. It is kept in this Mac's record (`dated` lines, `core/looks.py`); the hub gets only that there is a line. An older
 version passes the lines by.
 
+- `task-session stale [PROJECT]` lists for the weekly look what is open and what came later, as JSON (`core/stale.py`); private things are only counted.
 - `task-session looks` lists what is due, then what is ahead, with the topics that wait until a day.
 - `looks add "WORDS" --on DATE [--at 09:00] [--project LABEL] [--job NAME]`. `--job`: the look is the next run of that job
-  (`speed-look`, `monthly-review`), and Jobs shows its day as Next instead of "no day set"; a name
+  (`speed-look`, `monthly-review`, `stale-look`), and Jobs shows its day as Next instead of "no day set"; a name
   that isn't in the server's list of jobs is refused. Repeating: `--at 09:13,12:13 --until DATE` (`--on`: the first day, else today).
   `looks move ID DATE [--at TIME]` · `looks done ID "what came out"` (a repeating one goes to its next time and needs no sentence) ·
   `looks drop ID "why"`.

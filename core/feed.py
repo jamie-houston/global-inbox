@@ -417,7 +417,7 @@ def on_job(record, own, there, ident, do, name):
     if reviews.WHEN[do] not in reviews.RUNS.get(ident, ()):
         return "That isn't a button."
     macs = [c for c in there if c.heard.get("jobs")]
-    if not macs or any(c.heard.get("road", 0) < 11 for c in macs):  # an older one would take the word for a card's
+    if not macs or any(c.heard.get("road", 0) < (14 if reviews.WHEN[do] in ("off", "on") else 11) for c in macs):  # an older one would take the word for a card's
         return "The Mac has an older version that can't take this yet."
     waiting = next((p for p in own if p["do"] in road.ON_JOB and p["card"] == ident), None)
     if waiting:

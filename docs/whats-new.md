@@ -2,6 +2,11 @@
 
 Newest first.
 
+## The weekly look: nothing out of date
+
+Once a week, and whenever the desk starts it for one project, a look finds cards that something newer has overtaken and puts them on one card to mark, each
+with the line that overtakes it. It changes nothing by itself. Jobs has **Run now** and **Turn off** for it, on the Mac and the phone; update both before the phone has them ([how](screens.md)).
+
 ## A topic's line says when it last had news
 
 Under a project, a topic's line ends in **last news** with the day and time, on the Mac and the phone, so you see how old it is. A card says when it was asked in the Mac's lists and on a topic's page too ([how](screens.md)).

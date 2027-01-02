@@ -257,5 +257,71 @@ class MonthlyReview(unittest.TestCase):
         self.assertIsNone(self.alive(PLANNED))
 
 
+class WeeklyLook(unittest.TestCase):
+    """`monthly-review stale`: the same program, which first asks `task-session stale` whether there is anything to look at."""
+    setUp_, put, program, run_it, lines = MonthlyReview.setUp, MonthlyReview.put, MonthlyReview.program, MonthlyReview.run_it, MonthlyReview.lines
+
+    def setUp(self):
+        self.setUp_()
+        self.program(".local/bin/task-session", 'if [ "$1" = stale ]; then cat "$HOME/list.json"; else echo "$@" >> "$HOME/reported"; fi')
+        self.listing("paint")
+        self.state = f"{self.home}/.local/state/global-inbox-stale-look"
+
+    def listing(self, *projects):
+        self.put("list.json", json.dumps({"projects": [{"project": p} for p in projects]}))
+
+    def kept(self):
+        until = time.time() + 5
+        while not os.path.exists(f"{self.state}.json") and time.time() < until:
+            time.sleep(0.05)
+        with open(f"{self.state}.json") as f:
+            return json.load(f)
+
+    def test_it_runs_on_sonnet_for_three_dollars_and_keeps_what_it_saw(self):
+        r = self.run_it("stale", "now", "paint")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        said = self.lines("launched")
+        for pair in (("--model", "sonnet"), ("--max-budget-usd", "3"), ("--topic", "Weekly look")):
+            self.assertEqual(said[said.index(pair[0]) + 1], pair[1])
+        self.assertIn("`task-session stale paint`", said[-2])
+        self.assertIn(f"{self.folder}/foundation/stale-", said[-2])
+        self.assertIn("paint", self.kept()["looked"])
+
+    def test_nothing_new_and_no_ai_starts(self):
+        self.listing()
+        for args in (("now",), ("sunday",), ("now", "--pressed", "5")):
+            os.makedirs(f"{self.home}/.local/state", exist_ok=True)
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(f"{self.state}.asked")
+            r = self.run_it("stale", *args)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("nothing new", r.stdout)
+        self.assertFalse(os.path.exists(f"{self.home}/launched"))
+
+    def test_turned_off_sunday_starts_nothing_and_run_now_still_does(self):
+        self.put(".local/state/global-inbox-stale-look.off", "")
+        self.assertIn("turned off", self.run_it("stale", "sunday").stdout)
+        self.assertFalse(os.path.exists(f"{self.home}/launched"))
+        self.assertIn("started", self.run_it("stale", "now").stdout)
+        self.lines("launched")
+
+    def test_a_run_that_fails_keeps_nothing(self):
+        self.assertEqual(self.run_it("stale", "run", CODE="1").returncode, 1)
+        self.assertFalse(os.path.exists(f"{self.state}.json"))
+
+    def test_the_card_takes_last_times_unmarked_finds_and_settles_that_card(self):
+        note = lambda name, title, about: self.put(f"{name}.md", f"## Parts\n\n### {title}\nWhy.\nAbout: {about}\n")
+        note("stale-old", "Close A", "card 1")
+        note("stale-new", "Close B", "card 2")
+        self.put(".local/state/gi/record.jsonl", json.dumps({"ev": "card", "id": "aaa", "key": "old-key", "note": "stale-old", "at": 1}) + "\n")
+        r = self.run_it("stale", "card", f"{self.home}/stale-new.md", "One find")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(f"{self.home}/stale-new.md") as f:
+            self.assertIn("### Close A (second time)", f.read())
+        asked, settled, _ = self.lines("reported")
+        self.assertIn("ask global-inbox The weekly look has something for you --plan", asked)
+        self.assertIn("settle old-key", settled)
+
+
 if __name__ == "__main__":
     unittest.main()

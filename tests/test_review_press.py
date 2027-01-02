@@ -97,6 +97,17 @@ class Runs(test_phone_press.Base):
                 self.assertRaises(ts.Stop, ts.review_run, "speed-look", "now")
         self.assertEqual((self.messages(), self.typed_in), ([], []))
 
+    def test_off_and_on_are_a_switch_that_needs_no_desk(self):
+        self.assertIn("Turned off", ts.review_run("stale-look", "off"))
+        self.assertTrue(reviews.off("stale-look"))
+        self.assertEqual(reviews.marked([], []), [{"id": "stale-look", "group": "look", "next": None, "off": True}])
+        self.assertIn("by itself", ts.review_run("stale-look", "on"))
+        self.assertFalse(reviews.off("stale-look"))
+        self.assertIsNone(self.phone_press("stale-look", "review-off"))
+        self.minute()
+        self.assertTrue(reviews.off("stale-look"))
+        self.assertEqual((self.messages(), self.typed_in), ([], []))
+
     def test_only_the_buttons_there_are(self):
         for ident, when in (("speed-look", "tonight"), ("weekly-checkin", "now"), ("monthly-review", "soon")):
             self.assertRaises(ts.Stop, ts.review_run, ident, when)

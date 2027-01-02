@@ -170,6 +170,8 @@ When a wait settles:
    **What a review or scan proposes comes as a card to mark, not as a text file:** `task-session ask … --plan --file NOTE`, one part per
    proposal that is the owner's to decide (what the desk may just fix isn't on it). Each OK becomes a topic, a batch line or a Todoist task, and
    the owner hears which (a text file doesn't get what it proposes reviewed and decided).
+   **The weekly look for cards something newer overtook:** `references/stale-look.md`. The desk starts it for one project after a talk that settled
+   things, and before a launch: `bin/monthly-review stale now PROJECT`.
    **The monthly review, and how every review's proposals are kept in one list:** `references/monthly-review.md`; the owner says run it now or tonight:
    `bin/monthly-review`. **Global-inbox's desk, at its first round after a Sunday 17:00,** reads `_hermes/logs/cost/speed-<that Sunday>.md`: something under
    "Slower or worse" gets one line to the owner, or a card if something is worth changing; "Nothing" gets nothing.

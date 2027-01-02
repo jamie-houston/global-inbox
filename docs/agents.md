@@ -171,6 +171,12 @@ What is written or pressed on a topic's page or in a project's box can start a r
 - **In an agent's brief** everything said earlier and the tests' output is quoted with `>`; only the worker writes the other lines, so
   `**Answer from NAME:**` is real only unquoted. On screen, later lines of an agent's words begin with `|`, and what to type is on a line of its own.
 
+## The weekly look
+
+A review like the others (`monthly-review stale`, its guide `skills/orchestrator/references/stale-look.md`): an AI that holds the open cards against what
+came later. Code finds the material first (`task-session stale`, no AI, private things only counted), and with nothing new since the last look no AI
+starts. It files one card or none, and closes nothing itself.
+
 ## Settings
 
 `~/.config/gi/settings.json`: `me`, `machine`, `agent` (the default), `routes`, `hub`, `store`, `may_go` ([views](#views)), `repos`, `cleared`, below. Per repo: `path`;
