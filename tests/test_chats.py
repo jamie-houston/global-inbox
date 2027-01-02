@@ -58,7 +58,8 @@ class Chat(test_steps.Base):
                      "labels": {}, "name": "bench", "foreground": {"pid": 77, "argv": ["claude"]}}
         self.meanwhile, self.at_last, self.free = lambda: None, lambda: None, True
         for what in (mock.patch.dict(os.environ), mock.patch.object(ts.typist, "panel", lambda: True), mock.patch.object(sessions, "SESSIONS", f"{self.top}/s"),
-                     mock.patch.object(sessions, "PROJECTS", f"{self.top}/p"), mock.patch.object(ts, "open_questions", lambda: self.cards), mock.patch.object(ts, "app", self)):
+                     mock.patch.object(sessions, "PROJECTS", f"{self.top}/p"), *(mock.patch.object(where, "open_questions", lambda: self.cards) for where in (ts, ts.cmd_cards)),
+                     mock.patch.object(ts, "app", self)):
             what.start()
             self.addCleanup(what.stop)
         for k in SESSION:

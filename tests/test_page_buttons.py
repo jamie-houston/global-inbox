@@ -4,6 +4,7 @@ import os
 import unittest
 
 import test_say
+from paths import stand_in
 from test_steps import A, B, MIN, ts
 
 SID = "11111111-2222-3333-4444-555555555555"
@@ -158,12 +159,10 @@ class Change(Buttons):
         with self.assertRaisesRegex(ts.Stop, "private"):
             ts.topic_change(mid, "Like private/lighthouse.md says")
         card = next(c for c in ts.all_cards().values() if c.get("said") == mid)
-        self.addCleanup(setattr, ts, "all_cards", ts.all_cards)
         every = ts.all_cards
-        ts.all_cards = lambda: {**every(), "x": {**card, "id": "x", "said": named}}  # An ordinary card whose answer names a private note
-        with self.assertRaisesRegex(ts.Stop, "private"):
-            ts.topic_change(named, "Blue")
-        ts.all_cards = every
+        with stand_in(ts, "cmd_cards", "all_cards", lambda: {**every(), "x": {**card, "id": "x", "said": named}}):  # An ordinary card whose answer names a private note
+            with self.assertRaisesRegex(ts.Stop, "private"):
+                ts.topic_change(named, "Blue")
         self.addCleanup(setattr, ts, "private_words", ts.private_words)
         ts.private_words = lambda name, text: True  # as in a private topic
         with self.assertRaisesRegex(ts.Stop, "private"):
@@ -176,21 +175,18 @@ class Change(Buttons):
         ts.note_said("answer", "Green", key="k", topic="search", mac=True)
         mid = ts.book().log()[-1]["id"]
         card = next(c for c in ts.all_cards().values() if c.get("said") == first)
-        self.addCleanup(setattr, ts, "all_cards", ts.all_cards)
         every = ts.all_cards
-        ts.all_cards = lambda: {**every(), "x": {**card, "id": "x", "said": mid}}
         self.later(1)
-        ts.topic_change(mid, "Blue")
+        with stand_in(ts, "cmd_cards", "all_cards", lambda: {**every(), "x": {**card, "id": "x", "said": mid}}):
+            ts.topic_change(mid, "Blue")
         self.assertTrue(next(m for m in ts.book().log() if m["text"].endswith("to: Blue")).get("private"))
 
     def test_a_plan_s_answer_is_not_changed(self):
         self.planned()
         mid = self.old()
         card = next(c for c in ts.all_cards().values() if c.get("said") == mid)
-        self.addCleanup(setattr, ts, "all_cards", ts.all_cards)
         every = ts.all_cards
-        ts.all_cards = lambda: {**every(), card["id"]: {**card, "ask": "plan"}}
-        with self.assertRaisesRegex(ts.Stop, "ask about it instead"):
+        with stand_in(ts, "cmd_cards", "all_cards", lambda: {**every(), card["id"]: {**card, "ask": "plan"}}), self.assertRaisesRegex(ts.Stop, "ask about it instead"):
             ts.topic_change(mid, "No, wait")
 
 

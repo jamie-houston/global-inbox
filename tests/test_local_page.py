@@ -14,7 +14,7 @@ import time
 import unittest
 from unittest import mock
 
-from paths import ROOT  # noqa: F401
+from paths import ROOT, stand_in  # noqa: F401
 import practice_lock
 
 practice_lock.require()
@@ -379,7 +379,7 @@ class Presses(Base):
         self.plan()
         row = next(c for c in self.rows() if c["plan"])
         real = ts.plan_fields
-        with mock.patch.object(ts, "plan_fields", lambda note: {**real(note), "plan_is": "another", "plan": "## Chunk 1: Other\n"}):
+        with stand_in(ts, "cmd_cards", "plan_fields", lambda note: {**real(note), "plan_is": "another", "plan": "## Chunk 1: Other\n"}):
             for words, name in (("Approved", "a" * 24), ("Change: no", "b" * 24)):
                 status, why = self.pressed(row, words, name=name)
                 self.assertEqual(status, 409, words)
@@ -390,7 +390,7 @@ class Presses(Base):
         """As macOS does it to a background program with notes in Documents."""
         self.plan()
         row = next(c for c in self.rows() if c["plan"])
-        with mock.patch.object(ts, "plan_fields", lambda note: None):
+        with stand_in(ts, "cmd_cards", "plan_fields", lambda note: None):
             ts.local_page("read")
             self.assertEqual([c.get("buttons") for c in self.rows() if c["plan"]], [None])
             status, why = self.pressed(row, "Approved")

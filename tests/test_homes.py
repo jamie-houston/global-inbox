@@ -202,9 +202,10 @@ PY_MARKS = ("over", "held", "sent", "dealt")
 LOOKERS = {
     "adapters/mail_dashboard.py": ("at",),  # when an email was sent, for the list's order: no answer's mark
     "bin/gi": ("forward",),
-    "bin/task-session": ("answered_questions", "ask_person", "back_cards", "blocks_over", "came_back", "decided", "messages", "next_for_a_run",
-                         "passed_on", "sent_waits", "shown", "take_held", "takes_work", "told", "took", "topic_blocked", "topic_change", "unsent_asks", "untaken",
+    "bin/task-session": ("ask_person", "back_cards", "blocks_over", "came_back", "decided", "messages", "next_for_a_run",
+                         "sent_waits", "shown", "take_held", "takes_work", "told", "topic_blocked", "topic_change", "unsent_asks",
                          "waiting_reports", "write_stands", "written"),
+    "commands/cmd_cards.py": ("answered_questions", "passed_on", "took", "untaken"),
     "commands/cmd_mail.py": ("discuss",),
     "commands/cmd_news.py": ("news_start",),
     "core/buttons.py": ("task",),

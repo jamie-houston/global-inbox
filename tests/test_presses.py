@@ -12,7 +12,7 @@ import unittest
 import unittest.mock
 import uuid
 
-from paths import PARTS, own, ROOT
+from paths import PARTS, own, ROOT, stand_in
 import practice_lock
 
 practice_lock.require()
@@ -337,7 +337,7 @@ class Discuss(Presses):
         self.ask(WORKER)
         name, cards = self.press("Red?", "Why?", "discuss"), self.ts.all_cards()
         self.ts.record_cards.close(self.ts.book(), next(iter(cards)), "settled")
-        with unittest.mock.patch.object(self.ts, "all_cards", lambda *a: cards):
+        with stand_in(self.ts, "cmd_cards", "all_cards", lambda *a: cards):
             self.cmd("presses")
         self.assertEqual(self.ts.book().log(), [])
         self.look()
@@ -558,7 +558,7 @@ class NotUsed(Presses):
                 raise ValueError(f"{SECRET} {text}")
             return real(card, text, *a, **k)
 
-        with unittest.mock.patch.object(self.ts, "save_answer", breaks):
+        with stand_in(self.ts, "cmd_cards", "save_answer", breaks):
             out = self.cmd("questions", ok=False)
         self.assertIn("Red 1?", out)
         self.assertIn("ValueError", out)

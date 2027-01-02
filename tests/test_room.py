@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest import mock
 
-from paths import ROOT, task_session
+from paths import ROOT, task_session, stand_in
 import test_say
 from test_steps import A, B, C, DAY, MIN, ts
 
@@ -375,7 +375,7 @@ class Look(Room):
         self.assertEqual(len([m for m in ts.book().log() if m["kind"] == "report"]), 1)  # nothing was said by then
 
     def test_a_question_that_cannot_be_filed_does_not_lose_the_report(self):
-        with mock.patch.object(ts, "new_question", side_effect=OSError("made up")):
+        with stand_in(ts, "cmd_cards", "new_question", side_effect=OSError("made up")):
             self.look()
         (report,) = [m for m in ts.book().log() if m["kind"] == "report"]
         self.assertIn("It proposes: Move the old logs out.", report["text"])

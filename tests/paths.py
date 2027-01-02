@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 BIN, TOOLS = f"{ROOT}/bin", f"{ROOT}/tools"
@@ -96,6 +97,13 @@ def owners_settings():
         atexit.register(shutil.rmtree, folder, ignore_errors=True)
         made_up_settings(folder, over=True, **THEIRS)
         os.environ["GI_CONFIG"] = f"{folder}/.config/gi"
+
+
+@contextlib.contextmanager
+def stand_in(ts, family, name, *new, **how):
+    """A stand-in for a function that a family in `commands/` and `task-session` both call: on both."""
+    with mock.patch.object(ts, name, *new, **how) as it, mock.patch.object(getattr(ts, family), name, it):
+        yield it
 
 
 def task_session():

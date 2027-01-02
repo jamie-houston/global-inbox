@@ -75,7 +75,7 @@ class Lines(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_requests_show_when_filtered_and_never_run_unattended(self):
-        calls, real = [], (ts.hermes, ts.task, ts.open_questions)
+        calls, real = [], (ts.hermes, ts.task)
         req = {"id": "t9", "request": "Robin", "topics": ["needs-triage"]}
 
         def hermes(script, *a):
@@ -83,7 +83,10 @@ class Lines(unittest.TestCase):
             todo = [] if "--area" in a else [req]
             return ts.json.dumps({"columns": {"todo": todo, "done": []}})
         ts.hermes, ts.task = hermes, lambda tid: req
-        ts.open_questions = lambda: []
+        for where in (ts, ts.cmd_cards):
+            stood = unittest.mock.patch.object(where, "open_questions", lambda: [])
+            stood.start()
+            self.addCleanup(stood.stop)
         try:
             data = ts.json.loads(ts.board({"area": "home"}))
             self.assertEqual([t["id"] for t in data["columns"]["todo"]], ["t9"])
@@ -93,7 +96,7 @@ class Lines(unittest.TestCase):
             ts.request("t9", "cant")
             self.assertEqual(calls, [("todoist-ops.py", "request", "t9", "cant", "--via", "claude")])
         finally:
-            ts.hermes, ts.task, ts.open_questions = real
+            ts.hermes, ts.task = real
 
     def test_hermes_uses_tailscale_only_when_the_lan_cannot_connect(self):
         real = ts.subprocess.run

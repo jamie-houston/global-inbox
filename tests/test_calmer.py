@@ -5,6 +5,7 @@ import os
 import unittest
 from unittest import mock
 
+from paths import stand_in
 from test_steps import Base, ts
 from core import cards, feed, topics, views
 
@@ -142,7 +143,7 @@ class Asked(Base):
         both = lambda: {i["id"]: (i["short"], i["private"]) for d in [ts.cards()] for i in d["items"] + d["snoozed"]}
         real = ts.open_questions
         for private in (True, False):
-            with mock.patch.object(ts, "open_questions", lambda: [{**q, "card": {**q["card"], "private": private}} for q in real()]):
+            with stand_in(ts, "cmd_cards", "open_questions", lambda: [{**q, "card": {**q["card"], "private": private}} for q in real()]):
                 self.assertEqual(both(), {"q:proj:door": ("Which door?", private), "q:proj:lamp": ("Which lamp?", private)})
 
 

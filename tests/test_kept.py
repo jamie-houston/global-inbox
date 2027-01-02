@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest import mock
 
-from paths import ROOT
+from paths import ROOT, stand_in
 import test_phone_press
 from test_steps import A, PLAN, ts
 from core import feed, hub, road, said, topics
@@ -286,7 +286,7 @@ class Opens(Base):
     def test_a_plan_whose_card_kept_no_text_opens_its_note_as_it_is_now(self):
         card = self.plans()
         self.yes(card)
-        with mock.patch.object(ts, "all_cards", lambda was=ts.all_cards: {i: {k: v for k, v in c.items() if k != "plan"} for i, c in was().items()}):
+        with stand_in(ts, "cmd_cards", "all_cards", lambda was=ts.all_cards: {i: {k: v for k, v in c.items() if k != "plan"} for i, c in was().items()}):
             self.note_says("The note now", "80-shed")
             self.assertEqual((self.decided()[0], ts.plan_of(card["id"])), (("plan", False, ""), "The note now"))
 
