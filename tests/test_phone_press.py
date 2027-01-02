@@ -242,12 +242,12 @@ class NewWords(Base):
     def test_a_hub_that_is_older_is_not_offered_the_word(self):
         self.waits()
         self.older(here=0)
-        ts.write_views()
+        ts.cmd_views.write_views()
         self.link.sync()
         topic = self.the_topic("Shed")
         self.assertEqual((topic["do"].count("show-plan"), [b["id"] for b in topic["buttons"]["show"]]), (0, []))
         self.link.sync()  # it said by now what it knows
-        ts.write_views()
+        ts.cmd_views.write_views()
         self.link.sync()
         self.assertIn("show-plan", self.the_topic("Shed")["do"])
 
@@ -495,9 +495,9 @@ class Reviewed(Base):
 
     def test_a_broken_file_of_projects_is_written_anew(self):
         self.carry()
-        ts.write(f"{ts.STATE}/{ts.PHONE_PROJECTS}", "{")
-        self.assertTrue(ts.phone_projects()[2])
-        self.assertIn("proj", json.loads(ts.read(f"{ts.STATE}/{ts.PHONE_PROJECTS}"))["boxes"])
+        ts.write(f"{ts.STATE}/{ts.cmd_views.PHONE_PROJECTS}", "{")
+        self.assertTrue(ts.cmd_views.phone_projects()[2])
+        self.assertIn("proj", json.loads(ts.read(f"{ts.STATE}/{ts.cmd_views.PHONE_PROJECTS}"))["boxes"])
 
 
 class Around(Base):

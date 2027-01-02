@@ -477,7 +477,7 @@ class ItsPlaceOnThisMac(Base):
             with mock.patch.object(launched, "away", lambda: None):
                 ts.local_page("off")
             return found
-        with mock.patch.object(ts, "shown_there", meanwhile), contextlib.suppress(OSError):
+        with stand_in(ts, "cmd_views", "shown_there", meanwhile), contextlib.suppress(OSError):
             ts.local_page("read")
         self.assertFalse(os.path.exists(self.folder))
 

@@ -204,10 +204,11 @@ LOOKERS = {
     "bin/gi": ("forward",),
     "bin/task-session": ("back_cards", "blocks_over", "came_back", "messages", "next_for_a_run",
                          "sent_waits", "shown", "take_held", "takes_work", "told", "topic_blocked", "topic_change", "unsent_asks",
-                         "waiting_reports", "write_stands", "written"),
+                         "waiting_reports", "written"),
     "commands/cmd_cards.py": ("answered_questions", "passed_on", "took", "untaken"),
     "commands/cmd_decisions.py": ("decided",),
     "commands/cmd_mail.py": ("discuss",),
+    "commands/cmd_views.py": ("write_stands",),
     "commands/cmd_news.py": ("news_start",),
     "commands/cmd_person.py": ("ask_person",),
     "core/buttons.py": ("task",),
@@ -469,7 +470,7 @@ class SameWords(Scene):
     """One made-up answer and card, from the Mac's side and from the phone's: what goes to Hermes is read by the code its page uses."""
 
     def phone(self):
-        self.ts.write_views()
+        self.ts.cmd_views.write_views()
         events = self.ts.book().record.refresh().events
         lines = [{**e, "n": n, "ts": events[0]["ts"], "machine": "mac"} for n, (_, e) in enumerate(sorted(road.outgoing(events, set()).items()), 1)]
         copy = unittest.mock.Mock(events=lines, machine="mac", heard={"road": road.VERSION})

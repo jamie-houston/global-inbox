@@ -268,13 +268,13 @@ class OnATask(Base):
         self.assertEqual(len(self.talk()), 1)
         with mock.patch.object(ts.record_topics, "for_task", lambda kept: {"t1": "hush"}), \
                 mock.patch.object(ts, "topics_work", lambda real=ts.topics_work: {**real(), "hush": {"private": True}}):
-            covered = ts.turned_since({}, True)
+            covered = ts.cmd_views.turned_since({}, True)
         self.assertIn(ts.said_log()[-1]["id"], covered)
 
     def test_what_was_said_on_an_email_before_it_was_private_is_taken_off_the_page(self):
         mid = ts.note_said("discuss", "Is the heron paid?", about="1 email(s) from the Review", mark="Message id: abc", private=False)
         ts.note_passed(mid, "came", text="The heron costs forty.")
-        with mock.patch.object(ts, "turned_since", lambda *a: set()):
+        with mock.patch.object(ts.cmd_views, "turned_since", lambda *a: set()):
             self.carry()
             self.assertIn("heron", json.dumps(self.phone()["msgs"]))
         self.carry()

@@ -301,13 +301,13 @@ class OnThePhone(Base):
         self.done()
         for c in ts.hub.copies(ts.book().record):
             c.hear(road=4)
-        ts.write_views()
+        ts.cmd_views.write_views()
         self.link.sync()
         there = self.the_topic("Shed")
         self.assertEqual((self.ids(there), there["do"]), ([], ["say"]))
         self.assertEqual(self.signed(), [False])
         self.link.sync()
-        ts.write_views()
+        ts.cmd_views.write_views()
         self.link.sync()
         self.assertEqual(self.ids(self.the_topic("Shed")), ["ok", "not-right"])
         for c in ts.hub.copies(self.on_there()):

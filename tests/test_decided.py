@@ -316,7 +316,7 @@ class Decided(Scene):
         self.ts.book().add(road.line(True))
         key = self.filed()
         self.cmd("answer", key, "blue")
-        self.ts.write_views()
+        self.ts.cmd_views.write_views()
 
         def row():
             events = self.ts.book().record.refresh().events
@@ -326,10 +326,10 @@ class Decided(Scene):
             return next(m for m in feed.show([], copy)["msgs"] if m["kind"] == "answer")
         self.assertEqual((row()["state"], row()["says"]), self.said_of(key))
         n = len(self.ts.book().record.refresh().events)
-        self.ts.write_views()
+        self.ts.cmd_views.write_views()
         self.assertEqual(len(self.ts.book().record.refresh().events), n)  # only when it changed
         self.cmd("took", key, "--nothing-decided", by=DESK)
-        self.ts.write_views()
+        self.ts.cmd_views.write_views()
         self.assertEqual((row()["state"], row()["says"]), ("dealt", "Dealt with. Nothing was decided."))
         self.assertEqual(self.said_of(key), ("dealt", "Dealt with. Nothing was decided."))
 

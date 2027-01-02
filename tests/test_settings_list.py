@@ -28,7 +28,7 @@ READERS = {
     "adapters/agent_antigravity.py", "adapters/agent_devin.py", "adapters/own_tasks.py", "adapters/local_page_mac.py",
     "adapters/shared_mac.py",
     "bin/front-desk", "bin/gi", "bin/global-inbox", "bin/items", "bin/task-session",
-    "commands/cmd_person.py",
+    "commands/cmd_person.py", "commands/cmd_views.py",
     "core/personality.py", "core/settings.py", "core/settings_list.py", "core/sources.py",
     "screens/email-review/lib.js", "screens/email-review/main.js", "screens/task-list/jobs.js", "screens/task-list/lib.js",
     "screens/task-list/link.js", "screens/task-list/main.js", "screens/tasks/lib.js", "screens/tasks/main.js",

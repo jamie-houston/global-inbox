@@ -104,12 +104,14 @@ class Runs(unittest.TestCase):
     def setUp(self):
         self.ts, folder = task_session(), tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.ts.STATE, self.ts.INBOX_STATE = f"{folder.name}/task-session", f"{folder.name}/global-inbox"
+        self.real = self.ts.cmd_views.INBOX_STATE
+        self.addCleanup(setattr, self.ts.cmd_views, "INBOX_STATE", self.real)  # the family's module outlives this load
+        self.ts.STATE, self.ts.cmd_views.INBOX_STATE = f"{folder.name}/task-session", f"{folder.name}/global-inbox"
         os.makedirs(f"{self.ts.STATE}/{self.ts.TEST_WAITS}")
-        os.mkdir(self.ts.INBOX_STATE)
+        os.mkdir(self.ts.cmd_views.INBOX_STATE)
 
     def turn(self, words):
-        f = open(f"{self.ts.INBOX_STATE}/test-turn", "w")
+        f = open(f"{self.ts.cmd_views.INBOX_STATE}/test-turn", "w")
         f.write(f"{words}, process 1\n")
         f.flush()
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -138,7 +140,7 @@ class Runs(unittest.TestCase):
         self.assertEqual([bool(r["since"]) for r in sorted(found, key=lambda r: r["kind"])], [False, True, False])
 
     def test_the_folder_is_the_one_the_runs_are_written_in(self):
-        self.assertEqual(task_session().INBOX_STATE, os.path.expanduser("~/.local/state/global-inbox"))  # as `keep_seconds` and `queue` in tools/one_run.py
+        self.assertEqual(self.real, os.path.expanduser("~/.local/state/global-inbox"))  # as `keep_seconds` and `queue` in tools/one_run.py
 
     def test_a_run_here_is_at_work_only_when_it_has_its_turn(self):
         self.note("20260101-120000-1.json", root="/made/up/a", run=5)
@@ -161,24 +163,24 @@ class Runs(unittest.TestCase):
         self.assertEqual((run["kind"], bool(run["since"])), ("live", True))
 
     def test_a_turn_that_nobody_holds_is_nothing(self):
-        with open(f"{self.ts.INBOX_STATE}/test-turn", "w") as f:
+        with open(f"{self.ts.cmd_views.INBOX_STATE}/test-turn", "w") as f:
             f.write("`install mac`, process 1\n")
         self.assertEqual(self.ts.going_now(), [])
 
     def test_two_readings_at_once_do_not_take_each_other_for_a_run(self):
         self.note("20260101-120000-1.json", held=False)
-        with open(f"{self.ts.INBOX_STATE}/test-turn", "w") as f:
+        with open(f"{self.ts.cmd_views.INBOX_STATE}/test-turn", "w") as f:
             f.write("`install mac`, process 1\n")
-        for path in (f"{self.ts.STATE}/{self.ts.TEST_WAITS}/20260101-120000-1.json", f"{self.ts.INBOX_STATE}/test-turn"):
+        for path in (f"{self.ts.STATE}/{self.ts.TEST_WAITS}/20260101-120000-1.json", f"{self.ts.cmd_views.INBOX_STATE}/test-turn"):
             other = open(path)
             self.addCleanup(other.close)
             fcntl.flock(other, fcntl.LOCK_SH)  # another reading, looking at the same moment
         self.assertEqual(self.ts.going_now(), [])
 
     def test_the_time_of_passed_runs_here_and_on_github(self):
-        with open(f"{self.ts.INBOX_STATE}/whole-runs.jsonl", "w") as f:
+        with open(f"{self.ts.cmd_views.INBOX_STATE}/whole-runs.jsonl", "w") as f:
             f.write('{"at": 2, "seconds": 840}\nhalf a li')
-        with open(f"{self.ts.INBOX_STATE}/github-runs.jsonl", "w") as f:
+        with open(f"{self.ts.cmd_views.INBOX_STATE}/github-runs.jsonl", "w") as f:
             f.write("".join(json.dumps(r) + "\n" for r in [{"at": 1, "where": "github", "passed": True, "seconds": 480}, {"at": 3, "where": "here", "passed": True, "seconds": 840},
                                                            {"at": 4, "where": "github", "passed": False, "seconds": 30}]))
         self.assertEqual(self.ts.tests_took(), [(False, 480), (True, 840)])

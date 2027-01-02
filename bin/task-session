@@ -165,7 +165,7 @@ import room_change
 import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of its sessions are reached only through it
 from sessions import Stop, local_time, records, run
 from adapters import jobs_dashboard, news_mac, own_tasks
-from commands import cmd_board, cmd_cards, cmd_decisions, cmd_kept, cmd_looks, cmd_mail, cmd_news, cmd_person, cmd_projects, cmd_settings, cmd_unattended
+from commands import cmd_board, cmd_cards, cmd_decisions, cmd_kept, cmd_looks, cmd_mail, cmd_news, cmd_person, cmd_projects, cmd_settings, cmd_unattended, cmd_views
 from commands.cmd_board import (
     CHANGES, FILTERS, board, bring_back, captured, doing, done, forget, not_now, read_board, request, send_put_offs, set_one, set_snoozes, snooze, unsent, unsnooze,
     waiting, woken_here,
@@ -192,6 +192,7 @@ from commands.cmd_projects import (
 )
 from commands.cmd_settings import personality, setting, this_computer, walk
 from commands.cmd_unattended import unattended
+from commands.cmd_views import going_now, local_press, overview, phone_views, shown_there, small_wishes, tests_took
 from core import answers as record_answers
 from core import areas
 from core import at_hand
@@ -239,7 +240,7 @@ class Lent:
             raise AttributeError(name) from None
 
 
-cmd_board.ts = cmd_cards.ts = cmd_decisions.ts = cmd_kept.ts = cmd_looks.ts = cmd_mail.ts = cmd_news.ts = cmd_person.ts = cmd_projects.ts = cmd_settings.ts = cmd_unattended.ts = Lent(globals())
+cmd_board.ts = cmd_cards.ts = cmd_decisions.ts = cmd_kept.ts = cmd_looks.ts = cmd_mail.ts = cmd_news.ts = cmd_person.ts = cmd_projects.ts = cmd_settings.ts = cmd_unattended.ts = cmd_views.ts = Lent(globals())
 
 # where things are on this machine: ~/.config/gi/settings.json (core/settings.py). What is missing there says its name where it is used
 HOST, *AWAY = settings.get("server.hosts") or [settings.Unset("server.hosts")]
@@ -6308,135 +6309,6 @@ def topic_text(words, as_json=False):
     return head + "".join(f"\n{name}\n" + "\n".join(f"  {x}" for x in lines_) + "\n" for name, lines_ in parts if lines_)
 
 
-def phone_views():
-    """`write_views`; if that fails, the front desk hears it once a day. The minute's timer throws its output away, and the page goes on
-    showing the old picture as if it were new."""
-    try:
-        write_views()
-    except Exception as e:  # its words may be private: only what kind of error
-        mid = made_up("views failed", type(e).__name__, datetime.date.today().isoformat())
-        if mid not in {m["id"] for m in book().log()}:
-            said = said_line("report", f"The phone's Projects aren't being written, so it shows an old picture ({type(e).__name__}). "
-                             "`task-session look` in a terminal does it again.", mid=mid, private=False)
-            book().add(said, passed_line(mid, "held"))
-
-
-def shown_there(told, knows):
-    """What a page away from Overview may show of each topic, project and note. It is what `glance` says, with everything private covered, whoever runs
-    this: a private topic's or session's name, words and reasons never get into these. `told`: what is covered already; `knows`: the road the other side
-    knows. -> ({what it is of: what shows}, the topics in it, all that is covered now, whether the notes could be read)"""
-    saved = labelled()
-
-    labels, boxes, seen_vault = phone_projects()
-    since_then = told | turned_since(saved, seen_vault, told)  # for good: a look that can't read the notes doesn't bring the words back
-
-    def cover(e, text):
-        """Its session, of a line, a message or what came back, may have turned since it was written; so may what it was said on."""
-        turned = (saved.get(e["sid"] if e.get("ev") == "session" else e.get("by") or e.get("sid")) or {}).get("private")
-        return HIDDEN if e.get("private") or turned or e.get("id") in since_then or e.get("id") in steps else text
-
-    steps = steps_of(since_then)
-    seen = glance(cover, paged=True, labels=labels)
-    facts = session_facts()
-    for p in seen["projects"]:  # the phone counts down by itself, with the Mac asleep: it needs only when the cache ends
-        for e in [*p["sessions"], *(e for t in p["topics"] for e in t["sessions"])]:
-            end = cache_ends(e["id"], facts) if e["state"] in ("idle", "waits") else None
-            if end:
-                e["cache"] = end
-    now = record_topics.views(seen, boxes, road.unknown(knows), ask=knows >= 8)
-    for what in now.values():
-        for d in what.get("decided", ()):
-            d["url"] = f"{DASHBOARD.rstrip('/')}/{d['file']}" if DASHBOARD and d["there"] else ""
-        for i in what.get("items", ()):
-            i["url"] = on_topics.address(i["ref"]) or ""
-    idents = [t["id"] for p in seen["projects"] for t in p["topics"] if not t["private"]]
-    now.update(note_views(idents) if seen_vault else {})
-    return unsaved.cut(now), idents, since_then, seen_vault  # as the record keeps it, or a line with a cut value is written at every look
-
-
-def write_views():
-    """While the phone is on, keep what its page gets of each topic and project (`core/snapshots.py`; in the record for a hub that is an older
-    number)."""
-    if os.path.exists(f"{STATE}/{TOPICS_BACK}") or not road.on(book().record.events):
-        return
-    there = hub.copies(book().record)
-    knows = max((c.heard.get("road", 0) for c in there), default=0)  # a hub that is older gets no word it doesn't know
-    now, idents, since_then, seen_vault = shown_there(road.covered(book().record.events), knows)
-    with book().record.alone():
-        old_hub = any(c.heard.get("pictures") is False for c in there)  # it reads them from the record's lines
-        was = None if old_hub else record_snapshots.kept(book().record)
-        entries = record_snapshots.recorded(book().record.events) if was is None else was
-        have = {of: e["what"] for of, e in entries.items()}
-        if not seen_vault:  # the notes of a topic that may still go stay as they were last read
-            hung = {f"note:{t['id']}:{note}" for t in topics_kept()[0].values() if t["id"] in idents and not t["private"] for note in t["notes"]}
-            now.update({of: what for of, what in have.items() if what and of in hung})
-        if old_hub:
-            record_snapshots.forget(book().record)
-            new, moved = [{"ev": "view", "of": of, "at": time.time(), **({"what": what} if what else {})}
-                          for of, what in [*now.items(), *((of, None) for of in have if of not in now)] if have.get(of) != what], False
-        else:
-            pictures = {of: entries[of] if have.get(of) == what else {"of": of, "at": time.time(), "what": what} for of, what in now.items() if what}
-            new, moved = [], pictures != was
-            if there and all(isinstance(c.heard.get("pictures"), str) for c in there):  # it said it knows the file
-                empty = record_snapshots.emptied(book().record.events)
-                if empty:
-                    book().record.add(*empty)
-                    moved = True
-            if moved:
-                record_snapshots.write(book().record, pictures)
-        # the picture has these covered; of the cards and messages themselves, which went when they were ordinary, the page hears it by this line, once
-        told = road.covered(book().record.events)  # another look may have written them meanwhile
-        new += [{"ev": "cover", "of": ident, "at": time.time()} for ident in sorted(since_then - told)]
-        if new:
-            book().record.add(*new)
-        if new or moved:
-            book().wrote()
-    write_stands(since_then)
-
-
-def local_press(keys, given):
-    """What was pressed on a card on this Mac's own page, saved as `task-session answer` or `snooze` would, as the person's own. `given`: {id: the card as
-    the page has it, words, do: answer or snooze, press: the page's name for this press}. Refused unless the page would show that button now."""
-    given = {k: str(given[k]) for k in ("id", "words", "do", "press")}
-    words = " ".join(clean(given["words"]).split())
-    refuse(unsaved.told(words), "local-page", words)
-    mark = hashlib.sha256(json.dumps([given["id"], given["do"], words]).encode()).hexdigest()
-    with keys.pressing() as saved:
-        if given["press"] in saved:
-            if saved[given["press"]][1] != mark:
-                raise Stop("that was pressed already, with something else. Look again")
-            return "Saved."
-        local_page("read")  # a look of its own: what turned private since the page was drawn counts
-        secret = keys.secret()
-        views_file = f"{os.path.dirname(settings.file())}/views.json"
-        row = next((c for c in local.shows(local.Mirror(book().record, keys.folder, secret), views_file)["cards"] if c["id"] == given["id"]), None)
-        with locked():
-            card = next((c for c in all_cards().values() if road.changed(secret, c["id"]) == given["id"]), None)
-            if card and card["end"]:
-                if card["end"]["how"] == "replaced":
-                    raise Stop("the card changed since it was shown, so nothing is saved. Look again")
-                raise Stop("it was already answered, or nobody needs an answer any more")
-            if not card or not row:
-                raise Stop("that card isn't there any more")
-            if row["private"]:
-                raise Stop("it is a private card, so nothing is saved. Answer it in Overview")
-            buttons = row.get("buttons", {}).get("show", ())
-            if given["do"] == "snooze" and words in record_cards.SNOOZE and any(b.get("id") == "off" for b in buttons):
-                put_off(card["id"], record_cards.snooze_end(words))
-            elif given["do"] == "answer" and any("box" in b for b in buttons) and not card.get("hermes"):  # one left from a server: that one is Overview's
-                if card.get("ask") == "plan":
-                    if not card.get("plan") and not re.match(r"(?i)(change|no)\b", words):
-                        raise Stop("read this one in Overview")
-                    still_that_plan(card)  # also before a "Change": it is about the plan that was shown
-                mid, gets, *_ = save_answer(card, words)
-                if gets is not None:
-                    tell_beside([mid])  # typing it can take minutes, and the page waits
-            else:
-                raise Stop("that can't be answered here. Answer it in Overview")
-        saved[given["press"]] = [time.time(), mark]
-    return "Saved."
-
-
 def local_page(what, given=None):
     """The page for this Mac's own browsers (`core/local_page.py`). `open`: in the browser, with a key for it. `forget`: no browser has one any more.
     Both are the person's own, on the screen. `off`: take it away. `serve`, `read` and `press` are what launchd and that page run; `press` reads
@@ -6492,177 +6364,7 @@ def local_page(what, given=None):
     return "The page is off."
 
 
-def write_stands(covered):
-    """What Messages says of each answer of the last week, for the phone's page: a copy, written where it changed. The page can't see this machine's sessions, so it works nothing out."""
-    live, facts, new = app.running_ids(), {f["sid"]: f for f in load_cache()["sessions"].values()}, []
-    paths = {app.session_of(p): p for p in app.histories()}
-    for m in said_log():
-        if m["kind"] != "answer" or m.get("private") or m["id"] in covered or m["at"] < time.time() - road.WEEK:
-            continue
-        seen = not m["over"] and came_back(m, paths, facts)
-        word, says = stands(m, live, seen)
-        says = unsaved.cut(says)  # as the record keeps it
-        if ((m["stands"] or {}).get("is"), (m["stands"] or {}).get("text")) != (word, says):
-            new.append(passed_line(m["id"], "stands", **{"is": word, "text": says}))
-    if new:
-        book().add(*new)
-
-
-def turned_since(saved, seen_vault, told=frozenset()):
-    """The ids of the cards and messages that were ordinary when they were written and would be private now: their session turned private, or their topic
-    is private, or it is a plan whose note names a private one now, or is in none of `note_tops` any more, so that nobody can tell where it went; and
-    what was said on one of those, on a task that is private now or on an email, or written on a page and told to such a session.
-    `saved`: the sessions' records. `seen_vault`: can the notes be read now? `told`: those that are covered already."""
-    turned = {sid for sid, r in saved.items() if r.get("private")}
-    kept = topics_work()
-    shut_, link = {name for name, t in kept.items() if t["private"]}, record_topics.for_task(kept.values())
-    on_shut = lambda e: (e.get("topic") or link.get(e.get("todo"))) in shut_
-    on_mail = lambda m: m["kind"] == "discuss" and not m.get("on_report") and (m.get("look") or "").startswith("Message id: ")  # from before every one of those was private
-    cards_ = [c for c in all_cards().values() if not c.get("private")]
-    out = {c["id"] for c in cards_ if c.get("by") in turned or on_shut(c)}
-    if seen_vault:
-        texts = {note: plan_text(note) for note in {c.get("note") for c in cards_ if c.get("plan") and c["id"] not in out | told} if note}
-        if None in texts.values():  # a sync or a git command may be putting it back this moment, and it is covered for good
-            time.sleep(2)
-            texts.update({note: plan_text(note) for note, text in texts.items() if text is None})
-        notes = {note for note, text in texts.items() if text is None or private_rules.names_private(text)}
-        out |= {c["id"] for c in cards_ if c.get("note") in notes}
-    answers_, by_key = {c["said"] for c in all_cards().values() if c["id"] in out and c.get("said")}, {}
-    for c in all_cards().values():
-        by_key.setdefault(c["key"], []).append(c)
-    # a later card may have the same key: it was said on the newest there was by then
-    on_card_ = lambda m: next((c["id"] for c in reversed(by_key.get(m.get("key"), ())) if c["at"] <= m["at"]), None)
-    begun = {}  # {a talk's first line: the result it was asked on}
-    tasks_ = {t["id"] for items in ((load_cache()["tasks"] or {}).get("columns") or {}).values() for t in items if private_rules.names_private(f"{t['title']}\n{t.get('description') or ''}")}
-    for m in book().log():  # oldest first, so what a Not right or a question is about was looked at before it
-        if m["kind"] == "say" and m.get("on"):
-            begun[m["id"]] = m["on"]["id"]
-        if not m.get("private") and (m.get("by") in turned or on_shut(m) or on_mail(m) or m.get("todo") in tasks_ or link.get(m.get("todo")) in shut_ or m["id"] in answers_ or on_card_(m) in out or m.get("on_report") in out or begun.get(record_talks.first(m)) in out
-                                     or m["kind"] == "say" and any((m[k] or {}).get("sid") in turned for k in ("sent", "came"))):  # a report is its writer's, and an answer its card's, whoever it was typed to
-            out.add(m["id"])
-    return out
-
-
-def steps_of(covered):
-    """The ids of the steps that came out of a plan whose card is covered: their names are its headings. The newest card of a note says it, as the steps are filed with each."""
-    newest = {(c.get("topic"), c.get("note")): c["id"] for c in all_cards().values() if c.get("ask") == "plan"}
-    return {s["id"] for name, t in topics_kept()[0].items() for note, found in t["plans"].items() if newest.get((name, note)) in covered for s in found}
-
-
-PHONE_PROJECTS = "phone-projects.json"
-
-
-def phone_projects():
-    """({a project's folder: its label}, the projects something may be written on from the phone, was the vault read now). macOS keeps the minute's
-    timer out of the vault, and to it there simply are no notes: then it is what the last one to read them found, so no line changes by who looks."""
-    notes, path = project_notes(), f"{STATE}/{PHONE_PROJECTS}"
-    if not notes:
-        try:
-            got = json.loads(read(path))
-            return got["labels"], got["boxes"], False
-        except (OSError, ValueError, KeyError, TypeError):
-            return {}, [], False
-    got = {"labels": {os.path.basename(p["folder"]): p["label"] or p["name"] for p in notes if p["only"]},
-           "boxes": sorted({p["label"] for p in notes if p["label"] and p["status"] in ("active", "warm")})}
-    with contextlib.suppress(OSError):
-        if not os.path.exists(path) or read(path) != json.dumps(got):
-            write(path, json.dumps(got))
-    return got["labels"], got["boxes"], True
-
-
 NOTE_MOST = 20000  # characters of a topic's note that the phone gets
-
-
-def note_views(idents):
-    """{what it is of: a note of one of these topics, as the phone's page reads it}. Only a note the Mac's page opens too (`plan_path`: never
-    one under private/), and of one that names a private note its name and no words."""
-    out = {}
-    for t in topics_kept()[0].values():
-        for note in t["notes"] if t["id"] in idents and not t["private"] else []:
-            path = plan_path(note)
-            if not path:
-                continue
-            text = re.sub(r"\A---\n.*?\n---[ \t]*\n", "", read(path), flags=re.S).strip()
-            if private_rules.names_private(text):
-                text = HIDDEN
-            elif len(unsaved.cut(text)) > NOTE_MOST:  # cut first: a value cut in half here would not be known for one
-                text = unsaved.cut(text)[:NOTE_MOST] + "\n\nThe rest is on the Mac."
-            out[f"note:{t['id']}:{note}"] = {"kind": "note", "topic": t["id"], "name": note, "text": text}
-    return out
-
-
-INBOX_STATE = os.path.expanduser("~/.local/state/global-inbox")  # `global-inbox`'s own: its runs and whose turn it is (tools/one_run.py)
-
-
-def tests_took():
-    """[(here?, seconds)] of each whole run of the tests that passed, oldest first: here (`keep_seconds` in tools/one_run.py) or on GitHub's Macs
-    (`count` in tools/github_run.py, which also has those that ran here after all)."""
-    found = []
-    for name in ("whole-runs.jsonl", "github-runs.jsonl"):
-        with contextlib.suppress(OSError), open(os.path.join(INBOX_STATE, name)) as f:
-            for line in f:
-                with contextlib.suppress(ValueError, KeyError, TypeError):
-                    run, here = json.loads(line), name == "whole-runs.jsonl"
-                    if here or run["where"] == "github" and run["passed"]:
-                        found.append((run["at"], here, float(run["seconds"])))
-    return [(here, seconds) for _, here, seconds in sorted(found)]
-
-
-def whose_turn():
-    """(the words of whoever runs all tests or installs on this Mac now, since when), or ("", None): `queue` in tools/one_run.py."""
-    with contextlib.suppress(OSError), open(os.path.join(INBOX_STATE, "test-turn")) as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return f.read().strip().rpartition(", process ")[0], int(os.fstat(f.fileno()).st_mtime)
-    return "", None
-
-
-def going_now():
-    """The test runs and the branches going live of `global-inbox`, from the notes those hold while they run (`WAITS` there). A note whose lock
-    is free is a run that died, and doesn't count. `kind`: "tests"; "queued", a run that waits for its turn on this Mac; "live"; or "waits", to go live.
-    One typed by hand has no note, only the turn."""
-    folder, out = os.path.join(STATE, TEST_WAITS), []
-    turn, since = whose_turn()
-    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        if not name.endswith(".json"):
-            continue
-        with contextlib.suppress(OSError, ValueError), open(os.path.join(folder, name)) as f:
-            try:
-                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)  # shared: two readings at once are no run
-                continue
-            except BlockingIOError:
-                pass
-            note = json.load(f)
-            kind = "live" if name.startswith("going-") else "waits" if note.get("live") else "tests"
-            here, began = bool(note.get("run")), None
-            if here:  # not on GitHub's Macs: it began when it got its turn
-                mine = turn == f"the tests of {note.get('root')}"
-                kind, began, turn = kind if mine else "queued", since if mine else None, "" if mine else turn
-            elif kind == "live" and turn.startswith("`install"):
-                began, turn = since, ""
-            elif kind == "tests" and (at := re.match(r"(\d{8}-\d{6})-", name)):
-                began = int(time.mktime(time.strptime(at[1], "%Y%m%d-%H%M%S")))
-            out.append({"kind": kind, "sid": note.get("sid"), "since": began, "here": here})
-    if turn and (turn.startswith("the tests of") or not any(r["kind"] == "live" for r in out)):
-        out.append({"kind": "tests" if turn.startswith("the tests of") else "live", "sid": None, "since": since, "here": True})
-    return out
-
-
-def small_wishes(notes):
-    """The small wishes that are built together: of each project's `stories/README.md`, the part "Batch", each one's number and bold title.
-    One with a private word in it is left out. `notes`: `project_notes()`."""
-    out = []
-    for p in notes:
-        if not p["only"]:
-            continue
-        with contextlib.suppress(OSError, UnicodeDecodeError):
-            text = read(os.path.join(VAULT, p["folder"], "stories", "README.md"))
-            part = re.search(r"^### Batch[ \t]*\n(.*?)(?=^#{1,3} |\Z)", text, re.M | re.S)
-            for n, title in re.findall(r"^(\d+)\. \*\*(.+?)\*\*", part[1] if part else "", re.M):
-                if not private_rules.names_private(title):
-                    out.append({"project": p["label"] or p["name"], "n": int(n), "title": title.rstrip(".")})
-    return out
 
 
 def glance(cover=covered_words, paged=False, numbers=False, labels=None, running=None):
@@ -6685,91 +6387,6 @@ def glance(cover=covered_words, paged=False, numbers=False, labels=None, running
             if not t["items"]:
                 del t["items"]
     return seen
-
-
-def doors(up=None, facts=None):
-    """How each session can be gone to from this Mac, as a function of its id: a button with what it runs, or words in its place. A running one
-    gets "Go to session" if Herdr shows it, one that is over "Reopen session" while its transcript and its folder are there. Nothing is opened here."""
-    up, facts = app.open_now() if up is None else up, session_facts() if facts is None else facts
-    board = (load_cache()["tasks"] or {}).get("columns") or {}
-    own = {s[0]: t["id"] for name, items in board.items() if name != "done" for t in items for s in [mac_session(t)] if s}  # a task's own session: `continue` hands its answers over too
-
-    def door(sid):
-        if sid in up:
-            if not up[sid]["open"]:
-                return {"note": "open in the Claude app" if up[sid]["elsewhere"] == "app" else "open outside Herdr"}
-            return {"button": buttons.WORDS["go"], "args": ["continue", own[sid]] if sid in own else ["resume", sid]}
-        if sid not in facts:
-            return {"note": "no longer saved"}
-        if not os.path.isdir(facts[sid]["cwd"]):
-            return {"note": "its folder is gone"}
-        return {"button": buttons.WORDS["reopen-session"], "args": ["resume", sid]}
-    return door
-
-
-def cache_ends(sid, facts):
-    """When this session's cache ends, or None. Facts kept by an older copy don't have it until the transcript changes."""
-    kept = facts.get(sid) or {}
-    return kept["cache"] if "cache" in kept else app.cache_end(sid)
-
-
-def timed(e, up, facts):
-    """What `glance`'s entry of an open session has besides: what Herdr says it does now (the record can be two minutes behind), and of one that
-    waits, when its cache ends."""
-    here = up.get(e["id"])
-    if not here:
-        return {}
-    live = {"working": "works", "idle": "idle", "done": "idle", "blocked": "waits"}.get(here["status"])
-    end = cache_ends(e["id"], facts) if (live or e["state"]) in ("idle", "waits") else None
-    return {**({"live": live} if live else {}), **({"cache": end} if end else {})}
-
-
-def overview():
-    """What Overview's Projects draws: `glance`, and of each topic what `topics` has under it, and of each session
-    how it can be gone to. The screen works nothing out. `cards` is `task-session cards`' answer, read here once for both: what needs the
-    person never comes from an old list, so with Hermes away it is null and `cards_error` says so. Null too for a session that may not read
-    private words: the cards name tasks of private topics, which this list leaves out."""
-    read = cards(old_ok=True)
-    old = topics(read)  # it looks at the sessions first
-    up, facts = app.open_now(), session_facts()
-    seen, door = glance(paged=True, running=set() if HIDE else set(up)), doors(up, facts)
-    # every running one, with its windows where Herdr shows it; a helper nobody can open isn't one. Only for the owner's own screen: an agent gets none
-    seen["running"] = [{**e, "at": up[e["id"]].get("at") or [], **door(e["id"]), **timed(e, up, facts)} for e in seen["running"] if up[e["id"]]["open"] or not e.get("helper")]
-    under = {t["name"]: t for t in old["topics"]}
-    keys = {c["id"]: "q:" + shown_card(c)["key"] for c in all_cards().values()}  # as `cards` names them
-    every = {t["id"]: t for name, items in ((load_cache()["tasks"] or {}).get("columns") or {}).items() if name != "done" for t in items}
-    titles = {tid: t["title"] for tid, t in every.items()}
-    over = tasks_all_done(seen["projects"], gi_has(), every.values())
-    for p in seen["projects"]:
-        p["cards"] = [{**c, "id": keys[c["id"]]} for c in p["cards"]]
-        p["sessions"] = [{**e, **door(e["id"]), **timed(e, up, facts)} for e in p["sessions"]]
-        for t in p["topics"]:
-            u = under.get(t["name"]) or {}
-            if t["title"] == "A private topic":  # covered for who reads this: nothing under it either, and no task's title
-                u, t["made"] = {}, []
-                t.pop("page"), t.pop("wait", None)
-                t["decided"] = []
-            for d in t["decided"]:
-                here = d["file"] and os.path.exists(f"{KEPT}/{d['file']}")
-                d["url"] = f"file://{urllib.parse.quote(KEPT)}/{d['file']}" if here else f"{DASHBOARD.rstrip('/')}/{d['file']}" if DASHBOARD and d["there"] else ""
-            t.update(cards=u.get("cards", []), came=u.get("came", []), said=u.get("said", []), notes=u.get("notes", []), left=u.get("left", []),
-                     sessions=[{**e, **door(e["id"]), **timed(e, up, facts)} for e in t["sessions"]], tasks=[titles[i] for i in t["made"] if i in titles])
-            if t["state"] == "done" and t["for"] in over and t["for"] in titles and t["title"] != "A private topic":
-                t["close"] = {"words": f"Its task is still open: {titles[t['for']]}", "button": "Done", "args": ["done", t["for"]]}
-            t["buttons"] = buttons.of("topic", {**t, "project": p["project"]}, ALONE)
-    add_waits(seen["projects"], read)
-    lines = left_side(seen["projects"], every, read)  # before `add_loners`: those rows count as tasks already
-    for line in lines:
-        if line["project"]:
-            line["buttons"] = buttons.of("project", {**line, "own": OWN}, ALONE)
-    add_loners(seen["projects"], every, door)
-    notes = {p["label"] or p["name"]: p for p in project_notes()}
-    for line in lines:
-        if line["project"] in notes and has_decisions(notes[line["project"]]):
-            line["decisions"] = True
-    away = CARDS_AWAY if read["tasks_as_of"] else None
-    return {**seen, "lines": lines, "stands": record_topics.STANDS, "loose": old["loose"], "tasks_as_of": old["tasks_as_of"],
-            "cards": None if away or HIDE else read, "cards_error": away, **said_anywhere(seen["projects"])}
 
 
 CARDS_AWAY = "Todoist can't be reached"

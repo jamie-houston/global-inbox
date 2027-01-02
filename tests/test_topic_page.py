@@ -206,7 +206,7 @@ class Jordy(Page):
     def phone(self):
         """All that may go off the Mac: the views, and what the hub gets of the record with the phone on."""
         ts.book().record.add(ts.road.line(True))
-        ts.write_views()
+        ts.cmd_views.write_views()
         events = ts.book().record.refresh().events
         return json.dumps(list(ts.road.outgoing(events, set()).values()))
 

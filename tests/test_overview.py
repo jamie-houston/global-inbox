@@ -45,7 +45,7 @@ class Doors(test_steps.Base):
         cache = ts.load_cache()
         cache["tasks"] = {"at": 0, "columns": {"todo": [{"id": "t5", "title": "x", "topics": [], "description": f"Continue: mac {A} /tmp"}], "done": []}}
         ts.save_cache(cache)
-        self.assertEqual(ts.doors()(A)["args"], ["continue", "t5"])
+        self.assertEqual(ts.cmd_views.doors()(A)["args"], ["continue", "t5"])
 
     def test_a_closed_task_takes_its_session_from_nobody(self):
         self.begins(A)
@@ -54,10 +54,10 @@ class Doors(test_steps.Base):
         cache = ts.load_cache()
         cache["tasks"] = {"at": 0, "columns": columns}
         ts.save_cache(cache)
-        self.assertEqual(ts.doors()(A)["args"], ["resume", A])  # `continue` knows only open tasks
+        self.assertEqual(ts.cmd_views.doors()(A)["args"], ["resume", A])  # `continue` knows only open tasks
         columns["todo"].append(task("t5"))
         ts.save_cache(cache)
-        self.assertEqual(ts.doors()(A)["args"], ["continue", "t5"])
+        self.assertEqual(ts.cmd_views.doors()(A)["args"], ["continue", "t5"])
 
     def test_20_the_screen_has_the_macs_command_and_the_order_it_has(self):
         self.files()

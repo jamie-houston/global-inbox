@@ -129,7 +129,7 @@ class Screens(test_steps.Base):
     def test_the_macs_goes_by_herdrs_state_and_the_phones_gets_the_end_alone(self):
         self.begins(A)
         end = time.time() + 200
-        with mock.patch.object(ts, "cache_ends", lambda sid, facts: end):
+        with mock.patch.object(ts.cmd_views, "cache_ends", lambda sid, facts: end):
             for status, live, cache in (("working", "works", None), ("done", "idle", end), ("blocked", "waits", end)):
                 self.status[1] = status
                 [e] = ts.overview()["running"]
@@ -141,7 +141,7 @@ class Screens(test_steps.Base):
 
     def test_facts_an_older_copy_kept_have_it_read(self):
         with mock.patch.object(ts.app, "cache_end", lambda sid: 7):
-            self.assertEqual([ts.cache_ends(A, facts) for facts in ({A: {"size": 1}}, {A: {"cache": None}}, {A: {"cache": 9}})], [7, None, 9])
+            self.assertEqual([ts.cmd_views.cache_ends(A, facts) for facts in ({A: {"size": 1}}, {A: {"cache": None}}, {A: {"cache": 9}})], [7, None, 9])
 
     def test_no_transcript_is_read_again_for_it(self):
         """Its end is kept with the facts, which are read again only when the transcript changed."""
