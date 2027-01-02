@@ -7,6 +7,7 @@ import { ScrollHandle, v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme } from "herdr";
 import { COLS, SNOOZES, openable, saidOn } from "./lib.js";
 import * as lib from "./mail-lib.js";
+import { said as readable } from "./talks.js";
 import { TODOIST } from "./link-todoist.js";
 
 const AWAY = "Hermes can't be reached, so nothing was sent. Your words are kept.";
@@ -676,9 +677,10 @@ export class Mail {
       big(div().child(`${top.sender || top.addr} · ${card.items.length} emails`));
       side.child(v_flex().w_full().min_w(0).gap(2).text_size(12.5).children(card.items.map((i, n) => this.link(`title-${n}`, `• ${i.title}`, lib.mailLink(i.link)))));
     } else big(this.link("title", top.title, lib.mailLink(top.link)));
-    if (top.summary) side.child(div().w_full().min_w(0).text_size(13).child(many ? `Latest: ${top.summary}` : top.summary));
-    if (dated) side.child(this.small(top.detail, t.foreground));
-    if (top.why) side.child(this.small(`Why: ${top.why}`));
+    const words = (part, text) => readable(this.view, `email-${part}-${top.id}`, text, { plain: true }); // selectable, and nothing in it to press
+    if (top.summary) side.child(words("summary", many ? `Latest: ${top.summary}` : top.summary).text_size(13));
+    if (dated) side.child(words("detail", top.detail).text_size(12).text_color(t.foreground));
+    if (top.why) side.child(words("why", `Why: ${top.why}`).text_size(12).text_color(t.muted));
     const chips = lib.chips(card);
     if (ids.some((id) => this.talked.has(id))) chips.push("In the main session");
     if (chips.length) {

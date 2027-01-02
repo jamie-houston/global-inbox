@@ -64,6 +64,14 @@ test("nothing is posted or run for an email until Jordy clicks, however long the
   assert.deepEqual([...new Set(p.ran().map((a) => a[0]))].sort(), ["board", "mail", "messages", "projects-at-a-glance"]);
 });
 
+test("an email's words can be selected, as typed: no link, no block with a Copy button", async () => {
+  const p = await tab({ items: [item("m1", "followup", "now", "task", "account", { summary: "See [x](https://example.invalid/x)\n```\nrm y\n```", why: "**new** sender" })] });
+  pickCard(p, "m1");
+  for (const part of ["summary", "why"]) assert.ok(p.ids().includes(`email-${part}-m1-0`), part);
+  assert.match(p.text(), /See \[x\]\(https:\/\/example\.invalid\/x\)\n```\nrm y\n```/);
+  assert.ok(!p.ids().some((id) => id.startsWith("copy-email-")));
+});
+
 test("each decision posts its own action, the next line is shown, a double click decides once", async () => {
   for (const [button, action] of [["first", "archive"], ["do-trash", "trash"], ["do-task", "task"], ["do-keep", "keep"]]) {
     const p = await tab({ items: ["a1", "a2", "a3"].map((id) => item(id, "followup", "know", "read", "other")) });
