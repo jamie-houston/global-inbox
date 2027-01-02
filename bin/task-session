@@ -47,6 +47,7 @@
     task-session topic NAME [--json]   one of them: whose turn, what is left, what came out
     task-session topic new "NAME: WHAT IT IS" [--project LABEL]   a new one; it starts nothing
                   --kind review: its one step is Review, so Start on it opens a review session, not a build
+    task-session topic rename NAME "WORDS"   give it a new title; NAME, which commands take, stays
     task-session topic add NAME WHAT   hang a task (t123), a note's name or a session's id on it; for a session from before it had a
                                        topic, --result and --left put its last report in plain words. --made: a task it made for the user,
                                        not the one it is for
@@ -5843,7 +5844,7 @@ def tell_talk(m):
 
 TOPICS = "topics.jsonl"  # where topics were kept before they were in the record, and where `back topics` puts them for an older version
 TOPICS_BACK = "topics.back"  # while this is there, an older version uses that file and sessions.json: they are left alone, and nothing is looked at
-TOPIC_VERBS = ("describe", "say", "note", "start", "start-here", "hand-off", "new", "join", "add", "done", "reopen", "step", "steps", "order", "blocked", "unblock", "queue", "take-in", "seen", "put", "ask", "make", "unfile", "change", "room", "ok", "not-right", "result", "picture", "more")
+TOPIC_VERBS = ("describe", "say", "note", "start", "start-here", "hand-off", "new", "rename", "join", "add", "done", "reopen", "step", "steps", "order", "blocked", "unblock", "queue", "take-in", "seen", "put", "ask", "make", "unfile", "change", "room", "ok", "not-right", "result", "picture", "more")
 BUILDS = ("impl", "task", "unattended")  # the kinds of session that take up a topic's next step without being told which
 ON_TASK = "on_task.json"  # not in state.json, which an older version's check knows key by key
 LOOKED = "looked.json"  # {session: [state, since when]}: a change between works and idle that hasn't lasted long enough to be written
@@ -5887,7 +5888,7 @@ def may_go(words):
         return "the topics aren't all in the record, so nothing here can tell if a private one is named"
     # what a private line says is a topic's name or title, a private item's id, or a note's name; the note may be on a topic that is open
     shut = {t["id"] for t in topics_kept()[0].values() if t["private"]}
-    lines = [e for e in topic_lines() if (e.get("private") or e["topic"] in shut) and e["do"] in ("new", "note", "steps", "item")]
+    lines = [e for e in topic_lines() if (e.get("private") or e["topic"] in shut) and e["do"] in ("new", "rename", "note", "steps", "item")]
     if any({"new": "name", "item": "ref"}.get(e["do"], "note") not in e for e in lines):
         return "the words of a private topic are gone, so nothing here can tell if it is named"
     # however it is written: capitals, dashes, accents, and what `clean` takes out before it is saved there
@@ -5921,7 +5922,7 @@ def topic_line_of(ident, do, line=None, private=False, **more):
 def topic_log(do, name, **more):
     """A line on a topic that is there, or with `do` new a new one. What is said of a private one is private too."""
     t = None if do == "new" else topics_kept()[0][name]
-    private = private_caller() if do == "new" else t["private"] and do in ("note", "item", "words", "blocked", "result", "picture") or do == "blocked" and private_caller()
+    private = private_caller() if do == "new" else t["private"] and do in ("rename", "note", "item", "words", "blocked", "result", "picture") or do == "blocked" and private_caller()
     if do == "new":
         more["name"] = name
     hidden = more.pop("hidden", False)
@@ -6338,6 +6339,17 @@ def topic_describe(words, text):
         raise Stop(f"that is long: two to four plain sentences say what it is, why it is there and what {OWNER} will notice when it is done")
     topic_log("describe", name, text=text, hidden=private_caller())
     return f"described: {name}"
+
+
+def topic_rename(words, title):
+    """What the user reads it as. Its name stays: the whole record goes by that."""
+    name, title = known_topic(words), " ".join(title.split())
+    if not title:
+        raise Stop("the new title is empty")
+    if not topics_kept()[0][name]["private"] and (private_caller() or private_rules.names_private(title)):
+        raise Stop("these words are private and the topic isn't, so it keeps its title")
+    topic_log("rename", name, title=title)
+    return f"{name} now reads: {title}"
 
 
 def say_waits(m):
@@ -9257,9 +9269,11 @@ def topic_command(a):
             raise Stop("say which topic and what: task-session topic add NAME t123")
         what = " ".join(a.words[2:])
         return topic_item(a.words[1], what, a.off) if a.off or names_item(what) else topic_add(a.words[1], what, a.result, a.left, a.made)
-    if verb in ("describe", "say", "note") and len(a.words) < 3:
+    if verb in ("describe", "say", "note", "rename") and len(a.words) < 3:
         raise Stop({"describe": 'say which topic and what it is: task-session topic describe NAME "two to four sentences"',
-                    "say": 'say which topic and what: task-session topic say NAME "words"', "note": "say which topic and note: task-session topic note NAME NOTE"}[verb])
+                    "say": 'say which topic and what: task-session topic say NAME "words"', "rename": 'say which topic and its new title: task-session topic rename NAME "words"', "note": "say which topic and note: task-session topic note NAME NOTE"}[verb])
+    if verb == "rename":
+        return topic_rename(a.words[1], " ".join(a.words[2:]))
     if verb == "describe":
         return topic_describe(a.words[1], " ".join(a.words[2:]))
     if verb in ("ask", "change") and len(a.words) < 3:

@@ -1,7 +1,7 @@
 """Topics and the sessions on them, from two kinds of line in the record:
 
 `topic`    what is said of one topic, by its random id `topic`. `do`: new (its name, title, about, project), describe (`text`: what it is,
-           two to four sentences; the newest counts), note, for (the task it is for),
+           two to four sentences; the newest counts), rename (a new `title`; the name stays), note, for (the task it is for),
            made (a task it made for the person), item (something of a source, such as a pull request, by its id `ref` and nothing else; `is` off: not any more), done, reopen, words (plain words for a report made without them), steps (those of one `note`,
            each with an id of its own; without a note it is Plan), step (a correction: this one `is` done or open), blocked (why, `on` which topic,
            `until` when; with none of them it no longer is; `is` over: an end it reached by itself, which holds), order (a number, the lowest first),
@@ -66,6 +66,8 @@ def fold(lines):
         t = by_id.get(ident)
         if not t:
             continue
+        if do == "rename" and e.get("title"):
+            t["title"] = e["title"]
         if do == "describe":
             t["description"] = e.get("text") or ""
             t["described"] = e.get("by")

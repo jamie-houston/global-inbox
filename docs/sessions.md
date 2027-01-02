@@ -399,6 +399,8 @@ a day, one $5. `room_change_run` in `task-session` runs it; what is small, the g
   that the change does what the question said and no more: those words are the run's own. Then the front desk merges and installs. Nothing here does.
 - **Off:** `touch ~/.local/state/task-session/room-change.off`: looks only report. `room.off` stops both.
 
+`topic rename NAME "words"` changes the title that is read; the name that commands take stays.
+
 **A description** (`topic describe NAME "two to four sentences"`, at most 700 characters) stands on top of the page; the same command changes it. **A note**
 on a topic opens under its line (`topic note NAME NOTE`): from `areas/` and `resources/` only, so one in `private/` is never opened here.
 

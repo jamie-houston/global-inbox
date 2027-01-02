@@ -604,6 +604,24 @@ class Names(Base):
         for bad in (ts.topic_done, ts.topic_reopen, lambda n: ts.topic_add(n, "t1")):
             self.assertRaises(ts.Stop, bad, "no-such")
 
+    def test_a_new_title_is_read_and_the_name_stays(self):
+        ts.topic_join("shed-roof", "Find out")
+        ts.topic_rename("shed-roof", "The  shed roof")
+        t = self.topic("shed-roof")
+        self.assertEqual((t["title"], t["about"]), ("The shed roof", "Find out"))
+        self.assertRaises(ts.Stop, ts.topic_rename, "shed-roof", "  ")
+        os.environ["GI_PRIVATE"] = "1"
+        self.assertRaisesRegex(ts.Stop, "private", ts.topic_rename, "shed-roof", "Other words")
+        self.assertEqual(self.topic("shed-roof")["title"], "The shed roof")
+
+    def test_a_private_topic_keeps_its_new_title_out_of_the_record(self):
+        os.environ["GI_PRIVATE"] = "1"
+        ts.topic_join("quiet-one", "Made up")
+        ts.topic_rename("quiet-one", "Marmalade plans")
+        self.assertEqual(self.topic("quiet-one")["title"], "Marmalade plans")
+        kept = {name: ts.read(os.path.join(folder, name)) for folder, _, files in os.walk(ts.STATE) for name in files}
+        self.assertEqual([name for name, text in kept.items() if "Marmalade plans" in text], ["private.jsonl"])
+
     def test_a_note_and_a_session_from_before_hang_on_it(self):
         ts.topic_join("video-review", "Ask about a video")
         ts.write(f"{ts.VAULT}/areas/x/proj/taxes.md", "x")
