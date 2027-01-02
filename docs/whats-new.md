@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Copy the words of a card
+
+The words of a card and of a topic's page can be selected over several lines and copied on the Mac. What stands between two lines of ``` is a box with one
+**Copy** button, on the Mac and the phone. A very long text ends in a box too, so that it still draws.
+
 ## Start waits its turn
 
 On a Mac without a server you can press Start on all you want done. Two sessions work at once (the setting `at_once`), never two in the same code; the rest

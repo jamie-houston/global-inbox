@@ -1842,7 +1842,7 @@ export default class NeedsMe extends View {
     const topic = lib.topicWith(this.topics.data, c.item, { task: c.task, message: c.pick.startsWith("m:s:") && c.pick.slice(4) });
     if (topic && topic.name !== this.topics.open) side.child(h_flex().child(this.button("card-topic", `Topic: ${lib.clip(topic.title, 60)} ›`, (cx) => this.topics.fromCard(topic, c, cx))));
     const theirs = c.item?.ask === "heard"; // the lines under it are the answers of the person outside: nothing in them is pressed
-    const open = c.found ? null : new Set(lib.addresses(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report)); // a lookup's summary has nothing to press either
+    const open = c.found ? null : lib.pressable(c.title, c.text, ...lib.ourBullets(c), c.came?.text, c.report); // a lookup's summary has nothing to press either
     if (open) open.message = c.pick.startsWith("m:"); // its words name topics and plans
     side.child(this.words(`w-title-${c.pick}`, c.title, open).text_size(this.big(15)).font_semibold());
     detailsPage(this, side, { top: page ? lib.cardTop(this.data, c) : null, needs: () => this.cardBody(side, c, foot, open, theirs) });
@@ -1853,7 +1853,7 @@ export default class NeedsMe extends View {
   cardBody(side, c, foot, open, theirs) {
     const t = theme();
     if (c.chat) side.child(bubble(this, { ...c.chat, key: `${c.pick}-own` }));
-    else if (c.text) side.child(this.words(`w-text-${c.pick}`, c.text, open).text_size(this.big(13)));
+    else if (c.text) side.child(this.words(`w-text-${c.pick}`, c.text, open, !!c.found).text_size(this.big(13)));
     if (c.found) this.foundBlock(side, c);
     if (c.code) { // all of it, as it stands: no mark-up is read in it, and nothing is folded away
       const box = v_flex().w_full().min_w(0).border(1).border_color(ORANGE).rounded(6).px(8).py(6).text_size(this.big(12.5));
@@ -1888,8 +1888,8 @@ export default class NeedsMe extends View {
       side.child(h_flex().child(this.button("to-start", start.label, (cx) => (start.go === "views" ? this.choose("topics", cx) : this.show(null, cx)), true)));
     }
     if (c.proof) {
-      side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.muted).child(`Changes on ${c.proof.branch}: ${c.proof.files.join(", ") || "none"}`));
-      if (c.proof.tests) side.child(div().w_full().min_w(0).text_size(this.big(12)).text_color(t.muted).child(`Tests: ${c.proof.tests}`));
+      side.child(this.words(`w-proof-${c.pick}`, `Changes on ${c.proof.branch}: ${c.proof.files.join(", ") || "none"}`, null, true).text_size(this.big(12)).text_color(t.muted));
+      if (c.proof.tests) side.child(this.words(`w-tests-${c.pick}`, `Tests: ${c.proof.tests}`, null, true).text_size(this.big(12)).text_color(t.muted));
     }
     if (this.busy.has(this.keyOf(c))) return foot.child(div().text_size(12).text_color(t.working).child("Working…"));
     if (this.holds.has(this.keyOf(c))) return foot.child(h_flex().child(this.button("undo-answer", "Undo (sending in a moment)", (cx) => this.unhold(this.keyOf(c), cx), true)));
@@ -2104,7 +2104,7 @@ export default class NeedsMe extends View {
         }
       });
     }
-    if (c.looked) side.child(div().w_full().min_w(0).text_size(this.big(13)).text_color(t.foreground).child(c.looked));
+    if (c.looked) side.child(this.words(`w-looked-${c.pick}`, c.looked, null, true).text_size(this.big(13)).text_color(t.foreground));
     return side;
   }
 

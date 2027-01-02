@@ -194,3 +194,9 @@ test("a ``` block in a card's words is one block with one Copy button on the pho
   assert.ok(drawn.includes("DIV.copy:(PRE.:Hello,\n  two,BUTTON.link:Copy)"), drawn);
   assert.equal(drawn.match(/BUTTON\.link:Copy\)/g).length, 1);
 });
+
+test("a lookup's summary has no Copy button of its own on the Mac: a web page may have steered it", async () => {
+  const text = "Do this:\n```\nrm x\n```", copies = (p) => p.nodes().filter((n) => n.id_?.startsWith("copy-w-text-")).length;
+  assert.equal(copies(await mac(question({ text, result: "Model A." }))), 0);
+  assert.equal(copies(await mac(question({ text }))), 1, "any other card has one");
+});

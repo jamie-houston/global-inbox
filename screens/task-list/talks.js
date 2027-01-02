@@ -37,13 +37,13 @@ function namesOn(view, line) {
 
 /** Lines as one text that can be selected. `open`: the addresses that may be pressed; null for words that stay as typed. `named`: names are pressable. */
 function selectable(view, id, lines, { open, named }) {
-  const { markdown, pieces } = lib.linesMarkdown(lines, !!open, named ? (line) => namesOn(view, line) : null);
+  const { markdown, pieces, bold } = lib.linesMarkdown(lines, !!open, named ? (line) => namesOn(view, line) : null);
   let words = TextView.markdown(id, markdown).raw_html(false).selectable(true)
     .on_link_click((url, cx) => { // always taken: nothing opens but a name, or an address in `open`
       if (url.startsWith(lib.NAMED_AT)) { const to = pieces[url.slice(lib.NAMED_AT.length)]?.[1]; if (to) goTo(view, to, cx); }
       else if (open?.has(lib.openable(url))) view.mail.openUrl(lib.openable(url), cx);
     });
-  if (open) for (const [from, to] of lib.boldRanges(markdown)) words = words.highlight_range(from, to, theme().border); // Herdr's font shows no bold
+  for (const [from, to] of bold) words = words.highlight_range(from, to, theme().border); // Herdr's font shows no bold
   return words;
 }
 
@@ -65,7 +65,7 @@ export function written(view, id, text, { open = null, named = false, plain = fa
 /** The same in one element, for a line that was a plain one. */
 export const said = (view, id, text, opts) => v_flex().w_full().min_w(0).gap(4).children(written(view, id, text, opts));
 
-const asTyped = (text) => text.split("\n").map((line) => (line.trim() ? { mark: "", text: line } : { gap: true }));
+const asTyped = (text) => text.split(/\r?\n/).map((line) => (line.trim() ? { mark: "", text: line } : { gap: true }));
 
 /** `x`: {key, mine, who, when, text, fresh}. `view`: for the text's size and what is unfolded. */
 export function bubble(view, x) {

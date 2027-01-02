@@ -93,6 +93,27 @@ test("a very long card is drawn in few pieces, with no word lost", async () => {
   for (let i = 0; i < 300; i++) assert.match(p.text(), new RegExp(`word${i} <?https://example\\.invalid/${i}\\b`));
 });
 
+test("bold and addresses are read in the first lines only, or the draw of a long card is broken off", () => {
+  const { markdown } = lib.linesMarkdown(lib.cardLines("- **a** https://example.invalid/1\n".repeat(lib.LINES + 5)), true);
+  assert.equal(markdown.match(/<https:/g).length, lib.LINES);
+  assert.equal(markdown.match(/\\\*\\\*a\\\*\\\*/g).length, 5, "the rest as typed");
+  const typed = [...Array.from({ length: lib.LINES }, () => ({ mark: "", text: "x" })), { gap: true }, { mark: "•", text: "a" }, { mark: "", text: "\tb" }, { gap: true }, { mark: "", text: "c" }];
+  assert.ok(lib.linesMarkdown(typed, true).markdown.endsWith("x\n\n• a\\\n&#9;b\n\nc"), "and its lines stay lines");
+});
+
+test("a very long text is all there: its end is a block of code, whose marks it can't close", () => {
+  const long = Array.from({ length: lib.ESCAPED + 3 }, (_, i) => ({ mark: "", text: i === lib.ESCAPED + 1 ? "```" : `line_${i}` }));
+  for (const rich of [true, false]) {
+    const { markdown } = lib.linesMarkdown(long, rich), at = lib.ESCAPED;
+    assert.ok(markdown.endsWith(`line\\_${at - 1}\n\n\`\`\`\`\nline_${at}\n\`\`\`\nline_${at + 2}\n\`\`\`\``), markdown.slice(-120));
+  }
+});
+
+test("blanks that begin a line stay blanks: a tab after an empty line makes no block of code", () => {
+  const { markdown } = lib.linesMarkdown([{ mark: "", text: "a" }, { gap: true }, { mark: "", text: "\t *b*" }], false);
+  assert.equal(markdown, "a\n\n&#9;&#32;\\*b\\*");
+});
+
 test("a ``` block is one box with one Copy button, which takes the lines as typed; a mark never closed is words", async () => {
   const text = "Send this from work:\n\n```\nHello,\n  the **shed** key is `here`.\n```\nThen close it.";
   const p = await card({ text });

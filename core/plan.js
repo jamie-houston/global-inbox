@@ -56,7 +56,8 @@
 
   /** A text cut at its ``` marks: [{code, text}]. A block is as typed, less the indent of the mark above it; a mark never closed is words. */
   function blocks(text) {
-    const lines = String(text ?? "").split("\n"), out = [];
+    if (!String(text ?? "").includes("```")) return String(text ?? "").trim() ? [{ code: false, text: String(text) }] : [];
+    const lines = String(text).split("\n"), out = [];
     let from = 0;
     const said = (to) => { const words = lines.slice(from, to).join("\n"); if (words.trim()) out.push({ code: false, text: words }); };
     for (let i = 0; i < lines.length; i++) {
