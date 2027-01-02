@@ -13,7 +13,7 @@ import share_list
 
 NOT_OURS = "adapters/store_todoist.py"  # Todoist, so Jordy's: loaded only by the name in the settings
 SESSIONS = ("bin/task-session", "bin/session-start-hook", "bin/private-guard")  # A person's own Claude sessions: they use `gi`, never the other way round
-FOLDERS = ("docs", "hermes", "screens", "shapes", "skills", "tests", "tools")
+FOLDERS = ("commands", "docs", "hermes", "screens", "shapes", "skills", "tests", "tools")
 VAULT = r"mynotes|(?:^|/)(?:areas|resources|_hermes)/"
 
 CROSSES = {
@@ -41,8 +41,8 @@ def crossing(root):
     others = [p for folder in ("bin", *FOLDERS) for p in glob.glob(f"{root}/{folder}/**/*", recursive=True) if os.path.isfile(p) and os.path.relpath(p, root) not in ours]
     modules = {os.path.basename(p)[:-3] for p in others if p.endswith(".py")} | {*FOLDERS, "bin"}
     programs = "|".join(re.escape(os.path.basename(p)) for p in others if os.path.dirname(p).endswith("bin") and "." not in os.path.basename(p)) or "(?!)"
-    # A folder as the start of a path or after a `/`. `/tests` and the word `tests` are a run's own, so there a file must follow the repo's folder
-    path = re.compile(rf"(?:^|/)(?:{'|'.join(f for f in FOLDERS if f not in ('docs', 'tests'))})(?:/|$)|(?:^|/)(?:docs|tests)/\w|(?:^|/)(?:{programs})(?:$| +[\w-])|{VAULT}")
+    # A folder as the start of a path or after a `/`. `/tests` and the words `tests` and `commands` are a run's own, so there a file must follow the repo's folder
+    path = re.compile(rf"(?:^|/)(?:{'|'.join(f for f in FOLDERS if f not in ('commands', 'docs', 'tests'))})(?:/|$)|(?:^|/)(?:commands|docs|tests)/\w|(?:^|/)(?:{programs})(?:$| +[\w-])|{VAULT}")
     out = {}
     for name in sorted(ours):
         with open(f"{root}/{name}", encoding="utf-8") as f:
@@ -102,9 +102,9 @@ class Line(unittest.TestCase):
         with open(f"{ROOT}/share/list.txt", encoding="utf-8") as f:
             listed = share_list.pick([os.path.relpath(p, ROOT) for p in glob.glob(f"{ROOT}/**/*", recursive=True) if os.path.isfile(p)], f.read())[0]
         self.assertNotIn("tools/at_home.py", listed)
-        ours = {os.path.basename(p)[:-3] for folder in ("bin", "core", "adapters", "tools", "hermes") for p in glob.glob(f"{ROOT}/{folder}/*.py")}
+        ours = {os.path.basename(p)[:-3] for folder in ("bin", "commands", "core", "adapters", "tools", "hermes") for p in glob.glob(f"{ROOT}/{folder}/*.py")}
         there = {os.path.basename(n)[:-3] for n in listed if n.endswith(".py")} | {"at_home"}
-        for name in (n for n in listed if n.startswith(("bin/", "core/", "adapters/", "tools/", "skills/")) and (n.endswith(".py") or "." not in os.path.basename(n))):
+        for name in (n for n in listed if n.startswith(("bin/", "commands/", "core/", "adapters/", "tools/", "skills/")) and (n.endswith(".py") or "." not in os.path.basename(n))):
             with open(f"{ROOT}/{name}", encoding="utf-8") as f:
                 tree = ast.parse(f.read())
             wanted = {part for n in ast.walk(tree) for w in ([a.name for a in n.names] if isinstance(n, ast.Import) else

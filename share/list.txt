@@ -42,6 +42,7 @@ screens/view-details/*
 # A person's own Claude sessions: the hook that writes down who a session is, the guard on private notes (off unless the settings say
 # `"private": true`) and the skill that tells a session how to ask and report. tools/at_home.py isn't here: it reads what only the owner's Mac has.
 bin/task-session
+commands/*.py
 bin/session-start-hook
 bin/private-guard
 tools/private_rules.py

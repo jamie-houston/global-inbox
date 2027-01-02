@@ -283,13 +283,14 @@ def marks(sources):
 
 def state_keys(sources):
     """The keys of state.json that `task-session` reads or writes: on `state()` and on a name that was given `state()`."""
-    parsed = tree(*next(s for s in sources if s[0] == "bin/task-session"))
-    loads = lambda n: isinstance(n, ast.Call) and getattr(n.func, "id", "") == "state"
+    parsed = [tree(*s) for s in sources if s[0] == "bin/task-session" or s[0].startswith("commands/")]
+    called = lambda n, name: isinstance(n, ast.Call) and name in (getattr(n.func, "id", ""), getattr(n.func, "attr", ""))  # `ts.state()` in `commands/`
+    loads = lambda n: called(n, "state")
     found = set()
-    for f in (n for n in ast.walk(parsed) if isinstance(n, ast.FunctionDef)):
+    for f in (n for t in parsed for n in ast.walk(t) if isinstance(n, ast.FunctionDef)):
         names = {t.id for a in ast.walk(f) if isinstance(a, ast.Assign) and loads(a.value) for t in a.targets if isinstance(t, ast.Name)}
-        names |= {w.optional_vars.elts[0].id for w in ast.walk(f) if isinstance(w, ast.withitem) and isinstance(w.context_expr, ast.Call)
-                  and getattr(w.context_expr.func, "id", "") == "put_kept" and isinstance(w.optional_vars, ast.Tuple)}
+        names |= {w.optional_vars.elts[0].id for w in ast.walk(f) if isinstance(w, ast.withitem) and called(w.context_expr, "put_kept")
+                  and isinstance(w.optional_vars, ast.Tuple)}
         for node in ast.walk(f):
             base, key = key_read(node)
             if key and (loads(base) or isinstance(base, ast.Name) and base.id in names):

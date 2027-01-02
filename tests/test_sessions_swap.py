@@ -1,6 +1,7 @@
 """`task-session` on a session app that isn't Herdr: a copy of the code in which only `tools/sessions.py` is
 another file, `stand_in_sessions.py`. `hc`, `herdr-app` and `claude` are there and fail, and write down that they were called."""
 import ast
+import glob
 import importlib.machinery
 import inspect
 import json
@@ -12,7 +13,7 @@ import sys
 import tempfile
 import unittest
 
-from paths import made_up_settings, ROOT
+from paths import made_up_settings, ROOT, task_session
 import practice_lock
 
 practice_lock.require()
@@ -22,9 +23,8 @@ DESK = "11111111-1111-4111-8111-111111111111"
 
 def used():
     """What `task-session` asks of the session app: {name}."""
-    with open(f"{ROOT}/bin/task-session", encoding="utf-8") as f:
-        tree = ast.parse(f.read())
-    return {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "app"} | {
+    tree = ast.parse(task_session())
+    return {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and "app" in (getattr(n.value, "id", ""), getattr(n.value, "attr", ""))} | {
         a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "sessions" for a in n.names}
 
 
@@ -37,7 +37,7 @@ class Swap(unittest.TestCase):
         top = tempfile.TemporaryDirectory()
         self.addCleanup(top.cleanup)
         self.home, self.code = f"{os.path.realpath(top.name)}/home", f"{os.path.realpath(top.name)}/code"
-        for folder in ("bin", "core", "adapters", "tools", "skills/project/bin"):
+        for folder in ("bin", "commands", "core", "adapters", "tools", "skills/project/bin"):
             shutil.copytree(f"{ROOT}/{folder}", f"{self.code}/{folder}", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(f"{HERE}/stand_in_sessions.py", f"{self.code}/tools/sessions.py")
         made_up_settings(self.home)
@@ -153,6 +153,20 @@ print(json.dumps({{"columns": {{"backlog": [], "todo": [t], "doing": [], "waitin
         lost = re.compile(rf"""\bts\.(?:{name})\b(?=[^=\n(]*=[^=])|(?:setattr[(,]|\.object\()\s*(?:self\.)?ts, *"(?:{name})\"""")
         for file in sorted(os.listdir(HERE)):
             if file.endswith(".py"):
+                with open(f"{HERE}/{file}", encoding="utf-8") as f:
+                    self.assertEqual([line.strip() for line in f if lost.search(line)], [], file)
+
+    def test_nor_on_a_command_that_moved(self):
+        """A family in `commands/` calls its own functions by name, so a stand-in for one of them goes on the family (`ts.cmd_looks`), not on `ts`."""
+        names = set()
+        for path in glob.glob(f"{ROOT}/commands/cmd_*.py"):
+            with open(path, encoding="utf-8") as f:
+                body = ast.parse(f.read())
+            names |= {n.name for n in body.body if isinstance(n, ast.FunctionDef)} & {n.id for n in ast.walk(body) if isinstance(n, ast.Name)}
+        lost = re.compile(rf"""\bts\.(?:{"|".join(sorted(names))}) *=[^=]|(?:setattr[(,]|\.object\()\s*(?:self\.)?ts, *"(?:{"|".join(sorted(names))})\"""")
+        self.assertTrue(lost.search('mock.patch.object(ts, "looks_told")'))
+        for file in sorted(os.listdir(HERE)):
+            if file.endswith(".py") and file != os.path.basename(__file__):
                 with open(f"{HERE}/{file}", encoding="utf-8") as f:
                     self.assertEqual([line.strip() for line in f if lost.search(line)], [], file)
 

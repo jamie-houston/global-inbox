@@ -16,12 +16,11 @@ import unittest
 import unittest.mock
 from concurrent.futures import ThreadPoolExecutor
 
-from paths import own, THEIRS, made_up_settings, ROOT, summary
+from paths import own, owners_settings, ROOT, summary
 import practice_lock
 
 practice_lock.require()
-if THEIRS and os.path.exists(os.path.expanduser("~/.config/gi/settings.json")):
-    made_up_settings(os.path.expanduser("~"), over=True, **THEIRS)  # with the owner's values: `own` puts those in the words
+owners_settings()
 from test_said import SIDS, Cut, cut_at, load, modules_of
 
 RUNS, PARTS = 1000, 8
