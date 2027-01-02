@@ -165,6 +165,18 @@ class Practice(unittest.TestCase):
                 with open(path, encoding="utf-8", errors="replace") as f:
                     self.assertIsNone(ph.LIVE.search(f.read().replace(self.root, "")), path)
 
+    def test_a_port_that_holds_the_dashboards_own_stays_whole(self):
+        root = f"{self.root}-c"
+        ph.build(root, 58095, self.dash)
+        texts = []
+        for folder, _, files in os.walk(root):
+            for name in files:
+                if not os.path.islink(os.path.join(folder, name)):
+                    with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
+                        texts.append(f.read())
+        self.assertTrue(any("127.0.0.1:58095" in t for t in texts))
+        self.assertFalse([t for t in texts if f"127.0.0.1:5{self.dash}" in t])
+
     def test_a_live_address_left_by_a_missing_swap_stops_the_build(self):
         original = ph.swaps
         ph.swaps = lambda root, port, dash: [s for s in original(root, port, dash) if s[0] != "https://openrouter.ai"]

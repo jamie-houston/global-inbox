@@ -236,7 +236,8 @@ def build(root, port, dash, tasks=()):
         with open(f"{CODE}/{file}", encoding="utf-8") as f:
             text = f.read()
         for old, new in pairs:
-            text = text.replace(old, new)
+            # the port only where it stands alone: it is also inside one like 58095, which an earlier swap may have put there
+            text = re.sub(f"(?<![0-9]){old}(?![0-9])", new, text) if old.isdigit() else text.replace(old, new)
         left = LIVE.search(text)
         if left:
             raise SystemExit(f"practice: {file} still holds a live address after the swap: {left.group(0)!r}")
