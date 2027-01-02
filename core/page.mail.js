@@ -7,11 +7,12 @@ const MAIL_BUCKET = { archive: "Archive", delete: "Delete", flag: "Make a task",
 const MAIL_RULES = { id: "rules", name: "What Hermes has learned" }, MAIL_LEAVE = { id: "leave", name: "Senders to leave" };
 
 const mail = {
-  got: null, failed: false, loading: false, open: null, ask: null, note: null, picker: null, later: null, sure: null, checking: false,
+  got: null, at: null, failed: false, loading: false, open: null, ask: null, note: null, picker: null, later: null, sure: null, checking: false,
   gone: new Set(), errors: new Map(), folds: new Set(), past: [], words: {}, said: {}, queue: Promise.resolve(), waiting: 0, turn: 0,
 };
 
-const mailShown = () => place === "mail" || leaf?.type === "mailpage";
+/** Settings, a card or a topic opened over Mail is not Mail. */
+const mailShown = () => (leaf ? leaf.type === "mailpage" : place === "mail" && proj === null && !over);
 
 /** Left: what was read of the mail goes. What was typed, and the ids to undo by, are the user's own and stay. */
 function mailDrop() {
@@ -30,18 +31,22 @@ async function mailLoad() {
   if (turn !== mail.turn || !mailShown()) return; // left meanwhile, or a newer reading is on its way
   mail.loading = false;
   mail.failed = !got;
-  if (got) mail.got = got;
+  if (got) {
+    Object.assign(mail, { got, at: new Date().toISOString() });
+    if (!mail.waiting) mail.gone.clear(); // all pressed is in it, and what was put back elsewhere is there again
+  }
   draw();
 }
 
-/** One press at a time, in the order they were made; the list is read again after the last. -> the reply. */
-function mailSend(body, path = "/mail") {
-  const same = JSON.stringify(["mail", body]), press = nameOf(same, pressName);
+/** One press at a time, in the order they were made; the list is read again after the last. `unless`: asked when its turn comes. -> the reply. */
+function mailSend(body, path = "/mail", unless = null) {
+  const same = JSON.stringify(["mail", { ...body, subject: undefined }]), press = nameOf(same, pressName);
   mail.turn++; // a reading that is under way may be from before this press
   mail.waiting++;
   const reply = mail.queue.then(async () => {
+    if (await unless?.()) return { ok: true };
     try {
-      const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify({ ...body, press }), signal: AbortSignal.timeout(body.do === "check" ? 200000 : LIMIT * 4) });
+      const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Gi-Page": "answer" }, body: JSON.stringify({ ...body, press }), signal: AbortSignal.timeout(path === "/mail" ? 200000 : LIMIT * 4) });
       const got = await r.json();
       names.delete(same);
       return got;
@@ -66,9 +71,11 @@ function mailDecide(items, action, batch) {
   mail.picker = mail.later = null;
   mail.ask = override && top.rec !== "made" ? { h, action, id: top.id, title: top.title, addr: top.addr, mode: "", titles: null } : null;
   mail.note = mail.ask ? null : { text: `${MAIL_PAST[action]}${batch ? ` ${ids.length}` : ""}.` };
-  mailSend({ do: "act", ids, action }).then((got) => {
+  const failing = (got) => (got.ok ? [] : got.failed ? ids.filter((id) => got.failed.includes(id)) : ids);
+  const acted = mailSend({ do: "act", ids, action });
+  acted.then((got) => {
     if (got.ok) return;
-    const failed = got.failed ? ids.filter((id) => got.failed.includes(id)) : ids;
+    const failed = failing(got);
     if (failed.length === ids.length) {
       mail.past = mail.past.filter((x) => x !== h);
       if (mail.ask?.h === h) mail.ask = null;
@@ -78,7 +85,7 @@ function mailDecide(items, action, batch) {
     mailNote(`${failed.length} did not go through: ${got.text}`);
   });
   // logged right behind the decision: ignoring the question means "just this one"
-  if (override) mailSend({ do: "correct", ids }).then((got) => { if (!got.ok) mailNote(`The correction was not logged: ${got.text}`); });
+  if (override) mailSend({ do: "correct", ids }, "/mail", async () => failing(await acted).length === ids.length).then((got) => { if (!got.ok) mailNote(`The correction was not logged: ${got.text}`); });
   draw();
 }
 
@@ -270,6 +277,9 @@ function mailFoot() {
   });
 }
 
+/** The list is still there, but can't be read now: from when it is. */
+const mailOld = () => (mail.failed ? [fixed("mail:old", mail.at, () => el("p", `Can't read your mail now. This list is from ${when(mail.at)}.`, "st no"))] : []);
+
 const mailGate = () => {
   if (!mail.got && !mail.loading && !mail.failed) mailLoad();
   if (mail.got && globalThis.mailRules) return null;
@@ -288,7 +298,7 @@ function mailList() {
     }), mail.checking),
     off(button("Undo", mailUndo), !mail.past.length)));
   const lines = (list, indented) => list.flatMap((c) => [mailLine(c, indented), ...(mail.open === c.items[0].id ? [mailCard(c)] : [])]);
-  const out_ = [tools];
+  const out_ = [tools, ...mailOld()];
   if (!now.length) out_.push(empty("No mail to decide."));
   for (const s of mailRules.sections(now, [], new Set(mail.errors.keys()))) {
     const n = s.cards.length + s.batches.reduce((sum, b) => sum + b.cards.length, 0);
@@ -327,7 +337,7 @@ function mailPage(id) {
     : "Hermes archives their mail already. Open one in Gmail, unsubscribe there, then press Done.", "st")));
   if (id === MAIL_RULES.id) {
     const rules = mail.got.rules;
-    return [head, ...(rules.length ? [] : [empty("No rules.")]), ...rules.map((r) => fixed(`mail:rule:${r.id}`, [r, mail.sure === r.id], () => put(el("div", undefined, "ed"),
+    return [head, ...mailOld(), ...(rules.length ? [] : [empty("No rules.")]), ...rules.map((r) => fixed(`mail:rule:${r.id}`, [r, mail.sure === r.id], () => put(el("div", undefined, "ed"),
       put(el("p"), el("b", MAIL_BUCKET[r.bucket] ?? r.bucket), ` · ${r.addr}${r.subject_contains ? ` · subject contains “${r.subject_contains}”` : ""}`),
       el("p", [r.added && when(r.added), r.example && `from “${r.example}”`].filter(Boolean).join(" · "), "st"),
       buttons(button(mail.sure === r.id ? "Remove it?" : "Remove", () => {
@@ -337,13 +347,13 @@ function mailPage(id) {
       }))))), mailFoot()];
   }
   const leave = mail.got.leave.filter((i) => !mail.gone.has(i.id));
-  return [head, ...(leave.length ? [] : [empty("No senders left.")]), ...leave.map((i) => fixed(`mail:leave:${i.id}`, i, () => put(el("div", undefined, "ed"),
+  return [head, ...mailOld(), ...(leave.length ? [] : [empty("No senders left.")]), ...leave.map((i) => fixed(`mail:leave:${i.id}`, i, () => put(el("div", undefined, "ed"),
     put(el("p"), out(i.title, mailRules.mailLink(i.link))), el("p", i.id, "st"),
     buttons(...[["Done", "done"], ["Skip", "skip"]].map(([label, action]) => button(label, () => {
       mail.gone.add(i.id);
       mailSend({ do: "leave", id: i.id, action }).then((got) => {
         if (!got.ok) mail.gone.delete(i.id);
-        say(got.ok ? `${i.title}: ${action === "done" ? "done" : "skipped"}.` : got.text, !got.ok);
+        say(got.ok ? (action === "done" ? "Done." : "Skipped.") : got.text, !got.ok);
       });
       draw();
     }))))))];

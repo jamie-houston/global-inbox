@@ -41,6 +41,8 @@ class Dashboard(http.server.BaseHTTPRequestHandler):
             self.reply(200, {"groups": [{"group": "unsub", "items": [mail("shop.example")]}]})
         elif self.path == "/api/rules":
             self.reply(200, {"rules": [{"id": "0a1b2c", "addr": "a@example.com", "bucket": "archive", "added": "2026-12-01", "more": "not for a screen"}]})
+        elif self.path in ("/api/rules?id=a", "/api/labels?ids=a"):
+            self.reply(*self.answer)
         else:
             self.reply(404, {"error": "not found"})
 
@@ -104,6 +106,15 @@ class Mail(unittest.TestCase):
             for _ in range(2):
                 self.assertEqual(self.press(f"p{n}", **given)[0], 200, given)
             self.assertEqual(Dashboard.sent[n:], [(method, path, "1", body)], given)
+
+    def test_no_words_of_the_mail_stay_after_a_press(self):
+        Dashboard.answer = (200, {"titles": ["Subject Quokka"], "labels": ["Zanzibar"], "on": []})
+        self.assertEqual(self.press("p1", do="titles", id="a")[1]["titles"], ["Subject Quokka"])
+        self.assertEqual(self.press("p2", do="labels", ids=["a"])[1]["labels"], ["Zanzibar"])
+        Dashboard.answer = (200, {"ok": True})
+        self.assertEqual(self.press("p3", do="rule", id="a", action="trash", subject="Quokka")[0], 200)
+        self.assertEqual(list(self.mail.done), ["p3"])
+        self.assertNotRegex(repr(vars(self.mail)), "Quokka|Zanzibar")
 
     def test_what_is_no_button_sends_nothing(self):
         for given in ({"do": "act", "ids": ["a"], "action": "send"}, {"do": "act", "ids": [], "action": "trash"}, {"do": "act", "ids": ["../x"], "action": "trash"},

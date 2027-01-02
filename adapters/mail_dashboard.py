@@ -1,6 +1,8 @@
 """Hermes's mail for the phone's page: the Review's list, the senders to leave and the learned rules, from its dashboard, and what is pressed on
 them. Mail is private, so nothing here is written down or logged: the list is read when the page shows it and handed on, and only the number of
-lines is kept, in memory. Only the fields named here go on, and words that look like a value which may not be saved don't."""
+lines is kept, in memory, and of a press a hash and Hermes's reply, for some minutes. Only the fields named here go on, and words that look
+like a value which may not be saved don't."""
+import hashlib
 import http.client
 import json
 import re
@@ -14,7 +16,8 @@ from adapters import jobs_dashboard
 from adapters.jobs_dashboard import OPENER, SAME, clean
 
 AGAIN = 300  # seconds before the number is asked anew: each reading also has Hermes look at the review tasks
-PATIENCE, CHECK, MOST = 30, 180, 4_000_000  # seconds a request may take, "Check now", bytes of a reply
+PATIENCE, PRESS, MOST = 30, 180, 4_000_000  # seconds a reading may take, a press (Hermes asks Gmail once per email), bytes of a reply
+LOOKS = ("titles", "labels")  # presses that only read
 ID = re.compile(r"[\w.@:-]{1,120}")
 ACTIONS = ("archive", "trash", "task", "keep", "ok", "restore", "drop", "undo")
 WHEN = ("hour", "day", "week", "month", "back")
@@ -145,13 +148,13 @@ class Mail:
         name = given.get("press")
         if not (isinstance(name, str) and 0 < len(name) <= 80):
             return 400, {"ok": False, "text": "That isn't a button."}
-        asked = json.dumps({k: v for k, v in given.items() if k != "press"}, sort_keys=True)
+        asked = hashlib.sha256(json.dumps({k: v for k, v in given.items() if k != "press"}, sort_keys=True).encode()).hexdigest()
         with self.pressing:
             self.done = {k: v for k, v in self.done.items() if time.monotonic() - v[2] < SAME}
             if name in self.done and self.done[name][0] == asked:
                 return self.done[name][1]
             answer = self.send(given)
-            if answer[0] == 200:
+            if answer[0] == 200 and given["do"] not in LOOKS:  # their replies have mail in them, and may be asked twice
                 self.done[name] = asked, answer, time.monotonic()
                 with self.lock:
                     self.asked = None  # counted anew at the next look
@@ -161,7 +164,7 @@ class Mail:
         do, ident, ids, action = (given.get(k) for k in ("do", "id", "ids", "action"))
         one = isinstance(ident, str) and ID.fullmatch(ident)
         many = isinstance(ids, list) and 0 < len(ids) <= 500 and all(isinstance(i, str) and ID.fullmatch(i) for i in ids)
-        patience, method = PATIENCE, None
+        method = None
         if do == "act" and many and action in ACTIONS:
             path, body = "/api/review", {"kind": "email", "ids": ids, "action": action}
         elif do == "correct" and many:
@@ -183,11 +186,11 @@ class Mail:
         elif do == "snooze" and many and given.get("when") in WHEN:
             path, body = "/api/mail/snooze", {"ids": ids, "when": given["when"]}
         elif do == "check":
-            path, body, patience = "/api/triage-now", {}, CHECK
+            path, body = "/api/triage-now", {}
         else:
             return 400, {"ok": False, "text": "That isn't a button."}
         try:
-            code, data = request(self.url, path, body, method, patience)
+            code, data = request(self.url, path, body, method, PRESS)
             errors = [str(data["error"])] if data.get("error") else [str(e) for e in data.get("errors") or []]
             more = {k: data[k] for k in ("failed", "tasks", "labels", "on", "titles") if k in data}
         except urllib.error.URLError as e:

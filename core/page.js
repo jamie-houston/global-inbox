@@ -2380,7 +2380,7 @@ function age() {
 /** The words on top, and on Messages the chat and its box. Needs nothing from /waiting. */
 function frame() {
   const q = at("search").value.trim(), messages = place === "msgs" && !q && !leaf && !over;
-  at("find").hidden = Boolean(leaf || over) || place === "mail"; // the search doesn't search mail // a card's own page has the way back and nothing above to type in
+  at("find").hidden = Boolean(leaf || over) || mailShown(); // a card's own page has the way back and nothing above to type in; the search doesn't search mail
   at("chat").hidden = at("adding").hidden = !messages || !!LOCAL;
   drawChat();
   taskBox();

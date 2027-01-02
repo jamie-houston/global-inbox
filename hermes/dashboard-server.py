@@ -211,10 +211,10 @@ def until_ms(when):
 def mail_extra():
     """What the Mail list needs beside the Review's own: which emails are put off, on the one list of that, and how many were
     archived today by itself. A list that can't be read now hides nothing."""
-    r = subprocess.run([sys.executable, OPS, "snoozes", "[]", "--via", "dashboard", "--dry-run"], capture_output=True, text=True, timeout=60)
     try:
+        r = subprocess.run([sys.executable, OPS, "snoozes", "[]", "--via", "dashboard", "--dry-run"], capture_output=True, text=True, timeout=10)
         asleep = {k[2:]: v for k, v in json.loads(r.stdout)["list"].items() if k.startswith("e:")}
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired):
         asleep = {}
     return {"asleep": asleep, "archived_today": reviewlib.archived_today()}
 
