@@ -34,7 +34,8 @@ class Install(unittest.TestCase):
             self.write(f"{self.repo}/bin/{name}", "one\n", 0o755)
         shutil.copy(TOOL, f"{self.repo}/bin/global-inbox")
         os.makedirs(f"{self.repo}/core")
-        shutil.copy(f"{ROOT}/core/settings.py", f"{self.repo}/core/settings.py")
+        for name in ("settings.py", "jobs_kept.py"):
+            shutil.copy(f"{ROOT}/core/{name}", f"{self.repo}/core/{name}")
         made_up_settings(self.home, repo=self.repo, me=self.ME, vault=f"~/{self.VAULT}", repos_folder=f"~/{os.path.dirname(self.REPO_AT)}")
         os.makedirs(vault := f"{self.home}/{self.VAULT}")  # `check` calls a vault that isn't there broken
         self.allow = f"{vault}/{os.path.dirname(at_home.INBOX)}/hermes/skills.allow"

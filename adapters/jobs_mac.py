@@ -15,6 +15,7 @@ import time
 from datetime import datetime, timedelta
 
 from adapters import job_notes, jobs_dashboard, news_mac
+from core import jobs_kept
 from core import looks as dated_looks
 from core import often
 
@@ -111,17 +112,12 @@ def printed(label, run):
 
 
 def kept_file():
-    return os.path.join(os.path.expanduser(os.environ.get("GI_STATE") or "~/.local/state/gi"), "jobs.json")
+    return jobs_kept.file()
 
 
 def kept(path=None):
     """What was chosen here, by label; {} where nothing is."""
-    try:
-        with open(path or kept_file(), encoding="utf-8") as f:
-            got = json.load(f)
-        return {k: v for k, v in got.items() if isinstance(v, dict)}
-    except (OSError, ValueError, AttributeError):
-        return {}
+    return jobs_kept.read(path or kept_file())
 
 
 def keep(label, entry, path=None):

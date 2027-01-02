@@ -1002,11 +1002,8 @@ def tell_hermes_of_check(result):
 
 def chosen_in_jobs():
     """What was turned off or given another time in Jobs on this Mac (`adapters/jobs_mac.py` writes it), by label."""
-    try:
-        with open(os.path.join(os.path.expanduser(os.environ.get("GI_STATE") or f"{HOME}/.local/state/gi"), "jobs.json"), encoding="utf-8") as f:
-            return {k: v for k, v in json.load(f).items() if isinstance(v, dict)}
-    except (OSError, ValueError, AttributeError):
-        return {}
+    import jobs_kept  # here: what copies this command with a few files beside it runs neither `timer` nor `check`
+    return jobs_kept.read(jobs_kept.file(HOME))
 
 
 def timer(on):

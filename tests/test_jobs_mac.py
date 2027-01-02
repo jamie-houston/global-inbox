@@ -1,5 +1,7 @@
 """The Mac's own jobs for the list of jobs: made-up launchd agents, and a stand-in for `launchctl`."""
 import datetime
+import importlib.machinery
+import importlib.util
 import os
 import plistlib
 import shutil
@@ -34,6 +36,14 @@ class Mac(unittest.TestCase):
 
     def listed(self):
         return {j["id"]: j for j in jobs_mac.listing(self.folder, run)}
+
+    def test_jobs_json_has_one_reader_for_the_list_and_the_command(self):
+        command = importlib.machinery.SourceFileLoader("global_inbox", f"{ROOT}/bin/global-inbox")
+        command = importlib.util.module_from_spec(importlib.util.spec_from_loader("global_inbox", command))
+        command.__spec__.loader.exec_module(command)
+        import jobs_kept  # by this name, as the command imports it
+        with unittest.mock.patch.object(jobs_kept, "read", return_value={"a": {}}), unittest.mock.patch.object(jobs_mac.jobs_kept, "read", return_value={"b": {}}):
+            self.assertEqual((command.chosen_in_jobs(), jobs_mac.kept()), ({"a": {}}, {"b": {}}))
 
     def test_each_agent_with_its_words_time_and_how_it_went(self):
         log = f"{self.folder}/check.log"
