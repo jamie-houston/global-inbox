@@ -27,13 +27,13 @@ DAY = 86400
 @contextlib.contextmanager
 def modules_of(root):
     """Import from this version, whatever another one left behind."""
-    kept = {k: sys.modules.pop(k) for k in list(sys.modules) if k.split(".")[0] in ("core", "private_rules", "sessions")}
+    kept = {k: sys.modules.pop(k) for k in list(sys.modules) if k.split(".")[0] in ("core", "commands", "private_rules", "sessions")}
     sys.path[1:1] = [f"{root}/tools", root]
     try:
         yield
     finally:
         del sys.path[1:3]
-        for k in [k for k in sys.modules if k.split(".")[0] in ("core", "private_rules", "sessions")]:
+        for k in [k for k in sys.modules if k.split(".")[0] in ("core", "commands", "private_rules", "sessions")]:
             del sys.modules[k]
         sys.modules.update(kept)
 

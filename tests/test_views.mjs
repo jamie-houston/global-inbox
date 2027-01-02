@@ -3,7 +3,7 @@
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as lib from "../screens/task-list/lib.js";
 import * as lines from "../screens/task-list/lines.js";
@@ -72,7 +72,8 @@ test("what `gi view` saves the screen shows unchanged", () => {
 });
 
 test("the names of the starting views are in the list that fills the file, and in no other code", () => {
-  const code = ["bin/gi", "bin/task-session", "core/view.js", "screens/task-list/lib.js", "screens/task-list/lines.js", "screens/task-list/list-shape.js", "screens/task-list/list-shaping.js", "screens/task-list/list-views.js", "screens/task-list/move.js", "screens/task-list/main.js", "screens/task-list/topics.js"];
+  const code = ["bin/gi", "bin/task-session", "core/view.js", "screens/task-list/lib.js", "screens/task-list/lines.js", "screens/task-list/list-shape.js", "screens/task-list/list-shaping.js", "screens/task-list/list-views.js", "screens/task-list/move.js", "screens/task-list/main.js", "screens/task-list/topics.js",
+    ...readdirSync(`${here}commands`).filter((f) => f.endsWith(".py")).map((f) => `commands/${f}`)];
   for (const f of code) {
     const text = readFileSync(`${here}${f}`, "utf8").replace(/VIEW_HELP = f"""[\s\S]*?"""/, "");
     for (const name of START_NAMES) assert.ok(!text.includes(name), `${name} in ${f}`);
