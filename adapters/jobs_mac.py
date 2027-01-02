@@ -426,6 +426,11 @@ def press(ident, do, named, folder=None, run=subprocess.run, choice=None, was=No
         return 502, "Not done."
 
 
+def runs(ident, folder=None, run=subprocess.run, state=None):
+    """Is this job of ours running now? After a wake launchd starts what was missed, just when a press that waited gets here."""
+    return any(j["id"] == ident and j.get("running") for j in listing(folder, run, state=state))
+
+
 def from_phone(ident, do, choice=None, was=None, folder=None, run=subprocess.run, state=None):
     """A press on the phone, on a job of this Mac's own: None once it is so, else why not in one word. The jobs the settings name aren't
     even read here. What is so already is done: a press that was cut off halfway is done again."""

@@ -731,7 +731,7 @@
       ?? "Not saved: the Mac couldn't do it. Look at the job and press again." };
     const press = asked.on ? (j.press ?? []).map((w) => (w === "pause" || w === "resume" ? (asked.on === "pause" ? "resume" : "pause") : w)) : j.press;
     return { ...j, press, ...(asked.on && { sent: asked.on }), ...(asked.often && j.often && { often: { ...j.often, now: asked.often } }),
-      doing: away ? "Waits for the Mac. It is saved there when the Mac wakes." : "Sent. The Mac takes it within a minute." };
+      doing: away ? "Waits for the Mac. It is saved there when the Mac wakes." : j.running ? "Sent. It is running now, so the Mac does it after this run." : "Sent. The Mac takes it within a minute." };
   }
 
   // the reviews in the order they were planned in; one that isn't here comes after them

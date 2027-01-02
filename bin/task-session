@@ -5349,7 +5349,9 @@ def take_page_presses():
         found = [p for p in (new_presses(on_page=True) if free else [])
                  if p["do"] not in road.ON_MAC or p["card"].rpartition(":")[0] == book().record.machine]  # a job of another Mac is that one's
         jobs = [p for p in found if p["do"] in road.ON_MAC]
-        newest = {(p["card"], p["do"] == "job-often"): p["id"] for p in jobs}  # they come in the order they were pressed in
+        # in the order they were pressed in, and with those already taken: one that was cut off and is tried again must not undo a newer one
+        newest = {(e["card"], e["do"] == "job-often"): e["id"] for c in (hub.copies(book().record) if jobs else ()) for e in c.events
+                  if e.get("ev") == "press" and e.get("do") in road.ON_MAC and isinstance(e.get("card"), str) and isinstance(e.get("id"), str)}
         later["replaced"] = {p["id"] for p in jobs} - set(newest.values())
         for press in found:
             try:
@@ -5371,6 +5373,8 @@ def take_page_press(press, later):
     claim = road.claims(record.refresh().events, *(copy.events for copy in hub.copies(record))).get(press["id"])
     if claim and claim["until"] > now:
         return 0  # somebody is at it
+    if press["do"] in road.ON_MAC and press["id"] not in later.get("replaced", ()) and mac_job_runs(press):
+        return 0  # it waits until that run is over
     broke = any(e.get("ev") == "claim" and e.get("press") == press["id"] for e in record.events)  # ours, and it never got to `taken`
     record.write({"ev": "claim", "press": press["id"], "at": now, "until": now + road.CLAIM})
     try:
@@ -5386,6 +5390,11 @@ def take_page_press(press, later):
         why = "failed"
     record.write({"ev": "taken", "press": press["id"], "at": time.time(), "how": "unused" if why else "taken", **({"why": why} if why else {})})
     return 1
+
+
+def mac_job_runs(press):
+    from adapters import jobs_mac
+    return jobs_mac.runs(press["card"].rpartition(":")[2])
 
 
 def mac_job_press(press):

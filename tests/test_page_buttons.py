@@ -39,7 +39,7 @@ class Start(Buttons):
         self.planned()
         kind, topic, step, argv = self.start()
         self.assertEqual((kind, topic, step), ("impl", "search", "1"))
-        self.assertIn("wait for Jordy to say go", argv[-1])
+        self.assertIn(f"wait for {ts.Owner} to say go", argv[-1])
         self.assertNotIn("--permission-mode", argv)
         name, _, ident = ts.topic_enter(topic, None, self.label, step, starting=kind).partition(" ")  # what `launch` does with those
         self.assertEqual((name, ident), ("search", next(s["id"] for s in self.at()["steps"] if s["n"] == 1)))

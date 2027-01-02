@@ -223,6 +223,7 @@ test("a Mac's own job pressed on the phone says it was sent, and an on or off th
   assert.deepEqual([got.doing, got.press], ["Sent. The Mac takes it within a minute.", ["resume", "often"]]);
   assert.equal(jobStarts(got).state, "To be turned off");
   assert.equal(of({ state: "waiting", on: "pause" }, NOW - 7200)[0].doing, "Waits for the Mac. It is saved there when the Mac wakes.");
+  assert.equal(of({ state: "waiting", on: "pause" }, 0, [{ machine: "mac", at: NOW, list: [{ ...row, running: true }] }])[0].doing, "Sent. It is running now, so the Mac does it after this run.");
   assert.deepEqual(of({ state: "waiting", often: week(5) })[0].often.now, week(5));
   assert.equal(of({ state: "unused", why: "changed" })[0].doing, "Not saved: it was changed meanwhile.");
   assert.equal(of({ state: "unused", why: "running" })[0].doing, "Not saved: it is running now.");

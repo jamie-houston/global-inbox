@@ -27,10 +27,10 @@ class Phone(test_phone_press.Base):
         self.loaded, self.going = {LABEL, "com.example.theirs"}, set()
         self.agent(LABEL, StartCalendarInterval={"Weekday": 0, "Hour": 3, "Minute": 0})
         self.agent("com.example.theirs", StartCalendarInterval={"Hour": 4, "Minute": 0})
-        real = jobs_mac.from_phone
-        stand_in = mock.patch.object(jobs_mac, "from_phone", lambda *a: real(*a, run=self.launchctl))
-        stand_in.start()
-        self.addCleanup(stand_in.stop)
+        for name in ("from_phone", "runs"):
+            stand_in = mock.patch.object(jobs_mac, name, lambda *a, real=getattr(jobs_mac, name): real(*a, run=self.launchctl))
+            stand_in.start()
+            self.addCleanup(stand_in.stop)
         named = {"com.example.theirs": {"name": "Theirs", "press": ["pause", "run"]}}
         self.link.jobs = lambda: jobs_mac.listing(run=self.launchctl, named=named, buttons="phone")
         self.carry()
@@ -121,11 +121,29 @@ class Phone(test_phone_press.Base):
         self.minute()
         self.assertEqual((self.became(), self.asked(), self.when()), ([("unused", "changed")], {"state": "unused", "why": "changed"}, "0 7 * * 0"))
 
-    def test_a_job_that_is_running_is_left(self):
+    def test_one_on_a_job_that_runs_waits_for_the_end_of_that_run(self):  # as after a wake, when launchd starts what was missed
         self.phone_press("job-off")
         self.going.add(LABEL)
-        self.minute()
+        self.assertEqual((self.minute(), self.became(), LABEL in self.loaded, self.asked()), (0, [], True, {"state": "waiting", "on": "pause"}))
+        self.going.clear()
+        self.assertEqual((self.minute(), self.became(), LABEL in self.loaded), (1, [("taken", None)], False))
+
+    def test_one_that_starts_running_at_that_very_moment_is_left(self):
+        self.phone_press("job-off")
+        self.going.add(LABEL)
+        with mock.patch.object(jobs_mac, "runs", lambda *a: False):
+            self.minute()
         self.assertEqual((self.became(), LABEL in self.loaded), ([("unused", "running")], True))
+
+    def test_one_that_was_cut_off_does_not_undo_a_newer_one(self):
+        self.phone_press("job-off")
+        with mock.patch.object(ts, "page_press", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.minute()
+        self.phone_press("job-on")
+        self.assertEqual(self.minute(), 1)  # the first is still claimed
+        self.later(road.CLAIM + 60)
+        self.minute()
+        self.assertEqual((self.became(), LABEL in self.loaded), ([("taken", None), ("unused", "newer")], True))
 
     def test_only_the_same_choices_as_on_the_mac(self):
         for choice in ({"kind": "min", "every": 7}, {"kind": "soon"}, "*/1 * * * *"):
