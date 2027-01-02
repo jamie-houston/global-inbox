@@ -446,15 +446,18 @@ export class Topics {
     return column();
   }
 
-  /** A line of either side: a dot, a title over what is said of it, and a few words at the right. `n`: how much of it needs the user. */
-  row(id, on, dot, title, line, side, press, nr, n, long) {
+  /** A line of either side: a dot, a title over what is said of it, and a few words at the right. `n`: how much of it needs the user. `news`:
+   *  of a topic, after what is said of it, and never cut off. */
+  row(id, on, dot, title, line, side, press, nr, n, long, news) {
     const t = theme();
     this.view.rows += 2;
     this.view.placed.push(id);
     const name = h_flex().gap(6).items_center().w_full().min_w(0).child(div().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(title));
     if (n) name.child(div().flex_none().px(5).rounded(8).bg(t.selected).text_size(11.5).font_semibold().text_color(t.foreground).child(String(n)));
     const words = v_flex().flex_1().min_w(0).child(name);
-    if (line) words.child(div().w_full().truncate().text_size(12).text_color(long ? t.blocked : t.muted).child(line));
+    const said = line && div().text_size(12).text_color(long ? t.blocked : t.muted).truncate().child(line);
+    if (news) words.child(h_flex().w_full().min_w(0).gap(4).child(line ? said.min_w(0) : div()).child(div().flex_none().text_size(12).text_color(t.dim).child(line ? `· ${news}` : news)));
+    else if (line) words.child(said.w_full());
     return h_flex().id(id).w_full().items_center().gap(8).px(10).py(5).cursor_pointer().bg(on ? t.selected : t.background).hover((s) => s.bg(on ? t.selected : t.raised))
       .child(div().w(lib.COLS.mark).flex_none().child(nr ? div().text_size(12).text_color(t.dim).child(String(nr)) : dot ? this.view.dot(dot) : div()))
       .child(words)
@@ -611,8 +614,8 @@ export class Topics {
     for (const x of stalled) {
       const on = this.view.there?.topic === x.name, key = x.project ?? "", title = x.title || x.name;
       // a bigger card has the server's buttons on it, that one among them
-      const big = this.view.asCards && this.topicCard(x.name, key, { dot, title, line: x.line, side: x.project ?? "", on });
-      box.child(big || this.row(`topic-${x.name}`, on, dot, title, x.line, x.project ?? "", (cx) => this.show(x.name, cx, key)));
+      const big = this.view.asCards && this.topicCard(x.name, key, { dot, title, line: x.line, side: [x.project, x.news].filter(Boolean).join(" · "), on });
+      box.child(big || this.row(`topic-${x.name}`, on, dot, title, x.line, x.project ?? "", (cx) => this.show(x.name, cx, key), 0, 0, false, x.news));
       const back = !big && x.sessions.find((e) => e.button === "Reopen session" && e.args);
       if (back) this.openSessions(box, { live: [{ id: back.id, name: back.name, on: false, state: "ended", button: back.button, args: back.args }] });
     }
@@ -662,8 +665,8 @@ export class Topics {
     if (line.state === "nothing") box.child(div().p(14).text_size(13).text_color(t.dim).child("Nothing open"));
     const topic = (r, { line = r.line, side = r.side } = {}) => {
       const on = view.there?.topic === r.name;
-      box.child((view.asCards && this.topicCard(r.name, key, { dot: r.dot, title: r.title, line, side, on }))
-        || this.row(`topic-${r.name}`, on, r.dot, r.title, line, side, (cx) => this.show(r.name, cx, key), r.nr, 0, r.long));
+      box.child((view.asCards && this.topicCard(r.name, key, { dot: r.dot, title: r.title, line, side: [side, r.news].filter(Boolean).join(" · "), on }))
+        || this.row(`topic-${r.name}`, on, r.dot, r.title, line, side, (cx) => this.show(r.name, cx, key), r.nr, 0, r.long, r.news));
       this.openSessions(box, r);
     };
     const groups = own?.groups ?? [], cards = new Set([...asks, ...others.map((c) => ({ id: `c:${c.id}` }))].map((l) => l.id)), at = lib.topicsOf(view.data, cards);
@@ -929,11 +932,13 @@ export class Topics {
     // one that was put off isn't to be pressed: it has no buttons until it is due
     if (x.needs === false && !x.waits_for_reply) return box.child(h_flex().flex_wrap().gap(8).items_center().px(10).w_full().min_w(0)
       .child(div().flex_1().min_w(160).text_size(13).text_color(t.dim).child(`Put off${x.until ? ` until ${lib.dayWords(x.until)}` : ""}: ${x.text.split("\n")[0].replaceAll("**", "")}`))
+      .child(div().flex_none().text_size(12).text_color(t.dim).child(lib.stampOf(x.at)))
       .child(view.button(`back-${x.id}`, lib.BRING_BACK, (cx) => this.run(["unsnooze", x.id], cx), true)));
     const full = view.pick === `c:${x.id}` && view.data ? lib.card(view.data, view.pick, null) : null;
     if (full) return box.child(view.cardBox(full));
-    box.child(div().px(10).w_full().min_w(0).text_size(13).id(`card-${x.id}`).cursor_pointer().hover((s) => s.text_color(t.accent))
-      .child(view.data?.cards ? x.text.split("\n")[0].replaceAll("**", "") : x.text)
+    box.child(h_flex().gap(8).px(10).w_full().min_w(0).text_size(13).id(`card-${x.id}`).cursor_pointer().hover((s) => s.text_color(t.accent))
+      .child(div().flex_1().min_w(0).child(view.data?.cards ? x.text.split("\n")[0].replaceAll("**", "") : x.text))
+      .child(div().flex_none().text_size(12).text_color(t.dim).child(lib.stampOf(x.at)))
       .on_click((_e, cx) => view.open(`c:${x.id}`, cx)));
   }
 

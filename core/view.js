@@ -182,6 +182,15 @@
     return { sub: state === "needs" ? "" : [doing, left].filter(Boolean).join(" · "), side: side || (at ? dayOfGuess(at, now) : ""), long };
   }
 
+  /** "last news", the day and the time for a topic's line in a project, on both screens: when its newest unread news came, else since when it stands as it does.
+   *  "" of a private topic, without a moment, and where the line is about the queue's times. */
+  function lastNews(t) {
+    const at = t.page?.new_at ?? t.since;
+    if (t.private || !at || (t.state === "works" || t.state === "planned") && (t.time?.now || t.time?.at)) return "";
+    const d = new Date(typeof at === "number" ? at * 1000 : at);
+    return `last news ${MONTH[d.getMonth()]} ${d.getDate()}, ${clock(d)}`;
+  }
+
   /** What a session's line says of time, on both screens: {long, cache}; "" where there is nothing to say. `since`: when it began to work, or when an
    *  idle one last spoke; `cache`: when its cache ends. Both in seconds. */
   function sessionTimes({ state, since, cache }, now) {
@@ -999,5 +1008,5 @@
       sitesHead: sites.length > 3 ? `Sites it opened · ${sites.length}` : null, sitesLine: `Sites it opened: ${sites.join(", ")}` };
   }
 
-  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, jobSure, jobStarts, jobPick, jobDraft, jobSet, jobAddTime, jobDropTime, jobEditor, jobSend, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, jobThings, byClock, wholeQueue, stepRows };
+  globalThis.viewRules = { FOUND_HEAD, found, row, ASKS, TURNS, statusWord, listed, noCard, PAGE_ORDER, DONE_SHOWN, strip, linkNames, namesIn, jobs, jobWhen, jobLast, jobRan, jobFacts, jobState, jobSaid, jobBefore, jobButtons, jobSure, jobStarts, jobPick, jobDraft, jobSet, jobAddTime, jobDropTime, jobEditor, jobSend, JOB_SURE, ALL_SHOWN, quietAnswer, talks, unread, talkHeads, boxUnder, toRead, boxNew, sayWords, needsWords, didWords, numbers, offered, spoken, awaits, lineWords, askedAt, saidWord, lookedAt, newTopic, ACTIVE, PLAIN, STATUS, WHATS, AREAS, DUE, allowed, kinds, statuses, tidy, isDue, fits, inProject, arrange, timeWords, walkOf, moved, moving, waitsOf, waitGroups, backWords, stateTail, taskWords, DUE_SHOWN, isLate, lateWords, FINISHED, TASK_STATES, dayOf, doneOf, decidedOf, allOk, words, picks, stepOf, lastNews, nameOf, another, duration, sessionTimes, queueWords, queueHead, runThings, jobThings, byClock, wholeQueue, stepRows };
 })();

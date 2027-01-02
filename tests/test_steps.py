@@ -812,7 +812,7 @@ class Glance(Base):
         self.assertRegex(ts.glance_text(), r"^proj +0 of 1 done\n  Needs you: Red or blue\?\nshed +0 of 1 done\n  Planned: Roof$")  # the lists' word, also with no plan yet
         self.assertRegex(ts.glance_text("shed"), r"PLANNED\n  - Roof\n     No plan yet$")
         self.assertRaises(ts.Stop, ts.glance_text, "nowhere")
-        self.assertRegex(ts.topic_text("search"), r"(?s)WHERE IT STANDS\n  Working now · Step 1: The box\n\nSTEPS\n  ✓ Plan\n  ○ Step 1: The box")
+        self.assertRegex(ts.topic_text("search"), r"(?s)WHERE IT STANDS\n  Working now · Step 1: The box  \(since \w{3} \d+, \d+:\d\d\)\n\nSTEPS\n  ✓ Plan\n  ○ Step 1: The box")
 
     def test_a_project_is_found_by_its_label_note_or_folder_also_with_two_notes_in_the_folder(self):
         self.planned()

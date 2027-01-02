@@ -309,7 +309,7 @@ export function oneList(data, { whose = ALL, by = byProject, open = new Map(), p
   const named = new Map(); // a project is looked up once: hundreds of reports share a few
   const placed = (project) => named.get(project) ?? named.set(project, place(data, project)).get(project);
   const shows = (project) => visible(placed(project), whose);
-  const mine = needs(data, now).filter((l) => visible(l, whose) && !gone(l)).map((l) => ({ ...l, when: l.kind === "question" && !l.when && l.at ? ago(l.at, now) : l.when }));
+  const mine = needs(data, now).filter((l) => visible(l, whose) && !gone(l)).map((l) => ({ ...l, when: l.asks && !l.when && l.at ? ago(l.at, now) : l.when }));
   const byGroup = (lines) => grouped(lines, by).flatMap((g) => [{ sect: g.name, n: g.rows.length }, ...g.rows.map((l) => listRow(l))]); // whole: the cut is over all of them
   const due = mine.filter((l) => l.kind === "task"); // a task that is only due asks less than what waits for an answer
   const family = mine.filter((l) => l.kind === "request"); // the family's stand first, whatever the project
@@ -1376,13 +1376,13 @@ const stepsOf = (t) => (t.steps.length && t.state !== "done" ? `${t.steps.filter
 /** A topic's row on its project's page: under its name what it says of its time, else its own line; on the right the day, then its steps. */
 function timedRow(t, state) {
   const time = globalThis.viewRules.timeWords(t.begins ? null : t.time, state, Date.now());
-  return { line: state === "done" ? "" : deskWords(t) || time.sub || t.line, side: [time.side, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), ...(time.long && { long: true }) };
+  return { line: state === "done" ? "" : deskWords(t) || time.sub || t.line, news: globalThis.viewRules.lastNews(t), side: [time.side, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), ...(time.long && { long: true }) };
 }
 /** Of a topic that is with the desk, what the desk is to do; "" of any other. */
 export const deskWords = (t) => (t.list === "stopped" && t.act ? cap(t.act) : "");
 /** The topics that are the user's or the desk's (`list`) with no card that says so, of the projects shown. */
 export const stalled = (glance, shows) => projectsShown(glance, shows).flatMap((p) => p.topics.filter(globalThis.viewRules.noCard)
-  .map((x) => ({ ...x, line: deskWords(x) || x.line, project: p.project })));
+  .map((x) => ({ ...x, line: deskWords(x) || x.line, news: globalThis.viewRules.lastNews(x), project: p.project })));
 /** A project's key, "" for the topics without one. */
 const keyOf = (p) => p.project ?? "";
 export const projectsShown = (data, shows = () => true) => (data?.projects ?? []).filter((p) => shows(p.project));
@@ -1438,7 +1438,7 @@ export function needsByLine(data, glance, { whose = ALL, gone = () => false, now
     if (!visible(l, whose) || gone(l)) continue;
     const k = key(l);
     if (!out.has(k)) out.set(k, []);
-    out.get(k).push(l.kind === "question" && !l.when && l.at ? { ...l, when: ago(l.at, now) } : l);
+    out.get(k).push(l.asks && !l.when && l.at ? { ...l, when: ago(l.at, now) } : l);
   }
   for (const list of out.values()) list.sort((a, b) => (b.kind === "plan") - (a.kind === "plan") || sinceAt(a) - sinceAt(b) || 0);
   return out;

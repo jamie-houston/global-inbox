@@ -81,7 +81,7 @@ test("a question is its short line with its size and age; opened, all of it is t
   const p = await page({ items: [ask(1), ask(2, { kind: "plan", record: "r2", size: { secs: 170, words: "plan, 8 parts, 3 min" } })] }), text = p.text();
   assert.match(text, /^Question 1\?$/m);
   assert.match(text, /^yes or no, 10 sec · 3h$/m);
-  assert.match(text, /^plan, 8 parts, 3 min$/m);
+  assert.match(text, /^plan, 8 parts, 3 min · 3h$/m);
   assert.doesNotMatch(text, /\*\*|The rest of/);
   p.click("row-c:q:bandroom:n1");
   assert.match(p.text(), /The rest of 1/);

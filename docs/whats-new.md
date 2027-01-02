@@ -2,6 +2,10 @@
 
 Newest first.
 
+## A topic's line says when it last had news
+
+Under a project, a topic's line ends in **last news** with the day and time, on the Mac and the phone, so you see how old it is. A card says when it was asked in the Mac's lists and on a topic's page too ([how](screens.md)).
+
 ## Start waits its turn
 
 On a Mac without a server you can press Start on all you want done. Two sessions work at once (the setting `at_once`), never two in the same code; the rest

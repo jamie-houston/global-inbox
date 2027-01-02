@@ -1657,7 +1657,8 @@ function sessions(key, list, steps = []) {
 function topicLine(t, n, wait) {
   const its = [t.state === "done" ? "" : stepsDone(t), t.page?.new ? `${t.page.new} new` : ""].filter(Boolean);
   const time = wait || t.begins ? null : viewRules.timeWords(t.time, t.state, Date.now());
-  const sub = wait ? [...wait.words, ...its].join(" · ") : time.sub || (t.state === "idea" ? t.line || STANDS.idea : lineOf(t));
+  const words = wait ? [...wait.words, ...its].join(" · ") : time.sub || (t.state === "idea" ? t.line || STANDS.idea : lineOf(t));
+  const sub = [words, viewRules.lastNews(t)].filter(Boolean).join(" · ");
   const side = wait ? wait.day : [time.side, ...its].filter(Boolean).join(" · ");
   return fixed(`topic:${t.id}`, [t.title, sub, side, viewRules.listed(t), n, time?.long], () => {
     const mark = n ? el("span", n, "st") : el("span", t.state === "done" ? "✓" : "●", `mark ${viewRules.listed(t)}`);
