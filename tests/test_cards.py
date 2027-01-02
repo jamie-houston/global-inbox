@@ -110,7 +110,7 @@ class Runs:
         for q, until in [(m.as_question(c), c["until"] if c["until"] > now else 0) for c in self.cards().values() if not c["end"]]:
             n = re.search(r"#\d+", q["text"])[0]
             self.case.assertNotIn(n, out, "it is there twice")
-            out[n] = {**m.card_words(q), "until": int(until)}
+            out[n] = {**m.cmd_moves.card_words(q), "until": int(until)}
         return out
 
     def answered(self):
@@ -162,7 +162,7 @@ class Runs:
                 if any(c["key"] == f"{p}:hsame" and not c["end"] for c in self.cards().values()) and "[hsame]" in item:
                     gone = next(c for c in self.cards().values() if c["key"] == f"{p}:hsame" and not c["end"])
                     del model[re.search(r"#\d+", gone["text"])[0]]  # the same name with other words takes its place
-                model[f"#{n}"] = {**new.card_words({**new.shape(text, kind, list(choices)), "task": None}), "until": 0}
+                model[f"#{n}"] = {**new.cmd_moves.card_words({**new.shape(text, kind, list(choices)), "task": None}), "until": 0}
                 forward()
             elif op == "ask":
                 n += 1
@@ -172,7 +172,7 @@ class Runs:
                 text = f"Which? #{n}{r.choice(TAILS)}"
                 with unittest.mock.patch.dict(os.environ, CLAUDE_CODE_SESSION_ID=r.choice(SIDS[:2])):
                     new.ask(tid or p, text, kind, choices, f"n{n}")
-                model[f"#{n}"] = {**new.card_words({**new.shape(text, kind, list(choices)), "task": tid}), "until": 0}
+                model[f"#{n}"] = {**new.cmd_moves.card_words({**new.shape(text, kind, list(choices)), "task": tid}), "until": 0}
             elif op in ("answer", "typed") and pick:
                 new.answer(card["key"], f"yes to {pick}")
                 del model[pick]
@@ -217,7 +217,7 @@ class Runs:
                     self.take()
                 self.away = False
                 self.take()
-                model[f"#{n}"] = {**new.card_words({**new.parse_line(f"From an old one #{n}"), "task": "t11"}), "until": 0}
+                model[f"#{n}"] = {**new.cmd_moves.card_words({**new.parse_line(f"From an old one #{n}"), "task": "t11"}), "until": 0}
 
             where = (step, op)
             same(self.shown(), model, where)
@@ -578,7 +578,7 @@ class Cards(unittest.TestCase):
     def test_a_private_answer_typed_in_an_old_copy_of_an_open_card(self):
         with unittest.mock.patch.dict(os.environ, CLAUDE_CODE_SESSION_ID=SIDS[0]):
             self.new.ask("paint", "Which colour?", slug="c")
-        item, _ = self.new.note_item(self.card("paint:c"), "c", "zebra, see private/journal/a.md")
+        item, _ = self.new.cmd_moves.note_item(self.card("paint:c"), "c", "zebra, see private/journal/a.md")
         self.runs.add_by_hand("paint", item)
         for move in (self.runs.take, self.again_from_notes):
             move()
@@ -632,7 +632,7 @@ class Cards(unittest.TestCase):
         copy = NOTE
         for slug, words in (("hers", "zebra yes"), ("open", "the green one"), ("named", "zebra in private/journal/a.md"), ("same", "I said so"), ("heard", "zebra heard")):
             card = self.card(f"paint:{slug}")
-            item, _ = self.new.note_item(card, slug, words)
+            item, _ = self.new.cmd_moves.note_item(card, slug, words)
             copy = self.new.at_the_end(copy, item)
             self.new.answer(f"paint:{slug}", words) if slug == "same" else self.new.settle(f"paint:{slug}", "not needed")
         for _ in range(2):  # the same copy twice is told once
@@ -653,7 +653,7 @@ class Cards(unittest.TestCase):
         code, said = self.said("ask", "paint", "Late?")
         self.assertEqual((code, "older" in said, self.record()), (1, True, before), said)
         self.runs.tasks[0]["description"] += "\n\nQuestion: From an old one?"
-        self.new.lines_off()  # it looked before the cards went back, and got the lock after
+        self.new.cmd_moves.lines_off()  # it looked before the cards went back, and got the lock after
         self.assertEqual((self.record(), "Question:" in self.runs.tasks[0]["description"]), (before, True))
 
     def test_two_answered_cards_of_one_name_can_both_be_taken(self):

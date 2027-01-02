@@ -73,7 +73,7 @@ class Asks(Scene):
         self.look()
         self.asks = []
         self.look()
-        self.assertEqual(self.card("d1")["end"]["why"], self.ts.DOUBLE_ASK_GONE)
+        self.assertEqual(self.card("d1")["end"]["why"], self.ts.cmd_moves.DOUBLE_ASK_GONE)
         self.asks = [dict(DOUBLE_ASK)]
         self.look()
         self.assertFalse(self.card("d1")["end"])
@@ -171,7 +171,7 @@ class Asks(Scene):
         self.ts.answer(self.card()["key"], "At home")
         with self.assertRaises(self.ts.Stop):
             self.ts.took([self.card()["key"]])
-        self.assertEqual(len(self.ts.unsent_asks()), 1)
+        self.assertEqual(len(self.ts.cmd_moves.unsent_asks()), 1)
 
     def test_sending_leaves_the_lock_of_the_command_around_it(self):
         self.look()
@@ -239,7 +239,7 @@ class Asks(Scene):
         self.look()
         self.asks = [dict(DINNERS_ASK, id="m3")]
         self.look()
-        self.assertEqual(self.card("m2")["end"]["why"], self.ts.DINNERS_GONE)
+        self.assertEqual(self.card("m2")["end"]["why"], self.ts.cmd_moves.DINNERS_GONE)
 
     def test_a_card_whose_typed_words_go_to_hermes_offers_send_and_any_other_offers_feedback(self):
         """Hermes hears only an answer: as feedback the words would go to the desk, which may not answer the card."""
@@ -265,7 +265,7 @@ class Asks(Scene):
         self.look()
         self.asks = []
         self.look()
-        self.assertEqual(self.card("r1")["end"]["why"], self.ts.RULE_ASK_GONE)
+        self.assertEqual(self.card("r1")["end"]["why"], self.ts.cmd_moves.RULE_ASK_GONE)
         self.asks = [dict(RULE_ASK)]
         self.look()
         self.assertFalse(self.card("r1")["end"])
@@ -274,7 +274,7 @@ class Asks(Scene):
         self.on_a_task()
         self.asks = []
         self.look()
-        self.assertEqual(self.card("t1")["end"]["why"], self.ts.TASK_ASK_GONE)
+        self.assertEqual(self.card("t1")["end"]["why"], self.ts.cmd_moves.TASK_ASK_GONE)
         self.asks = [dict(TASK_ASK)]
         self.look()
         self.assertFalse(self.card("t1")["end"])

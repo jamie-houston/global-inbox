@@ -78,7 +78,7 @@ def cut_at(new, r, place):
     said, record = new.record_said.Said, new.record_said.Record
     with unittest.mock.patch.object(said, "hide", wrap(said.hide, lambda b: b.path)), unittest.mock.patch.object(record, "add", wrap(record.add, lambda b: b.path)), \
             unittest.mock.patch.object(new, "save", wrap(new.save)), unittest.mock.patch.object(os, "replace", wrap(os.replace)), \
-            unittest.mock.patch.object(new, "compare", wrap(new.compare)):
+            unittest.mock.patch.object(new.cmd_moves, "compare", wrap(new.cmd_moves.compare)):
         yield
 
 

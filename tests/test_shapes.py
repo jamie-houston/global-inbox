@@ -711,8 +711,9 @@ time.time = clock""",
                "ref": 'ts.topic_log("item", "phone-page", ref="demo:1")',  # an issue on a topic
                "took": 'ts.answer("demo:door-plan", "Change: use oak")',
                "theirs": """
+from core import guest
 came = {"id": "h1", "open": 0, "project": "demo-label", "answers": [{"q": "q1", "title": "Which hinge?", "choice": "Brass", "words": "", "pics": []}]}
-ts.book().add({"ev": "card", "id": "h1", "at": time.time(), "key": "demo-label:answers-h1", "heard": "h1", "answers": came["answers"], **ts.guest.card(came, "Pip")})"""}
+ts.book().add({"ev": "card", "id": "h1", "at": time.time(), "key": "demo-label:answers-h1", "heard": "h1", "answers": came["answers"], **guest.card(came, "Pip")})"""}
         for field, code in did.items():
             with self.subTest(field):
                 got = glance_of_every_turn(self.made, code)

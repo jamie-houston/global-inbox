@@ -201,7 +201,7 @@ class MailTalk(unittest.TestCase):
     def test_what_was_asked_before_the_ids_were_kept_is_on_its_card_too(self):
         now = time.time()
         old = ts.said_line("discuss", "Is it paid?", about="1 email(s) from the Review", mark="Message id: abc", private=False, mid="old1")
-        moved, odd = ts.old_said("".join(json.dumps(e) + "\n" for e in (  # from the file that was before the record
+        moved, odd = ts.cmd_moves.old_said("".join(json.dumps(e) + "\n" for e in (  # from the file that was before the record
             {"ev": "said", "id": "old2", "at": now - 9, "kind": "discuss", "text": "", "by": None, "key": None, "task": None, "project": None, "about": "", "mark": "Message id: def"},
             {"ev": "sent", "id": "old2", "at": now - 8, "sid": "desk1", "start": 0}, {"ev": "came", "id": "old2", "at": now - 7, "text": "A bill."})).encode())
         self.assertEqual(odd, 0)
@@ -375,7 +375,7 @@ Task: t1
             self.assertEqual(code, 0, said)
         with ts.locked():
             ts.back_cards()  # into the note, where these lines could be taken for something else
-        os.remove(f"{ts.STATE}/{ts.CARDS_BACK}")
+        os.remove(f"{ts.STATE}/{ts.cmd_moves.CARDS_BACK}")
         os.utime(self.inbox, (0, 0))
         ts.take_cards()
         got = self.listed()
@@ -457,7 +457,7 @@ Task: t1
     def test_a_refusal_while_an_older_number_has_the_cards_says_what_ends_it(self):
         self.project()
         os.makedirs(ts.STATE, exist_ok=True)
-        ts.write(f"{ts.STATE}/{ts.CARDS_BACK}", "")
+        ts.write(f"{ts.STATE}/{ts.cmd_moves.CARDS_BACK}", "")
         code, said = self.asked("proj", "Red?")
         self.assertEqual((code, "global-inbox install mac" in said, ts.all_cards()), (1, True, {}), said)
 

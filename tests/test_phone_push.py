@@ -115,7 +115,7 @@ class Push(projects.Base):
         self.assertIsNone(shown())
 
     def test_one_of_hermes_s_own_questions_shows_on_the_phone_and_is_not_listed(self):
-        ts.take_asks([{"id": "made1", "text": "**Where is it?** A made-up class.", "choices": ["At home", "No address, don't ask again"]}])
+        ts.cmd_moves.take_asks([{"id": "made1", "text": "**Where is it?** A made-up class.", "choices": ["At home", "No address, don't ask again"]}])
         self.carry()
         self.assertEqual([c["private"] for c in self.phone()["cards"]], [False])
         self.assertEqual(self.listed()["cards"], [])
