@@ -107,6 +107,21 @@ def claude_settings():
     return got, None
 
 
+def settings_wrong():
+    """Why Overview's own settings can't be read, or None. Installing over them says nothing and leaves no look for updates."""
+    if not os.path.lexists(SETTINGS):
+        return None
+    try:
+        if isinstance(json.loads(read(SETTINGS)), dict):
+            return None
+        why = "it has no {...} around it"
+    except json.JSONDecodeError as e:
+        why = f"line {e.lineno}: {e.msg}"
+    except (OSError, ValueError):
+        why = "it can't be opened as text"
+    return f"{short(SETTINGS)} doesn't read ({why}). Mend it, then run this again"
+
+
 def has_hook(settings):
     return any(h.get("command") == HOOK for g in settings.get("hooks", {}).get("SessionStart", []) for h in g.get("hooks", []))
 
@@ -137,8 +152,9 @@ def install():
     panel = {f"{at}/{n}": through(f"{HERE}/screens/{name}/{n}") for at, name in PANELS.items() for n in sorted(os.listdir(f"{HERE}/screens/{name}"))
              if n not in HERDRS and not n.startswith(".")}
     settings, wrong = claude_settings()
+    wrong = [w for w in (wrong, settings_wrong()) if w]
     if wrong:
-        stop([wrong])
+        stop(wrong)
     if not has_hook(settings) and not os.access(os.path.realpath(CLAUDE) if os.path.lexists(CLAUDE) else HOME, os.W_OK):
         stop([f"{short(CLAUDE)} can't be written. Something else manages it: see 'If something goes wrong' in README.md"])
     in_the_way = []

@@ -220,6 +220,15 @@ class Install(unittest.TestCase):
         self.run_it("--remove")
         self.assertEqual(self.read(self.claude), before)
 
+    def test_its_own_settings_that_dont_read_stop_it_with_the_file_and_line(self):
+        for text, why in (('{\n"vault": "~/mine",\n}', "line 3: "), ("[]", "no {...}")):
+            self.put(".config/gi/settings.json", text)
+            said = self.run_it(code=1)
+            self.assertIn("~/.config/gi/settings.json doesn't read", said)
+            self.assertIn(why, said)
+            self.assertFalse(os.path.lexists(f"{self.home}/.local/bin/task-session"))
+            self.assertEqual(self.read(".config/gi/settings.json"), text)
+
     def test_their_own_settings_and_notes_stay_as_they_are(self):
         self.put(".config/gi/settings.json", '{"vault": "~/mine"}')
         self.run_it()
