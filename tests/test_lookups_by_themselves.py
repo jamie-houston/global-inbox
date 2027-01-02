@@ -124,6 +124,24 @@ g = l.SourceFileLoader('gi', {HERE!r} + '/bin/gi'); g.exec_module(u.module_from_
         self.assertEqual(self.turn(tried=(1, "didn't pass"), build="2"), ["fences", "try"])
         self.assertEqual(self.started(), ["t1", "t2"])
 
+    def test_signed_out_starts_nothing_and_a_card_says_so(self):
+        self.agent(FOUND)
+        self.look_up()
+        self.turn()  # the day's fences were tried: signed out is still asked
+        self.look_up("Another")
+        out = "import adapters.agent_pretend as ag; ag.signed_out = lambda: True"
+        self.assertEqual(self.turn(also=out), [])
+        self.assertEqual(self.turn(also=out), [])
+        self.assertEqual(self.started(), ["t1"])
+        alert, = [c for c in self.json("questions") if c["kind"] == "alert"]
+        self.assertIn("signed out", alert["text"])
+
+    def test_claude_is_signed_out_only_where_it_says_so_itself(self):
+        from adapters import agent_claude
+        for printed, code, out in (('{"loggedIn": false}', 1, True), ('{"loggedIn": true}', 0, False), ("error: unknown command", 1, False), ("[]", 0, False)):
+            with mock.patch.object(agent_claude.subprocess, "run", return_value=subprocess.CompletedProcess([], code, printed, "")):
+                self.assertIs(agent_claude.signed_out(), out, printed)
+
     def test_two_cants_in_a_row_stop_the_day_with_a_card(self):
         self.agent(CANT)
         for i in range(3):

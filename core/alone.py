@@ -12,6 +12,7 @@ TRIED = 600  # seconds `gi fences` or `gi try` may take
 WORKER = ("worker", "job")
 STOPPED = "Lookups by themselves stopped for today"
 FENCES = "The check of the fences failed, so no lookup starts by itself today. Type `gi fences` to see why."
+SIGNED_OUT = "{agent} is signed out, so no lookup starts by itself today. Sign it in again, then `gi alone on` for lookups to go on today."
 TRY = "{agent} changed and didn't pass `gi try`, so no lookup starts by itself today. Type `gi try {agent}` to see why."
 CANTS = f"{CANTS_IN_A_ROW} lookups in a row couldn't be done, so no more start by themselves today. Their cards say why."
 
@@ -76,8 +77,10 @@ def ask(program, *args):
     return r.returncode, r.stdout + r.stderr
 
 
-def check(folder, program, agent, build):
-    """Before the day's first run: the fences, and `gi try` if the agent's program changed. None: go on. "": not now. Else why not today."""
+def check(folder, program, agent, build, signed_out):
+    """Before every run: is the agent signed in. Before the day's first: the fences, and `gi try` if the agent's program changed. None: go on. "": not now. Else why not today."""
+    if signed_out():  # such a run ends as "no room": it would go again at every turn, and no card would say why
+        return SIGNED_OUT.format(agent=agent)
     data = read(folder)
     new = data.get("build", "") != build
     if data.get("fenced") == today() and not new:

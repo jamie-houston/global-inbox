@@ -551,7 +551,8 @@ class Alone(Real):
         if by_itself.two_cants(self.record):
             return False
         agent = self.choose(self.record.state().tasks[name])[0]
-        why = by_itself.check(self.record.folder, os.path.realpath(__file__), agent, getattr(self.adapters(agent), "build", str)())
+        adapter = self.adapters(agent)
+        why = by_itself.check(self.record.folder, os.path.realpath(__file__), agent, getattr(adapter, "build", str)(), getattr(adapter, "signed_out", bool))
         if why:
             by_itself.stop(self.record, self.routes, self.settings["me"], why)
         return why is None

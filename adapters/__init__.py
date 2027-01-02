@@ -9,6 +9,7 @@
   opened(log)                      with LOOKS_UP: the sites it opened
   SIGN_INS                         only if its fence lets it read its sign-in from a file, or keeps only its tools from it: those files. Never committed
   start(run) -> (argv, env, words for stdin)
+  signed_out()                     only if the program says it: True if it is signed out, asked before a run that starts by itself
   ended(code, log) -> (is there room, why it stopped) for a run that wrote no ending
   resets(log)                      only if the program says it: when a plan that is out of room has room again, seconds since 1970, or None
   cost(log)                        only if the program says it: what the run cost in dollars at list price, or None

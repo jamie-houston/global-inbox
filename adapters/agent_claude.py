@@ -110,6 +110,16 @@ def build():
     return f"{program} {int(at.st_mtime)} {at.st_size}"
 
 
+def signed_out():
+    """True only where `claude auth status` says so itself: no answer, or one we can't read, is not a no."""
+    program = os.path.realpath(shutil.which("claude") or "/usr/local/bin/claude")
+    try:
+        r = subprocess.run([program, "auth", "status"], cwd="/", env={k: os.environ[k] for k in KEEP if k in os.environ}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+        return json.loads(r.stdout).get("loggedIn") is False
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError):
+        return False
+
+
 def start(run):
     """It says each step as it comes: only so does it say when the plan's limit resets. `run["budget"]`, if it has one: stop at that many dollars."""
     folder = os.path.realpath(run["folder"])
