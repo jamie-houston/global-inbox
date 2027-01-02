@@ -350,5 +350,10 @@ def run(copy, folder, names, node, said, stand_ins, took):
 
 
 def _kill(p):
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(p.pid, signal.SIGKILL)
+    """Its whole group, again and again until none of it is left: one signal can miss a program that is just starting. Only while `p`
+    isn't reaped, as till then its number is still this group's."""
+    end = time.monotonic() + 5
+    with contextlib.suppress(ProcessLookupError, PermissionError):  # no one left, or only what has ended
+        while p.returncode is None and time.monotonic() < end:
+            os.killpg(p.pid, signal.SIGKILL)
+            time.sleep(0.01)

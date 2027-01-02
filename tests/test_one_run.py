@@ -307,6 +307,35 @@ class OneRun(Scene):
         self.until(gone, 10)
 
 
+class Kill(unittest.TestCase):
+    def test_a_program_that_one_signal_misses_is_killed_too(self):
+        """One `killpg` can miss a program that is just starting. Here the first one reaches the leader alone."""
+        p = subprocess.Popen(["/bin/sh", "-c", "sleep 30 & echo up; wait"], stdout=subprocess.PIPE, start_new_session=True)
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.wait)
+        self.addCleanup(one_run._kill, p)
+        p.stdout.readline()
+        real, sent = os.killpg, []
+
+        def killpg(group, how):
+            sent.append(group)
+            if len(sent) == 1:
+                return os.kill(group, how)
+            real(group, how)
+
+        with mock.patch.object(one_run.os, "killpg", killpg):
+            one_run._kill(p)
+        p.communicate(timeout=10)  # ends when nothing holds the pipe
+        self.assertEqual(set(sent), {p.pid})
+
+    def test_a_number_that_was_given_back_is_left_alone(self):
+        p = subprocess.Popen(["/usr/bin/true"], start_new_session=True)
+        p.wait()
+        with mock.patch.object(one_run.os, "killpg") as killpg:
+            one_run._kill(p)
+        killpg.assert_not_called()
+
+
 # A `task-session` that answers each reading command with the saved example beside it, and reads and writes "today's data" on the way
 FAKE = """#!/usr/bin/env python3
 import json, os, sys, time
