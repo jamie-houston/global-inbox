@@ -929,6 +929,9 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
     with what this computer knows, where a Start waits for its turn."""
     topics = work(topic_lines, session_lines, card_lines, log)
     link, by_id = for_task(topics.values()), {t["id"]: t for t in topics.values()}
+    if not turns:  # a Start from before this computer had a server: nothing here would ever begin it
+        for t in topics.values():
+            t["start"] = None
     threads = said.talk([m for m in log if not answers.untold(m)], now)
     loose, texts = {}, {m["id"]: m["text"] for m in log}
     for m in log:

@@ -313,7 +313,7 @@ alone). Else the topic stands under **Begins by itself** in the Queue, with its 
 - At most two sessions work at once, or what the setting `at_once` says. One that asks you something gives its place free, not its code.
 - What was pressed first goes first; one that can't go yet holds up nobody behind it. A wait for another topic is kept; one for a day, or with only a
   reason, ends with the press.
-- The look of every minute begins those whose turn has come, so only while Overview is open. Two open at once still start one session.
+- Overview's own minute (`task-session presses`) begins those whose turn has come, and no other command does, so only while Overview is open. Two open at once still start one session.
 - A start that fails is under Needs you with its reason, and isn't tried again. One that became private since isn't begun either.
 - A plan's own session that goes on to a chunk after your yes keeps to the rule on code too: if another changes it now, that chunk begins by itself later.
 - **Go on** and "Start it here, in a tab" begin at once.

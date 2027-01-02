@@ -31,7 +31,7 @@ class Turns(base.Alone):
             self.make(name, project, planned)
             if on:
                 ts.topic_blocked(name, "", on=on)
-        ts.look()
+        ts.look(begins=True)
 
     def patch(self, *what):
         p = mock.patch.object(*what)
@@ -86,7 +86,7 @@ class Turns(base.Alone):
     def minute(self, n=1):
         for _ in range(n):
             self.later(MIN)
-            ts.look()
+            ts.look(begins=True)
 
     def line(self, name):
         t = self.at(name)
@@ -124,7 +124,7 @@ class Mockup(Turns):
 class Page(Turns):
     def test_the_page_in_the_browser_gets_when_it_was_pressed_and_why_it_waits_and_no_button(self):
         self.press("hours", "find")
-        ts.look()
+        ts.look(begins=True)
         rows = ts.record_topics.views(ts.glance(paged=True))
         row = next(r for r in rows.values() if r.get("title", "").startswith("Find"))
         self.assertTrue(row["begins"])
@@ -160,7 +160,7 @@ class Code(Turns):
     def test_when_the_first_is_handed_off_until_it_goes_on_and_is_done(self):
         sid, n = self.runs("hours")
         self.is_now("idle", n)
-        self.later(MIN), ts.look()
+        self.later(MIN), ts.look(begins=True)
         with mock.patch.object(ts.app, "send", lambda *a: None), mock.patch.object(ts.app, "state_of", lambda t: t["status"]["state"]):
             ts.topic_hand_off("hours")
         self.later(1)
@@ -218,8 +218,8 @@ class Once(Turns):
                 ts.begin_waiting()
             return found
         with mock.patch.object(ts, "its_turn", other):
-            ts.look()
-        ts.look()
+            ts.look(begins=True)
+        ts.look(begins=True)
         self.assertEqual((self.begun(), seen), (["hours", "find"], [1]))
         self.assertEqual(self.line("find"), "works")
 
@@ -254,7 +254,7 @@ class Once(Turns):
         self.later(MIN)
         pressed = ts.record_starts.waits(ts.topics_work()["find"])["id"]
         with mock.patch.object(ts, "begin_waiting", lambda: None):
-            ts.look()
+            ts.look(begins=True)
         self.press("find")
         self.assertEqual(self.begun(), ["hours", "find"])
         with self.assertRaises(ts.Stop):
@@ -290,6 +290,13 @@ class Back(Turns):
         self.over("hours")
         self.assertEqual((self.begun(), self.line("find")), (["hours"], "done"))
 
+    def test_finished_by_its_last_tick_it_does_not_begin(self):
+        self.press("hours", "find")
+        self.later(1)
+        ts.topic_step("find", "1", "done")
+        self.over("hours")
+        self.assertEqual((self.begun(), self.line("find")), (["hours"], "done"))
+
     def test_put_off_ends_it_and_a_press_ends_that(self):
         self.press("hours", "find")
         self.later(1)
@@ -308,10 +315,35 @@ class Shut(Turns):
         self.is_now("idle", n)
         self.later(60 * MIN)
         self.be(A)
-        ts.look()
+        ts.look(begins=True)
         os.environ.pop("CLAUDE_CODE_SESSION_ID")
         self.assertEqual(self.begun(), ["hours"])
         self.minute()
+        self.assertEqual(self.begun(), ["hours", "find"])
+
+
+    def test_only_overviews_own_minute_begins_one(self):
+        """Not what the page in the browser reads, nor another command of the person's: "Not any more" would begin what it takes back."""
+        self.press("hours", "find", "load")
+        sid, n = self.runs("hours")
+        self.says(sid, "Built", left="nothing")
+        self.is_now("idle", n)
+        self.later(10 * MIN)
+        ts.look()
+        ts.overview()
+        self.assertEqual(ts.main(["projects-at-a-glance"]), 0)
+        self.assertEqual(ts.main(["topic", "--off", "--", "start", "find"]), 0)
+        self.assertEqual((self.begun(), self.line("find")), (["hours", "load"], "planned"))
+        self.press("find")
+        self.assertEqual(self.begun(), ["hours", "load", "find"])
+
+    def test_overviews_minute_is_the_command_presses(self):
+        self.press("hours", "find")
+        sid, n = self.runs("hours")
+        self.says(sid, "Built", left="nothing")
+        self.is_now("idle", n)
+        self.later(10 * MIN)
+        self.assertEqual(ts.main(["presses"]), 0)
         self.assertEqual(self.begun(), ["hours", "find"])
 
 
@@ -326,7 +358,7 @@ class Server(Turns):
             before = json.dumps(ts.glance()["projects"], sort_keys=True)
             self.assertNotIn('"begins"', before)
             self.press("hours", "find")
-            ts.look()
+            ts.look(begins=True)
             now = ts.glance()["projects"]
             self.assertEqual([t["line"] for p in now for t in p["topics"] if t["name"] in ("hours", "find")], ["Handed over to the front desk"] * 2)
             self.assertNotIn('"begins"', json.dumps(now))
@@ -334,7 +366,34 @@ class Server(Turns):
         self.assertFalse([e for e in ts.topic_lines() if e["do"] == "start"])
 
 
+    def test_one_that_waited_before_there_was_a_server_is_planned_again(self):
+        self.press("hours", "find")
+        self.assertTrue(self.at("find")["begins"])
+        with mock.patch.object(ts, "ALONE", False):
+            self.assertEqual((self.at("find").get("begins"), self.at("find")["state"]), (None, "planned"))
+
+
 class Failed(Turns):
+    def test_an_error_of_another_kind_is_said_once_too_and_holds_up_nobody(self):
+        self.press("hours", "find", "print", "load")
+        real = ts.topic_start
+
+        def start(name, **k):
+            if name == "find":
+                raise OSError("words of its own")
+            return real(name, **k)
+        with mock.patch.object(ts, "topic_start", start):
+            self.over("hours")
+            self.minute(2)
+        self.assertEqual(self.begun(), ["hours", "print", "load"])
+        self.assertEqual(self.at("find")["line"], "It didn't begin: an error (OSError)")
+
+    def test_a_time_out_does_not_show_the_message_that_was_sent(self):
+        self.press("hours", "find")
+        with mock.patch.object(ts.app, "start_hidden", side_effect=ts.subprocess.TimeoutExpired(["hc", "run", "the whole message"], 60)):
+            self.over("hours")
+        self.assertEqual(self.at("find")["line"], "It didn't begin: hc gave no answer in 60 seconds")
+
     def test_one_that_fails_needs_you_and_is_not_tried_again(self):
         self.press("hours", "find")
         with mock.patch.object(ts.app, "start_hidden", side_effect=ts.Stop("no terminal")) as tried:
@@ -438,6 +497,30 @@ class GoesOn(Turns):
         self.minute()
         self.assertEqual(self.begun(), ["fence", "hours", "fence"])
         self.assertEqual(self.all[3]["argv"][1], "impl")
+
+    def test_of_a_plan_with_more_chunks_none_begins_by_itself(self):
+        self.press("hours")
+        self.yes()
+        ts.write(f"{ts.VAULT}/areas/x/garden-shop/stories/1-fence.md", PLAN + "\n## Chunk 2: Paint it\n\nDo it.\n")
+        ts.topic_steps("fence", "1-fence")
+        with self.assertRaises(ts.Stop):
+            self.joins()
+        self.assertIsNone(self.at("fence").get("begins"))
+
+    def test_a_start_in_the_same_code_waits_for_the_look_and_the_line(self):
+        self.yes()
+        real, held = ts.goes_on, []
+
+        def looks(*a):
+            with ts.lock_file("topics.lock") as f:
+                try:
+                    ts.fcntl.flock(f, ts.fcntl.LOCK_EX | ts.fcntl.LOCK_NB)
+                except BlockingIOError:
+                    held.append(True)
+            return real(*a)
+        with mock.patch.object(ts, "goes_on", looks):
+            self.joins()
+        self.assertEqual(held, [True])
 
     def test_without_the_yes_it_is_refused(self):
         self.press("hours")

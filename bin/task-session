@@ -5882,12 +5882,15 @@ def topic_enter(words, about=None, project=None, step=None, starting=None, dispa
         return name
     if not step and before.get("topic") == t["id"] and before.get("step"):
         s = next((x for x in t["steps"] if x["id"] == before["step"]), s)
+    joins = lambda: put_session(sid, topic=t["id"], step=s and s["id"], joined=time.time(), **({} if before.get("state") in record_topics.ALIVE else {"state": "works", "status": "working"}))
     if ALONE and role == "plan" and s and s["n"] and before.get("topic") == t["id"] and before.get("step") != s["id"]:
-        wait = goes_on(t, s, sid)
-        if wait:
-            return wait
-    if (before.get("topic"), before.get("step")) != (t["id"], s and s["id"]):
-        put_session(sid, topic=t["id"], step=s and s["id"], joined=time.time(), **({} if before.get("state") in record_topics.ALIVE else {"state": "works", "status": "working"}))
+        with locked("topics.lock"):  # a Start, or another plan that goes on, in the same code at the same moment
+            wait = goes_on(t, s, sid)
+            if wait:
+                return wait
+            joins()
+    elif (before.get("topic"), before.get("step")) != (t["id"], s and s["id"]):
+        joins()
     elif s and s["done"]:
         put_session(sid, joined=time.time())  # it begins on it again
     beside = [e for e in t["sessions"] if s and e.get("step") == s["id"] and e["sid"] != sid and e["state"] in record_topics.ALIVE]
@@ -7405,18 +7408,23 @@ def start_at_once(name, t, step, folder, message, kind, key, note=None, tab=Fals
             began("begun")
             try:
                 return f"started a session on {name} ({app.new_tab(t['title'], folder, argv, focus=focus or not note)})"
-            except (Stop, subprocess.TimeoutExpired) as e:
-                began("failed", why=one_line(str(e)))
+            except Exception as e:
+                began("failed", why=why_failed(e))
                 raise
         began("begun", on=sid)
         put_session(sid, topic=t["id"], step=step and step["id"], joined=time.time(), started=time.time(), last=time.time(), state="works", status="working", tab=False, role=kind, project=t["project"], note=note)
         try:
             term = app.new_tab(t["title"], folder, argv, focus=focus) if tab else app.start_hidden(t["title"], folder, argv)
-        except (Stop, subprocess.TimeoutExpired) as e:
+        except Exception as e:
             put_session(sid, state="ended", status=None)
-            began("failed", why=one_line(str(e)))
+            began("failed", why=why_failed(e))
             raise
     return f"started a session on {name} ({term})" + ("" if tab else ", without a tab: Go to session shows it")
+
+
+def why_failed(e):
+    """What a topic says of a start that didn't work. Of an error nobody wrote for the user only its kind, as its words may hold anything."""
+    return one_line(gist_of(e)) if isinstance(e, (Stop, subprocess.TimeoutExpired)) else f"an error ({type(e).__name__})"
 
 
 def codes(kept):
@@ -7472,11 +7480,11 @@ def begin_waiting():
             continue
         try:
             topic_start(name, waited=pressed["id"])
-        except (Stop, subprocess.TimeoutExpired) as e:
+        except Exception as e:  # of any kind: else it is tried each minute, and holds up those behind it
             with locked("topics.lock"):
                 t = topics_work()[name]
                 if (record_starts.waits(t) or {}).get("id") == pressed["id"] and not any(s["state"] in record_topics.ALIVE for s in t["sessions"]):
-                    book().add(topic_line_of(ident, "start", why=one_line(str(e)), **{"is": "failed"}))
+                    book().add(topic_line_of(ident, "start", why=why_failed(e), **{"is": "failed"}))
 
 
 def goes_on(t, s, sid):
@@ -7492,7 +7500,8 @@ def goes_on(t, s, sid):
         return None
     began = t["start"] or {}
     if not record_starts.waits(t):
-        if t["private"] or began.get("is") != "begun" or began.get("on") not in (None, sid) or not (t["yes"] or 0) > began["at"]:
+        chunks = [x for x in t["steps"] if x["n"] and not record_topics.closing_of(x)]  # of more than one the person starts each
+        if t["private"] or len(chunks) > 1 or began.get("is") != "begun" or began.get("on") not in (None, sid) or not (t["yes"] or 0) > began["at"]:
             raise Stop(f"step {record_topics.step_key(s)} can't begin now: {found['why']}. Report what you have and stop: {OWNER} presses Start for it")
         book().add(topic_line_of(t["id"], "start", **{"is": "waits"}))
     return f"not yet: step {record_topics.step_key(s)} begins by itself {found['why']}. Change nothing for it: report your plan as finished (--left nothing) and stop. A fresh session does the step"
@@ -8291,12 +8300,13 @@ def put_session(sid, **change):
         book().put(session_row(sid, session_lines().get(sid) or {}, saved, facts, **change))
 
 
-def look(plans=True):
-    """`plans`: may a plan's card follow its note now? Not just before an answer by the card's key, which would then be to words nobody was shown."""
+def look(plans=True, begins=False):
+    """`plans`: may a plan's card follow its note now? Not just before an answer by the card's key, which would then be to words nobody was shown.
+    `begins`: may a Start whose turn has come begin? Only at Overview's own minute: a press that takes one back would begin it first."""
     if os.path.exists(f"{STATE}/{TOPICS_BACK}"):
         return
     failed = None
-    for part_ in (*([plans_again] if plans else []), look_at_sessions, blocks_over, look_at_started, close_handed, *([begin_waiting] if ALONE else [])):  # one that fails doesn't stop the others
+    for part_ in (*([plans_again] if plans else []), look_at_sessions, blocks_over, look_at_started, close_handed, *([begin_waiting] if ALONE and begins else [])):  # one that fails doesn't stop the others
         try:
             part_()
         except Exception as e:
@@ -9759,7 +9769,7 @@ def main(argv):
         print(f"task-session: the topics aren't taken into the record yet, they are still in {STATE}: {e if isinstance(e, Stop) else type(e).__name__}", file=sys.stderr)
     if a.cmd not in NO_LOOK and not (a.cmd == "projects-at-a-glance" and a.json):  # `overview` looks itself, as `topics` does
         try:
-            look(plans=a.cmd != "answer")
+            look(plans=a.cmd != "answer", begins=a.cmd == "presses" and a.tell is None)
         except Exception as e:  # nor this: the next one looks again
             print(f"task-session: the sessions couldn't be looked at: {e if isinstance(e, Stop) else type(e).__name__}", file=sys.stderr)
         try:

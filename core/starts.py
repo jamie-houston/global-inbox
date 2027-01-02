@@ -16,8 +16,8 @@ def next_kind(t):
 
 
 def waits(t):
-    """The press that waits for its turn, or None: a session that began on the topic since has ended it."""
-    return t["start"] if t["start"] and t["start"].get("is") == "waits" and t["begun"] <= t["start"]["at"] else None
+    """The press that waits for its turn, or None: a session that began on the topic since has ended it, or the topic is finished since."""
+    return t["start"] if t["start"] and t["start"].get("is") == "waits" and max(t["begun"], t["finished"] or 0) <= t["start"]["at"] else None
 
 
 def opening(t, now):
