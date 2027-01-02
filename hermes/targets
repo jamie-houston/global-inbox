@@ -126,6 +126,7 @@ gi-room:../core/room.py:/home/hermes/.local/share/gi/core/room.py:644
 gi-routes:../core/routes.py:/home/hermes/.local/share/gi/core/routes.py:644
 gi-said:../core/said.py:/home/hermes/.local/share/gi/core/said.py:644
 gi-snapshots:../core/snapshots.py:/home/hermes/.local/share/gi/core/snapshots.py:644
+gi-starts:../core/starts.py:/home/hermes/.local/share/gi/core/starts.py:644
 gi-talks:../core/talks.py:/home/hermes/.local/share/gi/core/talks.py:644
 gi-store:../core/store.py:/home/hermes/.local/share/gi/core/store.py:644
 gi-topics:../core/topics.py:/home/hermes/.local/share/gi/core/topics.py:644

@@ -2,7 +2,7 @@
 decide nothing, the hub and the Mac refuse a press that isn't in it, and nothing here is told in which view or pane a card is open."""
 from core import room, topics
 
-WORDS = {"start": "Start", "room-now": "Start it now", "room-off": "Not any more", "room": "When there is room", "first": "First", "off": "Put off", "done": "Done",
+WORDS = {"start": "Start", "room-now": "Start it now", "room-off": "Not any more", "room": "When there is room", "start-off": "Not any more", "first": "First", "off": "Put off", "done": "Done",
          "unblock": "Bring it back", "hand-off": "Hand off", "reopen": "Put it back on the list", "show-plan": "Show me the plan", "took": "I've passed it on", "say": "Ask",
          "go": "Go to session", "reopen-session": "Reopen session",
          "approve": "Approve", "discuss": "Ask", "feedback": "Send feedback", "send": "Send", "see": "See the change", "pics": "Open the pictures",
@@ -14,7 +14,7 @@ WORDS = {"start": "Start", "room-now": "Start it now", "room-off": "Not any more
          "desk": "Hand to the front desk", "unattended": "Run unattended", "store": "Open the task itself",
          "do-it": "Do it", "not-now": "Not now", "cant": "Can't"}
 ON_TASK = {"start": "Start a session", "off": "Not on it", "discuss": "Send feedback"}  # the same word says something else on a task. With whom, and where the task is kept, the screens say
-MAC = {"go", "reopen-session", "see", "pics", "again", "enough", "pause", "desk", "unattended", "start-here"}  # they need a window, a terminal or a session on the Mac
+MAC = {"go", "reopen-session", "see", "pics", "again", "enough", "pause", "desk", "unattended", "start-here", "start-off"}  # they need a window, a terminal or a session on the Mac
 MAC_TASK = {"start", "discuss"}  # on a task these too
 HOW_LONG = {"topic": [["Tomorrow", "1"], ["1 week", "7"], ["1 month", "30"]], "card": [["1 hour", "hour"], ["Tomorrow", "day"], ["1 week", "week"], ["1 month", "month"]]}
 
@@ -30,6 +30,8 @@ TABLE = {
     ("topic", "untold"): "|",  # a change to the plan nobody has read: its own card has the button
     ("topic", "planned"): "*start | start-here room first off done",
     ("topic", "room"): "*room-now room-off | start-here first off done",
+    ("topic", "begins"): "go start-off |",  # Start was pressed, and it waits for its turn (core/starts.py)
+    ("topic", "failed"): "*start | off done",  # its start didn't work
     ("topic", "works"): "*go hand-off |",
     ("topic", "owed"): "|",  # its session is gone and a question of it waits for a reply to the user: the question's own card has the buttons
     ("topic", "open"): "*go hand-off | off done",
@@ -165,7 +167,9 @@ def hands_off(t):
 def topic(t, alone):
     state, step, live = t["state"], ahead(t), is_open(t)
     wait = t.get("wait")
-    if state == "needs":
+    if t.get("begins") or t.get("failed"):
+        state = "begins" if t.get("begins") else "failed"
+    elif state == "needs":
         state = t.get("asks") or ("all steps done" if t.get("line") == topics.DONE_ASKED else "untold" if wait and wait.get("took") else "plan, no card" if wait and wait["note"] and t.get("project") else
                                   "window" if any(e["state"] == "waits" for e in t["sessions"]) else "you" if wait else "untold")  # "you" too with a plan and no project: no card can be made of it
     elif state == "works" and not live and any(c.get("waits_for_reply") for c in t["cards"]):

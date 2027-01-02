@@ -303,6 +303,23 @@ answered at once, so it goes the way of any answer (to the session that has the 
 under `answers`). An old one nobody had yet is marked over. Neither is a plan's (Ask about it), nor anything where the old answer,
 the card, the topic or the new words are private; a new line for one that was private for the phone only stays private.
 
+### Start waits its turn
+
+On a Mac without a server there is no desk that spreads the work, so Start begins a session only when its turn is there (`core/starts.py`, from the record
+alone). Else the topic stands under **Begins by itself** in the Queue, with its reason and **Not any more** (`topic start NAME --off`).
+
+- Two that change the same code are never at work together. The same code is the same folder on disk, also under two projects' names. A session that makes a
+  plan changes none. Code stays held while its session asks you something, was handed off and waits for Go on, or stopped with something left.
+- At most two sessions work at once, or what the setting `at_once` says. One that asks you something gives its place free, not its code.
+- What was pressed first goes first; one that can't go yet holds up nobody behind it. A wait for another topic is kept; one for a day, or with only a
+  reason, ends with the press.
+- The look of every minute begins those whose turn has come, so only while Overview is open. Two open at once still start one session.
+- A start that fails is under Needs you with its reason, and isn't tried again. One that became private since isn't begun either.
+- A plan's own session that goes on to a chunk after your yes keeps to the rule on code too: if another changes it now, that chunk begins by itself later.
+- **Go on** and "Start it here, in a tab" begin at once.
+
+With a server nothing of this is there: Start hands the topic to the front desk.
+
 ### Hand off
 
 For a long session that should go on as a fresh one. **Hand off** on a topic's page (`topic hand-off NAME`, only yours, also from the phone) is there while

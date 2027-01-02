@@ -41,7 +41,7 @@ export function thingsOf(data, now = Date.now(), kinds = Object.keys(KIND).filte
   const topics = [], topicOf = new Map();
   for (const p of data.glance?.projects ?? []) for (const t of p.topics) {
     const came = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply"), last = came[came.length - 1];
-    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, after: t.after, since: t.since, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : lib.deskWords(t) || t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }), stepsN: t.steps?.length ?? 0, steps: (at) => rules.stepRows(t, at),
+    const it = thing(`topic:${t.id}`, "topic", t.title, on(p.project), { time: t.time, after: t.after, begins: t.begins, since: t.since, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", line: () => (t.state === "done" ? "" : lib.deskWords(t) || t.line), ...rules.doneOf(t), buttons: () => lib.topicButtons({ ...t, project: p.project }), stepsN: t.steps?.length ?? 0, steps: (at) => rules.stepRows(t, at),
       text: () => [t.about, t.steps.length ? `Steps: ${t.steps.map((s) => `${s.done ? "✓" : "○"} ${s.name}`).join("  ")}` : "", rules.doneOf(t).out ?? (last ? `Last result: ${last.text}` : NOTHING), rules.doneOf(t).see && `See it: ${t.came_out.see}`].filter(Boolean).join("\n\n"), where: "its topic page in Overview", open: { name: t.name, key: p.project ?? "" } });
     topics.push(it); topicOf.set(t.name, it);
   }
@@ -125,7 +125,7 @@ const dayWords = (date, today) => { const n = Math.round((Date.parse(date) - Dat
 export function lineOf(t, view, now, today) {
   if (t.run) return { id: t.id, mark: MARK.session, title: t.title, ...t.run, on: "" }; // a test run, going live or a job
   const dates = [t.due && dayWords(t.due, today), t.deadline && `deadline ${dayWords(t.deadline, today)}`], ago = t.at ? lib.ago(t.at, now) : "";
-  const time = (t.time || t.after) && view.group === "queue" ? rules.queueWords(t, now) : null, grouped = ["status", "queue", "work"].includes(view.group);
+  const time = !t.begins && (t.time || t.after) && view.group === "queue" ? rules.queueWords(t, now) : null, grouped = ["status", "queue", "work"].includes(view.group);
   const side = time?.side ? [!grouped && rules.statusWord(t.what, t.status), time.side] : t.what === "task" ? [...dates, t.place && placeWords(t.place), t.minutes && `${t.minutes} min`, t.asleep && "put off"]
     : t.what === "topic" || t.what === "project" ? [!grouped && rules.statusWord(t.what, t.status), ago] : t.what === "message" || t.what === "result" ? [ago] : [t.size || KIND[t.what], ago];
   if (t.out) side.splice(1, 1, t.status === "signed" ? `OK ${lib.dayWords(Date.parse(t.at))}` : lib.dayWords(Date.parse(t.at)));

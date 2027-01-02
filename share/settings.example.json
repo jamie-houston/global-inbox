@@ -5,6 +5,7 @@
   "machine": "laptop",
 
   "local_page": true,
+  "at_once": 3,
 
   "tasks": "local",
   "sources": {"local": {"run": "sources/local", "level": "personal", "keep": true}, "github": {"run": "sources/github", "level": "personal", "keep": true}},

@@ -94,6 +94,16 @@ def local_page():
         return False
 
 
+def at_once(usual):
+    """How many sessions Start lets work at once on a Mac without a server: what `at_once` says, a number from 1 to 9, else `usual`."""
+    try:
+        with open(file(), encoding="utf-8") as f:
+            given = json.load(f).get("at_once")
+    except (OSError, ValueError, AttributeError):
+        return usual
+    return given if type(given) is int and 1 <= given <= 9 else usual
+
+
 def no_private():
     """Does the file read and not ask, with `"private": true`, for the private folder of the notes to be guarded? None if that can't be told. Any
     other value there counts as asking."""

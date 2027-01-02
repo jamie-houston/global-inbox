@@ -541,6 +541,26 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
       width = own;
     });
 
+    test("a Start that waits for its turn: between Working now and Planned, with its reason, and nothing sticks out", async (t) => {
+      const long = "A made-up topic with a title that goes on and on, and averyveryverylongwordwithoutanyspaceinitatall", at_ = Date.now() / 1000;
+      const waits = (n, title, line) => topic(`${n}`.repeat(16), "planned", { title, line, place: n, begins: at_ - 100 + n, turn: "waits", time: { left: "1 build left", walk: [0, n, 1, 2] } });
+      projects = [{ project: "Garden shop", queue: true, open: OPEN, done: 0, state: "works", first: "", sessions: [], cards: [], topics: [topic("busy", "works", { title: "Opening hours" }),
+        waits(1, "Find a plant", "after Opening hours: both change garden-shop"), waits(2, long, `after ${long}: both change garden-shop. That one stopped with something left`), topic("3".repeat(16), "planned", { title: "Sort the spoons", place: 3 })] }];
+      t.after(() => js("localStorage.removeItem('gi-view')").catch(() => {}));
+      const own = width;
+      for (width of at < 700 ? [320, at] : [at]) {
+        await start();
+        await js(`localStorage.setItem("gi-view", ${q(JSON.stringify({ on: "", draft: { what: "topic", group: "queue" } }))})`);
+        await start();
+        if (width < 700) await press("All projects");
+        const words = await js("document.body.innerText");
+        assert.match(words, /2 more begin by themselves, while Overview is open\.[\s\S]*Opening hours[\s\S]*Begins by itself[\s\S]*Find a plant[\s\S]*after Opening hours: both change garden-shop[\s\S]*Planned, in this order[\s\S]*Sort the spoons/i);
+        assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+        if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/begins-${width}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
+      }
+      width = own;
+    });
+
     test("the desk's line-up: what runs on top, steps under a line on a press, and nothing sticks out", async (t) => {
       const long = "A made-up topic with a title that goes on and on, and averyveryverylongwordwithoutanyspaceinitatall", at_ = Date.now() / 1000;
       const steps = [{ id: "a", n: 1, name: "Step 1: The frame", done: true }, { id: "b", n: 2, name: `Step 2: ${long}`, done: false, work: "about 1 hour" }, { id: "c", n: 0, name: "Review", done: false, work: "about 15 min" }];

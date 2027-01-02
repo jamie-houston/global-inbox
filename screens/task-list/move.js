@@ -8,14 +8,14 @@ import * as lines from "./lines.js";
 const { rules } = lines;
 const PAGE = 25; // a draw has a time limit
 
-const topicsOf = (glance) => (glance?.projects ?? []).flatMap((p) => p.topics.map((t) => ({ id: t.id, title: t.title, state: t.state, place: t.place, walk: t.time?.walk, waiting: t.waiting, project: p.name })));
+const topicsOf = (glance) => (glance?.projects ?? []).flatMap((p) => p.topics.map((t) => ({ id: t.id, title: t.title, state: t.state, begins: t.begins, place: t.place, walk: t.time?.walk, waiting: t.waiting, project: p.name })));
 
 /** `move`: {was: null until the first draw with the topics, ops, pages}. */
 export const starting = () => ({ was: null, ops: [], pages: 1 });
 
 export function drawMove(views, box) {
   const t = theme(), view = views.view, move = views.move, topics = topicsOf(view.topics.data);
-  const planned = topics.filter((x) => x.state === "planned").sort((a, b) => a.place - b.place);
+  const planned = topics.filter((x) => x.state === "planned" && !x.begins).sort((a, b) => a.place - b.place);
   move.was ??= planned.map((x) => x.id);
   const got = rules.moving(topics, move, Date.now()), of = new Map(planned.map((x) => [x.id, x]));
   const say = (words, color = t.dim) => div().w_full().min_w(0).px(10).py(2).text_size(12).text_color(color).child(words);

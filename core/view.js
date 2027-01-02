@@ -32,7 +32,8 @@
   const DONE_SHOWN = 3; // of what is done, the newest; the rest is folded
   /** The strip on top of a page, from what `stands` said of the thing ({turn, act, line, since}); null where that wasn't said. Nothing is worked out
    *  here: {turn, head, sub}. `since`: how long, in words. */
-  function strip({ turn, list, act, line, out }, since = "") {
+  function strip({ turn, list, act, line, out, begins }, since = "") {
+    if (begins) return { turn: "planned", head: `${BEGINS}: ${line}`, sub: since && since !== "now" ? `since ${since}` : "" };
     if (list === "planned") turn = list; // it waits for nothing but its turn to be built: the lists' word
     if (!TURNS[turn]) return null;
     if (turn === "waits") line = line?.replace(/^waits for /i, "for "); // the strip's own word says "Waiting"
@@ -51,7 +52,9 @@
   const NOT_DUE = ["done", "blocked", "idea"]; // a task that is done, waits or is in the backlog
   const GROUPS = { project: "by project", status: "by state", queue: "as a queue", date: "by due date", none: "no groups" };
   // the groups of a queue, in their order: the name, the states in it, and whether it is folded or numbered
-  const QUEUE = [["Needs you", ["needs"], "folded"], ["Working now", ["works"]], ["With the desk", ["stopped"]], ["Planned, in this order", ["planned", "idea"], "numbered"], ["Waiting", ["blocked"], "folded"], ["Done", ["done", "signed"], "folded"]];
+  const BEGINS = "Begins by itself"; // Start was pressed on a Mac without a server, and it waits for its turn (core/starts.py)
+  const inQueue = (t) => (t.begins ? "begins" : t.status);
+  const QUEUE = [["Needs you", ["needs"], "folded"], ["Working now", ["works"]], [BEGINS, ["begins"]], ["With the desk", ["stopped"]], ["Planned, in this order", ["planned", "idea"], "numbered"], ["Waiting", ["blocked"], "folded"], ["Done", ["done", "signed"], "folded"]];
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const ORDERS = { "": "the usual", new: "newest first", old: "oldest first", due: "by due date" };
   const DATES = ["Late", "Today", "Next 7 days", "Later", "No date"];
@@ -147,13 +150,13 @@
       const usual = t.what === "topic" || t.what === "project" ? states.indexOf(t.status) : t.what === "message" || t.what === "result" ? -time(t)
         : t.what === "task" ? (isDue(t, today) ? 3 : t.status === "idea" ? 5 : 4) : ASKS.indexOf(t.what);
       const by = view.order === "new" ? -time(t) : view.order === "old" ? time(t) || Infinity : view.order === "due" ? firstDate(t) || "9999" : 0;
-      const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(t.status)) + (t.status === "idea" ? 0.5 : 0) : -1; // no plan yet: after the planned, whose numbers are Move's
+      const step = view.group === "queue" ? QUEUE.findIndex(([, has]) => has.includes(inQueue(t))) + (t.status === "idea" ? 0.5 : 0) : -1; // no plan yet: after the planned, whose numbers are Move's
       const part = view.group === "work" ? workGroup(t) : -1;
       key.set(t, part >= 0 ? [part, t.what === "session" ? states.length : usual, t.rank ?? 0] : step < 0 ? [by, usual, OVER.includes(t.status) ? -time(t) : 0] : [step, by, OVER.includes(t.status) ? -time(t) : queueRank(t)]);
     }
     const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // dates and numbers alike: localeCompare is slow in Herdr
     const sorted = [...things].sort((a, b) => { const x = key.get(a), y = key.get(b); return cmp(x[0], y[0]) || cmp(x[1], y[1]) || cmp(x[2], y[2]); });
-    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => statusWord(t.what, t.status), date: (t) => dateGroup(t, today), queue: (t) => QUEUE.find(([, has]) => has.includes(t.status))?.[0] ?? "", work: (t) => WORK[workGroup(t)][0], none: () => "" }[view.group];
+    const name = { project: (t) => t.projectName || t.project || cap(t.area) || "No project", status: (t) => statusWord(t.what, t.status), date: (t) => dateGroup(t, today), queue: (t) => QUEUE.find(([, has]) => has.includes(inQueue(t)))?.[0] ?? "", work: (t) => WORK[workGroup(t)][0], none: () => "" }[view.group];
     const groups = new Map();
     for (const t of sorted) { const n = name(t); if (!groups.has(n)) groups.set(n, []); groups.get(n).push(t); }
     const out = [...groups].map(([n, list]) => {
@@ -242,16 +245,18 @@
     const running = things.filter((t) => t.status === "works" && !t.over), desk = things.filter((t) => t.status === "stopped" && !t.run);
     const isLong = (t) => (t.run ?? queueWords(t, now)).long, long = running.filter(isLong).length, ready = running.filter((t) => t.time?.due && !t.job && !isLong(t)).map((t) => tillReady(t.time, now));
     const timed = desk.filter((t) => t.time?.mins), of = timed.length ? `, ${duration(timed.reduce((sum, t) => sum + t.time.mins, 0))} of work${timed.length < desk.length ? ` for ${timed.length} of them` : ""}` : "";
-    const first = running.length || desk.length ? null : things.filter((t) => t.status === "planned" && t.time?.mins).sort((a, b) => a.rank - b.rank)[0];
+    const begin = things.filter((t) => t.begins).length;
+    const first = running.length || desk.length || begin ? null : things.filter((t) => t.status === "planned" && t.time?.mins).sort((a, b) => a.rank - b.rank)[0];
     const one = running.length === 1;
     return [running.length ? `${running.length} ${one ? "thing runs" : "things run"} now${long ? `, ${long === 1 ? "one takes" : `${long} take`} longer than usual` : ""}` : "Nothing runs now",
-      [ready.length && `The first is likely ready in ${duration(Math.min(...ready))}.`, desk.length && `${running.length ? "Then " : ""}${desk.length}${running.length ? " more" : ""} for the desk${of}.`,
+      [begin && `${begin}${running.length ? " more" : ""} ${begin === 1 ? "begins by itself" : "begin by themselves"}, while Overview is open.`, ready.length && `The first is likely ready in ${duration(Math.min(...ready))}.`, desk.length && `${running.length ? "Then " : ""}${desk.length}${running.length ? " more" : ""} for the desk${of}.`,
         first && `First is ${first.title}, ${duration(first.time.mins)} of work.`, clocked && !running.length && `By the clock: ${clocked}.`].filter(Boolean).join(" ")];
   }
 
   /** In the queue: a working one by when it is ready, and with the desk what can go now, oldest first, then what comes after something else. */
   function queueRank(t) {
     if (t.status === "works") return t.time?.due ? t.time.due + (t.time.after ?? 0) * 60 : 1e18;
+    if (t.begins) return t.begins;
     if (t.status !== "stopped") return t.rank ?? 0;
     const since = typeof t.since === "number" ? t.since : Date.parse(t.since) / 1000;
     return (t.after ? 1e12 : 0) + (since || 1e11);
@@ -292,12 +297,12 @@
    *  Now in ms. -> {order, was, changed, note: what became of the order meanwhile or "", rows: [{id, nr, title, day, was, moved}], changes: the
    *   rows whose day changes, says: the sentences about what it changes and what waits for one moved down}. */
   function moving(topics, draft, now) {
-    const planned = topics.filter((t) => t.state === "planned" && !t.hidden).sort((a, b) => a.place - b.place), of = new Map(topics.map((t) => [t.id, t]));
+    const planned = topics.filter((t) => t.state === "planned" && !t.begins && !t.hidden).sort((a, b) => a.place - b.place), of = new Map(topics.map((t) => [t.id, t]));
     const ids = planned.map((t) => t.id), order = moved(ids, draft.ops), changed = order.join() !== ids.join();
     const [, , pace, side] = topics.find((t) => t.walk)?.walk ?? [];
     const untold = topics.some((t) => (t.state === "works" || t.state === "planned") && (t.hidden || t.walk === null));
     const row = (t) => (t.walk ? [[t.id, t.walk[0], t.walk[1]]] : []);
-    const running = topics.filter((t) => t.state === "works").flatMap(row);
+    const running = topics.filter((t) => t.state === "works" || t.begins).flatMap(row);
     const days = (list) => {
       const done = pace && !untold ? walkOf({ pace, side }, [...running, ...list.map((id) => of.get(id)).flatMap(row)], now / 1000) : {};
       return (id) => (done[id] ? dayOfGuess(done[id], now) : "");

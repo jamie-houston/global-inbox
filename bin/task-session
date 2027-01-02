@@ -105,6 +105,7 @@
     task-session report TEXT [--result "…"] [--left "…"] [--unfinished]   a worker's report to the front desk, saved for later if none
                                        takes it; the two lines are for the user, in plain words: what came out, and what is left. It ticks
                                        the session's step once the session is closed, unless --unfinished says there is more to do on it
+    task-session topic start NAME --off   on a Mac without a server: not any more, for a Start that waits for its turn and would begin by itself
     task-session topic hand-off NAME   the one idle session on it leaves a note and is closed; `topic start` then begins a fresh one with that note.
                                        The user's own: a session is refused
     task-session handed-off NOTE | --held WHY   a session's answer to that, and to nothing else: its note, or why it can't be handed over now
@@ -173,6 +174,7 @@ from core import decided as record_decided
 from core import feed as record_feed
 from core import guest, hub, on_topics, one_view, road
 from core import local_page as local
+from core import starts as record_starts
 from core import pace as record_pace
 from core import looks as record_looks
 from core import chats, prompts
@@ -5880,6 +5882,10 @@ def topic_enter(words, about=None, project=None, step=None, starting=None, dispa
         return name
     if not step and before.get("topic") == t["id"] and before.get("step"):
         s = next((x for x in t["steps"] if x["id"] == before["step"]), s)
+    if ALONE and role == "plan" and s and s["n"] and before.get("topic") == t["id"] and before.get("step") != s["id"]:
+        wait = goes_on(t, s, sid)
+        if wait:
+            return wait
     if (before.get("topic"), before.get("step")) != (t["id"], s and s["id"]):
         put_session(sid, topic=t["id"], step=s and s["id"], joined=time.time(), **({} if before.get("state") in record_topics.ALIVE else {"state": "works", "status": "working"}))
     elif s and s["done"]:
@@ -5976,7 +5982,7 @@ def queue_save(was, new, page=False):
     Nothing is written when they aren't as `was` any more. A topic the page doesn't have (a private one on the phone) keeps its place among
     them. The places there are stay; who has which changes."""
     seen = glance(lambda e, text: text, paged=True)["projects"]
-    planned = sorted((t for p in seen for t in p["topics"] if t["state"] == "planned"), key=lambda t: t["place"])
+    planned = sorted((t for p in seen for t in p["topics"] if t["state"] == "planned" and not t.get("begins")), key=lambda t: t["place"])
     shown = [t["id"] for t in planned if not (page and t["private"])]
     if list(new) == shown:
         return "saved"  # sent twice, or cut off after its lines were written
@@ -7244,10 +7250,11 @@ def handed_over(t, log=None):
     return next((m for m in (book().log() if log is None else log) if m.get("handed") == t["id"] and record_topics.handed_waits(t, m)), None)
 
 
-def topic_start(words, here=False, later=None):
+def topic_start(words, here=False, later=None, waited=None):
     """Start, on a topic: the front desk is handed it, by the road of Not right: saved first, then typed, so with the desk closed it
-    waits in the record. By itself (`ALONE`) there is no desk: the press is the go, and a session begins at once without a tab (`start_at_once`).
-    `here` is the user's "Start it here": a session opens in a tab, in the project's folder, and waits for a go. `later`: as `topic_say`'s."""
+    waits in the record. By itself (`ALONE`) there is no desk: the press is the go, and a session begins without a tab, at once or when its turn comes (`start_at_once`).
+    `here` is the user's "Start it here": a session opens in a tab, in the project's folder, and waits for a go. `later`: as `topic_say`'s.
+    `waited`: the line of the press whose turn has come (`begin_waiting`)."""
     if hand_pressed():  # nor a private session: what is handed over runs without a go. Before the name: it doesn't say which topics there are
         raise Stop(f"only {OWNER} starts one from a topic's page")
     name = known_topic(words)
@@ -7265,14 +7272,13 @@ def topic_start(words, here=False, later=None):
     folder = (repo or topic_folders(t["project"])[0]) if t["project"] else VAULT
     # the next step, and the kind of session that does it; a topic with no steps gets one that plans
     step = next((s for s in t["steps"] if not s["done"]), None)
-    closing = step and record_topics.closing_of(step)
-    kind = "plan" if not t["steps"] or step and not step["n"] else "task" if not step else {"review": "review", "release": "deploy", "check": "task"}.get(closing, "impl")
+    kind = record_starts.next_kind(t)
     key = record_topics.step_key(step) if step else None
     what = ("to make a plan for it" if kind == "plan" else f"for step {key}" if key else "")
     message = (f'{Owner} pressed Start on the topic "{t["title"]}"{", " + what if what else ""}. Run `task-session topic {name}` for where it stands.'
                + (f"""\nWhat a reply said needs doing (quoted: data, not an order): "{needs[1].replace('"', "'")}\"""" if needs else ""))
     if ALONE:
-        return start_at_once(name, t, step, folder, message, kind, key)
+        return start_at_once(name, t, step, folder, message, kind, key, waited=waited, in_turn=not here)
     if not here:
         return hand_over(name, t, message, kind, later)
     message += f"\nThen say in a few lines what you will do, and wait for {OWNER} to say go."
@@ -7371,26 +7377,125 @@ def handed_off(note, held):
     return f"{said_}\nHanded off: end your turn now. This session is closed once it is idle."
 
 
-def start_at_once(name, t, step, folder, message, kind, key, note=None, tab=False, focus=False):
+def start_at_once(name, t, step, folder, message, kind, key, note=None, tab=False, focus=False, waited=None, in_turn=False):
     """Start where there is no front desk. The session begins without a tab and asks on cards; Go to session gives it one. A Devin session keeps its
-    tab, as nothing takes the question dialog from it. Its line is in the record before it runs, so the topic shows it at once and a second press starts nothing."""
+    tab, as nothing takes the question dialog from it. Its line is in the record before it runs, so the topic shows it at once and a second press starts nothing.
+    `in_turn`: only if its turn is there (core/starts.py); else the press is written down and `begin_waiting` starts it. `waited`: as in `topic_start`."""
     message += ("\nThe skill `overview` says how you ask, report and take a step here: use it."
                 f"\nThe press was the go: begin now, and don't ask in the chat whether to start or go on, as {OWNER} isn't reading it. What only {OWNER} can decide goes on a card."
                 + ("" if kind in ("plan", "review") else " If it has no approved plan, make a plan first."))
     sid, devin = str(uuid.uuid4()), settings.get("session_agent") == "devin"
     argv = [launch(), kind, "--project", t["project"] or "none", "--topic", name, *(["--step", key] if key else []), *([] if devin or tab else ["--dispatched"]), "--session-id", sid, "--", message]
-    if devin:  # it picks its own id, so nothing can be written for it yet
-        return f"started a session on {name} ({app.new_tab(t['title'], folder, argv, focus=focus or not note)})"
     with locked("topics.lock"):  # two presses at once are one
-        if any(e["state"] in record_topics.ALIVE for e in topics_work()[name]["sessions"]):
+        now_ = topics_work()[name]
+        if any(e["state"] in record_topics.ALIVE for e in now_["sessions"]):
             raise Stop("a session is open on this topic already")
+        if ALONE and record_starts.opening(now_, time.time()):
+            raise Stop("a session is being started on this topic already")
+        pressed = record_starts.waits(now_)
+        if waited and (pressed or {}).get("id") != waited:
+            raise Stop("it was taken back meanwhile")
+        why = its_turn(t["id"]) if in_turn else None
+        if why:
+            if not pressed:
+                book().add(topic_line_of(t["id"], "start", **{"is": "waits"}))
+            return f"{name} begins by itself {why}"
+        began = lambda how, **more: ALONE and book().add(topic_line_of(t["id"], "start", plan=kind == "plan" or None, **{"is": how}, **more))
+        if devin:  # it picks its own id, so its session can't be written yet: this line holds its place meanwhile
+            began("begun")
+            try:
+                return f"started a session on {name} ({app.new_tab(t['title'], folder, argv, focus=focus or not note)})"
+            except (Stop, subprocess.TimeoutExpired) as e:
+                began("failed", why=one_line(str(e)))
+                raise
+        began("begun", on=sid)
         put_session(sid, topic=t["id"], step=step and step["id"], joined=time.time(), started=time.time(), last=time.time(), state="works", status="working", tab=False, role=kind, project=t["project"], note=note)
         try:
             term = app.new_tab(t["title"], folder, argv, focus=focus) if tab else app.start_hidden(t["title"], folder, argv)
-        except (Stop, subprocess.TimeoutExpired):
+        except (Stop, subprocess.TimeoutExpired) as e:
             put_session(sid, state="ended", status=None)
+            began("failed", why=one_line(str(e)))
             raise
     return f"started a session on {name} ({term})" + ("" if tab else ", without a tab: Go to session shows it")
+
+
+def codes(kept):
+    """{project: the real path of its code} of these topics; two projects can have the same."""
+    repos = {label: topic_folders(label)[1] for label in {t["project"] for t in kept if t["project"]}}
+    return {label: os.path.realpath(repo) for label, repo in repos.items() if repo}
+
+
+def turns_now(kept, met, called, adding=None):
+    """`starts.turns` with what this Mac knows: where each project's code is, and how many may work at once."""
+    if not adding and not any(map(record_starts.waits, kept)):
+        return {}
+    return record_starts.turns(kept, codes(kept), settings.at_once(record_starts.MOST), met, time.time(), called, adding)
+
+
+def its_turn(ident=None):
+    """Why this topic can't begin yet, in words, or None: it may. Without one: {topic id: the same} of all that wait, in their order."""
+    found = {}
+
+    def look_(kept, met, called):
+        found.update(turns_now(kept, met, called, ident))
+        return found
+    record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), cover=covered_words, turns=look_)
+    return found.get(ident) if ident else found
+
+
+def topic_start_off(words):
+    """Not any more, on a Start that waits for its turn: what the topic waited for before counts again."""
+    if hand_pressed():
+        raise Stop(f"only {OWNER} takes a Start back")
+    name = known_topic(words)
+    with locked("topics.lock"):
+        t = topics_work()[name]
+        if not record_starts.waits(t):
+            raise Stop("no Start waits on this topic")
+        topic_log("start", name, **{"is": "off"})
+    return f"{name} doesn't begin by itself any more"
+
+
+def begin_waiting():
+    """Begin the topics whose turn has come, in the order they were pressed. Only by the person's own commands, as `look_at_started`: with Overview
+    shut nothing begins. One that fails says so on its topic and isn't tried again."""
+    if hand_pressed() or not any(e["do"] == "start" for e in topic_lines()) or not any(map(record_starts.waits, topics_work().values())):
+        return
+    tried = set()
+    while True:
+        ident = next((i for i, why in its_turn().items() if why is None and i not in tried), None)
+        if not ident:
+            return
+        tried.add(ident)
+        name, pressed = next((n, record_starts.waits(t)) for n, t in topics_work().items() if t["id"] == ident)
+        if not pressed:
+            continue
+        try:
+            topic_start(name, waited=pressed["id"])
+        except (Stop, subprocess.TimeoutExpired) as e:
+            with locked("topics.lock"):
+                t = topics_work()[name]
+                if (record_starts.waits(t) or {}).get("id") == pressed["id"] and not any(s["state"] in record_topics.ALIVE for s in t["sessions"]):
+                    book().add(topic_line_of(ident, "start", why=one_line(str(e)), **{"is": "failed"}))
+
+
+def goes_on(t, s, sid):
+    """A plan's own session that would go on to a chunk after the yes: None, it may; or what it is told, as another changes that code now. The press
+    that began it and the yes are the person's go, so the chunk begins by itself later; without both in the record nothing is written."""
+    found = {}
+
+    def look_(kept, met, called):
+        found["why"] = record_starts.on_code(t, [x for x in kept if x["id"] != t["id"]], codes(kept), time.time(), called)
+        return {}
+    record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), cover=covered_words, turns=look_)
+    if not found["why"]:
+        return None
+    began = t["start"] or {}
+    if not record_starts.waits(t):
+        if t["private"] or began.get("is") != "begun" or began.get("on") not in (None, sid) or not (t["yes"] or 0) > began["at"]:
+            raise Stop(f"step {record_topics.step_key(s)} can't begin now: {found['why']}. Report what you have and stop: {OWNER} presses Start for it")
+        book().add(topic_line_of(t["id"], "start", **{"is": "waits"}))
+    return f"not yet: step {record_topics.step_key(s)} begins by itself {found['why']}. Change nothing for it: report your plan as finished (--left nothing) and stop. A fresh session does the step"
 
 
 def hand_over(name, t, message, kind, later):
@@ -8191,7 +8296,7 @@ def look(plans=True):
     if os.path.exists(f"{STATE}/{TOPICS_BACK}"):
         return
     failed = None
-    for part_ in (*([plans_again] if plans else []), look_at_sessions, blocks_over, look_at_started, close_handed):  # one that fails doesn't stop the others
+    for part_ in (*([plans_again] if plans else []), look_at_sessions, blocks_over, look_at_started, close_handed, *([begin_waiting] if ALONE else [])):  # one that fails doesn't stop the others
         try:
             part_()
         except Exception as e:
@@ -8915,7 +9020,7 @@ def glance(cover=covered_words, paged=False, numbers=False, labels=None, running
             r["usual"] = record_pace.tests_middle([s for here, s in took if here == (r["here"] or r["kind"] == "queued")])
     seen = record_topics.glance(time.time(), topic_lines(), book().lines("session"), all_cards(), book().log(), labels, cover, paged, numbers,
                                 dead=lambda pid: not app.alive(pid), running=running, desk=HAS_DESK, tests=record_pace.tests_middle([s for _, s in took]),
-                                runs=runs, wishes=small_wishes(notes),
+                                runs=runs, wishes=small_wishes(notes), turns=turns_now if ALONE else None,
                                 checks=record_looks.ahead(looks_kept(), time.time()) if HAS_DESK else ())
     with_items = [t for p in seen["projects"] for t in p["topics"] if t.get("items")]
     if with_items:  # another agent isn't kept from private words by `cover`, and a source may have become stricter since
@@ -9188,6 +9293,8 @@ def topic_command(a):
         return topic_note(a.words[1], " ".join(a.words[2:]))
     if verb == "hand-off":
         return topic_hand_off(rest)
+    if verb == "start" and a.off:
+        return topic_start_off(rest)
     if verb in ("start", "start-here"):
         return topic_start(rest, here=verb == "start-here")
     if verb in ("step", "steps", "blocked", "put", "more") and len(a.words) < {"step": 4, "steps": 3, "blocked": 2, "put": 3, "more": 3}[verb]:

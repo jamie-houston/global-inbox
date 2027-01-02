@@ -21,6 +21,7 @@ ID = "mac-settings-new"  # the line, on the Mac's screen
 ONE = "mac-setting-"  # before a setting's name: a press on that one, new since an update
 TURN = "mac-setting-turn-"  # before a name: its switch among all settings, which may change what the file has
 SWITCH = ((False, "Off"), (True, "On"))
+AT_ONCE = tuple((n, str(n)) for n in range(1, 10))  # 2 and 9 as in core/starts.py; a test holds them together
 
 
 def _(name, what, kind, default=None, holds="not set", where="both", add='"..."', values=(), note=""):
@@ -66,6 +67,8 @@ SETTINGS = (
       add='{"for-work": {"file": "for-work.md"}}', note="Run install.sh again afterwards, so that it looks every ten minutes."),
     _("local_page", "A page in this Mac's own browsers, to answer from.", "switch", False, "off", where="alone", values=SWITCH,
       note="Opens a port on this Mac, for this Mac only."),
+    _("at_once", "How many sessions may work at once before a Start waits for its turn.", "choice", 2, "2", where="alone", values=AT_ONCE,
+      note="Two that change the same code never work side by side. With 9 only that rule is left."),
 )
 
 # Every name is in one group, in the order the screen shows them.
@@ -73,7 +76,7 @@ GROUPS = (
     ("You", ("me", "machine")),
     ("Answering", ("local_page", "page", "page_title", "ask")),
     ("Your lists and jobs", ("tasks", "sources", "jobs", "shared", "news", "waits")),
-    ("Sessions and agents", ("front_desk", "session_agent", "agent", "launcher", "routes", "cleared", "project_servers", "may_go", "private")),
+    ("Sessions and agents", ("at_once", "front_desk", "session_agent", "agent", "launcher", "routes", "cleared", "project_servers", "may_go", "private")),
     ("Folders", ("vault", "project_folders", "repos_folder", "repos", "repo")),
     ("Server", ("server", "dashboard", "hub", "store", "unusual_weeks")),
 )

@@ -81,8 +81,8 @@ each file. Keep that list for as long as those numbers can be undone to.
 
 ## Settings
 
-The Settings screen shows every one of them that counts on this computer, in groups, with what holds now. A switch is there for `local_page` and `tasks`; for
-the others it says the line for the file. `task-session setting` says the same in a terminal, and `task-session setting NAME VALUE` changes one of those two,
+The Settings screen shows every one of them that counts on this computer, in groups, with what holds now. A choice is there for `local_page`, `tasks` and `at_once`; for
+the others it says the line for the file. `task-session setting` says the same in a terminal, and `task-session setting NAME VALUE` changes one of those three,
 for you only. Of a server both say only that it is set. [`share/settings.example.json`](../share/settings.example.json) has made-up lines to copy from: never copy the whole of it.
 
 Where things are is in `~/.config/gi/settings.json`, beside what `gi` reads there (`core/settings.py`). Nothing is built in: what is
@@ -138,6 +138,8 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
 - A project's code is the repo in `repos_folder` with the name of its note's folder, or the folder there that a line `repo: NAME` in the note names.
 - `local_page`: `true` for the page in this Mac's own browsers. Only on a Mac without a server ([screens.md](screens.md#the-page-in-this-macs-own-browsers) has how it is kept shut,
   and how to try it). Without it, or with a server, nothing listens.
+- `at_once`: how many sessions may work at once before a Start waits for its turn, a number from 1 to 9; without it 2. Only on a Mac without a server
+  ([how](sessions.md#start-waits-its-turn)). Two that change the same code never work side by side, whatever it says; with 9 only that rule is left.
 - `news`: a file of Overview's repo that a job looks at for you, with a name for each look: `{"for-work": {"file": "for-work.md"}}`. A plain file of the
   repo is the one kind there is; nothing in it is ever run. Only on a Mac without a server; run `sh install.sh` again after adding it. Every ten minutes the
   job fetches `main` (nothing is pulled) and, where the file has changed since its first look, files one card with the two versions' ids. **Yes** starts one
@@ -199,7 +201,7 @@ Every setting is listed in `core/settings_list.py`, and a test fails when the co
 built-in default, says so on Overview's top line (**Choose**, or **Put off**) and on top of Settings under "New since your update", until it is chosen. Until then the
 default holds. A setting that is in your file is yours: it isn't changed, and not asked about.
 
-The screen writes only `local_page` and `tasks`, as one line more in your file; the rest of it stays letter for letter. A name that is in it is never written over, a file that
+The screen writes only `local_page`, `tasks` and `at_once`, as one line more in your file; the rest of it stays letter for letter. A name that is in it is never written over, a file that
 doesn't read (one with comments, say) or is read-only is not written, and an AI session is refused. The rest is shown with the line to add, and **Got it**. That is a guard against slips, not a lock: whoever runs as you can edit the file. What was seen (names
 and built-in defaults, no value of yours) is in `~/.local/share/overview/settings-seen.json`; without it the next look asks nothing.
 

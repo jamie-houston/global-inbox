@@ -2,6 +2,11 @@
 
 Newest first.
 
+## Start waits its turn
+
+On a Mac without a server you can press Start on all you want done. Two sessions work at once (the setting `at_once`), never two in the same code; the rest
+is in the Queue under **Begins by itself**, each with what it waits for, and begins while Overview is open ([how](sessions.md#start-waits-its-turn)).
+
 ## Every setting on the Settings screen
 
 **All settings** shows each one in its group, with what holds now. `local_page` and `tasks` switch with a press; for the others it says the line to add to your

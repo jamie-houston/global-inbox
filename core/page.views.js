@@ -49,7 +49,7 @@ const phoneViews = (() => {
     const topics = [], waits = [], lastOf = new Map(), newest = new Map();
     for (const p of d.projects ?? []) for (const t of p.topics) {
       const where = t.private ? HIDDEN : place(p.project), last = (t.page?.came ?? []).filter((x) => x.kind === "report" || x.kind === "reply").at(-1);
-      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { time: t.time, after: t.after, since: t.since, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", ...rules.doneOf(t), owner: p });
+      const it = thing(`topic:${t.id}`, "topic", t, "topic", where, { time: t.time, after: t.after, begins: t.begins, since: t.since, rank: t.place, step: rules.stepOf(t), at: last?.at ?? null, came: last?.at ?? null, last: last?.text ?? "", ...rules.doneOf(t), owner: p });
       topics.push(it);
       for (const c of t.cards) lastOf.set(c, it.last);
       if (it.came && !(Date.parse(newest.get(p.project)?.came) >= Date.parse(it.came))) newest.set(p.project, it);
@@ -340,7 +340,7 @@ const phoneViews = (() => {
     if (x.out) return over(x, v);
     const topic = x.what === "topic", whole = x.what === "project", title = titleOf(x);
     const where = v.group === "project" || whole ? "" : x.projectName || (x.area && x.area[0].toUpperCase() + x.area.slice(1));
-    const time = v.group === "queue" && (x.time || x.after) ? rules.queueWords(x, clock()) : null, grouped = v.group === "status" || v.group === "queue";
+    const time = v.group === "queue" && !x.begins && (x.time || x.after) ? rules.queueWords(x, clock()) : null, grouped = v.group === "status" || v.group === "queue";
     const sub = v.show === "last" ? x.last || NOTHING : topic ? (x.status === "done" ? "" : time?.sub || lineOf(x.raw)) : x.type === "msgs" && !x.private ? who(x.raw) : x.line;
     const card = x.type === "card" && !x.private; // its size and since when it waits stand under its line, as in the other lists
     const side = card ? "" : [topic || whole ? !grouped && rules.STATUS[x.status] : x.private ? "" : KIND[x.what], time?.side || x.at && when(x.at)].filter(Boolean).join(" · ");
@@ -357,10 +357,10 @@ const phoneViews = (() => {
 
   let moving = null; // {was, ops, shown, saved: {order, had} once it was sent}: kept by nobody, so it ends with the page
   const refusals = () => (data.projects ?? []).flatMap((p) => p.topics.flatMap((t) => (t.pressed ?? []).filter((x) => x.do === "order" && x.state === "unused").map((x) => x.id)));
-  const topicsOf = () => (data.projects ?? []).flatMap((p) => p.topics.map((t) => ({ id: t.id, title: t.title, state: t.state, place: t.place, walk: t.time?.walk, waiting: t.waiting, hidden: !!t.private, project: data.lines?.find((l) => l.project === p.project)?.name ?? p.project })));
+  const topicsOf = () => (data.projects ?? []).flatMap((p) => p.topics.map((t) => ({ id: t.id, title: t.title, state: t.state, begins: t.begins, place: t.place, walk: t.time?.walk, waiting: t.waiting, hidden: !!t.private, project: data.lines?.find((l) => l.project === p.project)?.name ?? p.project })));
   function moveList() {
     const topics = topicsOf(), of = new Map(topics.filter((t) => !t.hidden).map((t) => [t.id, t]));
-    moving.was ??= topics.filter((t) => t.state === "planned" && !t.hidden).sort((a, b) => a.place - b.place).map((t) => t.id);
+    moving.was ??= topics.filter((t) => t.state === "planned" && !t.begins && !t.hidden).sort((a, b) => a.place - b.place).map((t) => t.id);
     const got = rules.moving(topics, moving, Date.now());
     if (moving.saved?.order === got.was.join()) moving = null; // the Mac has saved it
     if (!moving) return null;

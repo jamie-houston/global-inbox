@@ -388,6 +388,14 @@ const upJobs = { server: { at: upAt, failed: false, list: [upJob("a", "Order of 
 lineUp.checks = [[upAt, 3], [upAt + 86400, 1]];
 scenarios["queue-line-up"] = { word: "topics", jobs: { got: upJobs }, data: real, status, topics: { data: lineUp }, unfolded: { "steps:topic:u1": 3, "steps:job:a": 3, "queue:wishes": 50 }, views: { list: [queueView], on: "Queue" } };
 for (const [name, more] of Object.entries({ "queue-clock": {}, "queue-clock-narrow": { narrow: true, column: true } })) scenarios[name] = { ...scenarios["queue-line-up"], ...more, topics: { data: { ...lineUp, runs: [], projects: topics.projects.map((p) => ({ ...p, topics: [] })) } }, unfolded: { "queue:clock": 50 } };
+// A Start that waits for its turn, on a Mac without a server: in the Queue, on its page, and with no other beside it
+const waitsIts = (id, title, begins, line) => up(id, "planned", title, { begins, line, turn: "waits", list: "planned", since: begins, place: begins, time: { left: "1 build left", mins: 75 },
+  buttons: { show: [{ id: "start-off", label: "Not any more" }], more: [] } });
+const turnsData = { ...lineUp, runs: [], wishes: [], projects: lineUp.projects.map((p, i) => (i ? p : { ...p, topics: [...p.topics.filter((t) => ["u1", "u4"].includes(t.id)),
+  waitsIts("w1", "Opening hours", upAt - 600, "after The window: both change garden-shop"), waitsIts("w2", long, upAt - 500, "when there is room: 2 work now"),
+  waitsIts("w3", "The gate", upAt - 400, `after ${long}: both change garden-shop. That one stopped with something left`)] })) };
+const turnsShown = (more = {}) => ({ word: "topics", data: real, status, topics: { data: turnsData }, views: { list: [queueView], on: "Queue" }, ...more });
+Object.assign(scenarios, { "queue-begins": turnsShown(), "queue-begins-narrow": turnsShown({ narrow: true, column: true }), "topic-begins": { word: "topics", data: real, status, topics: { data: turnsData, open: "w1" } } });
 const manyViews = [...shownViews, ...Array.from({ length: 30 }, (_, n) => ({ ...plain, name: `${long.slice(0, 70)}${n}` }))];
 const drafted = (draft, shaping = { box: "filter" }, more = {}, on = "") => viewed(on, more, { draft: { ...plain, ...draft }, shaping }); // picked, and not kept
 const undoable = { words: "“Mine” is changed.", back: [] };

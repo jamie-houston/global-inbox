@@ -55,7 +55,8 @@ When you are done, or stuck:
 
 `task-session report "What you did, in a few lines" --result "What came out, one plain sentence" --left "nothing"`
 
-You do one step. After the yes to your plan: if it has one chunk, run `task-session topic join NAME --step 1`, do it, then report. If it has more,
+You do one step. After the yes to your plan: if it has one chunk, run `task-session topic join NAME --step 1`, do it, then report. If that
+says "not yet", another session changes the same code: change nothing, report the plan and stop; the step begins by itself later. If it has more,
 report the plan and stop: the person starts each step from Overview, in a session of its own.
 
 Was it the last step, so that the topic is done after it? Then also say how the person can see it, in one plain sentence each:

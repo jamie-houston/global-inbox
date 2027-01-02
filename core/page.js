@@ -1616,7 +1616,7 @@ function sessions(key, list, steps = []) {
 /** `n`: its place in the order. `wait`: of one that waits, {words, day} as `waitGroups` in view.js gives them. */
 function topicLine(t, n, wait) {
   const its = [t.state === "done" ? "" : stepsDone(t), t.page?.new ? `${t.page.new} new` : ""].filter(Boolean);
-  const time = wait ? null : viewRules.timeWords(t.time, t.state, Date.now());
+  const time = wait || t.begins ? null : viewRules.timeWords(t.time, t.state, Date.now());
   const sub = wait ? [...wait.words, ...its].join(" · ") : time.sub || (t.state === "idea" ? t.line || STANDS.idea : lineOf(t));
   const side = wait ? wait.day : [time.side, ...its].filter(Boolean).join(" · ");
   return fixed(`topic:${t.id}`, [t.title, sub, side, viewRules.listed(t), n, time?.long], () => {

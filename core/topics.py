@@ -8,6 +8,7 @@
            queue (of no topic: this `project`'s queue is its topics' order from now on, not its index), unqueue (its index counts again),
            seen (the user looked at its page: what came before that is no longer new), put (a message said on no topic, named by `report`,
            is shown on this topic's page; it changes nothing of where the topic stands), room (handed over for when there is room: `core/room.py`),
+           start (Start was pressed where there is no front desk: it waits for its turn, began, failed or was taken back: `core/starts.py`),
            ok (the user signed it off as it is finished now; `is` off: they took that back), result (`text`: what came out, in one sentence, and
            `see`: how to see it; the front desk's, once it is live), picture (the mock-up as it was at the user's yes: `file`, a copy that never changes,
            `words`, and `there` if the server has it too; of the plan's `card` and its `page`, or of neither if it was kept by hand; `why` instead of a
@@ -21,7 +22,7 @@ where each topic stands. Nothing here reads anything: the lines and whatever els
 import datetime
 import re
 
-from core import answers, buttons, pace, room, said
+from core import answers, buttons, pace, room, said, starts
 from core.cards import gist
 from core.talks import READ, brief_old, first, iso, marked, reads, talked  # noqa: F401
 
@@ -56,7 +57,7 @@ def fold(lines):
             if name and ident not in by_id:
                 by_id[ident] = {"id": ident, "name": name, "title": e.get("title") or title_of(name), "about": e.get("about") or "",
                                 "description": "", "project": e.get("project"), "tasks": [], "for": None, "notes": [], "done": 0, "at": at, "moved": False,
-                                "made": at, "reopened": 0, "put_off": 0, "let_go": 0, "plans": {}, "filed": 0, "fixes": {}, "blocked": None, "order": None, "room": None,
+                                "made": at, "reopened": 0, "put_off": 0, "let_go": 0, "plans": {}, "filed": 0, "fixes": {}, "blocked": None, "order": None, "room": None, "start": None,
                                 "ok": 0, "result": None, "wrong": None, "pictures": {}, "items": [], "hand_offs": {},
                                 "private": bool(e.get("private")), "by": e.get("by"), "from_before": bool(e.get("moved")), "hand": bool(e.get("hand"))}
             continue
@@ -88,6 +89,7 @@ def fold(lines):
             t["done"], t["at"], t["moved"] = at if do == "done" else 0, at, True  # hanging something on it is no news
             t["reopened"] = at if do == "reopen" else t["reopened"]
             t["wrong"] = e.get("report") if do == "reopen" else None
+            t["start"] = None
         if do == "ok":
             t["ok"] = 0 if e.get("is") == "off" else at
         if do == "result":
@@ -105,6 +107,8 @@ def fold(lines):
             t["blocked"] = e if any(e.get(k) for k in ("why", "on", "until", "you")) else None
             t["put_off"] = at if t["blocked"] else t["put_off"]  # stays when it is brought back
             t["let_go"] = t["let_go"] if t["blocked"] else at
+            if t["blocked"] and not e.get("on") and t["start"] and t["start"].get("is") != "begun":  # put off since: the press doesn't count any more
+                t["start"] = None
         if do == "order":
             t["order"] = e.get("order")
         if do == "hand-off" and e.get("is") == "held":  # `on`: the session's id
@@ -113,6 +117,8 @@ def fold(lines):
             t["hand_offs"][e.get("on")] = {"at": at}
         if do == "room":
             t["room"] = None if e.get("is") == "off" else e
+        if do == "start":
+            t["start"] = None if e.get("is") == "off" else e
     return {t["name"]: t for t in by_id.values()}, words
 
 
@@ -631,6 +637,12 @@ def _stands(t, now, today_met):
         return "needs", unread, None, "desk", "read your change to the plan", t["change"]["at"], None
     if works:
         return "works", step(works), None, "runs", None if step(works) else "its session works on it", works["in_state"], None
+    if starts.opening(t, now):
+        return "works", "Its session is being started", None, "runs", None, t["start"]["at"], None
+    if t["start"] and t["start"].get("is") == "failed" and t["begun"] <= t["start"]["at"]:
+        return "needs", f"It didn't begin: {t['start'].get('why') or 'no reason was given'}", t["start"], "you", "start it again", t["start"]["at"], None
+    if starts.waits(t):
+        return "planned", t.get("turn") or "within a minute", None, "waits", None, t["start"]["at"], None
     if t.get("note") and not live and not waits_for_you(t, now, today_met):
         return "stopped", "Handed off: it waits for Go on", None, "you", "press Go on", t["note"]["at"], None
     if handed:
@@ -908,12 +920,13 @@ def queues(topic_lines):
 
 
 def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=lambda e, text: text, paged=False, numbers=False,
-           dead=lambda pid: False, running=None, desk=True, tests=0, runs=(), wishes=(), checks=()):
+           dead=lambda pid: False, running=None, desk=True, tests=0, runs=(), wishes=(), checks=(), turns=None):
     """Each project with its topics and where each one stands, the most pressing first. `card_lines`: the cards (`core/cards.py`), `log`: the messages
     (`core/said.py`), both whole: what shows is worked out from the real words, and `cover(line, text)` says what may be printed of them.
     `labels`: {the name a card has for its project: the project's label}. `paged`: each topic with its `page`. `numbers`: steps as a command
     says them. `dead(pid)`: is the answering run of that process gone? `running`: {session id} of those running now: `open` has each of them,
-    on a topic or not, for the Mac's list of all live sessions. `desk`: has this computer a front desk at all?"""
+    on a topic or not, for the Mac's list of all live sessions. `desk`: has this computer a front desk at all? `turns(topics, met, called)`: `starts.turns`
+    with what this computer knows, where a Start waits for its turn."""
     topics = work(topic_lines, session_lines, card_lines, log)
     link, by_id = for_task(topics.values()), {t["id"]: t for t in topics.values()}
     threads = said.talk([m for m in log if not answers.untold(m)], now)
@@ -991,6 +1004,8 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
     walked, unsaid = [], set()  # what core/pace.py goes through, private topics too: they take their time; and those a private session works on
     seen = lambda t, text, instead: text if cover({"private": t["private"], "moved": t["from_before"], "by": t.get("said_by")}, text) == text else instead  # `said_by`: whose words these are
     called = lambda e: "a private session" if cover(e, "x") != "x" else e.get("name") or e.get("role") or "session"
+    for ident, why in (turns(topics.values(), today_met, lambda t: seen(t, t["title"], "a private topic")) if turns else {}).items():
+        by_id[ident]["turn"] = why
     for t in topics.values():
         state, why, line, turn, act, began_, quiet_sid = stands(t, now, today_met, desk, desk_up)
         card_off = state == "blocked" and why.get("card_off")
@@ -1040,6 +1055,10 @@ def glance(now, topic_lines, session_lines, card_lines, log, labels=None, cover=
                           **(why_kept(t, e, now, desk) if e["state"] in ALIVE else {}), **state_since(e, e["in_state"])} for e in reversed(t["sessions"])]})
         if t.get("note"):
             project(label)["topics"][-1]["note"] = True
+        if state == "planned" and starts.waits(t):
+            project(label)["topics"][-1]["begins"] = t["start"]["at"]  # when it was pressed: their order
+        if state == "needs" and line and line is t["start"]:
+            project(label)["topics"][-1]["failed"] = True
         handing = next((e for e in t["sessions"] if e.get("hand")), None)
         if handing:
             project(label)["topics"][-1]["handing"] = handing_said(handing, now, cover, handing["sid"] in open_cards)
@@ -1197,7 +1216,7 @@ def views(seen, boxes=(), less=(), ask=False):
             out[t["id"]] = {"kind": "topic", "project": p["project"], **{k: t[k] for k in ("title", "state", "place")}, "since": None if t.get("since_shut") else t["since"], "line": line,
                             "steps": [{k: s[k] for k in ("n", "name", "done", "work") if k in s} for s in t["steps"]], "cards": ids(t["cards"]),
                             "do": buttons.pressable({**t, "project": p["project"]}, less) if "page" in t else [], "sessions": [session(e) for e in [*live, *[e for e in t["sessions"] if e["state"] not in ALIVE][:EARLIER]]],
-                            **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("list", "after", "turn", "act", "ended", "signed", "came_out", "waiting", "time", "quiet", "taking") if k in t},
+                            **{k: t[k] for k in ("about", "description", "made") if t[k]}, **{k: t[k] for k in ("list", "after", "begins", "turn", "act", "ended", "signed", "came_out", "waiting", "time", "quiet", "taking") if k in t},
                             **({"items": [{"ref": i["ref"]} for i in t["items"] if not i.get("private")]} if t.get("items") else {}),
                             "decided": [{k: v for k, v in d.items() if k != "private"} for d in t.get("decided", ()) if not d["private"]],
                             **({"page": paged(t["page"]), "buttons": buttons.for_phone(buttons.of("topic", {**t, "project": p["project"]}), less)} if "page" in t else {}), **({"wait": "took" if t["wait"].get("took") else True} if t.get("wait") else {})}

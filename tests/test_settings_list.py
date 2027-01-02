@@ -17,7 +17,7 @@ from paths import ROOT
 import practice_lock
 import test_news_mac
 from adapters import jobs_mac, news_mac
-from core import settings, settings_list
+from core import settings, settings_list, starts
 
 practice_lock.require()
 
@@ -107,9 +107,17 @@ class Listed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"GI_CONFIG": d}):
             with open(f"{d}/settings.json", "w", encoding="utf-8") as f:
                 f.write("{}")
-            self.assertEqual((settings.local_page(), settings.tasks(), not settings.no_private()), (listed["local_page"], listed["tasks"], listed["private"]))
-            self.assertEqual({n: settings.get(n) for n in listed if n not in has and n not in ("local_page", "private", "agent")},
-                             {n: v for n, v in listed.items() if n not in has and n not in ("local_page", "private", "agent")})
+            self.assertEqual((settings.local_page(), settings.tasks(), not settings.no_private(), settings.at_once(starts.MOST)), (listed["local_page"], listed["tasks"], listed["private"], listed["at_once"]))
+            self.assertEqual({n: settings.get(n) for n in listed if n not in has and n not in ("local_page", "private", "agent", "at_once")},
+                             {n: v for n, v in listed.items() if n not in has and n not in ("local_page", "private", "agent", "at_once")})
+
+    def test_how_many_at_once_is_a_number_from_1_to_9(self):
+        self.assertEqual([v for v, _ in settings_list.AT_ONCE], list(range(1, starts.NO_LIMIT + 1)))
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"GI_CONFIG": d}):
+            for given, counts in ((1, 1), (9, 9), (0, 2), (10, 2), (True, 2), ("3", 2), (2.5, 2)):
+                with open(f"{d}/settings.json", "w", encoding="utf-8") as f:
+                    json.dump({"at_once": given}, f)
+                self.assertEqual(settings.at_once(starts.MOST), counts, given)
 
     def test_every_name_is_in_the_install_page(self):
         with open(f"{ROOT}/docs/install.md", encoding="utf-8") as f:
@@ -118,7 +126,7 @@ class Listed(unittest.TestCase):
 
     def test_only_these_are_written_from_the_screen(self):
         """What runs a program, names a folder or a server, or widens what an agent may see or do is never one of them."""
-        self.assertEqual({s["name"] for s in settings_list.SETTINGS if s["screen"]}, {"local_page", "tasks"})
+        self.assertEqual({s["name"] for s in settings_list.SETTINGS if s["screen"]}, {"local_page", "tasks", "at_once"})
         for s in settings_list.SETTINGS:
             self.assertEqual(bool(s["values"]), s["screen"], s["name"])
             self.assertTrue(s["what"] and s["kind"] and s["holds"] and s["where"] in ("both", "server", "alone"), s["name"])

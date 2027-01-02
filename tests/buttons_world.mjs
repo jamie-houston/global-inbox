@@ -24,6 +24,8 @@ export const TOPICS = [
   ["Its session asks in its own window", topic("t-dialog", "needs", { sessions: [ses("s2", "waits")] })],
   ["Planned", topic("t-planned", "planned")],
   ["Planned, when there is room", topic("t-room", "planned", { room: "waits" })],
+  ["Start pressed, waits for its turn", topic("t-begins", "planned", { begins: Date.now() / 1000 - 60, line: "when there is room: 2 work now" })],
+  ["Its start failed", topic("t-failed", "needs", { failed: true, line: "It didn't begin: no window" })],
   ["In progress", topic("t-works", "works", { sessions: [ses("s3", "works")] })],
   ["A reply to you is owed, and its session is gone", topic("t-owed", "works", { sessions: [ses("s6", "ended", again)], cards: [{ ...ask("owed", "question", "Which nails?"), needs: false, waits_for_reply: true }] })],
   ["Stopped, its session is still open", topic("t-idle", "stopped", { sessions: [ses("s5", "idle")] })],
@@ -80,6 +82,8 @@ const TABLE = `
 | Topic | Its session asks in its own window | **Go to session** (Mac) | none |
 | Topic | Planned | **Start: step 1** | Start it here, in a tab (Mac) · When there is room · First · Put off · Done |
 | Topic | Planned, when there is room | **Start it now** · Not any more | Start it here, in a tab (Mac) · First · Put off · Done |
+| Topic | Start pressed, waits for its turn | Not any more (Mac) | none |
+| Topic | Its start failed | **Start: step 1** | Put off · Done |
 | Topic | In progress | **Go to session** (Mac) | none |
 | Topic | A reply to you is owed, and its session is gone | (Its buttons are on the question) | none |
 | Topic | Stopped, its session is still open | **Go to session** (Mac) · Hand off | Put off · Done |

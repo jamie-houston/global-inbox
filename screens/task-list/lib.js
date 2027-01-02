@@ -1375,7 +1375,7 @@ const doneOf = (p) => `${p.done} of ${p.topics.length} done`;
 const stepsOf = (t) => (t.steps.length && t.state !== "done" ? `${t.steps.filter((s) => s.done).length} of ${t.steps.length} steps` : "");
 /** A topic's row on its project's page: under its name what it says of its time, else its own line; on the right the day, then its steps. */
 function timedRow(t, state) {
-  const time = globalThis.viewRules.timeWords(t.time, state, Date.now());
+  const time = globalThis.viewRules.timeWords(t.begins ? null : t.time, state, Date.now());
   return { line: state === "done" ? "" : deskWords(t) || time.sub || t.line, side: [time.side, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), ...(time.long && { long: true }) };
 }
 /** Of a topic that is with the desk, what the desk is to do; "" of any other. */
@@ -1667,6 +1667,7 @@ export function topicCommand(t, b, now, days) {
     case "first": return topic("order");
     case "room-now": return topic("--now", "room");
     case "room-off": return topic("--off", "room");
+    case "start-off": return topic("--off", "start");
     case "off": return ["topic", "--until", localToday(new Date(now + days * 86400000)), "--", "blocked", t.name, "Put off"];
     case "ok": return topic("ok");
     case "ok-off": return topic("--off", "ok");
