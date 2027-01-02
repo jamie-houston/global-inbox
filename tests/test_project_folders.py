@@ -124,7 +124,7 @@ class Folders(unittest.TestCase):
         self.assertEqual(sessions.scan(f"{self.home}/{path}", 0, self.notes, ["plans", "projects"])[1], {"projects/garden/garden.md"})
         ts = runpy.run_path(f"{ROOT}/bin/task-session", run_name="ts")
         ts["save_cache"]({**ts["load_cache"](), "sessions": {"a": 1}})
-        self.assertEqual(ts["load_cache"](), {"version": ts["CACHE_VERSION"], "sessions": {"a": 1}, "tasks": None})
+        self.assertEqual(ts["load_cache"](), {"version": ts["cmd_projects"].CACHE_VERSION, "sessions": {"a": 1}, "tasks": None})
         self.settings(project_folders=["projects"])
         self.assertEqual(ts["load_cache"]()["sessions"], {})
         ts["save_cache"]({**ts["load_cache"](), "sessions": {"b": 1}})

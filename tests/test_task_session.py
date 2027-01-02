@@ -10,7 +10,7 @@ import time
 import unittest
 import unittest.mock
 
-from paths import PARTS, ROOT, part
+from paths import PARTS, ROOT, part, stand_in
 import practice_lock
 
 practice_lock.require()
@@ -1432,7 +1432,7 @@ class Projects(unittest.TestCase):
                 f"<command-args>{arg}</command-args>")
 
     def names(self):
-        data = ts.project_list()
+        data = ts.cmd_projects.project_list()
         where = {e["id"]: r["name"] for r in data["rows"] for e in r["sessions"]}
         where.update({e["id"]: "unmatched" for e in data["unmatched"]})
         where.update({e["id"]: kind for kind, items in data["left_out"].items() for e in items})
@@ -1982,7 +1982,7 @@ class Projects(unittest.TestCase):
         os.makedirs(os.path.join(ts.VAULT, "areas/home"), exist_ok=True)
         self.session(A, "hello", "areas/home")
         for role, kind in (("hand", "hand"), ("impl", "task")):
-            with unittest.mock.patch.object(ts, "labelled", lambda: {A: {"role": role}}):
+            with stand_in(ts, "cmd_projects", "labelled", lambda: {A: {"role": role}}):
                 ts.resume(A)
             self.assertEqual(opened[-1][1], [kind, "--resume", A])
 
@@ -1993,7 +1993,7 @@ class Projects(unittest.TestCase):
         real = ts.settings.get
         with unittest.mock.patch.object(ts.settings, "get", lambda name: "lamps" if name == "project_servers.porch" else real(name)):
             for project, more in (("porch", ["--project", "porch"]), ("shed", []), (None, [])):
-                with unittest.mock.patch.object(ts, "labelled", lambda: {A: {"role": "impl", "project": project}}):
+                with stand_in(ts, "cmd_projects", "labelled", lambda: {A: {"role": "impl", "project": project}}):
                     ts.resume(A)
                 self.assertEqual(opened[-1][1], ["task", *more, "--resume", A])
 
@@ -2061,7 +2061,7 @@ class Projects(unittest.TestCase):
             raise ts.Stop("no route")
         ts.hermes = down
         try:
-            again = ts.project_list()
+            again = ts.cmd_projects.project_list()
         finally:
             ts.app.read_session = real
         self.assertEqual(again["rows"], data["rows"])

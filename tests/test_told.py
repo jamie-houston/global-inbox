@@ -5,6 +5,7 @@ import unittest
 import unittest.mock
 
 import test_talks
+from paths import stand_in
 from core import road, talks
 from test_steps import ts
 
@@ -247,7 +248,7 @@ class Phone(Base):
 
     def test_a_why_of_a_session_that_turned_private_stays_on_the_mac(self):
         mid = self.needs()
-        with unittest.mock.patch.object(ts, "own_id", return_value="turned"), unittest.mock.patch.object(ts, "is_desk", return_value=True):
+        with stand_in(ts, "cmd_projects", "own_id", return_value="turned"), unittest.mock.patch.object(ts, "is_desk", return_value=True):
             ts.told([f"say:{mid}"], not_needed="a secret why")
         self.assertNotIn("secret", str(self.picture()))
 

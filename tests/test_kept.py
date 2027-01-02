@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest import mock
 
-from paths import ROOT, stand_in
+from paths import ROOT, stand_in, stand_in
 import test_phone_press
 from test_steps import A, PLAN, ts
 from core import feed, hub, road, said, topics
@@ -255,7 +255,7 @@ class Opens(Base):
         card = self.plans()
         turned = {**ts.labelled(), card["by"]: {**ts.labelled().get(card["by"], {}), "private": True}}
         self.yes(card)
-        with mock.patch.object(ts, "labelled", lambda: turned):
+        with stand_in(ts, "cmd_projects", "labelled", lambda: turned):
             self.look()
             self.assertEqual((self.decided(), len(self.here()), self.on_server()), ([("plan", True, ""), ("picture", True, "")], 1, []))
             self.assertEqual(self.the_topic("Shed")["decided"], [])
@@ -265,7 +265,7 @@ class Opens(Base):
         self.look()
         ident = self.the_topic("Bench")["decided"][0]["id"]
         self.assertEqual((len(self.the_topic("Bench")["decided"]), bool(feed.plan(self.copies(), ident))), (2, True))
-        with mock.patch.object(ts, "labelled", lambda: turned):
+        with stand_in(ts, "cmd_projects", "labelled", lambda: turned):
             self.look()
             self.assertEqual((self.the_topic("Bench")["decided"], feed.plan(self.copies(), ident)), ([], None))
 

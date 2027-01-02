@@ -42,7 +42,7 @@ ts.app.running = lambda sid: (True, {{"address": "main" if sid == {MAIN!r} else 
 ts.app.show = lambda terminal: None
 ts.app.terminals = lambda wait=None: []
 ts.hermes = lambda *a: None
-ts.project_notes = lambda: []
+for where in (ts, ts.cmd_projects): where.project_notes = lambda: []
 def new_tab(name, folder, argv, focus=True):
     with open(d + "/tabs", "a") as f:
         f.write(json.dumps(argv[-1]) + "\\n")

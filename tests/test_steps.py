@@ -680,7 +680,7 @@ class AtWork(Tasks):
         needs = ts.cards()["front_desk"]["needs"]
         self.assertEqual((card()["text"], "close" in topic()), (None, False))
         ts.topic_done("gate-b")
-        self.assertEqual(card()["text"], ts.ALL_DONE)
+        self.assertEqual(card()["text"], ts.cmd_projects.ALL_DONE)
         self.assertIn("done", card()["actions"])
         self.assertEqual(topic()["close"], {"words": "Its task is still open: Fix the: gate!", "button": "Done", "args": ["done", "t1"]})
         self.assertEqual(ts.cards()["front_desk"]["needs"], needs)
@@ -705,7 +705,7 @@ class AtWork(Tasks):
         self.assertEqual([p["project"] for p in data["projects"]].count(None), 1)
         none = data["projects"][-1]
         self.assertEqual(([x["title"] for x in none["loners"]], none["topics"]), (["Mend the chair"], []))
-        self.assertNotIn("Mend the chair", [r["name"] for r in ts.project_list()["rows"]])
+        self.assertNotIn("Mend the chair", [r["name"] for r in ts.cmd_projects.project_list()["rows"]])
         ts.write(f"{ts.app.SESSIONS}/8.json", json.dumps({"pid": os.getpid(), "sessionId": C, "cwd": "/x"}))
         self.record(C, {"project": None, "role": "task", "from": "launch"})
         ts.look()

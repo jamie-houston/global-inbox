@@ -61,7 +61,7 @@ class OnAPlan(Base):
     """Only where there is no front desk and no session is known to have written the plan: else its words go to that session."""
 
     def setUp(self):
-        for patch in (mock.patch.object(ts, "own_id", lambda: None), mock.patch.dict(os.environ, {"CODEX_THREAD_ID": ""})):
+        for patch in (*(mock.patch.object(where, "own_id", lambda: None) for where in (ts, ts.cmd_projects)), mock.patch.dict(os.environ, {"CODEX_THREAD_ID": ""})):
             patch.start()
             self.addCleanup(patch.stop)
         super().setUp()

@@ -5,7 +5,7 @@ import os
 import unittest
 from unittest import mock
 
-from paths import ROOT  # noqa: F401 (first)
+from paths import ROOT, stand_in  # noqa: F401 (first)
 import test_phone_press
 from test_steps import MIN, ts
 from core import feed, hub
@@ -176,7 +176,7 @@ class OnATask(Base):
         self.on = self.shown()["id"]
 
     def by_desk(self, key, words):
-        with mock.patch.object(ts, "own_id", lambda: "s-desk"):
+        with stand_in(ts, "cmd_projects", "own_id", lambda: "s-desk"):
             ts.reply(key, words)
 
     def asks(self, words, tid="t1"):
@@ -218,7 +218,7 @@ class OnATask(Base):
         self.carry()
         self.assertEqual(len(self.talk()), 2)
         self.tasks["t1"]["description"] = PRIVATE
-        with mock.patch.object(ts, "load_cache", lambda real=ts.load_cache: {**real(), "tasks": {"columns": {"todo": list(self.tasks.values())}}}):
+        with stand_in(ts, "cmd_projects", "load_cache", lambda real=ts.load_cache: {**real(), "tasks": {"columns": {"todo": list(self.tasks.values())}}}):
             self.carry()
         self.assertEqual(self.talk(), [])
         self.assertEqual([m for m in self.phone()["msgs"] if not m["private"]], [])

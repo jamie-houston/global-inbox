@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 import test_page_buttons as base
+from paths import stand_in
 import test_start_to_desk as desk
 from test_steps import A, ts
 
@@ -92,11 +93,11 @@ class Links(base.Buttons):
     def test_one_that_a_session_hung_goes_when_that_session_turns_private(self):
         self.later(1)
         ts.topic_new("audit: look over the change", self.label)
-        with mock.patch.object(ts, "own_id", lambda: A):
+        with stand_in(ts, "cmd_projects", "own_id", lambda: A):
             ts.topic_log("item", "audit", ref="github:owner/turned#4")
         ts.topic_log("item", "audit", ref="github:owner/open#1")
         self.assertIn("owner/turned#4", self.to_phone())
-        with mock.patch.object(ts, "labelled", lambda: {A: {"private": True}}):
+        with stand_in(ts, "cmd_projects", "labelled", lambda: {A: {"private": True}}):
             got = self.to_phone()
         self.assertNotIn("owner/turned", got)
         self.assertIn("github:owner/open#1", got)
@@ -108,7 +109,7 @@ class Links(base.Buttons):
         for left, then in (("one thing", False), ("nothing", True)):
             self.begins(A, kind="review", topic="audit")
             self.later(1)
-            with mock.patch.object(ts, "own_id", lambda: A):
+            with stand_in(ts, "cmd_projects", "own_id", lambda: A):
                 os.environ["CLAUDE_CODE_SESSION_ID"] = A
                 try:
                     ts.report("looked", result="It was looked over", left=left)

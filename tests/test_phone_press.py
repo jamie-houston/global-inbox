@@ -6,7 +6,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from paths import ROOT  # noqa: F401 (first: it says where the code is, and makes the settings)
+from paths import ROOT, stand_in  # noqa: F401 (first: it says where the code is, and makes the settings)
 import test_phone_topic
 import test_say
 from test_phone_topic import E
@@ -506,7 +506,7 @@ class Around(Base):
         self.noted("# Boards\n\nTen.")
         self.carry()
         lines = len(self.views())
-        with mock.patch.object(ts, "project_notes", lambda: []):
+        with stand_in(ts, "cmd_projects", "project_notes", lambda: []):
             self.carry()
         self.assertEqual((len(self.views()), self.box()["project"], [n["name"] for n in self.the_topic("Shed")["notes"]]), (lines, "proj", [test_phone_topic.NOTE]))
 

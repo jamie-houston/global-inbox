@@ -7,7 +7,7 @@ import re
 import unittest
 from unittest import mock
 
-from paths import ROOT  # noqa: F401
+from paths import ROOT, stand_in  # noqa: F401
 import test_phone_topic
 import test_road
 from core import feed, hub, record, road
@@ -188,13 +188,13 @@ class Turned(Base):
         self.sent_ids = {e["id"] for e in self.copies()[0].events if e.get("id")}
         self.note_says("# Plan\n\nSee private/diary.md\n\n## Chunk 1: x\n", "90-later")
         os.rename(f"{ts.VAULT}/areas/x/proj/stories/91-later.md", f"{ts.VAULT}/91-later.md")
-        with mock.patch.object(ts, "project_notes", lambda *a, **k: []):  # as macOS's timer has it
+        with stand_in(ts, "cmd_projects", "project_notes", lambda *a, **k: []):  # as macOS's timer has it
             self.carry()
         self.assertEqual(self.gone_in(self.ways()), ["GONEleaves", "GONEnames"])
         self.carry()
         self.assertEqual(self.gone_in(self.ways()), [])
         lines = len(self.views())
-        with mock.patch.object(ts, "project_notes", lambda *a, **k: []):  # nor does the timer's next look bring it back
+        with stand_in(ts, "cmd_projects", "project_notes", lambda *a, **k: []):  # nor does the timer's next look bring it back
             self.carry()
         self.assertEqual((self.gone_in(self.ways()), len(self.views())), ([], lines))
 
