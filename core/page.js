@@ -956,10 +956,11 @@ function toTopic(id, x, key = proj !== null && topicOf(proj, id) ? proj : ALL) {
 }
 
 /** What is on the page now, for the way back to it. Only what it is, never its words: a card may turn private. */
-const placeNow = () => ({ proj, topic, card: leaf && { id: leaf.id, type: leaf.type }, search: Boolean(at("search").value.trim()), msgs: place === "msgs", jobs: place === "jobs" });
+const placeNow = () => ({ proj, topic, card: leaf && { id: leaf.id, type: leaf.type }, search: Boolean(at("search").value.trim()), msgs: place === "msgs", jobs: place === "jobs", mail: place === "mail" });
 
 /** Its name, as it is now. */
-function placeName({ proj: p, topic: t, card: c, search, msgs: m, jobs: j }) {
+function placeName({ proj: p, topic: t, card: c, search, msgs: m, jobs: j, mail: ml }) {
+  if (c?.type === "mailpage") return c.id === MAIL_RULES.id ? MAIL_RULES.name : MAIL_LEAVE.name;
   if (c?.type === "job") return jobNamed(c.id)?.name ?? "Job";
   if (c?.type === "settings") return "Settings";
   if (c?.type === "talk") return headline(talkAt(c.id)?.rows[0].text ?? "Talk");
@@ -972,7 +973,7 @@ function placeName({ proj: p, topic: t, card: c, search, msgs: m, jobs: j }) {
   if (on) return on.title;
   if (search) return "Search";
   if (p === ALL) return "All projects";
-  return p !== null ? lineAt(p)?.name ?? "Projects" : j ? "Jobs" : m ? "Messages" : wide.matches ? "All projects" : "Projects";
+  return p !== null ? lineAt(p)?.name ?? "Projects" : ml ? "Mail" : j ? "Jobs" : m ? "Messages" : wide.matches ? "All projects" : "Projects";
 }
 
 /** Open this line (ALL: All projects; null: the list of them), topic or card. One entry in the history for each step taken, so Back goes there
@@ -2224,7 +2225,7 @@ function topicView(t) {
 }
 
 /** The list a line was pressed in. */
-const listName = () => (at("search").value.trim() ? "Search" : place === "msgs" ? "Messages" : place === "jobs" ? "Jobs" : proj === ALL || topic ? "All projects" : "Projects");
+const listName = () => (at("search").value.trim() ? "Search" : place === "msgs" ? "Messages" : place === "jobs" ? "Jobs" : place === "mail" ? "Mail" : proj === ALL || topic ? "All projects" : "Projects");
 
 /** The name of what a topic was opened from, for the way back to it. */
 function overName() {
@@ -2245,6 +2246,7 @@ function inside() {
     return [bar(from ?? name), going ? fixed(`going:${going.n}`, "", () => put(el("section", undefined, "card"), el("h3", going.name), saidBy("You answered: ", going.words), el("p", "Not sent yet.", "st"))) : card ? node(card, "card") : !got || got.state === "open" ? empty("Looking for that card…") : fixed(`link:${leaf.id}`, [got, got.waits && waits()], () => linkNode(got))];
   }
   if (leaf?.type === "job") return [bar(from ?? "Jobs"), ...jobPage(leaf.id)];
+  if (leaf?.type === "mailpage") return [bar(from ?? "Mail"), ...mailPage(leaf.id)];
   if (leaf?.type === "settings") return [bar(from ?? "Projects"), ...settingsPage()];
   if (leaf?.type === "talk") return [bar(from ?? (topic ? topicOf(proj, topic)?.title ?? name : place === "msgs" && proj === null ? "Messages" : name)), ...talkPage(leaf.id)];
   if (leaf?.row) return rowNodes(rowNow(), up);
@@ -2378,21 +2380,23 @@ function age() {
 /** The words on top, and on Messages the chat and its box. Needs nothing from /waiting. */
 function frame() {
   const q = at("search").value.trim(), messages = place === "msgs" && !q && !leaf && !over;
-  at("find").hidden = Boolean(leaf || over); // a card's own page has the way back and nothing above to type in
+  at("find").hidden = Boolean(leaf || over) || place === "mail"; // the search doesn't search mail // a card's own page has the way back and nothing above to type in
   at("chat").hidden = at("adding").hidden = !messages || !!LOCAL;
   drawChat();
   taskBox();
   const unopened = viewRules.boxNew((data?.msgs ?? []).map((m) => (lookedAt[m.talk] ? { ...m, read: lookedAt[m.talk] } : m))); // replies to the box not opened yet
   const words = at("words"), n = data ? number() : 0, asks = (talk?.sent ?? []).filter((m) => m.state === "asks").length + unopened;
   const runs = jobList(), jobs = runs && runs.line !== "none", failed = runs?.parts.find((p) => p.key === "failed")?.rows.length ?? 0;
-  const sig = JSON.stringify([place, n, asks, Boolean(q), jobs, failed]);
+  const mails = data?.mail, sig = JSON.stringify([place, n, asks, Boolean(q), jobs, failed, mails]);
   if (words.dataset.sig === sig) return;
   words.dataset.sig = sig;
-  const word = (id, name, number) => put(button(name, () => {
+  const word = (id, name, number, soft) => put(button(name, () => {
     place = id;
+    if (id === "mail") { mail.failed = false; mailLoad(); }
     level(null, null, null, true); // also to Messages: Back would go up a level that doesn't show there
-  }, place === id && !q ? "on" : ""), count(number));
+  }, place === id && !q ? "on" : ""), count(number, soft));
   words.replaceChildren(word("turn", "Projects", n), word("msgs", "Messages", asks));
+  if (mails) words.append(word("mail", "Mail", mails.n, true)); // grey: mail isn't counted in "Needs you"
   if (jobs || place === "jobs") words.append(word("jobs", "Jobs", failed));
   if (failed) words.lastChild.querySelector(".n").classList.add("bad");
 }
@@ -2406,6 +2410,8 @@ function draw() {
   at("gear").hidden = Boolean(LOCAL) || !data;
   if (data) phoneViews.fresh(data);
   if (leaf?.type === "job") place = "jobs"; // also after a reload, so Back comes to the list
+  if (leaf?.type === "mailpage") place = "mail";
+  if (!mailShown() && (mail.got || mail.loading || mail.failed)) mailDrop();
   frame();
   if (!data) return;
   keepPlans();
@@ -2418,12 +2424,12 @@ function draw() {
     if (proj !== null && proj !== ALL && !lineAt(proj)) [proj, topic, over] = [null, null, null];
     if ((had[0] !== proj || had[1] !== topic) && history.state?.depth) rewind(levels(proj, topic, null), history.state.depth); // or Back goes up to what is gone
   }
-  const split = wide.matches && place !== "msgs" && !q;
+  const split = wide.matches && place !== "msgs" && place !== "mail" && !q;
   document.body.classList.toggle("wide", split);
   document.body.classList.toggle("old", Boolean(asOf()));
   shown = null;
   auto = false;
-  const [items, side] = split ? sides() : [leaf || over ? inside() : q ? results(q) : place === "msgs" ? msgs() : proj !== null ? inside() : place === "jobs" ? jobsList(null) : [...(news().length ? [bar("")] : []), ...firstLevel(null)], []];
+  const [items, side] = split ? sides() : [leaf || over ? inside() : q ? results(q) : place === "msgs" ? msgs() : proj !== null ? inside() : place === "jobs" ? jobsList(null) : place === "mail" ? mailList() : [...(news().length ? [bar("")] : []), ...firstLevel(null)], []];
   if (gone) {
     items.unshift(fixed(`gone:${gone.id}`, gone, () => put(el("div", undefined, "card"), el("p", "That card was closed meanwhile. What you had typed:"), el("p", gone.words, "words"),
       link("Forget it", () => { gone = null; draw(); }))));
@@ -2585,7 +2591,7 @@ wide.addEventListener("change", () => {
   if (typing) level(ALL, null, { id: shown, type: "card" }, true);
   else draw();
 });
-const refresh = () => { if (!document.hidden) { if (data?.machines.some(away)) draw(); load(); loadTalk(); } };
+const refresh = () => { if (!document.hidden) { if (data?.machines.some(away)) draw(); load(); loadTalk(); if (mailShown() && !mail.waiting) mailLoad(); } };
 at("gear").onclick = () => { if (leaf?.type !== "settings") level(ALL, null, { id: "settings", type: "settings" }); else up(); };
 at("refresh").onclick = async () => {
   const b = at("refresh");

@@ -5432,6 +5432,16 @@ def page_press(press, broke, later):
         if do == "box-on":  # "area home | words"; a result has a line of its own and is asked on there
             on, _, asked = words.partition(" | ")
             kind, _, ident = on.partition(" ")
+            if kind == "mail" and ident and asked.strip():  # Send feedback on the phone: the ids came, `discuss` reads the mail itself
+                if ALONE:
+                    return "failed"
+                if broke:
+                    return "broke"  # cut off halfway: the words may have gone, and twice is worse
+                try:
+                    discuss(ident.split(), asked)
+                except Stop:
+                    return "failed"  # the email left the Review, or no front desk could be had
+                return None
             if kind == "task" and ident and asked.strip():  # as Ask on the Mac's task: its session gets the words, else the front desk
                 if ALONE:
                     return "failed"  # no front desk to read it

@@ -23,7 +23,6 @@ capture-fast:capture-fast.py:/home/hermes/.hermes/scripts/capture-fast.py:755
 task-completion-sweep:task-completion-sweep.py:/home/hermes/.hermes/scripts/task-completion-sweep.py:755
 dashboard-server:dashboard-server.py:/home/hermes/.hermes/scripts/dashboard-server.py:755
 dashboard-alerts:alerts.html:/home/hermes/.hermes/scripts/alerts.html:644
-dashboard-review:review.html:/home/hermes/.hermes/scripts/review.html:644
 jobslist:jobslist.py:/home/hermes/.hermes/scripts/jobslist.py:644
 job-notes:../adapters/job_notes.py:/home/hermes/.hermes/scripts/job_notes.py:644
 often:../core/often.py:/home/hermes/.hermes/scripts/often.py:644
@@ -85,6 +84,7 @@ gi-ask-folder:../adapters/ask_folder.py:/home/hermes/.local/share/gi/adapters/as
 gi-capture-dashboard:../adapters/capture_dashboard.py:/home/hermes/.local/share/gi/adapters/capture_dashboard.py:644
 gi-tasks-dashboard:../adapters/tasks_dashboard.py:/home/hermes/.local/share/gi/adapters/tasks_dashboard.py:644
 gi-jobs-dashboard:../adapters/jobs_dashboard.py:/home/hermes/.local/share/gi/adapters/jobs_dashboard.py:644
+gi-mail-dashboard:../adapters/mail_dashboard.py:/home/hermes/.local/share/gi/adapters/mail_dashboard.py:644
 gi-jobs-mac:../adapters/jobs_mac.py:/home/hermes/.local/share/gi/adapters/jobs_mac.py:644
 gi-news-mac:../adapters/news_mac.py:/home/hermes/.local/share/gi/adapters/news_mac.py:644
 gi-share-list:../core/share_list.py:/home/hermes/.local/share/gi/core/share_list.py:644
@@ -118,6 +118,9 @@ gi-page-delta:../core/delta.js:/home/hermes/.local/share/gi/core/delta.js:644
 gi-page-plan:../core/plan.js:/home/hermes/.local/share/gi/core/plan.js:644
 gi-page-view:../core/view.js:/home/hermes/.local/share/gi/core/view.js:644
 gi-page-views:../core/page.views.js:/home/hermes/.local/share/gi/core/page.views.js:644
+gi-page-mail:../core/page.mail.js:/home/hermes/.local/share/gi/core/page.mail.js:644
+gi-page-mail-lib:../screens/task-list/mail-lib.js:/home/hermes/.local/share/gi/core/mail-lib.js:644
+gi-page-mail-lib-module:../core/page.mail-lib.js:/home/hermes/.local/share/gi/core/page.mail-lib.js:644
 gi-page-css:../core/page.css:/home/hermes/.local/share/gi/core/page.css:644
 gi-page-service:gi-page.service:/home/hermes/.config/systemd/user/gi-page.service:644
 gi-record:../core/record.py:/home/hermes/.local/share/gi/core/record.py:644

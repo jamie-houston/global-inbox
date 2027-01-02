@@ -1,4 +1,4 @@
-# Dashboard server — serves the Alerts and Review pages (plain files beside this one) and the mock-ups and kept pictures, plus a
+# Dashboard server — serves the Alerts page (a plain file beside this one) and the mock-ups and kept pictures, plus a
 # tiny JSON API. The address alone, and the names of the pages that are gone, lead to Alerts.
 #   GET  /api/jobs                   every job and timer: words, when, how the last run went, what its AI costs (jobslist.py)
 #   POST /api/jobs                   {"name","do": run|pause|resume|often}, with often also {"often": a choice, "was": the time shown}: only what the
@@ -8,7 +8,9 @@
 #   POST /api/alerts/<id>/test       send a test through the alert's current class (a test nudge is not counted)
 #   POST /api/alerts/review          {"id","key","msg","decision": dismiss|snooze|reopen,"note","days"} → reviews.json
 #                                    (the Alerts page's "Needs review"; any review with a note is the queue Claude follows up)
-#   GET  /api/review?kind=email|unsub  the open items of a standing Review, by group (reviewlib.payload)
+#   GET  /api/review?kind=email|unsub  the open items of a standing Review, by group (reviewlib.payload); email also has "asleep"
+#                                    (put off) and "archived_today"
+#   POST /api/mail/snooze            {"ids","when": hour|day|week|month|back} → the phone's page's Put off and Bring it back
 #   POST /api/review                 {"kind","id"|"ids","action"} → reviewlib.act (id "all" = every open item that allows it, e.g.
 #                                    trash-all; "ids" = a group card; action "undo" reverses a decision)
 #                                    runs the Gmail / Todoist side effect, then syncs the Review's task; failed effects leave the item open
@@ -50,8 +52,8 @@ VAULT = Path("/home/hermes/vault")
 ANSWERS = Path("/home/hermes/.hermes/answers.jsonl")
 WHAT_NOW = "/home/hermes/.hermes/scripts/what-now.py"
 TRIAGE = "/home/hermes/.hermes/scripts/gmail-triage.sh"  # the cron wrapper: flock'd, so a run already going makes this one a no-op
-PLAIN = ("alerts.html", "review.html")  # installed beside this file
-GONE = ("index.html", "tasks.html", "board.html", "projects.html", "activity.html", "system.html")  # old links lead to Alerts
+PLAIN = ("alerts.html",)  # installed beside this file
+GONE = ("index.html", "tasks.html", "board.html", "projects.html", "activity.html", "system.html", "review.html")  # old links lead to Alerts
 BOARD_FILTERS = {  # /api/board param -> allowed value (anything else is dropped)
     "area": r"home|work|personal|family|financial",
     "context": r"home|errands|phone|computer|driving|online",
@@ -199,6 +201,34 @@ OPS = os.path.join(os.path.dirname(WHAT_NOW), "todoist-ops.py")
 SNOOZE = {"hour": 3600, "day": None, "week": 7 * 86400, "month": 30 * 86400}  # seconds, as `task-session` has them
 
 
+def until_ms(when):
+    """When a put-off of `when` (a word of SNOOZE) ends, from now."""
+    now = datetime.now(ZONE)
+    until = now + timedelta(seconds=SNOOZE[when]) if when != "day" else datetime.combine(now.date() + timedelta(days=1), dtime(6), ZONE)
+    return int(until.timestamp() * 1000)
+
+
+def mail_extra():
+    """What the Mail list needs beside the Review's own: which emails are put off, on the one list of that, and how many were
+    archived today by itself. A list that can't be read now hides nothing."""
+    r = subprocess.run([sys.executable, OPS, "snoozes", "[]", "--via", "dashboard", "--dry-run"], capture_output=True, text=True, timeout=60)
+    try:
+        asleep = {k[2:]: v for k, v in json.loads(r.stdout)["list"].items() if k.startswith("e:")}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        asleep = {}
+    return {"asleep": asleep, "archived_today": reviewlib.archived_today()}
+
+
+def mail_snooze(body):
+    """The phone's page's "Put off" and "Bring it back" on emails: todoist-ops.py's arguments, or None if what was asked isn't that."""
+    ids, when = body.get("ids"), body.get("when")
+    if not (isinstance(ids, list) and 0 < len(ids) <= 500 and all(isinstance(i, str) and re.fullmatch(r"[\w.@:-]{1,120}", i) for i in ids)
+            and (when == "back" or when in SNOOZE)):
+        return None
+    now = int(datetime.now(ZONE).timestamp() * 1000)
+    return ["snoozes", json.dumps([[f"e:{i}", None if when == "back" else until_ms(when), now] for i in ids])]
+
+
 def task_change(path, body):
     """The phone's page's task buttons: todoist-ops.py's arguments for one, or None if what was asked isn't one of them."""
     tid = str(body.get("id") or "")
@@ -206,10 +236,7 @@ def task_change(path, body):
         return None
     day = r"\d{4}-\d{2}-\d{2}"
     if path == "/api/tasks/snooze" and body.get("when") in SNOOZE:
-        now = datetime.now(ZONE)
-        until = now + timedelta(seconds=SNOOZE[body["when"]]) if body["when"] != "day" else datetime.combine(
-            now.date() + timedelta(days=1), dtime(6), ZONE)
-        return ["snooze", tid, str(int(until.timestamp() * 1000))]
+        return ["snooze", tid, str(until_ms(body["when"]))]
     if path == "/api/tasks/back":
         return ["back", tid]
     if path == "/api/tasks/not-now":
@@ -280,6 +307,7 @@ class H(BaseHTTPRequestHandler):
                 look = threading.Thread(target=settle_review, daemon=True)
                 look.start()
                 look.join(SETTLE_WAIT)
+                return self._send(200, {**reviewlib.payload(kind)[kind], **mail_extra()})
             return self._send(200, reviewlib.payload(kind)[kind])
         if path == "/api/rules":
             iid = urllib.parse.parse_qs(self.path.partition("?")[2]).get("id", [""])[0]
@@ -318,8 +346,6 @@ class H(BaseHTTPRequestHandler):
         f = (Path(__file__).parent if name in PLAIN else PAGES) / name
         if re.fullmatch(r"[a-z0-9-]+\.html", name) and f.exists():
             page = f.read_bytes()
-            if name in PLAIN:  # the rest goes out as it was saved
-                page = page.replace(b"@TASK@", taskstore.LINK.encode())
             return self._send(200, page, "text/html; charset=utf-8", apart=name.startswith(("mockup-", "kept-")))
         self._send(404, {"error": "not found"})
 
@@ -385,6 +411,14 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, reviewlib.labels(ids, label, on))
             except Exception as e:
                 return self._send(400, {"error": str(e)})
+        if self.path == "/api/mail/snooze":
+            args = mail_snooze(body)
+            if not args:
+                return self._send(400, {"error": "bad request"})
+            r = subprocess.run([sys.executable, OPS, *args, "--via", "dashboard"], capture_output=True, text=True, timeout=60)
+            if r.returncode:
+                return self._send(502, {"error": (r.stdout + r.stderr).strip()[-300:]})
+            return self._send(200, {"ok": True})
         if self.path == "/api/triage-now":  # the Email panel's "Check now": the same run the cron makes
             try:
                 r = subprocess.run(["bash", TRIAGE], capture_output=True, text=True, timeout=170)

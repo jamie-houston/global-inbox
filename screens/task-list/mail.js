@@ -11,6 +11,9 @@ import { TODOIST } from "./link-todoist.js";
 
 const AWAY = "Hermes can't be reached, so nothing was sent. Your words are kept.";
 const DRAWN = 50; // lines at most: Herdr gives up on a draw of about 100
+const PAGES = { rules: ["What Hermes has learned", "Made when you press “Always”. Without the rule, such mail comes to you again.", "No rules."],
+  leave: ["Senders to leave", "Hermes archives their mail already. Open one in Gmail, unsubscribe there, then press Done.", "No senders left."] };
+const BUCKETS = { archive: "Archive", delete: "Delete", flag: "Make a task", keep: "Keep" };
 export { TODOIST };
 const say = (e) => String(e?.message ?? e);
 const bare = (id) => id.replace(/^dated:/, ""); // the email itself, on whichever list it stands
@@ -48,6 +51,7 @@ export class Mail {
     this.hiding = false;
     this.hiddenError = null;
     this.archivedToday = null;
+    this.page = null; // "rules" or "leave", over the list: { name, list, error, sure }
     this.built = null; // the cards, only while drawing
     this.box = null; // the words box and the rule's box: made when data arrives, never while drawing
   }
@@ -259,7 +263,7 @@ export class Mail {
     if (!h) return;
     h.undone = true;
     this.asking = null;
-    this.note = h.rule ? { text: "The rule stays. Remove it on the Review page (Rules ↗).", tasks: [] } : null;
+    this.note = h.rule ? { text: "The rule stays. Remove it under What Hermes has learned.", tasks: [] } : null;
     this.data = lib.restore(this.data, h.items);
     for (const i of h.items) this.gone.delete(i.id);
     if (!h.batch) this.show(h.items[0].id);
@@ -483,11 +487,11 @@ export class Mail {
     root.child(h_flex().flex_wrap().gap(8).items_center().px(10).py(5).border_b(1).border_color(t.border)
       .child(div().flex_1().text_size(12).text_color(t.muted).child(`${this.cards().length} left`))
       .child(this.button("check", this.checking ? "Checking…" : "Check now", this.fresh && !this.checking && !this.sending, (cx) => this.checkNow(cx)))
-      .child(this.button("undo", "Undo", this.fresh && this.past.length > 0, (cx) => this.undo(cx)))
-      .child(this.link("rules", "Rules ↗", this.base && `${this.base}/review.html?kind=email`).text_size(12).text_color(t.accent)));
+      .child(this.button("undo", "Undo", this.fresh && this.past.length > 0, (cx) => this.undo(cx))));
     const warn = (id, text) => root.child(div().id(id).px(10).py(4).text_size(12).text_color(t.blocked).child(text));
     if (this.error) warn("offline", `Can't reach Hermes. This list is ${lib.age(Date.now() - this.at)} old, and nothing can be decided until it answers. (${this.error.slice(0, 200)})`);
     if (this.hiddenError) warn("hidden-error", `Can't read what you put off, so this may be out of date. (${this.hiddenError.slice(0, 200)})`);
+    if (this.page) return root.child(this.view.backBar("‹ Mail", (cx) => { this.page = null; cx.notify(); })).child(this.overList());
     if (!this.view.narrow) return root.child(h_flex().flex_1().min_h(0).child(this.table()).child(this.card()));
     if (!this.picked()) return root.child(h_flex().flex_1().min_h(0).child(this.table()));
     root.child(this.view.backBar("‹ Back", (cx) => { this.show(null); cx.notify(); }))
@@ -528,10 +532,93 @@ export class Mail {
     }
     const n = this.archivedToday;
     if (n) list.child(div().px(10).py(8).text_size(12).text_color(t.dim).child(`Hermes archived ${n} ${n === 1 ? "email" : "emails"} today by itself.`));
+    list.child(h_flex().flex_wrap().gap(8).px(10).py(8)
+      .children(Object.entries(PAGES).map(([key, [name]]) => this.button(`page-${key}`, name, true, (cx) => this.openPage(key, cx)))));
     const box = v_flex().flex_1().min_w(0).size_full();
     if (!v.narrow) box.child(head);
     box.child(list);
     return this.note || this.asking ? box.child(this.foot()) : box; // below the lines, so nothing that appears moves one
+  }
+
+  // --- the learned rules and the senders to leave ----------------------------------------------------------------------
+
+  openPage(name, cx) {
+    this.page = { name, list: null, error: null, sure: null };
+    this.note = null;
+    this.readPage(cx);
+    cx.notify();
+  }
+
+  readPage(cx) {
+    const p = this.page;
+    cx.spawn(async (cx) => {
+      try {
+        const { j } = await this.request(cx, p.name === "rules" ? "/api/rules" : "/api/review?kind=unsub", undefined, 20000);
+        const list = p.name === "rules" ? j.rules : j.groups?.flatMap((g) => g.items);
+        if (!list) throw new Error(j.error || "no answer");
+        Object.assign(p, { list, error: null });
+      } catch (e) {
+        p.error = say(e);
+      }
+      cx.notify();
+    });
+  }
+
+  /** Remove asks once more: the button says so, and the second click does it. */
+  forget(rule, cx) {
+    const p = this.page;
+    if (p.sure !== rule.id) { p.sure = rule.id; return cx.notify(); }
+    p.sure = null;
+    this.push(async (cx) => {
+      let msg = "";
+      try {
+        const { r, j } = await this.request(cx, `/api/rules/${rule.id}`, { method: "DELETE", headers: { "X-Dash": "1" } }, 20000);
+        msg = r.ok ? "" : j.error || `HTTP ${r.status}`;
+      } catch (e) {
+        msg = say(e);
+      }
+      if (!msg) p.list = p.list.filter((x) => x.id !== rule.id);
+      this.tell(msg ? `The rule was not removed: ${msg}` : "Rule removed.");
+    }, cx);
+    cx.notify();
+  }
+
+  leave(sender, action, cx) {
+    const p = this.page;
+    p.list = p.list.filter((x) => x.id !== sender.id);
+    this.push(async (cx) => {
+      const msg = await this.tryPost(cx, "/api/review", { kind: "unsub", id: sender.id, action });
+      if (msg) p.list = [sender, ...p.list];
+      this.tell(msg ? `Not saved: ${msg}` : `${sender.title}: ${action === "done" ? "done" : "skipped"}.`);
+    }, cx);
+    cx.notify();
+  }
+
+  overList() {
+    const t = theme(), p = this.page, [name, words, none] = PAGES[p.name];
+    const list = v_flex().id("mail-page").flex_1().min_h(0).overflow_y_scrollbar().gap(8).p(12)
+      .child(div().w_full().min_w(0).text_size(15).font_semibold().child(name)).child(this.small(words, t.dim));
+    const box = v_flex().flex_1().min_w(0).min_h(0).child(list);
+    if (this.note) box.child(this.foot());
+    if (p.error) list.child(this.small(`Couldn't load it: ${p.error}`, t.blocked));
+    if (!p.list) { if (!p.error) list.child(this.small("Looking…", t.dim)); return box; }
+    if (!p.list.length) list.child(this.small(none, t.dim));
+    for (const x of p.list.slice(0, DRAWN / 2)) {
+      const entry = v_flex().w_full().min_w(0).gap(3).pb(8).border_b(1).border_color(t.border);
+      if (p.name === "rules") {
+        entry.child(this.small([BUCKETS[x.bucket] ?? x.bucket, x.addr, x.subject_contains && `subject contains “${x.subject_contains}”`].filter(Boolean).join(" · "), t.foreground))
+          .child(this.small([x.added?.slice(0, 10), x.example && `from “${x.example}”`].filter(Boolean).join(" · "), t.dim))
+          .child(h_flex().child(this.button(`forget-${x.id}`, p.sure === x.id ? "Remove it?" : "Remove", this.fresh, (cx) => this.forget(x, cx))));
+      } else {
+        entry.child(this.link(`sender-${x.id}`, `${x.title} ↗`, lib.mailLink(x.link)))
+          .child(this.small(x.id, t.dim))
+          .child(h_flex().gap(6).child(this.button(`done-${x.id}`, "Done", this.fresh, (cx) => this.leave(x, "done", cx)))
+            .child(this.button(`skip-${x.id}`, "Skip", this.fresh, (cx) => this.leave(x, "skip", cx))));
+      }
+      list.child(entry);
+    }
+    if (p.list.length > DRAWN / 2) list.child(this.small(`And ${p.list.length - DRAWN / 2} more, shown as you deal with these.`, t.dim));
+    return box;
   }
 
   batch(b) {

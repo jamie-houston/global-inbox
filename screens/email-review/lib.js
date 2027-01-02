@@ -8,4 +8,3 @@ export const NO_SERVER = `no \`dashboard\` in ~/${SETTINGS} (or it doesn't read)
 export function dashboard(text) {
   try { const v = JSON.parse(text)?.dashboard; return typeof v === "string" && v.replace(/\/+$/, "") || null; } catch (e) { return null; }
 }
-export const page = (base) => `${base}/review.html?kind=email`;
