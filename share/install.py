@@ -112,7 +112,7 @@ def settings_wrong():
     if not os.path.lexists(SETTINGS):
         return None
     try:
-        if isinstance(json.loads(read(SETTINGS).decode("utf-8")), dict):  # as core/settings.py reads it
+        if isinstance(json.loads(read(SETTINGS).decode("utf-8")), dict):  # strict UTF-8, as its reader has it
             return None
         why = "it has no {...} around it"
     except json.JSONDecodeError as e:
