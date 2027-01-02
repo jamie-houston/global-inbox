@@ -373,7 +373,7 @@ class Errors(Base):
     def test_typed_but_not_written_down_it_is_not_typed_each_minute(self):
         self.add("Is the test box still off?", "2026-12-07")
         self.to(7)
-        with unittest.mock.patch.object(ts, "looks_told", side_effect=OSError("made up")), self.assertRaises(OSError):
+        with unittest.mock.patch.object(ts.cmd_looks, "looks_told", side_effect=OSError("made up")), self.assertRaises(OSError):
             ts.tell_looks()
         self.to(7, 9, 2)
         self.assertEqual(self.timer(), [])
