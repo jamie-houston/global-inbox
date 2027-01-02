@@ -190,3 +190,26 @@ test("the line-up with jobs: what runs among what is worked on, and By the clock
   p.run(`open.add("queue:clock")`);
   for (const words of ["Until tomorrow evening", "Made up ordera minute or less", "The desk checks: 2 things on ", "1 small job runs every hour or more often: all well.", "Open Jobs"]) assert.ok(text().includes(words), `${words} in ${text()}`);
 });
+
+test("a topic's line says when it last had news", () => {
+  const since = new Date(2026, 0, 1, 22, 30).getTime() / 1000, say = (t) => rules.lastNews({ state: "stopped", since, ...t });
+  assert.equal(say({}), "last news Jan 1, 22:30");
+  assert.equal(say({ page: { new_at: new Date(2026, 0, 2, 9, 5).toISOString() } }), "last news Jan 2, 9:05"); // a newer reply
+  assert.equal(say({ page: { new_at: null } }), "last news Jan 1, 22:30");
+  const came = (day, kind) => ({ kind, at: new Date(2026, 0, day, 9, 5).toISOString() });
+  assert.equal(say({ page: { new_at: null, came: [came(2, "report"), came(3, "you")] } }), "last news Jan 2, 9:05"); // read since, and their own words are no news
+  assert.equal(say({ since: new Date(2026, 0, 4, 8, 0).getTime() / 1000, page: { came: [came(2, "report")] } }), "last news Jan 4, 8:00");
+  assert.equal(say({ private: true }), "");
+  assert.equal(say({ since: null }), ""); // nothing is known of when
+  assert.equal(say({ state: "planned", time: { at: since } }), ""); // its line is about the queue's times
+  assert.equal(say({ state: "works", time: { now: { role: "impl", since } } }), "");
+  assert.equal(say({ state: "planned", time: { left: "no plan yet, so no time" } }), "last news Jan 1, 22:30");
+});
+
+test("on the Mac a plan's card says how long it has waited, as a question does", async () => {
+  const { oneList } = await import("../screens/task-list/lib.js");
+  const at = new Date(Date.now() - 3 * 86400000).toISOString();
+  const cards = { projects: [], items: [{ id: "q:demo:door-plan", kind: "plan", needs: true, title: "Plan for the door", text: "Plan for the door", at }] };
+  const row = oneList({ cards, questions: [] }).groups.map((g) => g.row).find((r) => r?.id === "c:q:demo:door-plan");
+  assert.match(row.note, /3d/);
+});

@@ -309,7 +309,7 @@ export function oneList(data, { whose = ALL, by = byProject, open = new Map(), p
   const named = new Map(); // a project is looked up once: hundreds of reports share a few
   const placed = (project) => named.get(project) ?? named.set(project, place(data, project)).get(project);
   const shows = (project) => visible(placed(project), whose);
-  const mine = needs(data, now).filter((l) => visible(l, whose) && !gone(l)).map((l) => ({ ...l, when: l.kind === "question" && !l.when && l.at ? ago(l.at, now) : l.when }));
+  const mine = needs(data, now).filter((l) => visible(l, whose) && !gone(l)).map((l) => ({ ...l, when: l.asks && !l.when && l.at ? ago(l.at, now) : l.when }));
   const byGroup = (lines) => grouped(lines, by).flatMap((g) => [{ sect: g.name, n: g.rows.length }, ...g.rows.map((l) => listRow(l))]); // whole: the cut is over all of them
   const due = mine.filter((l) => l.kind === "task"); // a task that is only due asks less than what waits for an answer
   const family = mine.filter((l) => l.kind === "request"); // the family's stand first, whatever the project
@@ -919,6 +919,12 @@ export function addresses(...texts) {
   return [...out];
 }
 
+/** The addresses in these texts, as `has`: looked for at a press, since a draw has little time. */
+export function pressable(...texts) {
+  let all = null;
+  return { has: (to) => (all ??= new Set(addresses(...texts))).has(to) };
+}
+
 // Every mark of Markdown is escaped, so a card's words stay words: no link with other words over it, no heading, nothing fetched.
 const literal = (words) => words.replace(/[!-/:-@[-`{-~]/g, "\\$&");
 const linked = (words) => words.split(ADDRESS).map((bit, i) => {
@@ -927,9 +933,11 @@ const linked = (words) => words.split(ADDRESS).map((bit, i) => {
   return to ? `<${to}>${literal(bit.slice(found.length))}` : literal(bit);
 }).join("");
 
+const blanks = (s) => [...s].map((c) => `&#${c.charCodeAt(0)};`).join(""); // at a line's start: written so, they stay and are copied as blanks
+
 /** A message's line in pieces (`viewRules.namesIn`) as Markdown in which only the names can be pressed, at `NAMED_AT` + the piece's place. */
 export const NAMED_AT = "https://name.invalid/";
-export const namedLine = (pieces) => pieces.map(([words, to], i) => (to ? `[${literal(words)}](${NAMED_AT}${i})` : literal(words))).join("").replace(/^ +/, (s) => "\u00a0".repeat(s.length));
+export const namedLine = (pieces, from = 0) => pieces.map(([words, to], i) => (to ? `[${literal(words)}](${NAMED_AT}${from + i})` : literal(words))).join("").replace(/^[ \t]+/, blanks);
 
 /** One line of a card as Markdown that shows **bold**, `code` and the addresses that can be pressed, and everything else as it was typed. */
 export function marked(line) {
@@ -961,10 +969,50 @@ export function madeWords(text) {
   return made.get(text);
 }
 
-export const LINES = 60; // lines of a card drawn each by itself
+const RICH = /\*\*|`|(https?|file):\/\//;
+const richLines = new Map(); // kept from draw to draw, as `made` is
+function richLine(line) {
+  if (!richLines.has(line)) {
+    if (richLines.size > 2000) richLines.clear();
+    richLines.set(line, marked(line));
+  }
+  return richLines.get(line);
+}
 
-/** The lines after those as one plain text, "" if there are none. */
-export const restOf = (lines) => lines.slice(LINES).map((l) => (l.gap ? "" : [l.mark, l.text].filter(Boolean).join(" "))).join("\n");
+export const LINES = 60; // of a card, the lines in which bold, addresses and names are looked for: Herdr breaks off a draw that takes too long, and the tab would stay empty
+export const ESCAPED = 300; // and the lines after these are one block of code, which needs no escaping
+
+/** Lines ([{mark, text}], {gap: true} for an empty one) as one Markdown text, so that a selection runs over all of them; each line stays a line.
+ *  `rich`: **bold**, `code` and addresses are read. `piecesOf`: a line's names that can be pressed (`viewRules.namesIn`); `pieces` is all of them.
+ *  Of a `rich` text both are for its first `LINES` lines; the rest stays as typed, from `ESCAPED` on as a block of code. `bold`: where the bold words stand in it. */
+export function linesMarkdown(lines, rich, piecesOf) {
+  const pieces = [], early = rich ? LINES : ESCAPED, late = lines.slice(early, ESCAPED); // the late ones together: line by line takes too long
+  let markdown = "", gap = false;
+  for (const l of lines.slice(0, early)) {
+    if (l.gap) { gap = !!markdown; continue; }
+    let words;
+    if (rich && RICH.test(l.text)) words = richLine(l.text);
+    else {
+      const got = piecesOf?.(l.text) ?? [[l.text, null]];
+      words = namedLine(got, pieces.length);
+      pieces.push(...got);
+    }
+    markdown += (markdown ? (gap ? "\n\n" : "\\\n") : "") + (l.mark ? `${literal(l.mark)} ` : "") + words;
+    gap = false;
+  }
+  const bold = rich ? boldRanges(markdown) : [];
+  if (late[0]?.gap) gap = !!late.shift();
+  const typed = (some) => some.map((l) => (l.gap ? "" : `${l.mark ? `${l.mark} ` : ""}${l.text}`)).join("\n"), rest = typed(late);
+  if (rest) markdown += (gap ? "\n\n" : "\\\n") + literal(rest).replace(/^[ \t]+/gm, blanks).replace(/\n+/g, (s) => (s.length > 1 ? "\n\n" : "\\\n"));
+  if (lines.length > ESCAPED) markdown += `\n\n${fenced(typed(lines.slice(ESCAPED)))}`;
+  return { markdown, pieces, bold };
+}
+
+/** A block shown as code, with more backticks round it than it has in it. */
+export function fenced(text) {
+  const marks = "`".repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((m) => m.length + 1)));
+  return `${marks}\n${text}\n${marks}`;
+}
 
 /** Where the bold words stand in what `marked` returned, as [start, end]: a star of the card's own is escaped there, so none is taken. */
 export const boldRanges = (markdown) => [...markdown.matchAll(/(?<!\\)\*\*(.*?[^\\])\*\*/g)].map((m) => [m.index + 2, m.index + 2 + m[1].length]);
@@ -1376,13 +1424,13 @@ const stepsOf = (t) => (t.steps.length && t.state !== "done" ? `${t.steps.filter
 /** A topic's row on its project's page: under its name what it says of its time, else its own line; on the right the day, then its steps. */
 function timedRow(t, state) {
   const time = globalThis.viewRules.timeWords(t.begins ? null : t.time, state, Date.now());
-  return { line: state === "done" ? "" : deskWords(t) || time.sub || t.line, side: [time.side, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), ...(time.long && { long: true }) };
+  return { line: state === "done" ? "" : deskWords(t) || time.sub || t.line, news: globalThis.viewRules.lastNews(t), side: [time.side, stepsOf(t), t.page?.new && `${t.page.new} new`].filter(Boolean).join(" · "), ...(time.long && { long: true }) };
 }
 /** Of a topic that is with the desk, what the desk is to do; "" of any other. */
 export const deskWords = (t) => (t.list === "stopped" && t.act ? cap(t.act) : "");
 /** The topics that are the user's or the desk's (`list`) with no card that says so, of the projects shown. */
 export const stalled = (glance, shows) => projectsShown(glance, shows).flatMap((p) => p.topics.filter(globalThis.viewRules.noCard)
-  .map((x) => ({ ...x, line: deskWords(x) || x.line, project: p.project })));
+  .map((x) => ({ ...x, line: deskWords(x) || x.line, news: globalThis.viewRules.lastNews(x), project: p.project })));
 /** A project's key, "" for the topics without one. */
 const keyOf = (p) => p.project ?? "";
 export const projectsShown = (data, shows = () => true) => (data?.projects ?? []).filter((p) => shows(p.project));
@@ -1438,7 +1486,7 @@ export function needsByLine(data, glance, { whose = ALL, gone = () => false, now
     if (!visible(l, whose) || gone(l)) continue;
     const k = key(l);
     if (!out.has(k)) out.set(k, []);
-    out.get(k).push(l.kind === "question" && !l.when && l.at ? { ...l, when: ago(l.at, now) } : l);
+    out.get(k).push(l.asks && !l.when && l.at ? { ...l, when: ago(l.at, now) } : l);
   }
   for (const list of out.values()) list.sort((a, b) => (b.kind === "plan") - (a.kind === "plan") || sinceAt(a) - sinceAt(b) || 0);
   return out;

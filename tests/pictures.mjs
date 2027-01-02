@@ -173,7 +173,7 @@ async function phones(names) {
   if (!chromium) throw new Error("no browser of the tests' own here: npx playwright install chromium-headless-shell");
   const done = await myTurn(), folder = mkdtempSync(`${tmpdir()}/pictures-`);
   goesWithMe(folder);
-  const FILES = { "/": ["page.html", "text/html"], "/delta.js": ["delta.js", "text/javascript"], "/plan.js": ["plan.js", "text/javascript"], "/view.js": ["view.js", "text/javascript"], "/page.views.js": ["page.views.js", "text/javascript"], "/page.js": ["page.js", "text/javascript"], "/page.css": ["page.css", "text/css"] };
+  const FILES = { "/": ["page.html", "text/html"], "/delta.js": ["delta.js", "text/javascript"], "/plan.js": ["plan.js", "text/javascript"], "/view.js": ["view.js", "text/javascript"], "/page.views.js": ["page.views.js", "text/javascript"], "/page.mail.js": ["page.mail.js", "text/javascript"], "/page.mail-lib.js": ["page.mail-lib.js", "text/javascript"], "/mail-lib.js": ["mail-lib.js", "text/javascript"], "/page.js": ["page.js", "text/javascript"], "/page.css": ["page.css", "text/css"] };
   let showing = "";
   const server = createServer((req, res) => {
     const reply = (body, type = "application/json") => { res.writeHead(200, { "Content-Type": `${type}; charset=utf-8` }); res.end(body); };

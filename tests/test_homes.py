@@ -103,6 +103,7 @@ FILES = {
     "made.json": "home: what install.sh made on this Mac, and whether the timer that looks for a newer version is among it",
     "news.json": "home: what each look saw, whether it is paused, how often it looks and what was put off; of a look for news also which session a yes started",
     "settings-seen.json": "home: which settings and built-in defaults were seen, so what an update brings is told once; no value of the owner's",
+    "walk.json": "home: the page the walk-through of a first install is on; gone once it ended",
     "known.json": "home: alert, devices already known",
     "lead-edits.jsonl": "home: start-by dates moved by hand",
     "mac-check.json": "copy: what the Mac sees, sent for the nightly comparison",
@@ -197,6 +198,7 @@ PLACES = ("bin/", "core/", "adapters/")
 PY_MARKS = ("over", "held", "sent", "dealt")
 # Functions outside the homes that look at a mark today: to decide what to DO, or (talks, topics) as that fact's own home. None words an answer's state.
 LOOKERS = {
+    "adapters/mail_dashboard.py": ("at",),  # when an email was sent, for the list's order: no answer's mark
     "bin/gi": ("forward",),
     "bin/task-session": ("answered_questions", "ask_person", "back_cards", "blocks_over", "came_back", "decided", "discuss", "messages", "news_start", "next_for_a_run",
                          "passed_on", "sent_waits", "shown", "take_held", "takes_work", "told", "took", "topic_blocked", "topic_change", "unsent_asks", "untaken",

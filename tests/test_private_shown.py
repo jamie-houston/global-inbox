@@ -8,6 +8,7 @@ import paths  # noqa: F401 (first: where the repo is)
 import practice_lock
 
 practice_lock.require()
+import shapes
 import test_private_sessions as ps
 from test_private_sessions import IDS, PRIVATE_REPORT, SECRET
 
@@ -54,7 +55,22 @@ class Shown(ps.Sessions):
                 self.assertNotIn("private/Diary", out, (what, env))
                 if what != "topics":  # it says where a topic stands, not what came back
                     self.assertIn(PRIVATE_REPORT if what == "reports" else "(private: read it on the Mac)", out, (what, env))
+        for look in (["topic", "hall"], ["answers", "paint"], ["answers"]):  # nor since when: a line of its own words has its date, a covered one none
+            lines = self.run_it("task-session", *look, sid="clean").split("\n")
+            for n, line in enumerate(lines):
+                if "(private: read it on the Mac)" in line:
+                    self.assertNotRegex(line, r"\w{3} \d+, \d+:\d\d", look)
+                    self.assertNotRegex(lines[n - 1] if lines[n - 1].startswith("- ") else "", r"(asked|answered) \w{3} \d+", look)
         self.assertTrue(all(SECRET in out for what, out in self.looks("launched", GI_PRIVATE="1").items() if what != "topics"))  # the guard lets this one open the words themselves
+
+    def test_a_private_card_has_no_date_for_a_session_and_an_install_it_starts_takes_that(self):
+        self.three()
+        self.plan("clean", "Paint the hall")
+        self.plan("dirty", f"{SECRET} plan", "08-door")
+        for sid, dated in (("clean", [False, True]), (None, [True, True])):
+            asked = json.loads(self.run_it("task-session", "questions", sid=sid))
+            self.assertEqual(sorted("at" in q for q in asked), dated, sid)
+            shapes.check("task-session-questions", asked)
 
     def test_everything_else_is_the_same_for_a_session(self):
         """Ids, states and which card needs Jordy don't change with who looks, and ordinary words stay."""

@@ -204,7 +204,7 @@ export default class EmailReview extends View {
     if (!h) return;
     h.undone = true;
     this.asking = null;
-    this.note = h.rule ? { text: "The rule stays. Remove it on the Review page (Rules ↗).", tasks: [] } : null;
+    this.note = h.rule ? { text: "The rule stays. Remove it under Mail: What Hermes has learned.", tasks: [] } : null;
     this.data = lib.restore(this.data, h.items);
     for (const i of h.items) this.gone.delete(i.id);
     this.push(async (cx) => {
@@ -570,8 +570,7 @@ export default class EmailReview extends View {
       .child(div().flex_1().text_color(t.muted).child(`${cards.length} left`))
       .child(this.button("refresh", "Refresh", !this.sending, (cx) => this.refresh(cx)))
       .child(this.button("check", this.checking ? "Checking…" : "Check now", this.fresh && !this.checking && !this.sending, (cx) => this.checkNow(cx)))
-      .child(this.button("undo", "Undo", this.fresh && this.past.length > 0, (cx) => this.undo(cx)))
-      .child(this.link("rules", "Rules ↗", () => this.address().then(lib.page)).text_size(12).text_color(t.accent)));
+      .child(this.button("undo", "Undo", this.fresh && this.past.length > 0, (cx) => this.undo(cx))));
     if (this.error) {
       head.child(div().id("offline").text_size(12).text_color(t.blocked)
         .child(`Can't reach Hermes. This list is ${lib.age(Date.now() - this.at)} old.`))

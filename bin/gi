@@ -985,7 +985,7 @@ def page(a, s, record, routes):
         except Refused as why:
             return f"Not saved. {why}"
 
-    from adapters import capture_dashboard, jobs_dashboard, tasks_dashboard
+    from adapters import capture_dashboard, jobs_dashboard, mail_dashboard, tasks_dashboard
     threading.Thread(target=keep_listening, args=(s,), daemon=True).start()
 
     def on_topic(ident, do, words, press):
@@ -1036,13 +1036,14 @@ def page(a, s, record, routes):
         capture = capture_dashboard.Capture(asked["dashboard"], STATE)
         tasks = tasks_dashboard.Tasks(asked["dashboard"])
         jobs_there = jobs_dashboard.Jobs(f"http://127.0.0.1:{int(asked['dashboard'])}")
+        mail_there = mail_dashboard.Mail(f"http://127.0.0.1:{int(asked['dashboard'])}")
         locked_to = phone_page.Lock(asked["address"], asked["phones"])
         if s.get("waits"):
             threading.Thread(target=keep_push_list, args=(s, locked_to.address), daemon=True).start()
         phone_page.serve(a.socket, locked_to, lambda: {**for_phone(Record(STATE, s["machine"]), tasks.read()), **views_shown(Record(STATE, s["machine"])),
                                                              "jobs": jobs_shown(jobs_there.read(), Record(STATE, s["machine"]), s.get("vault")),
-                                                             "about": about_shown(Record(STATE, s["machine"]))}, given_there,
-                         lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view, on_link, on_job)
+                                                             "about": about_shown(Record(STATE, s["machine"])), "mail": mail_there.count()}, given_there,
+                         lambda card: feed.plan(copies(Record(STATE, s["machine"])), card), add_message, capture.sent, tasks.press, on_topic, s.get("page_title"), on_view, on_link, on_job, mail_there)
     except (OSError, ValueError, KeyError) as e:
         raise Refused(f"the page isn't on: {type(e).__name__}, {e}")
 
