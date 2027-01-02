@@ -145,6 +145,12 @@ class Install(unittest.TestCase):
         self.write(f"{self.home}/stand-ins/ssh", '#!/bin/sh\ncat > "$HOME/sent.json"\n', 0o755)
         self.run_tool("check", "--off")
         self.assertEqual((json.loads(self.read(f"{self.home}/sent.json"))["off"], json.loads(self.read(f"{self.home}/sent.json"))["broken"]), (True, []))
+        self.assertIn("in Jobs", self.run_tool("check", "--on", code=1))
+        os.remove(f"{self.home}/.local/state/gi/jobs.json")
+        self.assertIn("in Jobs", self.run_tool("check", "--off", code=1))  # only what was pressed there is passed on
+        os.remove(f"{self.home}/launchctl.log")
+        self.run_tool("timer", "on")
+        self.assertIn(f"enable gui/{os.getuid()}/com.global-inbox.check", self.read(f"{self.home}/launchctl.log"))  # launchd may still have it as disabled
 
     def test_a_failing_test_is_named_at_the_end_with_what_it_said(self):
         """However much was printed before it, the last lines say which file and why."""

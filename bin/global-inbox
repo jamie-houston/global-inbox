@@ -959,7 +959,8 @@ def check(report=False, compare=False):
     compared = nightly_comparison(n) if compare and not settings.missing() else None
     if report:
         try:
-            tell_hermes_of_check({"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "n": n, "broken": broken, **({"compared": compared} if compared else {})})
+            tell_hermes_of_check({"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "n": n, "broken": broken, **({"compared": compared} if compared else {}),
+                                  **({"off": True} if check_is_off() else {})})  # one run by hand doesn't start the waiting for the next
         except (Stop, settings.Missing) as e:
             print(f"check: couldn't report to Hermes: {e}")
     if broken:
@@ -976,8 +977,15 @@ TIMERS = {"check": ([SELF, "check", "--report"], {"Hour": 3, "Minute": 0}, "nigh
           "sync": ([f"{BIN}/gi", "sync", "--only"], 60, "every minute", os.devnull)}  # what no command's own sync brought to Hermes. No log: it would grow by a line a minute; `gi status` says when Hermes was last heard from
 
 
+def check_is_off():
+    return bool(chosen_in_jobs().get("com.global-inbox.check", {}).get("off"))
+
+
 def check_switched(on):
-    """The Nightly check was turned off or on in Jobs: say it where its result goes, so `system-check` doesn't wait for one."""
+    """The Nightly check was turned off or on in Jobs: say it where its result goes, so `system-check` doesn't wait for one. Typed by
+    itself it can't quiet that alert: Jobs has written its choice before."""
+    if on == check_is_off():
+        raise Stop("Turn the nightly check off or on in Jobs. Nothing was sent.")
     said = {"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "broken": [], "on_again" if on else "off": True}
     try:
         tell_hermes_of_check(said)
@@ -1030,8 +1038,8 @@ def timer(on):
             subprocess.run(["launchctl", "disable", f"{domain}/com.global-inbox.{name}"], capture_output=True)
             print(f"timer {name}: off, as you set it in Jobs.")
             continue
-        if entry:
-            subprocess.run(["launchctl", "enable", f"{domain}/com.global-inbox.{name}"], capture_output=True)
+        # also where what was chosen is lost: launchd keeps its own "disabled"
+        subprocess.run(["launchctl", "enable", f"{domain}/com.global-inbox.{name}"], capture_output=True)
         r = subprocess.run(["launchctl", "bootstrap", domain, path], capture_output=True, text=True)
         if r.returncode:
             raise Stop(f"launchctl couldn't load the {name} timer: {r.stderr.strip()}")

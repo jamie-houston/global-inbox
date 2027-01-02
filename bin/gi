@@ -617,6 +617,9 @@ def alone(a, s, record, routes):
     if not alone_mac.is_on():
         print("Off. `gi alone on` starts it.")
         return
+    if alone_mac.off_in_jobs():
+        print("Off, turned off in Jobs. Turn it on there, or with `gi alone on`.")
+        return
     stopped = by_itself.read(record.folder).get("stopped") == by_itself.today()
     print(f"On. {by_itself.runs(record.refresh().events)[0]} of {by_itself.RUNS_A_DAY} runs today." + (" Stopped for today: a card says why." if stopped else ""))
 

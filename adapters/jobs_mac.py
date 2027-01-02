@@ -313,20 +313,23 @@ def switch(label, path, agent, on, loaded, state, run):
     name = f"gui/{os.getuid()}/{label}"
     entry = kept(state).get(label, {})
     check = label == f"{LABEL}check"
+    keep(label, {**entry, "off": not on}, state)  # first: a job that is off with nothing that says so couldn't be turned on here
     if not on:
+        said = ""
         if check and not told_the_check(agent, False, run):
-            return 502, "Not done. The server couldn't be told, so it stays on."
-        if launchctl(run, "disable", name):
-            return 502, "Not done. launchd didn't take it."
-        if loaded and launchctl(run, "bootout", name) and launchctl(run, "print", name) == 0:
+            said = "Not done. The server couldn't be told, so it stays on."
+        elif launchctl(run, "disable", name):
+            said = "Not done. launchd didn't take it."
+        elif loaded and launchctl(run, "bootout", name) and launchctl(run, "print", name) == 0:
             launchctl(run, "enable", name)
-            return 502, "Not done. launchd didn't let it go."
-        keep(label, {**entry, "off": True}, state)
-        return 200, "Off."
+            said = "Not done. launchd didn't let it go."
+        if said:
+            keep(label, entry, state)
+        return (502, said) if said else (200, "Off.")
     if launchctl(run, "enable", name) or not (loaded or load(run, path)):
         launchctl(run, "disable", name)
+        keep(label, entry, state)
         return 502, "Not done. launchd didn't take it."
-    keep(label, {**entry, "off": False}, state)
     if check and not told_the_check(agent, True, run):
         return 200, "On again. The server couldn't be told, so it says \"off\" until the next check."
     return 200, "On again." + (" It runs at load, so it started once now." if agent.get("RunAtLoad") and not loaded else "")
@@ -339,26 +342,31 @@ def retime(label, path, agent, may, choice, loaded, state, run):
     entry, ours = kept(state).get(label, {}), label.startswith(LABEL)
     was = entry.get("was") if entry.get("set") == times(agent) else None
     back = choice == often.read(may["usual"])
-    if choice == often.read(when(agent)) and not (back and was):
+    if choice == often.read(when(agent)) and not (back and was) or back and not was and not ours:  # an hourly interval reads as no choice
         return 200, "Saved. That is the time it has."
     new = was if back and was else often.launchd(choice)
     with open(path, "rb") as f:
         before = f.read()
     mode = os.stat(path).st_mode & 0o7777
     changed = {**{k: v for k, v in agent.items() if k not in TIME_KEYS}, **new}
-    put(path, plistlib.dumps(changed, fmt=plistlib.FMT_BINARY if before.startswith(b"bplist") else plistlib.FMT_XML, sort_keys=False), mode)
+    theirs = {} if ours or back else {"was": was or times(agent), "set": new}
+    keep(label, {"off": entry.get("off"), "often": None if back else choice, **theirs}, state)  # first, so a new time never stands without the old one kept
+    try:
+        put(path, plistlib.dumps(changed, fmt=plistlib.FMT_BINARY if before.startswith(b"bplist") else plistlib.FMT_XML, sort_keys=False), mode)
+    except OSError:
+        keep(label, entry, state)
+        raise
     name = f"gui/{os.getuid()}/{label}"
     if loaded:
         launchctl(run, "bootout", name)
         if not load(run, path):
             put(path, before, mode)
-            again = load(run, path)
+            keep(label, entry, state)
+            again = load(run, path) or launchctl(run, "print", name) == 0  # or it never let the old one go
             return 502, "Not done. launchd didn't take the new time" + (", so the old one is back." if again else
                                                                         ". The old file is back, but launchd doesn't run it.")
-    theirs = {} if ours or back else {"was": was or times(agent), "set": new}
-    keep(label, {"off": entry.get("off"), "often": None if back else choice, **theirs}, state)
-    if entry.get("off") and not loaded:
-        return 200, "Saved. It is off, so it starts once you turn it on."
+    if not loaded:
+        return 200, "Saved. It is off, so it starts once you turn it on." if entry.get("off") else "Saved, but launchd doesn't run it. Turn it off and on again."
     started = " It runs at load, so it started once now." if agent.get("RunAtLoad") and loaded else ""
     then = following(changed, time.time())
     return 200, (f"Saved. Its next run is {datetime.fromtimestamp(then):%A at %H:%M}." if then else "Saved.") + started

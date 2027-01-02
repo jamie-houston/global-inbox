@@ -5,6 +5,8 @@ import plistlib
 import subprocess
 import sys
 
+from adapters import jobs_mac
+
 LABEL = "com.global-inbox.lookups"
 EVERY = 900
 
@@ -19,6 +21,10 @@ def path():
 
 def is_on():
     return os.path.isfile(path())
+
+
+def off_in_jobs():
+    return bool(jobs_mac.kept().get(LABEL, {}).get("off"))
 
 
 def launchctl(*args):
@@ -37,7 +43,9 @@ def on(log):
         plistlib.dump({"Label": LABEL, "ProgramArguments": [sys.executable, program, "alone", "run"], "StartInterval": EVERY,  # the Python that typed `on`, as `gi run` has
                        "StandardOutPath": log, "StandardErrorPath": log,
                        "EnvironmentVariables": {"PATH": f"{home}/.local/bin:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": home}}, f)
-    launchctl("enable", f"gui/{os.getuid()}/{LABEL}")  # it may have been turned off in Jobs
+    launchctl("enable", f"gui/{os.getuid()}/{LABEL}")
+    if off_in_jobs():
+        jobs_mac.keep(LABEL, {})
     done = launchctl("bootstrap", f"gui/{os.getuid()}", path())
     if done.returncode:
         os.remove(path())  # or it would say it is on

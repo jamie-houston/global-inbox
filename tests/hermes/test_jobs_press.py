@@ -261,6 +261,7 @@ class Timers(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.units, self.on, self.asked, self.deaf = Path(folder.name), True, [], False
+        self.stopped, self.due, self.last = False, False, ""
         self.file = self.units / "hermes-backup.timer.d" / "often.conf"
         for name, value in (("UNITS", self.units), ("systemctl", self.systemctl), ("words", lambda: self.WORDS)):
             patch = mock.patch.object(jobslist, name, value)
@@ -274,7 +275,10 @@ class Timers(unittest.TestCase):
         line = "Sun *-*-* 03:30:00"
         if self.file.exists() and not self.deaf:
             line = self.file.read_text().rsplit("OnCalendar=", 1)[1].strip()
-        out = (f"Id=hermes-backup.timer\nActiveState={'active' if self.on else 'inactive'}\n"
+        if args[0] == "restart" and self.due:
+            self.last = time.strftime("%Y-%m-%d %H:%M:%S")
+        out = (f"Id=hermes-backup.timer\nActiveState={'active' if self.on and not self.stopped else 'inactive'}\n"
+               f"UnitFileState={'enabled' if self.on else 'disabled'}\nLastTriggerUSec={self.last}\n"
                f"TimersCalendar={{ OnCalendar={line} ; next_elapse=n/a }}\n")
         return subprocess.CompletedProcess(args, 0, out if args[0] == "show" else "", "")
 
@@ -299,6 +303,17 @@ class Timers(unittest.TestCase):
         self.assertNotIn("restart", self.asked)
         self.assertEqual(jobslist.press("hermes-backup", "resume"), (200, "On again."))
         self.assertNotIn("off", self.now())
+
+    def test_an_old_mark_doesn_t_pass_a_stopped_timer_off_as_turned_off(self):
+        jobslist.press("hermes-backup", "pause")
+        self.on, self.stopped = True, True  # turned on by hand since, and then it stopped
+        self.assertNotIn("off", self.now())
+        self.assertFalse(self.now()["on"])
+
+    def test_a_run_that_a_new_time_sets_off_at_once_is_said(self):
+        self.due = True
+        self.assertEqual(jobslist.press("hermes-backup", "often", {"kind": "day", "hours": [5], "minute": 0}, "30 3 * * 0"),
+                         (200, "Saved. A run was due already, so it started once now."))
 
     def test_systemd_not_doing_it_leaves_all_as_it_was(self):
         self.deaf = True

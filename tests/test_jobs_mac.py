@@ -344,6 +344,30 @@ class Changing(unittest.TestCase):
         self.assertEqual(self.press("often", self.MONDAY), (200, "Saved. It is off, so it starts once you turn it on."))
         self.assertEqual((self.loaded, self.row()["when"], self.row()["status"]), (set(), "30 9 * * 1", "off"))
 
+    def test_an_hourly_interval_is_every_hour_already_and_comes_back_as_it_was(self):
+        self.agent(self.LABEL, StartInterval=3600)
+        self.assertEqual(self.press("often", {"kind": "hour", "minute": 0}), (200, "Saved. That is the time it has."))
+        self.press("often", self.MONDAY)
+        self.press("often", {"kind": "hour", "minute": 0})
+        self.assertEqual(jobs_mac.times(self.plist()), {"StartInterval": 3600})
+
+    def test_one_launchd_doesn_t_run_gets_no_next_run_said(self):
+        self.loaded.clear()
+        self.assertEqual(self.press("often", self.MONDAY), (200, "Saved, but launchd doesn't run it. Turn it off and on again."))
+        self.press("pause")
+        self.assertEqual((self.press("resume")[0], self.loaded), (200, {self.LABEL}))
+
+    def test_what_can_t_be_written_down_isn_t_done(self):
+        os.mkdir(f"{self.state}.new")
+        self.assertEqual([self.press("often", self.MONDAY)[0], self.press("pause")[0]], [502, 502])
+        self.assertEqual((self.loaded, self.disabled, jobs_mac.times(self.plist())), ({self.LABEL}, set(), self.FRIDAY))
+
+    def test_launchd_refusing_leaves_nothing_written_down(self):
+        self.press("pause")
+        self.refuse = 5
+        self.assertEqual(self.press("resume"), (502, "Not done. launchd didn't take it."))
+        self.assertEqual((self.row()["status"], self.disabled), ("off", {self.LABEL}))
+
     def test_the_nightly_check_tells_the_server_first(self):
         label = "com.global-inbox.check"
         self.agent(label, StartCalendarInterval={"Hour": 3, "Minute": 0})

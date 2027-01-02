@@ -30,7 +30,7 @@ CRON = Path("/home/hermes/.hermes/cron")
 STATE = Path("/home/hermes/.hermes/state/model-prices.json")
 TIMERS = ("hermes-backup", "hermes-update-check")  # systemd user timers: jobs too, but not in Hermes's list
 UNITS = Path("/home/hermes/.config/systemd/user")
-DROPIN, TURNED_OFF = "often.conf", "turned-off"  # in `NAME.timer.d`; systemd reads only the first
+DROPIN, TURNED_OFF = "often.conf", "turned-off"  # in `NAME.timer.d`; systemd reads only the first. An old mark doesn't hide a timer that stopped: that one is still enabled
 VAULT = Path("/home/hermes/vault")
 LATE = timedelta(minutes=20)
 RUNS = 5  # times of a job's last runs that are said
@@ -317,7 +317,7 @@ def timers_said(show, names):
             came = None
         on = timer.get("ActiveState") == "active"
         out.append({"name": name, "on": on, "when": calendar(when[1]) if when else "",
-                    **({"off": True} if not on and (folder / TURNED_OFF).exists() else {}), **({"came": came[1]} if came else {}),
+                    **({"off": True} if not on and timer.get("UnitFileState") == "disabled" and (folder / TURNED_OFF).exists() else {}), **({"came": came[1]} if came else {}),
                     "ok": service.get("Result", "success") == "success",
                     "last": at(timer.get("LastTriggerUSec", ""))})
         more = {"next": at(timer.get("NextElapseUSecRealtime", "")), "since": began if going else None,
@@ -369,7 +369,7 @@ def timers_now(names=None):
     names = TIMERS if names is None else names
     units = [f"{n}.{kind}" for n in names for kind in ("timer", "service")]
     try:
-        show = systemctl("show", *units, "-p", "Id", "-p", "ActiveState", "-p", "LastTriggerUSec", "-p", "TimersCalendar", "-p", "Result", "-p", "NextElapseUSecRealtime",
+        show = systemctl("show", *units, "-p", "Id", "-p", "ActiveState", "-p", "UnitFileState", "-p", "LastTriggerUSec", "-p", "TimersCalendar", "-p", "Result", "-p", "NextElapseUSecRealtime",
                          "-p", "ExecMainStartTimestamp", "-p", "ExecMainExitTimestamp").stdout
     except (OSError, subprocess.TimeoutExpired):
         show = ""
@@ -507,6 +507,7 @@ def timer_press(name, do, about, choice, was):
     if not on:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / TURNED_OFF).touch()  # before: a reading in between doesn't call it broken
+    pressed = int(time.time())
     r = systemctl("enable" if on else "disable", "--now", unit)
     if r.returncode or one()["on"] != on:
         if not on:
@@ -516,7 +517,14 @@ def timer_press(name, do, about, choice, was):
     if not on:
         return 200, "Off."
     (folder / TURNED_OFF).unlink(missing_ok=True)
-    return 200, "On again. A run was missed while it was off, so it may run once now." if one()["last"] else "On again."
+    return 200, timer_after("On again.", one(), pressed)
+
+
+def timer_after(said, timer, pressed):
+    """`said`, and what systemd does next. A time that passed since the last run is made up for at once (`Persistent`)."""
+    if timer["last"] and timer["last"] >= pressed:
+        said += " A run was due already, so it started once now."
+    return f"{said} Its next run is {said_time(datetime.fromtimestamp(timer['next']))}." if timer.get("next") else said
 
 
 def timer_retime(name, now, about, choice, was):
@@ -525,7 +533,7 @@ def timer_retime(name, now, about, choice, was):
         return 409, CHANGED
     if not often.allowed(choice, {**about, "usual": came}, now["when"]):
         return 403, NOT_A_BUTTON
-    new = often.line(choice)
+    new, pressed = often.line(choice), int(time.time())
     if new != now["when"]:
         folder = UNITS / f"{unit}.d"
         file = folder / DROPIN
@@ -553,8 +561,7 @@ def timer_retime(name, now, about, choice, was):
             return 502, NOT_DONE
     if now.get("off"):
         return 200, "Saved. It is off, so it starts once you turn it on."
-    due = timers_now([name])[0].get("next")
-    return 200, f"Saved. Its next run is {said_time(datetime.fromtimestamp(due))}." if due else "Saved."
+    return 200, timer_after("Saved.", timers_now([name])[0], pressed)
 
 
 def said_time(due):
