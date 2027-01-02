@@ -194,7 +194,7 @@ class Buttons(unittest.TestCase):
         words = json.loads((HERE / "jobs.about.json").read_text())
         self.assertLessEqual({"calendar-enrich", "gmail-triage", "sunday-dinners", "weekly-checkin"},  # An install adds the private jobs
                              {n for n, w in words.items() if "run" in w.get("press", [])})
-        guards = {"alert-runner", "ha-heartbeat", "speed-look", "monthly-review"}
+        guards = {"alert-runner", "ha-heartbeat", "speed-look", "monthly-review", "stale-look"}
         jobs_ = {n for n in words if n != "_reviews"}
         self.assertEqual({n for n, w in words.items() if "pause" in w.get("press", [])}, jobs_ - guards)
         self.assertEqual({n for n in guards if n in words and words[n].get("often")}, set())
