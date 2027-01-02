@@ -2869,7 +2869,16 @@ def stale_look(name=None):
     notes, cards, log = project_notes(), all_cards(), book().log()
     said = {m["id"]: m for m in log}
     covered, labels = road.covered(book().record.events), labelled()  # once: each is a read of the whole
-    private_card = lambda c, m=None: kept_private(c, m, covered, labels)
+    shut_topics = {x for name_, t in topics_kept()[0].items() if t["private"] for x in (t["id"], name_)}
+    private_card = lambda c, m=None: c.get("topic") in shut_topics or kept_private(c, m, covered, labels)
+    own = topic_name("Weekly look")  # what the look itself wrote is no news
+    talks = {}  # a card's key -> when the owner last asked the desk about it, what, and what came back
+    for m in log:
+        if m.get("key") and m["kind"] in ("discuss", "reply") and not unreadable(m) and not m.get("mac") and m["id"] not in covered:
+            if m["kind"] == "discuss":
+                talks[m["key"]] = (m["at"], m["text"], "")
+            elif m["key"] in talks:
+                talks[m["key"]] = (m["at"], talks[m["key"]][1], m["text"])
     seen = glance(numbers=True)["projects"]
     names = lambda p: (card_place(p), p["label"] or p["name"], p["name"])
     found = {}  # the name a card has for its project -> its note, where there is one
@@ -2882,8 +2891,7 @@ def stale_look(name=None):
             p = next((p for p in notes if row["project"] in names(p)), None)
             found.setdefault(card_place(p) if p else row["project"] or "overview", p)
     done_tasks = {t["id"] for t in ((load_cache()["tasks"] or {}).get("columns") or {}).get("done", ())}
-    shut_topics = {t["id"] for t in topics_kept()[0].values() if t["private"]}  # a note's name is a private word too: not one of these
-    hidden = {e["note"] for e in topic_lines() if isinstance(e.get("note"), str) and (e.get("private") or e["topic"] in shut_topics)}
+    hidden = {e["note"] for e in topic_lines() if isinstance(e.get("note"), str) and (e.get("private") or e["topic"] in shut_topics)}  # a note's name is a private word too
     hidden |= {c["note"] for c in cards.values() if c.get("note") and private_card(c)}
     projects = []
     for place, p in sorted(found.items()):
@@ -2900,12 +2908,15 @@ def stale_look(name=None):
             if private_card(c):
                 private += 1
                 continue
-            open_.append({**{k: c.get(k) or "" for k in ("id", "key", "topic", "at")}, "text": " ".join(c["text"].split()), "summary": " ".join(c.get("summary") or ()),
+            talk = talks.get(c["key"])
+            open_.append({**{k: c.get(k) or "" for k in ("id", "key", "topic", "at")}, "until": c.get("until") or 0,
+                          **({"talk": (talk[0], *(" ".join(w.split())[:400] for w in talk[1:]))} if talk and talk[2] and talk[0] > c["at"] else {}), "text": " ".join(c["text"].split()), "summary": " ".join(c.get("summary") or ()),
                           "done": stands.get(c.get("topic")) == "done" or c.get("todo") in done_tasks})
         private += sum(bool(t["private"]) for t in topics if t["list"] != "done")
-        lines, files, changed = [], [], max([0, *(t["since"] or 0 for t in topics), *(max(c["at"], (c["end"] or {}).get("at", 0)) for c in mine)])
+        lines, files, changed = [], [], max([0, *(t["since"] or 0 for t in topics if not t["private"] and t["name"] != own),
+                                         *(max(c["at"], (c["end"] or {}).get("at", 0)) for c in mine if not private_card(c) and not str(c.get("note", "")).startswith("stale-"))])
         for m in log:
-            if m["kind"] in ("report", "reply", "say") and m.get("project") in here and not unreadable(m) and not m.get("mac") and m["id"] not in covered:
+            if m["kind"] in ("report", "reply", "say") and m.get("project") in here and not unreadable(m) and not m.get("mac") and m["id"] not in covered and m.get("topic") not in (own, *shut_topics):
                 lines.append((m["at"], m["kind"], " ".join(f"{m.get('result') or ''} {m['text']}".split())[:600]))
                 changed = max(changed, m["at"])
         if p:
@@ -2919,7 +2930,10 @@ def stale_look(name=None):
                 if days:
                     y, month, day = days[-1]
                     with contextlib.suppress(ValueError):  # a day's end: it counts as later than a card of that morning
-                        lines.append((datetime.datetime(int(y or (year[1] if year else time.localtime(now).tm_year)), int(month), int(day), 23, 59).timestamp(),
+                        end = datetime.datetime(int(y or (year[1] if year else time.localtime(now).tm_year)), int(month), int(day), 23, 59)
+                        if not y and not year and end.timestamp() > now + 86400:  # December, read in January
+                            end = end.replace(year=end.year - 1)
+                        lines.append((end.timestamp(),
                                       f"{os.path.basename(path)}:{first + 1}", words))
             folder = f"{VAULT}/{p['folder']}"
             paths = glob.glob(f"{glob.escape(folder)}/**/*.md", recursive=True) if p["own"] else [p["path"]]
@@ -2930,7 +2944,7 @@ def stale_look(name=None):
             files = [x for x in dict.fromkeys([p["path"], path, *recent]) if x in stamps]
         projects.append({"project": place, "cards": sorted(open_, key=lambda c: c["at"]), "lines": lines, "read": files, "changed": changed, "private": private,
                          "topics": [{"title": t["title"], "about": t["about"], "stands": record_topics.STANDS.get(t["list"], t["list"]), "at": t["since"] or now}
-                                    for t in topics if t["list"] != "done" and not t["private"]]})
+                                    for t in topics if t["list"] != "done" and not t["private"] and t["name"] != own]})
     if name and not projects:
         raise Stop(f"nothing open on {name!r}")
     return json.dumps(record_stale.look(projects, now, record_stale.kept()), ensure_ascii=False, indent=1)

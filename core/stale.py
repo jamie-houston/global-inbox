@@ -14,7 +14,7 @@ DATE = re.compile(rf"\b(\d{{4}})-(\d\d)-(\d\d)\b|\b({'|'.join(MONTHS)})[a-z]*\.?
 
 
 def kept(file=None):
-    """{looked: {project: when}, rest: [ids of finds that were left unmarked twice]}."""
+    """{looked: {project: when}, rest: [what finds left unmarked twice were about, as `about` gives it]}."""
     try:
         with open(file or reviews.path("stale-look", "json"), encoding="utf-8") as f:
             return json.load(f)
@@ -58,13 +58,15 @@ def look(projects, now, before=None):
     """`news`: the newest of `lines`, whatever card they are near, as an email's reply or a report can overtake a card in other words.
     `projects`: [{project, cards: [{id, key, text, summary, at, topic, done}], topics: [{title, about, stands, at}], lines:
     [(when, where, words)] decisions, answers and reports, read: [files], changed: when something was last new, private: how many}].
+    A card's `until`: put off to then. Its `talk`: (when, question, reply), the last time the owner asked the desk about it and was told.
     `before`: what `kept` gave. A project with nothing new since its last look is left out; one with nothing open is too."""
     before = before or {}
     today, rest = datetime.date.fromtimestamp(now), set(before.get("rest", ()))
     out, quiet = [], []
     for p in projects:
         cards = [c for c in p["cards"] if c["id"] not in rest]
-        if not cards and not p["topics"]:
+        open_topics = [t for t in p["topics"] if f"topic {t['title'].lower()}" not in rest]
+        if not cards and not open_topics:
             continue
         last = before.get("looked", {}).get(p["project"], 0)
         # a day that went by is news too: what a card asks for may have passed with it
@@ -79,10 +81,14 @@ def look(projects, now, before=None):
             [near] = decided.nearest(words, [(5, [(f"{day}, {where}", line) for day, where, line in newer])])
             marks = {"days_old": (today - datetime.date.fromtimestamp(c["at"])).days, "date_gone_by": gone_by(words, today),
                      "done_but_listed": c.get("done", False), "like": alike[c["id"]],
-                     "newer": [f"{where}: {line}" for where, line in near]}
+                     "newer": [f"{where}: {line}" for where, line in near],
+                     "put_off_until": f"{datetime.datetime.fromtimestamp(c['until']):%Y-%m-%d %H:%M}" if c.get("until", 0) > now else None}
+            at, asked, told = c.get("talk") or (0, "", "")
+            if at > now - NEWS:
+                marks["owner_was_told"] = f"{datetime.datetime.fromtimestamp(at):%Y-%m-%d %H:%M}: {asked} -> {told}"
             listed.append({**{k: c[k] for k in ("id", "text", "summary", "topic", "key") if c.get(k)},
                            "made": datetime.date.fromtimestamp(c["at"]).isoformat(), **{k: v for k, v in marks.items() if v}})
-        topics = [{**{k: t[k] for k in ("title", "about", "stands")}, "days_quiet": (today - datetime.date.fromtimestamp(t["at"])).days} for t in p["topics"]]
+        topics = [{**{k: t[k] for k in ("title", "about", "stands")}, "days_quiet": (today - datetime.date.fromtimestamp(t["at"])).days} for t in open_topics]
         since = min(last or now, now - NEWS)
         news = [f"{datetime.datetime.fromtimestamp(at):%Y-%m-%d %H:%M}, {where}: {line[:NEWS_LONG]}" for at, where, line in sorted(p["lines"], reverse=True) if at > since]
         out.append({"project": p["project"], "read": p["read"], "cards": listed, "topics": topics, "news": news[:NEWS_MOST],
@@ -95,21 +101,38 @@ ABOUT = re.compile(r"(?m)^About:[ \t]*(.+?)[ \t]*$")
 AGAIN = " (second time)"
 
 
-def moved_along(old, new):
+def about(words):
+    """What an `About:` line names: {"1a2b3c", ...} for cards, {"topic its title"} for a topic."""
+    kind, _, names = words.partition(" ")
+    if kind.lower() == "topic":
+        return {f"topic {names.strip().lower()}"}
+    return set(re.findall(r"\w+", re.sub(r"(?i)\bcards?\b|\band\b", " ", words)))
+
+
+def unquoted(note):
+    """The titles of the finds that quote no line, or don't say what they are about."""
+    section = re.search(r"(?ms)^## Parts[ \t]*$\n(.*?)(?=^## |\Z)", note)
+    return [title for title, body in PART.findall(section[1] if section else "") if not ABOUT.search(body) or not re.search(r'["“][^"”]{4,}["”]', body)]
+
+
+def moved_along(old, new, over=()):
     """The note of last time's look, whose card is still open, and this one's. Each part names what it is about in an `About:` line.
-    -> (this one's note with last time's finds moved along, marked "second time", and the ids that now rest)."""
+    `over`: the cards that are closed by now; a find about nothing else is left behind.
+    -> (this one's note with last time's finds moved along, marked "second time", and what now rests)."""
     section = re.search(r"(?ms)^## Parts[ \t]*$\n(.*?)(?=^## |\Z)", new)
-    mine = {(ABOUT.search(body) or [None, title])[1]: (title, body) for title, body in PART.findall(section[1] if section else "")}
-    rest = []
-    for title, body in PART.findall(re.split(r"(?m)^## Parts[ \t]*$", old, maxsplit=1)[-1]):
-        about = (ABOUT.search(body) or [None, title])[1]
+    found = lambda text: [(about((ABOUT.search(body) or [None, f"topic {title}"])[1]), title, body) for title, body in PART.findall(text)]
+    mine, rest = found(section[1] if section else ""), set()
+    for was, title, body in found(re.split(r"(?m)^## Parts[ \t]*$", old, maxsplit=1)[-1]):
+        if was <= set(over):
+            continue
         if title.endswith(AGAIN):  # left unmarked twice
-            rest.append(about)
-            mine.pop(about, None)
+            rest |= was
+            mine = [m for m in mine if not m[0] <= was]
+        elif any(m[0] & was for m in mine):  # found again, perhaps with a card more or less
+            mine = [(ids, t.removesuffix(AGAIN) + AGAIN, b) if ids & was else (ids, t, b) for ids, t, b in mine]
         else:
-            kept_title, kept_body = mine.get(about, (title, body))
-            mine[about] = (kept_title.removesuffix(AGAIN) + AGAIN, kept_body)
-    parts = "".join(f"### {title}\n{body.strip()}\n\n" for title, body in mine.values())
+            mine.append((was, title + AGAIN, body))
+    parts = "".join(f"### {title}\n{body.strip()}\n\n" for _, title, body in mine)
     if section:
-        return new[:section.start(1)] + "\n" + parts + new[section.end(1):], rest
-    return f"{new.rstrip()}\n\n## Parts\n\n{parts}", rest
+        return new[:section.start(1)] + "\n" + parts + new[section.end(1):], sorted(rest)
+    return f"{new.rstrip()}\n\n## Parts\n\n{parts}", sorted(rest)

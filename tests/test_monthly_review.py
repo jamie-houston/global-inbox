@@ -298,6 +298,24 @@ class WeeklyLook(unittest.TestCase):
             self.assertIn("nothing new", r.stdout)
         self.assertFalse(os.path.exists(f"{self.home}/launched"))
 
+    def test_it_may_close_or_settle_nothing(self):
+        self.assertEqual(self.run_it("stale", "run").returncode, 0)
+        shut = next(line for line in self.lines("launched") if line.startswith("--disallowedTools="))
+        for word in ("settle", "took", "decide", "later", "snooze", "ask"):
+            self.assertIn(f"Bash(*task-session {word} *)", shut)
+
+    def test_nothing_left_once_it_has_the_lock_and_no_ai_starts(self):
+        self.listing()
+        self.assertEqual(self.run_it("stale", "run").returncode, 0)
+        self.assertFalse(os.path.exists(f"{self.home}/launched"))
+
+    def test_a_find_without_a_quote_gets_no_card(self):
+        self.put("stale-bare.md", "## Parts\n\n### Close A\nIt is old.\nAbout: card 1\n")
+        r = self.run_it("stale", "card", f"{self.home}/stale-bare.md", "One find")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no quote, no find", r.stderr)
+        self.assertFalse(os.path.exists(f"{self.home}/reported"))
+
     def test_turned_off_sunday_starts_nothing_and_run_now_still_does(self):
         self.put(".local/state/global-inbox-stale-look.off", "")
         self.assertIn("turned off", self.run_it("stale", "sunday").stdout)
@@ -310,7 +328,7 @@ class WeeklyLook(unittest.TestCase):
         self.assertFalse(os.path.exists(f"{self.state}.json"))
 
     def test_the_card_takes_last_times_unmarked_finds_and_settles_that_card(self):
-        note = lambda name, title, about: self.put(f"{name}.md", f"## Parts\n\n### {title}\nWhy.\nAbout: {about}\n")
+        note = lambda name, title, about: self.put(f"{name}.md", f"## Parts\n\n### {title}\n\"It is over.\" (Jan 1)\nAbout: {about}\n")
         note("stale-old", "Close A", "card 1")
         note("stale-new", "Close B", "card 2")
         self.put(".local/state/gi/record.jsonl", json.dumps({"ev": "card", "id": "aaa", "key": "old-key", "note": "stale-old", "at": 1}) + "\n")

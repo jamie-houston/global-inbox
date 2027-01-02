@@ -28,7 +28,11 @@ and **Turn off** in Jobs. Each Sunday evening a dated look runs `monthly-review 
    A card that says a deadline passed: it is over where the day was the end of the matter (an offer or a credit that expired), and stays where the
    thing is still owed.
 4. **No quote, no find.** Each find quotes the line that overtakes it and gives that line's date. Your opinion that a card is old or small is no line.
-   When the later line leaves the card's question open, it is no find.
+   When the later line leaves the card's question open, it is no find. The card command refuses a find without a quoted line.
+   **Two marks say that the owner knows already:**
+   - `owner_was_told`: the owner asked the desk about this very card, and was told what to do. Leave it out, whatever that reply says: telling it again
+     is the noise this look is there to end. Only a line **later than that reply** can make it a find.
+   - `put_off_until`: it is away until then. Leave it out, unless it can be closed, or a line names a later day than that one.
 5. Topics: only where a line says plainly that a topic is over, is called something else by now, or says something that no longer holds.
 6. Nothing found: write no note, file no card, and say so in your report.
 

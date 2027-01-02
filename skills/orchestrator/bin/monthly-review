@@ -46,6 +46,7 @@ REVIEWS = {  # the word before the others -> which review. `limit`: dollars at l
               "topic": ("--topic", "Weekly look", "--about", "The look for cards that something newer has overtaken")},
 }
 SHUT = "Workflow,Bash(git push:*),Bash(git * push *),Bash(*global-inbox install*),Bash(*global-inbox undo*),Bash(*global-inbox live*),Bash(ssh *)"  # against a slip; `launch` shuts Agent
+LOOKS_ONLY = "," + ",".join(f"Bash(*task-session {word} *)" for word in ("settle", "took", "decide", "later", "snooze", "answer", "ask", "done", "set", "start", "told"))  # the weekly look changes nothing: its card goes by `stale card`
 OF_THE_CALLER = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "HC_TERMINAL_ID", "GI_JOB", "GI_PRIVATE", "GI_TOPIC", "GI_STEP", "GI_ROLE", "GI_PROJECT")
 
 
@@ -158,15 +159,19 @@ def run(at=None, project=None):
         prompt = f"You are {REVIEW['who']} of global-inbox. Read {guide} and follow it. Nobody answers you here."
         seen = []
         if REVIEW["id"] == "stale-look":
+            began = time.time()  # what comes in while it reads is new next time
             seen = [p["project"] for p in listed(project)]
+            if not seen:
+                print("nothing new since the last look, so no AI was started.", flush=True)
+                return 0
             prompt += (f" The list to read is what `task-session stale{f' {shlex.quote(project)}' if project else ''}` prints."
                        f" Your note is {folder}/foundation/stale-{now_is():%Y-%m-%d-%H%M}.md.")
         code = subprocess.run([LAUNCH, "docs", "--model", REVIEW.get("model", "opus"), "--effort", "medium", "--project", "global-inbox", *REVIEW["topic"], "--dispatched",
-                               "--print", "--max-budget-usd", REVIEW["limit"], "--permission-mode", "auto", f"--disallowedTools={SHUT}", f"--add-dir={repo}", "--", prompt],
+                               "--print", "--max-budget-usd", REVIEW["limit"], "--permission-mode", "auto", f"--disallowedTools={SHUT}{LOOKS_ONLY if REVIEW['id'] == 'stale-look' else ''}", f"--add-dir={repo}", "--", prompt],
                               cwd=folder, env=env, stdin=subprocess.DEVNULL).returncode
         why = f"claude ended with {code}"
-        if seen and not code:  # at its end, so that what the look wrote itself isn't new next week
-            look.keep(lambda kept: kept.setdefault("looked", {}).update(dict.fromkeys(seen, time.time())))
+        if seen and not code:  # what the look wrote itself doesn't count as new (`stale_look` in bin/task-session)
+            look.keep(lambda kept: kept.setdefault("looked", {}).update(dict.fromkeys(seen, began)))
     except OSError as e:
         code, why = 1, str(e)
     if code:  # `tell`, not `report`: without a session a report counts as private, and the desk gets no words
@@ -204,13 +209,14 @@ def carry(note):
     """Last time's card, if nobody has answered it: what it held and wasn't marked moves into this note, once. -> its key, or None."""
     record = f"{STATE}/gi/record.jsonl"
     lines = [json.loads(line) for line in open(record, encoding="utf-8") if '"card' in line] if os.path.exists(record) else []
-    old = next((c for c in reversed(list(cards.fold([e for e in lines if e.get("ev") in cards.KINDS]).values()))
+    every = cards.fold([e for e in lines if e.get("ev") in cards.KINDS])
+    old = next((c for c in reversed(list(every.values()))
                 if not c["end"] and str(c.get("note", "")).startswith("stale-") and c["note"] != os.path.splitext(os.path.basename(note))[0]), None)
     before = old and os.path.join(os.path.dirname(os.path.abspath(note)), f"{old['note']}.md")
     if not old or not os.path.exists(before):
         return None
     with open(before, encoding="utf-8") as f, open(note, encoding="utf-8") as g:
-        text, rest = look.moved_along(f.read(), g.read())
+        text, rest = look.moved_along(f.read(), g.read(), {c["id"] for c in every.values() if c["end"]})
     with open(note, "w", encoding="utf-8") as g:
         g.write(text)
     if rest:
@@ -244,6 +250,11 @@ def tonight(hour):
 
 
 def card(note, summary):
+    if REVIEW["id"] == "stale-look":
+        with open(note, encoding="utf-8") as f:
+            bare = look.unquoted(f.read())
+        if bare:
+            sys.exit(f"monthly-review: no quote, no find. These have no quoted line or no `About:` line, so no card was made; mend them or take them out: {'; '.join(bare)}")
     old = carry(note) if REVIEW["id"] == "stale-look" else None
     task_session = f"{HOME}/.local/bin/task-session"
 
