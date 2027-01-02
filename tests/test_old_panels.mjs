@@ -25,7 +25,7 @@ test("every button runs exactly what the live Cards panel runs for the same card
 });
 
 test("what came from the Tasks panel stays as it was there: the date words, the add box's words and address", () => {
-  assert.match(readFileSync(`${here}bin/task-session`, "utf8"), /hermes\("todoist-ops\.py", "demote"/); // not-now
+  assert.match(readFileSync(`${here}commands/cmd_board.py`, "utf8"), /hermes\("todoist-ops\.py", "demote"/); // not-now
   const was = { SORTING: "Saved. Sorting, about 2 min.", LATE: "Not sorted yet: still in the Inbox",
     MAYBE: "May have been saved: check the Todoist Inbox before sending again.", ADDED_SHOWN: 3, GIVE_UP: 600000 };
   for (const [k, value] of Object.entries(was)) assert.equal(list[k], value, k);

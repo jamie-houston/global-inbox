@@ -546,7 +546,7 @@ test("a task card changes an attribute with `task-session set`, only to a value 
 });
 
 test("what the card offers is what `task-session set` takes", () => {
-  const src = readFileSync(`${here}bin/task-session`, "utf8");
+  const src = ["bin/task-session", "commands/cmd_board.py"].map((f) => readFileSync(`${here}${f}`, "utf8")).join("\n");
   const words = (name) => [...src.match(new RegExp(`^${name} = \\((.*?)\\)`, "m"))[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const c = list.card(withBoard(40, withAgents), "b:t1002", null);
   const offered = (name) => c.attrs.find((a) => a.name === name).choices.map((o) => o.value);
