@@ -163,9 +163,7 @@ class Change(Buttons):
         with stand_in(ts, "cmd_cards", "all_cards", lambda: {**every(), "x": {**card, "id": "x", "said": named}}):  # An ordinary card whose answer names a private note
             with self.assertRaisesRegex(ts.Stop, "private"):
                 ts.topic_change(named, "Blue")
-        self.addCleanup(setattr, ts, "private_words", ts.private_words)
-        ts.private_words = lambda name, text: True  # as in a private topic
-        with self.assertRaisesRegex(ts.Stop, "private"):
+        with stand_in(ts, "cmd_say", "private_words", lambda name, text: True), self.assertRaisesRegex(ts.Stop, "private"):  # as in a private topic
             ts.topic_change(mid, "Blue")
         self.assertEqual(len(self.typed()), before)
 

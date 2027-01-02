@@ -166,7 +166,7 @@ for e in ({"type": "system", "subtype": "init", "tools": ["Read"], "mcp_servers"
     print(json.dumps(e))
 """)
         os.chmod(f"{self.root}/look", 0o755)
-        got = ts.watched([f"{self.root}/look"], self.root, dict(os.environ), ts.ANSWER_TOOLS, 1, 20, True)
+        got = ts.watched([f"{self.root}/look"], self.root, dict(os.environ), ts.cmd_say.ANSWER_TOOLS, 1, 20, True)
         self.assertEqual(got["text"], "Looked.")
 
 
@@ -176,8 +176,8 @@ class Asked(test_talks.Base):
     def setUp(self):
         super().setUp()
         self.board, self.entries, self.asked, self.seen = board(item()), [entry()], [], []
-        for name, value in (("ALONE", False), ("OWN", False), ("SEES_WAIT", 0.5), ("hermes", self.hermes), ("watched", self.watched)):
-            p = mock.patch.object(ts, name, value)
+        for where, name, value in ((ts, "ALONE", False), (ts, "OWN", False), (ts.cmd_say, "SEES_WAIT", 0.5), (ts, "hermes", self.hermes), (ts.cmd_say, "watched", self.watched)):
+            p = mock.patch.object(where, name, value)
             p.start()
             self.addCleanup(p.stop)
         self.reads, self.reply, self.fails = "tasks.txt", "Paint the shed.", None

@@ -382,7 +382,7 @@ class Look(Room):
         self.assertEqual(ts.topic_lines()[-1]["how"], "done")
 
     def test_a_setting_that_is_missing_is_said(self):
-        with mock.patch.object(ts, "answer_claude", side_effect=SystemExit("no `repos_folder` in settings.json")):
+        with stand_in(ts, "cmd_say", "answer_claude", side_effect=SystemExit("no `repos_folder` in settings.json")):
             self.look()
         self.assertEqual(self.stands("desk"), ("stopped", "no `repos_folder` in settings.json"))
 

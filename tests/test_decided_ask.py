@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import unittest
+from unittest import mock
 
 from paths import own
 import practice_lock
@@ -90,7 +91,9 @@ class Ask(Page):
     def setUp(self):
         super().setUp()
         self.ts.start_run, self.asked = lambda key: None, []
-        self.ts.answer_claude = lambda prompt, *a, **k: self.asked.append(prompt) or {"text": "Because.", "sid": "run-1", "usd": 0, "secs": 1}
+        run = mock.patch.object(self.ts.cmd_say, "answer_claude", lambda prompt, *a, **k: self.asked.append(prompt) or {"text": "Because.", "sid": "run-1", "usd": 0, "secs": 1})
+        run.start()
+        self.addCleanup(run.stop)  # the family is loaded once, so what stands in there goes again
 
     def ask_on(self, words="Why green?", on=FENCE, by=None, ok=True):
         return self.cmd("topic", f"--on={on}", "--", "ask", "paint", words, by=by, ok=ok)

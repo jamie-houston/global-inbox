@@ -34,8 +34,8 @@ print(json.dumps({{"type": "result", "subtype": how.get("subtype", "success"), "
 class Talk(test_topic_page.Page):
     def setUp(self):
         super().setUp()
-        for name in ("LAUNCH", "ANSWER_MOST"):
-            self.addCleanup(setattr, ts, name, getattr(ts, name))
+        for where, name in ((ts, "LAUNCH"), (ts.cmd_say, "ANSWER_MOST")):
+            self.addCleanup(setattr, where, name, getattr(where, name))
         ts.LAUNCH = f"{self.root}/launch"
         with open(ts.LAUNCH, "w") as f:
             f.write(FAKE.format(python=sys.executable))
@@ -212,7 +212,7 @@ class NoAnswer(Talk):
         self.does(subtype="error_max_budget_usd", error=True)
         self.writes("Two?")
         self.answered()
-        ts.ANSWER_MOST = 0.3
+        ts.cmd_say.ANSWER_MOST = 0.3
         self.does(sleep=30)
         self.writes("Three?")
         self.answered()
@@ -372,7 +372,7 @@ class Waiting(Talk):
     def test_a_run_that_took_too_long_is_not_started_again(self):
         self.writes()
         self.answered()
-        ts.ANSWER_MOST = 0.3
+        ts.cmd_say.ANSWER_MOST = 0.3
         self.does(sleep=30)
         self.writes("And the lid?")
         self.answered()

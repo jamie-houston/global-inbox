@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 import test_talks
+from paths import stand_in
 from core import buttons, road, talks
 from test_steps import ts
 
@@ -106,7 +107,7 @@ class Things(test_talks.Base):
 
     def test_a_question_that_waits_on_a_topic_goes_to_no_run_once_the_topic_is_private(self):
         self.writes()
-        with mock.patch.object(ts, "private_words", lambda name, text: True):
+        with stand_in(ts, "cmd_say", "private_words", lambda name, text: True):
             self.answered()
         self.assertEqual(self.calls(), [])
 
@@ -132,7 +133,7 @@ class Things(test_talks.Base):
         plain, secret, named = self.result(), self.result("A secret shelf.", private=True), self.result("See private/diary.md")
         asks = lambda: {m["id"]: m["asks"] for m in ts.messages()["finished"]}
         self.assertEqual(asks(), {plain: True, secret: False, named: False})
-        with mock.patch.object(ts, "who_hears", lambda t, name, secret: ("s1", "w1") if secret else (None, None)), mock.patch.object(ts, "topic_of_say", lambda m: "t"), \
+        with mock.patch.object(ts.cmd_say, "who_hears", lambda t, name, secret: ("s1", "w1") if secret else (None, None)), mock.patch.object(ts.cmd_say, "topic_of_say", lambda m: "t"), \
                 mock.patch.object(ts, "topics_kept", lambda: ({"t": {}}, None)):
             self.assertTrue(ts.asked_here(next(m for m in ts.book().log() if m["id"] == secret), ts.read_for_asks()))
 

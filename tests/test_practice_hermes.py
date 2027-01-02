@@ -67,7 +67,7 @@ class Practice(unittest.TestCase):
             code = ("import importlib.machinery as m, importlib.util as u, sys, tempfile\n"
                     f"sys.path[:0] = [{HERE!r}, {HERE + '/tools'!r}]\n"
                     f"l = m.SourceFileLoader('ts', {HERE + '/bin/task-session'!r}); ts = u.module_from_spec(u.spec_from_loader('ts', l)); l.exec_module(ts)\n"
-                    "d = tempfile.mkdtemp(); print(ts.put_at_hand(d)[0], open(d + '/tasks.txt').read(), open(d + '/calendar.txt').read())")
+                    "d = tempfile.mkdtemp(); print(ts.cmd_say.put_at_hand(d)[0], open(d + '/tasks.txt').read(), open(d + '/calendar.txt').read())")
             r = self.run_in([sys.executable, "-c", code])
             self.assertEqual(r.returncode, 0, r.stderr)
             return r.stdout

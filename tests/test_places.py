@@ -6,7 +6,7 @@ import os
 import unittest
 from unittest import mock
 
-from paths import ROOT
+from paths import ROOT, stand_in
 import test_phone_press
 from test_steps import A, MIN, ts
 from core import buttons, feed, hub, said
@@ -115,7 +115,7 @@ class OnAPlan(Base):
         self.link.sync()
         self.assertEqual(shown(), (["Why?"], []))  # the Mac has it, and its picture has not
         typed = []
-        with test_phone_press.mock.patch.object(ts, "topic_say", lambda *a, **k: typed.append(self.link.sync() or shown())):  # what is there while it is typed, which can take minutes
+        with stand_in(ts, "cmd_say", "topic_say", lambda *a, **k: typed.append(self.link.sync() or shown())):  # what is there while it is typed, which can take minutes
             ts.tell(told)
         self.assertEqual((typed, shown()), ([([], ["Why?"])], ([], ["Why?"])))
 

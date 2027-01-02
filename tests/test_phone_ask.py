@@ -51,7 +51,7 @@ class Asked(Base):
             given.append(sorted(os.listdir(sees)))
             return {"text": "Pottery.", "sid": "run-1", "usd": 0.01, "secs": 1, "used": ["calendar"]}
         answers = lambda script, *a, **kw: json.dumps({"columns": {"todo": []}} if a else [])
-        with mock.patch.multiple(ts, ALONE=False, OWN=False, hermes=answers, answer_claude=run):
+        with mock.patch.multiple(ts, ALONE=False, OWN=False, hermes=answers), mock.patch.object(ts.cmd_say, "answer_claude", run):
             self.ask("When is pottery?")
         row, = self.quick()
         self.assertEqual(given, [["calendar.txt", "tasks.txt"]])
