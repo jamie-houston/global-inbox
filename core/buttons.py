@@ -46,6 +46,7 @@ TABLE = {
     ("card", "words"): "[Your answer, or a question back] *feedback off go |",
     ("card", "small change"): "choices [Or your own words, or a question] feedback off see |",
     ("card", "typed"): "choices [Or type an answer] send off |",  # who asked hears an answer only: no session is behind it to send feedback to
+    ("card", "news"): "choices off |",  # the news job reads the answer, and no session is behind it: no box
     ("card", "try"): "choices [What did you see? Leave it empty if all is well.] feedback off go |",
     ("card", "outside"): "choices [What should be different?] feedback off pics |",  # to and from the person outside (core/guest.py)
     ("card", "queue"): "choices [Or type an answer] send |",  # `gi` can do neither Discuss nor Put off
@@ -206,6 +207,8 @@ def card(c, alone):
         state = "plan"
     elif ask in ("send", "heard"):
         state = "outside"
+    elif c.get("news"):
+        state = "news"
     elif c.get("typed"):
         state = "typed"
     elif given == room.APPROVE:

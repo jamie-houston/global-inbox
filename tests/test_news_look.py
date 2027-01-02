@@ -9,6 +9,7 @@ from unittest import mock
 
 from paths import ROOT  # noqa: F401
 import practice_lock
+from core import buttons
 from test_answers import Cut, Scene
 
 practice_lock.require()
@@ -253,7 +254,7 @@ class Looks(Scene):
         self.yes("Not now")
         self.assertEqual((self.open_cards(), self.started), ([], []))
 
-    def test_a_start_that_failed_is_said_and_not_tried_again(self):
+    def test_a_start_that_failed_is_said_and_not_tried_again_and_the_card_comes_back(self):
         self.run_job()
         self.change("two\n")
         self.run_job()
@@ -262,7 +263,20 @@ class Looks(Scene):
         self.ts.app.new_tab = lambda *a, **k: tried.append(1) or (_ for _ in ()).throw(self.ts.Stop("no room"))
         self.run_job()
         self.run_job()
-        self.assertEqual((tried, self.row()["result"]), ([1], "Your yes started no session"))
+        self.assertEqual((tried, self.row()["result"]), ([1], "Waits for your answer"))
+        self.assertIn("you said Yes · couldn't start: no room", self.lines())
+        [card] = self.open_cards()
+        self.assertIn("Your last yes started no session.", card["text"])
+
+    def test_the_card_takes_yes_or_not_now_and_has_no_box(self):
+        self.run_job()
+        self.change("two\n")
+        self.run_job()
+        with self.assertRaisesRegex(self.ts.Stop, "Yes or Not now only"):
+            self.yes("what changed?")
+        [card] = self.open_cards()
+        got = buttons.of("card", {"kind": "question", "ask": card["ask"], "choices": card["choices"], "news": True})
+        self.assertEqual([b.get("label", "box") for b in got["show"]], ["Yes", "Not now", "Put off"])
 
     def test_only_a_file_of_the_repo_can_be_named_and_nothing_else_makes_a_row(self):
         self.setting({"a": {"file": "../x"}, "b": {"run": "rm"}, "c": {"file": "private/x"}, "d": {"file": "docs/x.md", "run": "y"}, "e": {"file": "-o"}})

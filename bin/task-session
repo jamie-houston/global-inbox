@@ -2645,6 +2645,8 @@ def answer(key, text):
     text = " ".join(text.split())
     if card.get("news") and typist.agent():  # a yes starts a session, so it is the person's own press
         raise Stop(f"only {OWNER} answers this one, in Overview")
+    if card.get("news") and text not in NEWS_CHOICES:  # no session would get any other words
+        raise Stop(f"not saved: this card takes {NEWS_CHOICES[0]} or {NEWS_CHOICES[1]} only")
     if card.get("news") and text == NEWS_CHOICES[0] and not (news_mac.there() and card["news"]["look"] in news_mac.on()):
         raise Stop("this look for news isn't in the settings any more, so a yes would start nothing. Not now puts the card away")
     if ALONE and any_session() and is_desk(own_id()) and not (text and re.search(rf"(?<!\w){re.escape(text)}(?!\w)", app.last_typed(own_id()), re.I)):
@@ -2699,11 +2701,13 @@ NEWS_CHOICES = ("Yes", "Not now")
 NEWS_BRIEF = "share/news-brief.md"
 
 
-def news_ask(name, file, old, new, stands=None):
+def news_ask(name, file, old, new, stands=None, again=False):
     """The card: fixed words, the file's name from the settings and two ids. Nothing of what the file says."""
     found = asking_project("global-inbox")
     text = (f"**News for this computer in {file}: read it?** It changed ({old[:7] or 'new'} → {new[:7]}). Yes starts a session that reads the "
             "difference and tells you what is asked of this computer. It changes nothing by itself.")
+    if again:
+        text += " Your last yes started no session."
     q = {**shape(text, "choose", list(NEWS_CHOICES)), "topic": None, "title": None, "news": {"look": name, "old": old, "new": new}}
     return new_question(q, card_place(found) if found else "overview", None, numbered(f"news-{name}"), stands=stands)
 
@@ -2738,6 +2742,8 @@ def news_start(name, file, kept, off):
             app.new_tab(f"News in {file}", news_mac.ROOT, argv, focus=False)
         except (Stop, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
             started[card["id"]] = f"couldn't start: {gist_of(e) if isinstance(e, Stop) else type(e).__name__}"
+            if not any(not c["end"] for c in news_cards(name)):  # the yes is used up: ask again
+                news_ask(name, file, ids["old"], ids["new"], again=True)
             continue
         kept["read"] = [*kept["read"], ids["new"]][-50:]
         started[card["id"]] = sid
@@ -5255,7 +5261,7 @@ def cards(old_ok=False):
             else ["answer", *(["change"] if theirs else []), "talk", "snooze"] + (["pics"] if any(a["pics"] for a in q["card"].get("answers") or []) else []) + (["go"] if t and "go" in session_actions(t, in_main) else []) + (["see"] if q["card"].get("change") else []), q["text"], key=q["key"],
             ask=q["kind"], at=datetime.datetime.fromtimestamp(q["card"]["at"]).astimezone().isoformat(timespec="seconds"), choices=q["choices"], recommended=q["recommended"], version=q["card"]["id"], thread=threads.get(q["key"], []), **topic(q["task"], q),
             **({"summary": heard_rows(q["card"]) if any_session() else q["card"]["summary"], "theirs": HEARD} if q["kind"] == "heard" and q["text"] != HIDDEN else {}),
-            **({"typed": True} if typed_to_hermes(q["card"]) else {}),
+            **({"typed": True} if typed_to_hermes(q["card"]) else {}), **({"news": True} if q["card"].get("news") else {}),
             **({"looked": q["card"]["looked"]} if q["card"].get("looked") and q["text"] != HIDDEN else {}), **({"task": t["id"]} if t and not plan else {}), **({"summary": q["summary"], "file": q["file"], "record": q["card"]["id"]} if plan else {}),
             **({"asked_by": q["card"]["by"]} if q["card"].get("by") and app.transcript(q["card"]["by"]) else {}), **under(t, c))
     for tid, ms in dropped.items():

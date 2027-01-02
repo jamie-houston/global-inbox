@@ -97,7 +97,7 @@ def card_row(c, machine, thread, now, takes=road.VERSION):
             "thread": topics.spoken(thread),
             # the person spoke last, within a day: a session has it, so it isn't in the number (as `task-session cards` has it)
             "waiting": said.owed(thread, now, c["at"]), "replied": said.replied(thread),
-            "buttons": buttons.for_phone(buttons.of("card", {"kind": "plan" if c.get("ask") == "plan" else "question", "ask": c.get("ask"), "choices": c.get("choices") or [], "recommended": c.get("recommended"), "typed": c.get("typed"),
+            "buttons": buttons.for_phone(buttons.of("card", {"kind": "plan" if c.get("ask") == "plan" else "question", "ask": c.get("ask"), "choices": c.get("choices") or [], "recommended": c.get("recommended"), "typed": c.get("typed"), "news": bool(c.get("news")),
                                                                  "off": takes >= 4 and (c["until"] or 0) > now}))}
 
 

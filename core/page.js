@@ -755,7 +755,7 @@ function cardButtons(c, key, before = (press) => press()) {
   if (!mayPress(c)) return { answers: (c.choices?.length ?? 0) > 1 ? put(el("ul"), ...c.choices.map((x) => el("li", x))) : null, words: null, foot: [el("p", LOCAL.only, "st wait")] };
   const all = shownOf(c), at = all.findIndex((b) => b.box), beside = at < 0 ? null : all[at + 1];
   const best = (b, i) => { const out = button(b.label, unless([key], () => send(c, b.value)), b.main ? "main" : ""); if (c.recommended === i) out.append(el("span", "recommended", "rec")); return out; };
-  const answers = all.filter((b) => b.id === "answer").map(best), rest = all.slice(at + 2), off = rest.find((b) => b.ask), fold = `snooze:${c.id}`;
+  const answers = all.filter((b) => b.id === "answer").map(best), rest = all.slice(at + 2).filter((b) => b.id !== "answer"), off = rest.find((b) => b.ask), fold = `snooze:${c.id}`;
   const said = (words) => (beside.id === "feedback" ? send(c, words, "discuss", [key]) : send(c, beside.id === "change" ? `Change: ${words}` : words, "answer", [key]));
   const back = all.find((b) => b.id === "back"); // of a card that is put off, its one button
   if (back) return { answers: put(el("div", undefined, "btns"), button(back.label, () => send(c, "", "back"), "main")), words: null, foot: [] };
