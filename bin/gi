@@ -680,7 +680,7 @@ def has_hub(s):
 
 def the_hub(s, routes, say):
     from adapters import awake_mac  # only who has a hub asks: the hub itself never does
-    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle, lambda: mac_jobs(s), vault_name(s.get("vault")).get("vault"))
+    return Hub(Record(STATE, s["machine"]), adapters.hub(s["hub"], STATE), routes, say, awake_mac.idle, lambda: mac_jobs(s, buttons="phone"), vault_name(s.get("vault")).get("vault"))
 
 
 def sync(a, s, record, routes):
@@ -994,9 +994,16 @@ def page(a, s, record, routes):
         return why and f"Not saved. {why}"
 
     def on_job(ident, do, press, choice=None, was=None):
-        if do not in road.ON_JOB:
+        words = ""
+        word = next((w for w, b in road.ON_MAC.items() if b == do), None)
+        if word and ident.rpartition(":")[2].startswith("mac-"):  # a Mac's own job: saved here, and the Mac does it
+            record = Record(STATE, s["machine"])
+            if ":" not in ident:  # with one Mac the page names none
+                ident = next((f"{c.machine}:{ident}" for c in copies(record) if c.heard.get("jobs")), ident)
+            do, words = word, json.dumps({"often": choice, "was": was}) if word == "job-often" else ""
+        elif do not in road.ON_JOB:
             return jobs_there.press(ident, do, press, choice, was)  # the server's own, which is done here and now
-        why = on_topic(ident, do, "", press)
+        why = on_topic(ident, do, words, press)
         return (409, why) if why else (200, "Saved. The Mac takes it within a minute.")
 
     def on_link(name):
@@ -1115,7 +1122,7 @@ def jobs_shown(server, record, vault=None):
     vault = vault or next((c.heard["vault"] for c in copies(record) if c.heard.get("vault")), None)  # a hub's settings name none: the Mac said it
     asked = feed.asked_jobs(record.refresh().events, copies(record), time.time())  # Run now on a review, which the Mac hasn't taken
     return {**vault_name(vault), **({"asked": asked} if asked else {}), "server": {**server, "at": server["at"] if server["failed"] else None, "read": server["at"] is not None},
-            "macs": [{"machine": c.machine, "at": said(c.heard.get("jobs_at")), "list": [jobs_dashboard.job(j) for j in c.heard["jobs"] if isinstance(j, dict)]}
+            "macs": [{"machine": c.machine, "at": said(c.heard.get("jobs_at")), "list": [jobs_dashboard.job({**j, "press": j.get("phone")}) for j in c.heard["jobs"] if isinstance(j, dict)]}
                                        for c in copies(record) if c.heard.get("jobs")]}
 
 

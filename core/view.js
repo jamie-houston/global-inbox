@@ -650,7 +650,7 @@
       back = { words: `Back to how it came: ${jobWhen(how.usual_line)}`, send: jobSend(j, how.usual), sure: more >= SURE_FROM ? `Yes, ${money(more)} a month more` : null };
     }
     return { clock: j.when ? `The clock: ${jobWhen(j.when)}${how && !how.now ? " (as it is now)" : ""}` : "", change: !!how, back,
-      state: on ? (on === "resume" ? "It is off" : "It is on") : "", press: on ? [on, on === "resume" ? "Turn on" : "Turn off"] : null, why: j.why ?? "" };
+      state: on ? (j.sent ? `To be turned ${j.sent === "pause" ? "off" : "on"}` : on === "resume" ? "It is off" : "It is on") : "", press: on ? [on, on === "resume" ? "Turn on" : "Turn off"] : null, why: j.why ?? "" };
   }
 
   /** The choice a kind starts from when it is picked: the times the job has, where that kind has such a part. */
@@ -723,6 +723,17 @@
     if (asked?.state === "unused") return { ran: "Not sent: it was started meanwhile.", busy: "Not sent: it runs or is sent already." }[asked.why] ?? "Not sent: the Mac couldn't take it. Press again.";
   }
 
+  /** A Mac's own job with what was pressed on it here, as `asked` says of it: what waits there, or why it wasn't done. While an on or off
+   *  waits, the button is the one that takes it back; while a time waits, the picker stands on it. */
+  function onMac(j, asked, away) {
+    if (!asked) return j;
+    if (asked.state === "unused") return { ...j, doing: { changed: "Not saved: it was changed meanwhile.", running: "Not saved: it is running now." }[asked.why]
+      ?? "Not saved: the Mac couldn't do it. Look at the job and press again." };
+    const press = asked.on ? (j.press ?? []).map((w) => (w === "pause" || w === "resume" ? (asked.on === "pause" ? "resume" : "pause") : w)) : j.press;
+    return { ...j, press, ...(asked.on && { sent: asked.on }), ...(asked.often && j.often && { often: { ...j.often, now: asked.often } }),
+      doing: away ? "Waits for the Mac. It is saved there when the Mac wakes." : "Sent. The Mac takes it within a minute." };
+  }
+
   // the reviews in the order they were planned in; one that isn't here comes after them
   const REVIEW_ORDER = ["weekly-checkin", "gmail-audit", "mac-com.global-inbox.cost-facts", "speed-look", "monthly-review"];
   const reviewPlace = (j) => { const n = REVIEW_ORDER.indexOf(j.id.split(":").pop()); return n < 0 ? REVIEW_ORDER.length : n; };
@@ -753,7 +764,8 @@
   function jobs({ server, macs, asked }, now) {
     const several = (macs ?? []).length > 1; // the same jobs on each
     // what a sleeping Mac said is marked on each of its rows: a review of its own stands among Hermes's, under no "as of" heading
-    const own = (macs ?? []).flatMap((m) => (several ? m.list.map((j) => ({ ...j, id: `${m.machine}:${j.id}`, name: `${j.name} · ${m.machine}` })) : m.list)
+    const own = (macs ?? []).flatMap((m) => m.list.map((j) => onMac(j, asked?.[`${m.machine}:${j.id}`], now - (m.at ?? now) > MAC_AWAY))
+      .map((j) => (several ? { ...j, id: `${m.machine}:${j.id}`, name: `${j.name} · ${m.machine}` } : j))
       .map((j) => (now - (m.at ?? now) > MAC_AWAY ? { ...j, asOf: jobLast(m.at, now) } : j)));
     // a "look" row is only the day of a dated look: it goes onto the job it names, and is no job of its own
     // it also says how a review that was pressed stands. A Mac that is away can't say it runs: the run may be over, or have died

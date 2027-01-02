@@ -37,6 +37,7 @@ MAY = {"com.global-inbox.check": {"off": True, "why": "Its time can't be changed
        "com.global-inbox.look": {"why": "Always on, every minute. Without it Overview wouldn't know which sessions work."}}
 TIME_KEYS = ("StartInterval", "StartCalendarInterval")
 MINS = [2, 5, 10, 30]  # the steps a job of your own that runs every few minutes is offered
+PHONE = ("pause", "resume", "often")  # what the phone may press, on ours alone
 SHARED = "com.global-inbox-shared."  # the jobs somebody shared (adapters/shared_mac.py): added switched off
 REVIEWS = ("com.global-inbox.cost-facts",)  # ours that are a review; its agent says where its notes are (`ReviewNotes`, written by `global-inbox timer on`)
 
@@ -45,6 +46,8 @@ DAYS = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 KEPT = ("WatchPaths", "QueueDirectories", "StartOnMount", "KeepAlive")  # what else starts an agent: none of these is a time
 WRONG = "its entry in the settings is wrong"
 UNSURE = 5  # seconds launchctl may take
+RUNNING = "It is running now. Nothing was done."
+CHANGED = "It was changed meanwhile. Nothing was saved."
 
 
 def when(agent, run=False):
@@ -236,7 +239,8 @@ def reviewed(job, agent, vault):
 
 def listing(folder=None, run=subprocess.run, named=None, buttons=False, vault=None, looks=None, now=None, news=(), state=None):
     """The same fields as Hermes's jobs have (`hermes/jobslist.py`). `last`: when its log was last written, where it has one. `named`: the
-    setting `jobs`. `buttons`: with each named job's `press`, for this Mac's own screen only: a press from elsewhere goes to the server.
+    setting `jobs`. `buttons`: with each job's `press`, for this Mac's own screen. "phone": what goes to the server for the phone's page,
+    where ours alone say under `phone` what may be pressed on them; a named job's buttons stay here.
     `vault`: where a review of ours left its notes. `looks`: {job: when} from the dated looks that name one (`dated`). `news`: the rows of
     `adapters/news_mac.py`, whose timer is not a row itself. `state`: the file of what was chosen here (`kept_file`)."""
     folder = folder or os.path.expanduser("~/Library/LaunchAgents")
@@ -255,6 +259,7 @@ def listing(folder=None, run=subprocess.run, named=None, buttons=False, vault=No
             out.append(reviewed(job, agent, vault) if agent["Label"] in REVIEWS else job)
         except Exception:  # whatever is in that file, the list holds
             continue
+    ours = len(out)
     if named is not None and not isinstance(named, dict):
         out.append(broken("jobs", "Your own jobs", "`jobs` in the settings is wrong"))
         named = None
@@ -264,7 +269,12 @@ def listing(folder=None, run=subprocess.run, named=None, buttons=False, vault=No
     out += news
     # only the date of a look goes along, on a row of its own group: the screen puts it on the job it names, which Hermes lists
     out += [{**broken(ident, ident, ""), "id": ident, "group": "look", "status": "new", "next": int(at)} for ident, at in (looks or {}).items()]
-    return out if buttons else [{k: v for k, v in job.items() if k not in ("press", "often", "why", "stop", "told")} for job in out]
+    if buttons is True:
+        return out
+    bare = lambda job: {k: v for k, v in job.items() if k not in ("press", "often", "why", "stop", "told")}
+    # under another name than `press`: a server that doesn't know these words draws no button for them
+    told = lambda job: {**{k: v for k, v in job.items() if k != "press"}, "phone": [w for w in job.get("press", []) if w in PHONE]}
+    return [told(job) if buttons == "phone" and i < ours else bare(job) for i, job in enumerate(out)]
 
 
 def dated(lines):
@@ -394,12 +404,12 @@ def press(ident, do, named, folder=None, run=subprocess.run, choice=None, was=No
         if not choice or not isinstance(was, str):
             return 403, jobs_dashboard.CANT
         if was != job["when"]:
-            return 409, "It was changed meanwhile. Nothing was saved."
+            return 409, CHANGED
     try:
         got = printed(label, run)
         loaded = got.returncode == 0
         if "state = running" in got.stdout:
-            return 409, "It is running already. Nothing was done." if do == "run" else "It is running now. Nothing was done."
+            return 409, "It is running already. Nothing was done." if do == "run" else RUNNING
         if do == "run":
             if run(["launchctl", "kickstart", f"gui/{os.getuid()}/{label}"], capture_output=True, text=True, timeout=UNSURE).returncode:
                 return 502, "Not done. launchd didn't start it."
@@ -414,3 +424,17 @@ def press(ident, do, named, folder=None, run=subprocess.run, choice=None, was=No
         return 504, f"No answer from launchd, so it may have {'started' if do == 'run' else 'been done'}. Look again."
     except (OSError, ValueError, KeyError, TypeError, AttributeError, plistlib.InvalidFileException):
         return 502, "Not done."
+
+
+def from_phone(ident, do, choice=None, was=None, folder=None, run=subprocess.run, state=None):
+    """A press on the phone, on a job of this Mac's own: None once it is so, else why not in one word. The jobs the settings name aren't
+    even read here. What is so already is done: a press that was cut off halfway is done again."""
+    job = next((j for j in listing(folder, run, buttons=True, state=state) if j["id"] == ident), None)
+    if not job or do not in PHONE:
+        return "failed"
+    if do != "often" and {"pause", "resume"} & set(job.get("press", [])) and (job["status"] == "off") == (do == "pause"):
+        return None
+    if do == "often" and (chosen := often.clean(choice)) and chosen == often.read(job["when"]):
+        return None
+    code, said = press(ident, do, None, folder, run, choice, was, state)
+    return None if code == 200 else "changed" if said == CHANGED else "running" if said == RUNNING else "failed"

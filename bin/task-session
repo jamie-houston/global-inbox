@@ -5346,7 +5346,12 @@ def take_page_presses():
         return 0
     n, later = 0, {"runs": [], "typed": []}
     with once("pressed on the page") as free:
-        for press in new_presses(on_page=True) if free else []:
+        found = [p for p in (new_presses(on_page=True) if free else [])
+                 if p["do"] not in road.ON_MAC or p["card"].rpartition(":")[0] == book().record.machine]  # a job of another Mac is that one's
+        jobs = [p for p in found if p["do"] in road.ON_MAC]
+        newest = {(p["card"], p["do"] == "job-often"): p["id"] for p in jobs}  # they come in the order they were pressed in
+        later["replaced"] = {p["id"] for p in jobs} - set(newest.values())
+        for press in found:
             try:
                 n += take_page_press(press, later)
             except Exception as e:  # the others still go in, and this one is looked at again once its claim is over
@@ -5369,7 +5374,7 @@ def take_page_press(press, later):
     broke = any(e.get("ev") == "claim" and e.get("press") == press["id"] for e in record.events)  # ours, and it never got to `taken`
     record.write({"ev": "claim", "press": press["id"], "at": now, "until": now + road.CLAIM})
     try:
-        why = page_press(press, broke, later)
+        why = "newer" if press["id"] in later.get("replaced", ()) else page_press(press, broke, later)
     except Unused as e:
         why = e.why
     except subprocess.TimeoutExpired:  # no answer isn't a no: it may have started
@@ -5383,9 +5388,21 @@ def take_page_press(press, later):
     return 1
 
 
+def mac_job_press(press):
+    """On, off or how often for a job of this Mac's own, with what its screen does (`adapters/jobs_mac.py`). -> why not, or None."""
+    from adapters import jobs_mac
+    do, choice, was = road.ON_MAC[press["do"]], None, None
+    if do == "often":
+        given = json.loads(press["text"])
+        choice, was = given["often"], given["was"]
+    return jobs_mac.from_phone(press["card"].rpartition(":")[2], do, choice, was)
+
+
 def page_press(press, broke, later):
     """Do it, with the same command as the Mac's button. -> why not, in one word, or None."""
     do, words, switch, mid = press["do"], " ".join(clean(press["text"]).split()), road.on(book().record.events), made_up("press", press["id"])
+    if do in road.ON_MAC:
+        return mac_job_press(press)
     if do in road.ON_JOB:
         if ALONE:
             return "failed"  # no front desk starts a review

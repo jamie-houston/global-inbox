@@ -1,12 +1,14 @@
 """The phone's page, on the hub: what it shows of another machine's record, and what is pressed there.
 It reads the hub's copy with `core/cards.py` and `core/said.py`, the same as that machine does. A copy has of a line only what `core/road.py`
 let go, so nothing here decides what is private. A press is one line in the hub's own record; the other machine says `taken` or not."""
+import contextlib
 import datetime
+import json
 import re
 import secrets
 import time
 
-from core import buttons, cards, guest, one_view, reviews, road, said, topics, unsaved, snapshots, talks
+from core import buttons, cards, guest, often, one_view, reviews, road, said, topics, unsaved, snapshots, talks
 from core.record import clean
 
 WEEK = 7 * 86400  # finished work older than this isn't shown
@@ -424,22 +426,61 @@ def on_job(record, own, there, ident, do, name):
     return None
 
 
+def on_mac_job(record, own, there, ident, do, words, name):
+    """On, off or how often for a Mac's own job. `ident`: "machine:job". `words`: for how often, {often, was} as JSON. Why it wasn't
+    saved, or None. Only what that Mac says may be pressed on it (`phone` on its row): it says so of its own jobs alone, never of one
+    the settings name. A newer press takes an older one's place, there."""
+    machine, _, job = ident.rpartition(":")
+    macs = [c for c in there if c.heard.get("jobs")]
+    if any(c.heard.get("road", 0) < 13 for c in macs):  # an older one would take the word for a card's
+        return "A Mac has an older version that can't take this yet."
+    row = next((j for c in macs if c.machine == machine for j in c.heard["jobs"] if isinstance(j, dict) and j.get("id") == job), None)
+    has, button = (row or {}).get("phone") or [], road.ON_MAC[do]
+    if button not in has and not (button != "often" and {"pause", "resume"} & set(has)):  # back on while its Off still waits
+        return "That job has no such button now. Nothing was done."
+    if button == "often":
+        try:
+            given = json.loads(words)
+            choice, was = often.clean(given["often"]), given["was"]
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return "That isn't a button."
+        if not choice or choice["kind"] not in (row.get("often") or {}).get("kinds", []):
+            return "That isn't a button."
+        if was != row.get("when"):
+            return "It was changed meanwhile. Nothing was saved."
+        words = json.dumps({"often": choice, "was": was})
+    else:
+        words = ""
+    taken = {e["press"] for c in there for e in of(lines(c), "taken")}
+    last = next((p for p in reversed(own) if p["do"] in road.ON_MAC and p["card"] == ident and (p["do"] == "job-often") == (button == "often")), None)
+    if not (last and last["id"] not in taken and (last["do"], last["text"]) == (do, words)):
+        record.add({"ev": "press", "id": name, "at": time.time(), "card": ident, "do": do, "text": words})
+    return None
+
+
 def asked_jobs(own, copies, now):
-    """{a review's id: {state: "waiting"} or {state: "unused", why}}: what was pressed on its row here and the Mac hasn't taken, or
-    wouldn't, for ten minutes."""
+    """{a review's id, or "machine:job" of a Mac's: {state: "waiting"} or {state: "unused", why}}: what was pressed on its row here and
+    the Mac hasn't taken, or wouldn't, for ten minutes. A Mac's job that waits also says what for: `on` ("pause" or "resume") and
+    `often` (the choice). Of each of the two the newest press counts."""
     taken = {e["press"]: e for c in copies for e in of(lines(c), "taken")}
-    out = {}
+    last = {}
     for p in own:
-        if p.get("ev") != "press" or p["do"] not in road.ON_JOB:
-            continue
+        if p.get("ev") == "press" and (p["do"] in road.ON_JOB or p["do"] in road.ON_MAC):
+            last.pop(key := (p["card"], p["do"] == "job-often"), None)  # so the newest stands last
+            last[key] = p
+    waits, unused = {}, {}
+    for (card, _), p in last.items():
         t = taken.get(p["id"])
         if not t:
-            out[p["card"]] = {"state": "waiting"}
+            got = waits.setdefault(card, {"state": "waiting"})
+            if p["do"] == "job-often":
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    got["often"] = often.clean(json.loads(p["text"])["often"])
+            elif p["do"] in road.ON_MAC:
+                got["on"] = road.ON_MAC[p["do"]]
         elif t["how"] == "unused" and t["at"] > now - 600:
-            out[p["card"]] = {"state": "unused", "why": t.get("why")}
-        else:
-            out.pop(p["card"], None)
-    return out
+            unused[card] = {"state": "unused", "why": t.get("why")}
+    return {**unused, **waits}
 
 
 def act(record, copies, ident, do, words, name):
@@ -455,6 +496,8 @@ def act(record, copies, ident, do, words, name):
         copy, what = next(((c, w) for c in there for w in [next((e.get("what") for e in reversed(of(lines(c), "view")) if e["of"] == ident), None)] if w), (None, None))
         if do in road.ON_JOB:
             return on_job(record, own, there, ident, do, name)
+        if do in road.ON_MAC:
+            return on_mac_job(record, own, there, ident, do, words, name)
         if do in road.ON_TALK:
             return on_talk(record, own, there, ident, do, words, name)
         if not what and do in road.ON_RESULT:

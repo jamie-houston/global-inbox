@@ -213,3 +213,20 @@ test("the Mac's own version job picks a kind only, and its word is what is sent"
   assert.deepEqual([ed.picks, ed.add, ed.save, jobSend(j, { kind: "day" })], [[], false, "Save", ["day"]]);
   assert.deepEqual(jobButtons(j), [["run", "Run now"]]);
 });
+
+test("a Mac's own job pressed on the phone says it was sent, and an on or off that waits can be taken back", () => {
+  const week = (hour) => ({ kind: "week", day: 0, hours: [hour], minute: 0 });
+  const row = job("mac-x", { group: "mac", when: "0 3 * * 0", press: ["pause", "often"], often: { kinds: ["week"], mins: [], now: week(3), usual: week(3), usual_line: "0 3 * * 0" } });
+  const of = (state, at = NOW - 60, macs = [{ machine: "mac", at, list: [row] }]) =>
+    jobs({ server: null, macs, ...(state && { asked: { "mac:mac-x": state } }) }, NOW).parts.flatMap((p) => p.rows);
+  const got = of({ state: "waiting", on: "pause" })[0];
+  assert.deepEqual([got.doing, got.press], ["Sent. The Mac takes it within a minute.", ["resume", "often"]]);
+  assert.equal(jobStarts(got).state, "To be turned off");
+  assert.equal(of({ state: "waiting", on: "pause" }, NOW - 7200)[0].doing, "Waits for the Mac. It is saved there when the Mac wakes.");
+  assert.deepEqual(of({ state: "waiting", often: week(5) })[0].often.now, week(5));
+  assert.equal(of({ state: "unused", why: "changed" })[0].doing, "Not saved: it was changed meanwhile.");
+  assert.equal(of({ state: "unused", why: "running" })[0].doing, "Not saved: it is running now.");
+  assert.equal(of(null)[0].doing, undefined);
+  const two = of({ state: "waiting", on: "pause" }, 0, [{ machine: "mac", at: NOW, list: [row] }, { machine: "other", at: NOW, list: [row] }]);
+  assert.deepEqual(two.map((j) => [j.id, !!j.doing]), [["mac:mac-x", true], ["other:mac-x", false]]);
+});

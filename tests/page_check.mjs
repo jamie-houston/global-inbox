@@ -90,7 +90,11 @@ const server = createServer((req, res) => {
     if (req.url === "/job") { // as the adapter: done, the list is already read anew when it answers
       const given = JSON.parse(body);
       jobsPressed.push(given);
-      const j = jobsShown.server.list.find((x) => x.id === given.id);
+      const j = jobsShown.server?.list.find((x) => x.id === given.id);
+      if (!j) { // a Mac's own: saved, and the Mac does it later
+        jobsShown.asked = { [`mac:${given.id}`]: { state: "waiting", ...(given.do === "often" ? { often: given.often } : { on: given.do }) } };
+        return reply(200, JSON.stringify({ ok: true, text: "Saved. The Mac takes it within a minute." }));
+      }
       if (given.do === "pause") Object.assign(j, { status: "off", press: ["resume"] });
       if (given.do === "resume") Object.assign(j, { status: "ok", press: ["run", "pause"] });
       return reply(200, JSON.stringify({ ok: true, text: { run: "It ran, and Hermes says it went well.", pause: "Off.", resume: "On again.", often: "Saved." }[given.do] }));
@@ -495,6 +499,35 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
     await tap("Yes, $15.00 a month more");
     await until("!document.getElementById('list').innerText.includes('Cancel')");
     assert.deepEqual(jobsPressed.map((p) => [p.id, p.do, p.often, p.was]), [["Weekly note", "often", { kind: "day", hours: [8, 9], minute: 0 }, "0 8 * * *"]]);
+  });
+
+  test("a job of the Mac's is turned off from here: the row says it was sent, and a sleeping Mac that it waits", async () => {
+    const now = Math.floor(Date.now() / 1000), mine = { id: "mac-look", name: "Made-up job", group: "mac", what: "w", result: "", link: "", when: "0 3 * * 0", last: now - 7200, status: "ok", error: "",
+      press: ["pause", "often"], often: { kinds: ["week"], mins: [], now: { kind: "week", day: 0, hours: [3], minute: 0 }, usual: { kind: "week", day: 0, hours: [3], minute: 0 }, usual_line: "0 3 * * 0" } };
+    jobsShown = { server: null, macs: [{ machine: "mac", at: null, list: [mine] }] };
+    const shot = async (name) => process.env.SHOTS && writeFileSync(`${process.env.SHOTS}/phone-${name}.png`, Buffer.from((await call("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
+    await start();
+    await word("Jobs");
+    await press("1 job, all fine · show");
+    await press("● Made-up job");
+    await sleep(600);
+    await press("Turn off");
+    await sleep(600);
+    await press("Yes, turn it off");
+    await until("document.getElementById('list').innerText.includes('Sent. The Mac takes it within a minute.')");
+    assert.deepEqual(jobsPressed.map((p) => [p.id, p.do]), [["mac-look", "pause"]]);
+    assert.match(await onPage(), /To be turned off\s+Turn on/);
+    assert.equal(await js("document.documentElement.scrollWidth - innerWidth"), 0);
+    await shot("job-sent");
+    jobsShown = { ...jobsShown, macs: [{ machine: "mac", at: now - 7200, list: [mine] }] };
+    await start();
+    await word("Jobs");
+    await press("1 job, all fine · show").catch(() => {});
+    assert.match(await onPage(), /Made-up job/);
+    await press("● Made-up job").catch(() => {});
+    await sleep(300);
+    assert.match(await onPage(), /Waits for the Mac\. It is saved there when the Mac wakes\./);
+    await shot("job-waits");
   });
 
   test("from a card, the word Jobs leads to the list, and Back from a job comes to the list", async () => {

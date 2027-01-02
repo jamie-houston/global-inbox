@@ -294,7 +294,7 @@ class HandOff(base.Buttons):
         row = next(t for p in ts.glance(paged=True)["projects"] for t in p["topics"] if t["name"] == "search")
         self.assertIn("hand-off", buttons.pressable({**row, "project": "proj"}))
         self.assertIn("hand-off", road.ON_TOPIC)
-        self.assertIn("hand-off", road.SINCE[road.VERSION])
+        self.assertIn("hand-off", road.SINCE[12])
 
 
 if __name__ == "__main__":

@@ -1354,7 +1354,7 @@ const JOBS_SHOWN = 3; // what ran before, until "Show all"
 function jobRow(j, now, sel) {
   return fixed(`job:${j.id}`, [j, sel === j.id, Math.floor(now / 60)], () => {
     const ring = j.status === "off" || j.status === "new", bad = !ring && j.status !== "ok", review = j.group === "review";
-    const said = bad || j.status === "off" || !review ? viewRules.jobState(j) : j.doing || viewRules.jobSaid(j) || viewRules.jobState(j);
+    const said = j.doing || (bad || j.status === "off" || !review ? viewRules.jobState(j) : viewRules.jobSaid(j) || viewRules.jobState(j));
     const show = () => {
       if (jobBusy !== j.id) delete jobSaid[j.id]; // what an earlier press was answered with, and a Pause left open
       jobSure = jobEdit = null;
