@@ -101,7 +101,7 @@ class Change(test_room.Room):
         self.assertEqual(self.git("rev-parse", "main"), self.main)  # criterion 21: whatever was tried
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.assertEqual(self.git("worktree", "list", "--porcelain").count("worktree "), 1)
-        self.assertFalse(os.path.exists(f"{ts.STATE}/{ts.CHANGE_COPY}"))
+        self.assertFalse(os.path.exists(f"{ts.STATE}/{ts.cmd_room.CHANGE_COPY}"))
         super().tearDown()
 
 
@@ -468,7 +468,7 @@ class Where(Change):
         self.asks_for_a_plan()
 
     def test_the_switch(self):
-        ts.write(f"{ts.STATE}/{ts.CHANGE_OFF}", "")
+        ts.write(f"{ts.STATE}/{ts.cmd_room.CHANGE_OFF}", "")
         self.piece()
         self.asks_for_a_plan()
 
@@ -487,13 +487,13 @@ class Where(Change):
     def test_words_that_wait_for_a_try_stay_while_changes_are_off(self):
         self.piece()
         self.says_yes("Write three instead")
-        ts.write(f"{ts.STATE}/{ts.CHANGE_OFF}", "")
+        ts.write(f"{ts.STATE}/{ts.cmd_room.CHANGE_OFF}", "")
         self.assertEqual(self.minute(9 * DAY), "nothing starts: nothing waits")
         self.assertRaises(ts.Stop, ts.topic_room, "desk", now=True)
         self.assertEqual(self.row()["room"], "waits")
 
     def test_what_a_killed_piece_left_is_cleared_by_the_next(self):
-        copy = room_change.Copy(self.repo, f"{ts.STATE}/{ts.CHANGE_COPY}", "room/other", "main")
+        copy = room_change.Copy(self.repo, f"{ts.STATE}/{ts.cmd_room.CHANGE_COPY}", "room/other", "main")
         ts.write(f"{copy.work}/a.txt", "half")
         self.piece()
         self.assertEqual(self.git("show", "room/desk:a.txt"), "two")

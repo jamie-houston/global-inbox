@@ -42,11 +42,11 @@ class Room(test_say.Talk):
         # tomorrow at eight, so that hours added in a test don't fall on the next day by chance
         eight = (datetime.datetime.now() + datetime.timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0).timestamp()
         ts.time.time = lambda: eight
-        for name in ("LIMITS", "ROOM_MOST", "ROOM_BUDGET"):
-            self.addCleanup(setattr, ts, name, getattr(ts, name))
+        for where, name in ((ts.cmd_room, "LIMITS"), (ts, "ROOM_MOST"), (ts, "ROOM_BUDGET")):
+            self.addCleanup(setattr, where, name, getattr(where, name))
         ts.write(ts.LAUNCH, FAKE.format(python=sys.executable, says=SAYS))
         os.chmod(ts.LAUNCH, 0o755)
-        ts.LIMITS = f"{self.root}/limits.json"
+        ts.cmd_room.LIMITS = f"{self.root}/limits.json"
         self.used(10)
         self.record("run-1", {"project": "none", "role": "room", "from": "launch", "guard": True})
         for name, what in (("fully", lambda: True), ("awake", ts.contextlib.nullcontext)):
@@ -68,7 +68,7 @@ class Room(test_say.Talk):
 
     def used(self, percent, ends=2 * HOUR, at=0):
         now = ts.time.time()
-        ts.write(ts.LIMITS, json.dumps({"fiveHour": {"usedPercentage": percent, "resetsAt": now + ends}, "fetchedAtMs": (now - at) * 1000}))
+        ts.write(ts.cmd_room.LIMITS, json.dumps({"fiveHour": {"usedPercentage": percent, "resetsAt": now + ends}, "fetchedAtMs": (now - at) * 1000}))
 
     def minute(self, seconds=MIN):
         """The minute's check of the Overview tab, with the limit read just now."""
@@ -176,11 +176,11 @@ class When(Room):
         self.assertIn("50% of the five-hour limit", ts.room())
         self.assertRaises(ts.Stop, ts.topic_room, "desk", now=True)
         for bad in ("", "{}", '{"fiveHour": {"usedPercentage": "x"}}', '{"fiveHour": null}'):
-            ts.write(ts.LIMITS, bad)
+            ts.write(ts.cmd_room.LIMITS, bad)
             self.assertIn("can't be told", ts.room(), bad)
         self.used(float("nan"))
         self.assertIn("nothing starts", ts.room())
-        os.remove(ts.LIMITS)
+        os.remove(ts.cmd_room.LIMITS)
         self.assertIn("can't be told", ts.room())
         self.used(10, at=HOUR)  # A session in a terminal has worked since that number
         self.assertIn("can't be told", ts.room())
@@ -192,10 +192,10 @@ class When(Room):
         self.used(10)
         with mock.patch.object(ts.awake_mac, "fully", lambda: False):
             self.assertIn("isn't fully awake", ts.room())
-        ts.write(f"{ts.STATE}/{ts.ROOM_OFF}", "")
+        ts.write(f"{ts.STATE}/{ts.cmd_room.ROOM_OFF}", "")
         self.assertEqual(ts.room(), "looks are switched off")
         self.assertRaises(ts.Stop, ts.topic_room, "desk", now=True)
-        os.remove(f"{ts.STATE}/{ts.ROOM_OFF}")
+        os.remove(f"{ts.STATE}/{ts.cmd_room.ROOM_OFF}")
         self.assertEqual(ts.room(), "a look began: desk")
 
     def test_gi_at_work_is_not_quiet(self):
