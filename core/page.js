@@ -120,6 +120,23 @@ function linked(parent, words, between = (bit) => [bit]) {
 
 const topLine = (l) => [l?.mark, l?.text].filter(Boolean).join(" ");
 
+/** A block between ``` marks: to be pasted elsewhere, so it has the one Copy button. */
+function copyBlock(text) {
+  const copy = button("Copy", () => navigator.clipboard.writeText(text).then(() => { copy.textContent = "Copied"; }, () => { copy.textContent = "Can't copy here"; }), "link");
+  return put(el("div", undefined, "copy"), el("pre", text), copy);
+}
+/** `words` with each such block as one, and the rest drawn by `draw`. */
+const copiable = (words, draw) => planRules.blocks(words).map((b) => (b.code ? copyBlock(b.text) : draw(b.text)));
+
+/** A card's words: the first line as its heading, then the rest. */
+function cardWords(text) {
+  return planRules.blocks(text).flatMap((b, i) => {
+    if (b.code) return [copyBlock(b.text)];
+    const lines = planRules.cardLines(b.text), head = i ? [] : [inline(el("h3"), topLine(lines.shift()))];
+    return lines.length ? [...head, laid(lines)] : head;
+  });
+}
+
 // A topic's issues and pull requests: their ids, and the address that one of GitHub's says by itself (`address` in core/on_topics.py). How
 // another source's are is known on the Mac alone, so such a one is named by its id, as is each from an older Mac.
 const REF_SHOWN = 80; // of an address or an id, the most that shows
@@ -635,7 +652,7 @@ async function loadTalk() {
 }
 
 function pair(m) {
-  const reply = put(el("div", undefined, m.state === "asks" ? "reply asks" : "reply"), el("p", m.reply));
+  const reply = put(el("div", undefined, m.state === "asks" ? "reply asks" : "reply"), ...copiable(m.reply, (t) => el("p", t)));
   if (m.link?.url.startsWith("https:")) {
     const a = el("a", m.link.words);
     Object.assign(a, { href: m.link.url, target: "_blank", rel: "noopener noreferrer" });
@@ -673,7 +690,7 @@ const saidBy = (who, words) => linked(put(el("p", undefined, "words"), el("b", w
 /** `who`: "You" for the person's own words, which stand right. `at`: already in words, or "". */
 function bubble(who, words, at = "") {
   const mine = who === "You";
-  return put(el("div", undefined, mine ? "say" : "reply"), el("span", [who, at].filter(Boolean).join(" · "), "st who"), linked(el("p"), words, named));
+  return put(el("div", undefined, mine ? "say" : "reply"), el("span", [who, at].filter(Boolean).join(" · "), "st who"), ...copiable(words, (t) => linked(el("p"), t, named)));
 }
 
 // --- a topic, plan or card named in a message is a link to it (`viewRules.namesIn`, as on the Mac) ---
@@ -764,17 +781,15 @@ function cardShown(c) {
   if (later(c)) {
     const back = (c.buttons?.show ?? []).some((b) => b.id === "back"); // an older Mac can't bring one back: there it keeps its answers
     out.append(el("p", `Put off until ${dayWords(c.until)}.${back || LOCAL ? "" : " Answering it brings it back."}`, "st wait"));
-    if (back) return put(out, laid(planRules.cardLines(c.title && c.kind === "plan" ? `Plan: ${c.title}` : c.text)), cardButtons(c, key).answers);
+    if (back) return put(out, ...copiable(c.title && c.kind === "plan" ? `Plan: ${c.title}` : c.text, (t) => laid(planRules.cardLines(t))), cardButtons(c, key).answers);
   }
   if (c.rec && c.kind === "plan") return put(out, ...planNodes(c));
   if (c.kind === "send" || c.kind === "heard") return put(out, ...guestNodes(c));
   if (!c.rec) { // one of gi's own tasks
     const found = foundNodes(c); // with it, the summary above the marked block has nothing to press: a page could have steered it too
-    out.append(el("p", `${c.from} ${KIND[c.kind] ?? c.kind}: ${c.title}`, "st"), found.length ? el("p", c.text, "words") : linked(el("p", undefined, "words"), c.text), ...(c.proof ? [linked(el("p", undefined, "st"), c.proof)] : []), ...found);
+    out.append(el("p", `${c.from} ${KIND[c.kind] ?? c.kind}: ${c.title}`, "st"), ...(found.length ? [el("p", c.text, "words")] : copiable(c.text, (t) => linked(el("p", undefined, "words"), t))), ...(c.proof ? [linked(el("p", undefined, "st"), c.proof)] : []), ...found);
   } else {
-    const [first, ...rest] = planRules.cardLines(c.text);
-    out.append(inline(el("h3"), topLine(first)));
-    if (rest.length) out.append(laid(rest));
+    out.append(...cardWords(c.text));
     if (c.title) out.append(el("p", `Task: ${c.title}`, "st"));
   }
   const talk = c.rec ? thread(c) : null;
@@ -2532,8 +2547,7 @@ function linkNode(x) {
   if (x.state === "gone") {
     return put(out, el("h3", "That card isn't here"), el("p", LOCAL?.gone ?? "It may be private, or so new that the Mac hasn't sent it yet, or from before this phone was switched on. The same link on the Mac says which."));
   }
-  const [first, ...rest] = planRules.cardLines(x.text);
-  put(out, byLine(x, projectOf(x)), x.topic ? topicLink(x.topic, { id: leaf.id, type: "link" }) : null, inline(el("h3"), topLine(first)), rest.length ? laid(rest) : null);
+  put(out, byLine(x, projectOf(x)), x.topic ? topicLink(x.topic, { id: leaf.id, type: "link" }) : null, ...cardWords(x.text));
   if (x.state === "closed") return put(out, el("p", "It was closed without your answer: nobody needs one any more.", "st"));
   return put(out, x.answer ? saidBy("You answered: ", x.answer) : el("p", `You answered it. Your words are ${ON_MAC}.`, "words"), x.waits ? el("p", waits(), "st wait") : null);
 }

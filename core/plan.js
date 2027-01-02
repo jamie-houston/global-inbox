@@ -54,6 +54,25 @@
       label: "Approve", approve: `Approved${chose}${all && `. Changes: ${all}`}`, feedback: all && `${all}${picked.join("")}` };
   }
 
+  /** A text cut at its ``` marks: [{code, text}]. A block is as typed, less the indent of the mark above it; a mark never closed is words. */
+  function blocks(text) {
+    const lines = String(text ?? "").split("\n"), out = [];
+    let from = 0;
+    const said = (to) => { const words = lines.slice(from, to).join("\n"); if (words.trim()) out.push({ code: false, text: words }); };
+    for (let i = 0; i < lines.length; i++) {
+      const mark = lines[i].match(/^(\s*)```[^`]*$/);
+      if (!mark) continue;
+      let end = i + 1;
+      while (end < lines.length && !/^\s*```\s*$/.test(lines[end])) end++;
+      if (end === lines.length) break;
+      said(i);
+      out.push({ code: true, text: lines.slice(i + 1, end).map((l) => (l.startsWith(mark[1]) ? l.slice(mark[1].length) : l)).join("\n") });
+      from = (i = end) + 1;
+    }
+    said(lines.length);
+    return out;
+  }
+
   /** A card's text as lines to draw: [{mark, text}], with {gap: true} for an empty one. `mark`: a step's number or a bullet's dot, "" for none. */
   function cardLines(text) {
     const out = [];
@@ -82,5 +101,5 @@
     });
   }
 
-  globalThis.planRules = { FENCE, split, inParts, planReply, cardLines };
+  globalThis.planRules = { FENCE, split, inParts, planReply, cardLines, blocks };
 })();

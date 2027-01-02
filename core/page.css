@@ -51,6 +51,7 @@ button.quiet { color:var(--dim); }
 .text h4 { margin:12px 0 3px; font-size:15px; }
 .text ul, .text ol { margin:4px 0; padding-left:20px; }
 .text pre { overflow-x:auto; background:#12141a; border-radius:8px; padding:9px 11px; font:13px/1.5 ui-monospace, monospace; }
+.copy pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:6px 0 0; background:#12141a; border-radius:8px; padding:9px 11px; font:13px/1.5 ui-monospace, monospace; }
 .text code { font:0.9em ui-monospace, monospace; }
 .text blockquote, .card blockquote { margin:6px 0; padding-left:10px; border-left:2px solid var(--line); color:var(--dim); }
 .text hr { border:none; border-top:1px solid var(--line); }

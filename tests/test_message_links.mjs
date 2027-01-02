@@ -21,7 +21,9 @@ const STUBS = `
   export { no as exec, no as checking, no as closeOverlay, no as home, no as layout, no as layoutOptions, no as openOverlay, no as panes, no as props, no as readTextFile, no as writeTextFile,
     no as run, no as setShared, no as settings, no as shared, no as spaces, no as terminals, no as window, no as hc };`;
 registerHooks({ resolve: (name, context, next) => (["gpui-kit", "gpui-base", "herdr"].includes(name) ? { url: `data:text/javascript,${encodeURIComponent(STUBS)}`, shortCircuit: true } : next(name, context)) });
-const { messageLine } = await import("../screens/task-list/talks.js");
+const { written } = await import("../screens/task-list/talks.js");
+await import("../screens/task-list/lib.js");
+const messageLine = (view, id, words) => written(view, id, words, { named: true })[0];
 
 const { linkNames, namesIn } = viewRules;
 const topics = [
@@ -73,7 +75,7 @@ test("the Mac: a name in a message is pressed, and Back has a page to come to; t
   const went = [], view = { pick: null, data: { cards: { items: [{ id: "q:x", kind: "question", title: "garden", short: "Which hinge for the gate?", private: false }] } },
     topics: { open: "Fences", data: { projects: [{ project: "garden", topics: [{ name: "Paint the shed", title: "Paint the shed" }, { name: "Fences", title: "Fences" }] }] },
       fromCard: (topic, card) => went.push([topic, card]) } };
-  assert.equal(messageLine(view, "l0", "Nothing named in the topic Fences"), "Nothing named in the topic Fences"); // the page that is open
+  assert.ok(!messageLine(view, "l0", "Nothing named in the topic Fences").words.includes("name.invalid")); // the page that is open
   const line = messageLine(view, "l1", "[x](https://example.com) then paint the shed");
   assert.equal(line.tag, "text");
   assert.match(line.words, /\[paint the shed\]\(https:\/\/name\.invalid\/1\)$/);
@@ -85,7 +87,7 @@ test("the Mac: a name in a message is pressed, and Back has a page to come to; t
 
 test("the Mac: a card is named by its question, not by its project; a private one, or one not known to be ordinary, is no link", () => {
   const view = (card, topics = []) => ({ pick: null, data: { cards: { items: [{ id: "q:x", kind: "question", title: "Garden club", short: "Which hinge for the gate?", ...card }] } }, topics: { data: { projects: [{ project: "Garden club", cards: [], topics }] } } });
-  const linked = (v, words) => typeof messageLine(v, "l", words) !== "string";
+  const linked = (v, words) => messageLine(v, "l", words).words.includes("name.invalid");
   assert.ok(linked(view({ private: false }), "So: which hinge for the gate?"));
   assert.ok(!linked(view({ private: false }), "Garden club is well"));
   assert.ok(linked(view({ private: false, title: "Buy a hinge", task: "t1" }), "First buy a hinge"));

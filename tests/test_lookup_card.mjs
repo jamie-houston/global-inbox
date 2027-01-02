@@ -187,4 +187,10 @@ const PHONE_CODE = [
   "DIV.btns:(BUTTON.:Close it)",
   "DIV.btns:(BUTTON.link quiet:More)",
 ].join("\n");
-const MAC_CODE = "claude · finished · made-up · DATE\nMend the fence\nDone\\, see <https://code.example/pr/1>\nClose it\nSend";
+const MAC_CODE = "claude · finished · made-up · DATE\nMend the fence\nDone, see <https://code.example/pr/1>\nClose it\nSend";
+
+test("a ``` block in a card's words is one block with one Copy button on the phone", () => {
+  const drawn = phone(row({ kind: "finished", project: "made-up", title: "Send it", text: "Send this:\n```\nHello,\n  two\n```\nThen close it." })).all()[0].children.map(tree).join("\n");
+  assert.ok(drawn.includes("DIV.copy:(PRE.:Hello,\n  two,BUTTON.link:Copy)"), drawn);
+  assert.equal(drawn.match(/BUTTON\.link:Copy\)/g).length, 1);
+});

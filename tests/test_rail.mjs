@@ -40,7 +40,7 @@ test("exactly one button is lit in every state, also after a restart and after S
   for (const pick of [null, "garden"]) {
     const p = await tab({ sessions: true, pick });
     assert.deepEqual(strip(p), ["rail-topics", "rail-sessions", "rail-tasks", "rail-messages", "rail-mail", "rail-jobs"]);
-    assert.equal(p.ids().some((id) => id.startsWith("w-")), false, "in place of the words");
+    assert.equal(p.ids().some((id) => id.startsWith("w-") && !/^w-(title|text|b|code|report|has|left|plan)-/.test(id)), false, "in place of the words");
     for (const key of ["topics", "sessions", "tasks", "messages", "mail", "tasks", "topics"]) {
       await press(p, key);
       assert.deepEqual(lit(p), [`rail-${key}`], `${key}, pick ${pick}`);
@@ -201,7 +201,7 @@ test("the four switches in every mix: one button lit on each list, and with the 
     const p = await tab({ rail, sessions, view: { ...(on(2) && { pickOne: true, proj: "garden" }), ...(on(4) && { cards: true }) } });
     const keys = ["topics", ...(sessions ? ["sessions"] : []), "tasks", "messages", "mail", "jobs"];
     assert.deepEqual(strip(p), rail ? keys.map((k) => `rail-${k}`) : [], `mix ${mix}`);
-    assert.equal(p.ids().some((id) => id.startsWith("w-")), !rail, `mix ${mix}`);
+    assert.equal(p.ids().some((id) => id.startsWith("w-") && !/^w-(title|text|b|code|report|has|left|plan)-/.test(id)), !rail, `mix ${mix}`);
     if (rail) for (const key of keys) { await press(p, key); assert.deepEqual(lit(p), [`rail-${key}`], `mix ${mix}`); }
   }
 });

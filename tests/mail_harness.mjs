@@ -11,7 +11,7 @@ const stubs = {
   "gpui-kit": fake(`export class View {}; export const div = () => globalThis.fake.el();`),
   "gpui-base": fake(`export const v_flex = () => globalThis.fake.el(), h_flex = v_flex;
     export const ScrollHandle = { new: () => ({ scroll_to_item: (i) => (globalThis.fake.scrolled ??= []).push(i), offset: () => ({ y: 0 }), viewport_size: () => ({ height: 0 }), content_size: () => ({ height: 0 }) }) };
-    export const TextView = { markdown: (id, text) => globalThis.fake.el().id(id).child(text) };
+    export const TextView = { markdown: (id, text) => globalThis.fake.el().id(id).child(/-(result|left\d+)$/.test(id) ? text : globalThis.fake.drawn(text)) };
     export const InputState = { new: () => { if (globalThis.fake.drawing) throw new Error("InputState.new() while drawing"); return globalThis.fake.input(); } };
     export const Input = { new: (s) => { if (!s) throw new Error("no box"); return globalThis.fake.el().child(s); } };`),
   herdr: fake(`const f = () => globalThis.fake;
@@ -46,6 +46,8 @@ function el() {
   });
   return proxy;
 }
+/** Markdown as it reads on the screen: a hard break is a new line, and an escaped mark is the mark. */
+const drawn = (markdown) => markdown.replace(/\\\n/g, "\n").replace(/\\([!-/:-@[-`{-~])/g, "$1");
 const input = () => {
   let value = "";
   const on = {};
@@ -69,7 +71,7 @@ const together = (exec) => async (cmd, args, o) => {
 
 /** A tab with its Mail word picked. `exec(cmd, args)` answers commands; `fetch` must be set by the caller. */
 export async function open(exec, word = "mail", herdr = {}) {
-  globalThis.fake = { el, input, ran: [], commands: [], files: { "/h/.config/gi/settings.json": JSON.stringify({ dashboard: BASE, page: PAGE }) }, shared: { "needs-me.view": { word } }, exec: async (cmd, args, o) => answered(args, await together(exec)(cmd, args, o)), drawing: false, ...herdr };
+  globalThis.fake = { el, input, drawn, ran: [], commands: [], files: { "/h/.config/gi/settings.json": JSON.stringify({ dashboard: BASE, page: PAGE }) }, shared: { "needs-me.view": { word } }, exec: async (cmd, args, o) => answered(args, await together(exec)(cmd, args, o)), drawing: false, ...herdr };
   delete globalThis.overviewCopies; // each test begins with no other copy
   return copy(new NeedsMe());
 }
