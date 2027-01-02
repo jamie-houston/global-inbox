@@ -168,7 +168,7 @@ def install():
     if first:  # before the record, so that a run cut off here is still a first install when it is repeated
         write(WALK, as_json({"page": 0}))  # 0: not opened yet
     write(RECORD, as_json(new))
-    for name in COMMANDS + ("../skills/project/bin/launch",):
+    for name in COMMANDS + ("shared-desk", "../skills/project/bin/launch"):
         path = f"{HERE}/bin/{name}"
         os.chmod(path, os.stat(path).st_mode | 0o111)  # some ways of copying a folder lose this
     for path, to in LINKS.items():
@@ -194,7 +194,8 @@ def install():
 
     print(f"Overview is installed from {short(HERE)}. Keep that folder: it runs from there.")
     if not os.path.lexists(SETTINGS):
-        write(SETTINGS, as_json({"vault": short(NOTES), "repos_folder": "~/src"}))
+        on = {"front_desk": "desk"} if os.path.exists(WALK) else {}  # a first install has the front desk on; on starts nothing
+        write(SETTINGS, as_json({"vault": short(NOTES), "repos_folder": "~/src", **on}))
         print(f"Made your settings: {short(SETTINGS)}")
         if not os.path.lexists(NOTES):
             write(f"{NOTES}/areas/work/first-project/first-project.md", FIRST.encode())
@@ -205,6 +206,8 @@ def install():
         print("Your terminal doesn't look in ~/.local/bin yet. Paste this line, then open a new terminal:\n"
               "  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zprofile")
     print("A front desk, if you have one, talks Dry unless you picked another. To see all four, or to change it: task-session personality")
+    if first:
+        print("The front desk is on. It uses your Claude plan only once you open it, with Front desk in Overview. To switch it off: Settings.")
     print("Next: in Herdr press Cmd-Shift-P, type Overview, pick Overview: projects and tasks." + (" It shows you around." if first else ""))
 
 

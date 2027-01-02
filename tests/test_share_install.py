@@ -91,6 +91,18 @@ class Install(unittest.TestCase):
         self.assertNotIn("shows you around", self.run_it())  # their settings are still there
         self.assertFalse(os.path.exists(f"{self.home}/{mark}"))
 
+    def test_a_first_install_has_the_front_desk_on_and_an_update_changes_neither(self):
+        settings, ran = ".config/gi/settings.json", f"{self.home}/ran"
+        self.put(".local/bin/hc", f'#!/bin/sh\necho "$@" >> "{ran}"\n', 0o755)
+        self.assertIn("The front desk is on.", self.run_it())
+        self.assertEqual(json.loads(self.read(settings))["front_desk"], "desk")
+        self.assertTrue(os.access(f"{self.home}/overview/bin/shared-desk", os.X_OK))
+        self.assertFalse(os.path.exists(ran))  # on starts nothing
+        self.put(settings, '{"vault": "made-up-notes", "repos_folder": "made-up-code"}')  # switched off
+        self.assertNotIn("The front desk is on.", self.run_it())
+        self.assertNotIn("front_desk", self.read(settings))
+        self.assertFalse(os.path.exists(ran))
+
     def test_settings_of_an_older_program_are_no_first_install_and_remove_takes_the_mark(self):
         self.put(".config/gi/settings.json", '{"vault": "made-up-notes", "repos_folder": "made-up-code"}')
         self.assertNotIn("shows you around", self.run_it())

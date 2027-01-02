@@ -498,6 +498,11 @@ export function alone(text) {
     return !!v && typeof v === "object" && !Array.isArray(v) && !["server", "dashboard", "page", "hub", "store"].some((k) => k in v);
   } catch (e) { return false; }
 }
+/** What the front desk button of a Mac without a server says, or null where there is none to open. */
+export function deskName(text) {
+  const held = alone(text) ? JSON.parse(text).front_desk : null;
+  return typeof held !== "string" || !held ? null : held === "desk" ? "Front desk" : held;
+}
 /** Has this Mac, without a server, a task list of its own? The rule is `wanted` in adapters/own_tasks.py; whether the setting is right, `task-session board` says. */
 export const ownTasks = (text) => alone(text) && (JSON.parse(text).tasks ?? null) !== null;
 let LIST = "Todoist";

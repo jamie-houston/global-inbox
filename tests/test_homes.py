@@ -37,6 +37,7 @@ FILES = {
     "shared-job.json": "copy: the example of a `job.json` from `shapes/`, laid beside the copy that a session makes of a job to share (`adapters/own_job_mac.py`)",
     "job.json": "copy: what a shared job says of itself, read from its repo (`core/shared.py`)",
     "test_seconds.json": "copy: each test file's usual seconds, in the repo, for splitting a run over machines",
+    "walk.json": "home: how far the walk-through of a new install has come (`commands/cmd_settings.py`), read by its screen",
     "desk-told.json": "home: what the front desk was told of an untaken answer or a stopped session, so none is told twice",
     # the Mac's record and what lies beside it
     "record.jsonl": "home: questions, answers, reports, messages, topics, tasks of `gi`",

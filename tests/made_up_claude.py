@@ -42,8 +42,10 @@ os.makedirs(f"{HOME}/.claude/sessions", exist_ok=True)
 mine = f"{HOME}/.claude/sessions/{os.getpid()}.json"
 with open(mine, "w") as f:
     json.dump({"pid": os.getpid(), "sessionId": sid, "cwd": os.getcwd(), "entrypoint": "cli"}, f)
-with open(value("--settings") or f"{HOME}/.claude/settings.json") as f:
-    settings = json.load(f)
+given = value("--settings")  # a file, or as Claude also takes it, the JSON itself: then it adds to their own
+added = json.loads(given) if given and given.startswith("{") else {}
+with open(f"{HOME}/.claude/settings.json" if added or not given else given) as f:
+    settings = {**json.load(f), **{k: v for k, v in added.items() if k != "hooks"}}
 for group in settings["hooks"]["SessionStart"]:
     for hook in group["hooks"]:
         subprocess.run(hook["command"], shell=True, input=json.dumps({"session_id": sid, "cwd": os.getcwd(), "source": "resume" if resumed else "startup"}), text=True)

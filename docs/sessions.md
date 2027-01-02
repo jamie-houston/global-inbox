@@ -15,6 +15,12 @@ isn't installed here. `tests/test_sessions_alone.mjs` runs all of it from a copy
 to say are typed into the session labelled `role=boss`; with none open, or one at a dialog, messages wait under `reports`, and looks for the next minute. The desk says in the talk what it does with it (`told`). Answers, reports
 and the desk's other commands go as without one. Its own program sets the label. `tests/test_desk_alone.py` holds this.
 
+**The front desk that comes with Overview** is switched on by `front_desk` (`desk`; a name of one's own counts as on): on from the start in a first
+install, and by a press in Settings otherwise. On starts nothing. The **Front desk** button runs `task-session front-desk`, which goes to an open one or
+opens `bin/shared-desk`: Claude on Sonnet with `share/desk-brief.md` and the person's personality, compacted at 200,000 tokens, refused the notes'
+`private/` by a guard of its own (also where `private` isn't set), and no Start, as no session has it. Nothing else of theirs changes, so Claude asks before
+its commands as it does in their other sessions. Switched off, nothing more is typed to one that is open; it is theirs to close.
+
 - **The session app** is one file, `tools/sessions.py` (`app` in the code): the only one that runs `hc` and Herdr and reads what Claude keeps of its sessions. It lists, finds, opens, shows,
   labels, types into and closes a session and reads what was said in it. What a session is *for* (its task, topic, card) stays in `task-session`, as do the
   locks around typing. Two messages to a session name an `hc` command; those words are there too. `launch` starts Claude or Devin and isn't part of it.

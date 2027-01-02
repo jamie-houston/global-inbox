@@ -31,6 +31,7 @@ def this_computer():
     soul = desk_soul()
     now = None if soul else tones.on(ts.ROOT)[0]
     return {**computer.here(), "news": computer.news(100), "settings": settings_list.fresh(), "all": settings_list.every(),
+            "desk": ts.HAS_DESK, "desk_left": ts.desk_left(),
             "tones": {"soul": bool(soul), "own": not soul and now is None,
                       "ready": [{"name": n, "on": n == now, "sounds": [computer.plain(x) for x in tones.ready(ts.ROOT, n)[1].splitlines() if x.strip()]} for n in tones.NAMES]}}
 

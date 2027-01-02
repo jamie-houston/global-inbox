@@ -84,6 +84,7 @@ function choose(view, name, what, cx, id = "mac-setting-") {
       view.settingSaid = [name, "No reply, so it may have been saved. Look again before you press."];
     }
     view.busy.delete("setting");
+    await view.lookAlone(); // the Front desk button comes and goes with its setting
     read(view, cx);
     view.jobs.read(cx, true);
     cx.notify();
@@ -136,13 +137,13 @@ export function folders(view, t) {
   return box.child(line(`What has no buttons is changed in ${got.file}.`, t.dim));
 }
 
-function settingRow(view, row, t) {
+function settingRow(view, row, t, id = "all") {
   const [asked, said] = view.settingSaid ?? [];
   const one = v_flex().w_full().min_w(0).gap(2).child(line(row.what, t.foreground))
     .child(line(`${row.name} · ${lib.clip(row.now, 80)}${row.add ? ` · to set it: ${row.add}` : ""}`, t.dim));
   if (row.choices.length) {
     if (row.note) one.child(line(row.note, t.dim));
-    const buttons = row.choices.map((c, i) => view.button(`all-${row.name}-${i}`, c.label,
+    const buttons = row.choices.map((c, i) => view.button(`${id}-${row.name}-${i}`, c.label,
       (cx) => { if (!c.on) choose(view, row.name, JSON.stringify([row.shown, c.value]), cx, "mac-setting-turn-"); }, c.on));
     one.child(h_flex().flex_wrap().gap(6).children(buttons));
   }
@@ -164,14 +165,25 @@ function onOff(view, t, id, words, is, set) {
 
 export const railSwitch = (view, t) => onOff(view, t, "rail", "Buttons at the left", view.rail, "showRail");
 
+// an estimate until it is measured, by the price list of `cost-facts`. Here, as `core/` names no agent and the desk is always Claude's
+const DESK_COST = "It uses your own Claude plan, no extra bill: roughly a tenth of a week of Claude Pro for 20 questions a day, five days (an estimate). Off, or never opened, it uses nothing.";
+
+/** The front desk and how it talks: also a page of the walk-through. Without a server its switch comes first; where none is, no ways to talk. */
+export function frontDesk(view, box, t) {
+  const row = view.alone && view.computer?.all?.groups?.flatMap((g) => g.rows).find((r) => r.name === "front_desk");
+  if (row) box.child(settingRow(view, row, t, "desk")).child(line(DESK_COST, t.dim));
+  if (view.computer?.desk_left) box.child(line("The front desk you opened is still open. Nothing more is sent to it: close it when you like.", t.foreground));
+  if (view.computer?.desk !== false) tones(view, box, t);
+  return box;
+}
+
 /** The switches, and the front desk's way to talk. */
 function look(view, head, t) {
   const box = v_flex().id("look").w_full().gap(6);
   head(box, "Look");
   box.child(showAs(view, t)).child(onOff(view, t, "sessions", "All live sessions", view.listSessions, "showSessions"))
     .child(onOff(view, t, "pick", "Pick a project once", view.pickOne, "showPick")).child(railSwitch(view, t));
-  tones(view, box, t);
-  return box;
+  return frontDesk(view, box, t);
 }
 
 function tones(view, box, t) {

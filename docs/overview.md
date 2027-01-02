@@ -53,7 +53,7 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 **New here?** The first time Overview opens after a new install, it shows you around: a few pages on how it works, where it looks for your notes and code,
 and how it should look. Made-up examples, nothing to clean up. **Back**, **Next** or **Skip all**; closed halfway, it comes back on the same page. After
 **Done** or **Skip all** it never opens by itself again. **⚙ Settings**, **Show me around** brings it back, for anyone. A new install starts with the
-buttons at the left on; an update changes nothing you have.
+buttons at the left and the front desk on; an update changes nothing you have.
 
 ![The walk-through of a new install: the page about how it should look](pictures/overview-walk.png)
 
@@ -211,6 +211,10 @@ The box on top takes a quick question: **Ask**. With a server it also has **Add 
 - A card you answered is here too. The page lists the last 30 days, and nothing is deleted from the record.
 - What you asked on a topic, a project or a plan is here too: press it to go there.
 - Did a session end without answering? Then a card comes up with **Send again** and **No answer needed**.
+
+**The front desk** is one Claude session that you talk to about everything: what waits, a new topic, a question. It starts no work. On a Mac without a
+server it has a switch in **⚙ Settings** (a new install has it on) and a **Front desk** button that opens it; until you press that, it uses nothing of
+your plan.
 
 **Do you have a front desk,** one session that you talk to about all the others? It talks Dry unless you pick another: Plain, Warm, Dry or Short. Say "talk like Plain", type `task-session personality` to see all four, or write your own in `~/.config/gi/personality.md`. **⚙ Settings** has the choice too. It counts from the desk's next start.
 

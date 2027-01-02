@@ -260,3 +260,29 @@ test("with session_agent devin the same round works: start, card, answer, report
   await h.close("t2");
   assert.equal(h.calls(), "", "something was called outside this Mac");
 });
+
+test("the Front desk button opens the shared desk once, on Sonnet, and it may neither start work nor open private/", async (t) => {
+  const h = home(t, { front_desk: "desk" });
+  h.put("private/made-up.md", "made up\n");
+  assert.equal((await h.run("task-session", ["this-computer"])).code, 0);
+  assert.ok(!existsSync(`${h.dir}/herdr/t1.json`), "on starts nothing");
+  const opened = await h.run("task-session", ["front-desk"]);
+  assert.equal(opened.code, 0, opened.stderr);
+  const desk = await h.until("the desk began", () => h.log().find((l) => l.began));
+  assert.equal((await h.run("task-session", ["front-desk"])).code, 0);
+  assert.ok(!existsSync(`${h.dir}/herdr/t2.json`), "a second press goes to the open one");
+  const value = (name) => desk.began[desk.began.indexOf(name) + 1];
+  assert.deepEqual([value("--model"), value("--effort"), value("-n")], ["sonnet", "medium", "Front desk"]);
+  assert.ok(value("--append-system-prompt").includes("press Start"));
+  assert.equal(desk.settings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, "200000");
+  assert.equal(JSON.parse(readFileSync(`${h.dir}/herdr/t1.json`, "utf8")).labels.role, "boss");
+  const record = JSON.parse(readFileSync(`${h.dir}/.local/state/task-session/sessions.json`, "utf8"));
+  assert.equal(record[value("--session-id")].role, "desk");
+  const guard = desk.settings.hooks?.PreToolUse?.[0] ?? JSON.parse(value("--settings")).hooks.PreToolUse[0];
+  const read = await h.run("/bin/sh", ["-c", guard.hooks[0].command], JSON.stringify({ hook_event_name: "PreToolUse", session_id: value("--session-id"), tool_name: "Read",
+    tool_input: { file_path: `${h.dir}/private/made-up.md` }, cwd: h.dir }));
+  assert.match(read.stdout, /"permissionDecision": "deny"/);
+  const start = await h.run("/bin/sh", ["-c", `CLAUDECODE=1 "$HOME/.local/bin/task-session" front-desk`]);
+  assert.match(start.stderr, /only .* opens the front desk/);
+  await h.close("t1");
+});

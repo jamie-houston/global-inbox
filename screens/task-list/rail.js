@@ -150,6 +150,10 @@ export function draw(view, content) {
   const gear = v_flex().id("gear").w_full().min_h(34).flex_none().justify_center().items_center().rounded(6).cursor_pointer().text_size(10.5)
     .bg(open ? t.selected : t.background).text_color(open ? t.foreground : t.dim).hover((s) => s.bg(t.raised))
     .child(div().text_size(13).child("⚙")).child(div().child("Settings")).on_click((e, cx) => { if (!(e?.click_count > 1)) settingsPage.press(view, cx); });
-  const strip = v_flex().id("rail").w(58).flex_none().h_full().pt(8).pb(6).px(3).gap(4).border_r(1).border_color(t.border).child(rows).child(edit).child(gear);
+  const strip = v_flex().id("rail").w(58).flex_none().h_full().pt(8).pb(6).px(3).gap(4).border_r(1).border_color(t.border).child(rows);
+  if (view.desk) strip.child(v_flex().id("front-desk").w_full().min_h(34).flex_none().justify_center().items_center().rounded(6).cursor_pointer().text_size(10.5)
+    .border(1).border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.raised))
+    .children(twoLines(view.desk).map(line)).on_click((e, cx) => { if (!(e?.click_count > 1)) view.openDesk(cx); }));
+  strip.child(edit).child(gear);
   return h_flex().size_full().bg(t.background).text_color(t.foreground).child(strip).child(v_flex().flex_1().min_w(0).h_full().child(content));
 }

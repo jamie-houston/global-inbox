@@ -5,7 +5,8 @@ person's) is in one file beside the other state; its first reading fills it and 
 told until they are chosen, and a value the person set is left alone.
 
 Writing: only what has `screen`, only one of its values, whole or not at all: one line more, or by its switch a line changed or gone, and that only if
-the file still has what was shown. Never over a name in it by a press on a new setting, never a file that doesn't read or is read-only, never for an AI session. Never anything that runs a program, names a folder or a server, or widens what an agent may see or do."""
+the file still has what was shown. Never over a name in it by a press on a new setting, never a file that doesn't read or is read-only, never for an AI session. Never anything that runs a program, names a folder or a server, or widens what an agent may see or do, but for
+`front_desk`: off or on, by the person's own press."""
 import contextlib
 import fcntl
 import json
@@ -24,11 +25,12 @@ SWITCH = ((False, "Off"), (True, "On"))
 AT_ONCE = tuple((n, str(n)) for n in range(1, 10))  # 2 and 9 as in core/starts.py; a test holds them together
 
 
-def _(name, what, kind, default=None, holds="not set", where="both", add='"..."', values=(), note=""):
+def _(name, what, kind, default=None, holds="not set", where="both", add='"..."', values=(), note="", named=False):
     """`default`: the built-in value, compared after an update. `holds`: what holds without it, in words. `where`: "both", or only a Mac with a
-    "server", or only one "alone". `values` [(value, label)]: the screen may write these; None writes nothing. Else `add` is what to put in."""
+    "server", or only one "alone". `values` [(value, label)]: the screen may write these; None writes nothing. Else `add` is what to put in. `named`: any other words in
+    the file count as the last of the values (a name of one's own)."""
     return {"name": name, "what": what, "kind": kind, "default": default, "holds": holds, "where": where, "screen": bool(values),
-            "values": list(values), "add": "" if values else f'"{name}": {add}', "note": note}
+            "values": list(values), "add": "" if values else f'"{name}": {add}', "note": note, "named": named}
 
 
 SETTINGS = (
@@ -46,7 +48,9 @@ SETTINGS = (
     _("cleared", "Agents that may get real tasks.", "widens", [], "only the usual one", add='["NAME"]'),
     _("private", "Guard the folder `private` in your notes.", "widens", False, "off", add="true"),
     _("project_servers", "Your MCP servers that a project's sessions get too.", "widens", holds="none", add='{"LABEL": "NAME"}'),
-    _("front_desk", "What your front desk is called; what takes work is typed to it.", "widens", holds="no front desk", add='"desk"'),
+    _("front_desk", "A front desk: one session you talk to about everything. It starts no work: you still press Start.", "widens", holds="off",
+      where="alone", values=((None, "Off"), ("desk", "On")), named=True,
+      note="On starts nothing: only a press on Front desk opens it."),
     _("vault", "Your notes folder.", "folder", add='"FOLDER"'),
     _("repos_folder", "The folder your code is in.", "folder", add='"FOLDER"'),
     _("repo", "Where Overview's own code is kept.", "folder"),
@@ -195,6 +199,11 @@ def _where():
     return "~" + where[len(home):] if where.startswith(home + "/") else where
 
 
+def _chosen(entry, value):
+    """The choice a value in the file counts as."""
+    return entry["values"][-1][0] if entry["named"] and isinstance(value, str) and value else value
+
+
 def _now(entry, given):
     """What the screen says holds: the value in words, never anything of a server."""
     name, value = entry["name"], given.get(entry["name"])
@@ -203,7 +212,7 @@ def _now(entry, given):
     if entry["screen"]:
         if not _applies(entry, given):
             return "not followed on a Mac with a server"
-        return next((label for v, label in entry["values"] if _same(value, v)), "something it can't be")
+        return next((label for v, label in entry["values"] if _same(_chosen(entry, value), v)), "something it can't be")
     if "server" in (entry["kind"], entry["where"]):
         return "set"
     if name in NAMES_ONLY:
@@ -229,8 +238,8 @@ def every():
             counts = _applies(s, given)
             if not (name in given or counts):
                 continue
-            ours = s["screen"] and counts and (name not in given or value is not None and any(_same(value, v) for v, _ in s["values"]))
-            holds = value if name in given else s["default"]
+            ours = s["screen"] and counts and (name not in given or value is not None and any(_same(_chosen(s, value), v) for v, _ in s["values"]))
+            holds = _chosen(s, value) if name in given else s["default"]
             rows.append({"name": name, "what": s["what"], "now": _now(s, given), "note": s["note"] if ours else "",
                          "shown": value if ours else None,
                          "choices": [{"value": v, "label": label, "on": _same(v, holds)} for v, label in s["values"]] if ours else [],
@@ -424,7 +433,7 @@ def press(ident, do):
         except (ValueError, TypeError):
             return 409, "Not done: there is no such button here."
         allowed = [v for v, _ in entry["values"]]
-        if not (any(_same(value, v) for v in allowed) and (shown is None or turn and any(_same(shown, v) for v in allowed))):
+        if not (any(_same(value, v) for v in allowed) and (shown is None or turn and any(_same(_chosen(entry, shown), v) for v in allowed))):
             return 409, "Not done: that can't be chosen here."
     said = "Put off" if later else "OK"
     try:

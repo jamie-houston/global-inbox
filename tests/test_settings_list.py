@@ -125,8 +125,8 @@ class Listed(unittest.TestCase):
         self.assertEqual([s["name"] for s in settings_list.SETTINGS if not re.search(rf"[`\"]{s['name']}[`\"]", text)], [])
 
     def test_only_these_are_written_from_the_screen(self):
-        """What runs a program, names a folder or a server, or widens what an agent may see or do is never one of them."""
-        self.assertEqual({s["name"] for s in settings_list.SETTINGS if s["screen"]}, {"local_page", "tasks", "at_once"})
+        """What runs a program, names a folder or a server, or widens what an agent may see or do is never one of them, but for `front_desk`."""
+        self.assertEqual({s["name"] for s in settings_list.SETTINGS if s["screen"]}, {"local_page", "tasks", "at_once", "front_desk"})
         for s in settings_list.SETTINGS:
             self.assertEqual(bool(s["values"]), s["screen"], s["name"])
             self.assertTrue(s["what"] and s["kind"] and s["holds"] and s["where"] in ("both", "server", "alone"), s["name"])
@@ -171,8 +171,28 @@ class Every(unittest.TestCase):
         self.assertEqual((rows["vault"]["now"], rows["vault"]["add"]), ("~/notes", ""))
         self.assertEqual(rows["sources"]["now"], "orchard")
         self.assertNotIn("made-up", json.dumps(settings_list.every()))
-        self.assertEqual(rows["front_desk"]["add"], '"front_desk": "desk"')
+        self.assertEqual([(c["label"], c["on"]) for c in rows["front_desk"]["choices"]], [("Off", True), ("On", False)])
         self.assertEqual([c["on"] for c in rows["local_page"]["choices"]], [True, False])
+
+    def test_the_front_desk_is_switched_by_a_press_and_a_name_of_ones_own_counts_as_on(self):
+        self.write('{"vault": "~/notes"}')
+        self.assertEqual(self.press("front_desk", None, "desk"), (200, "Saved"))
+        self.assertEqual(json.loads(self.text()), {"vault": "~/notes", "front_desk": "desk"})
+        row = self.rows()["front_desk"]
+        self.assertEqual((row["now"], [c["on"] for c in row["choices"]]), ("On", [False, True]))
+        self.assertEqual(self.press("front_desk", row["shown"], None), (200, "Saved"))
+        self.assertEqual(json.loads(self.text()), {"vault": "~/notes"})
+        self.write('{"vault": "~/notes", "front_desk": "pip"}')
+        row = self.rows()["front_desk"]
+        self.assertEqual((row["now"], [c["on"] for c in row["choices"]]), ("On", [False, True]))
+        self.assertEqual(self.press("front_desk", row["shown"], None), (200, "Saved"))
+        self.assertEqual(json.loads(self.text()), {"vault": "~/notes"})
+
+    def test_no_session_switches_the_front_desk_on(self):
+        self.write('{"vault": "~/notes"}')
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            self.assertEqual(self.press("front_desk", None, "desk")[0], 403)
+        self.assertEqual(self.text(), '{"vault": "~/notes"}')
 
     def test_nothing_of_a_server_is_said(self):
         self.write('{"server": {"hosts": ["sam@made.up"]}, "dashboard": "https://made.up:1"}')

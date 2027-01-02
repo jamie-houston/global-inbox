@@ -82,7 +82,8 @@ each file. Keep that list for as long as those numbers can be undone to.
 ## Settings
 
 A first install (no record of an earlier one and no settings file) leaves `~/.local/share/overview/walk.json`: Overview then opens its walk-through once,
-with the buttons at the left on. Done or Skip all removes the file, and so does `install.sh --remove`. **Show me around** on the Settings screen shows it again.
+with the buttons at the left on. It also writes `"front_desk": "desk"` into the new settings file: the front desk is on, and uses nothing until its
+button is pressed. Done or Skip all removes the file, and so does `install.sh --remove`. **Show me around** on the Settings screen shows it again.
 
 The Settings screen shows every one of them that counts on this computer, in groups, with what holds now. A choice is there for `local_page`, `tasks` and `at_once`; for
 the others it says the line for the file. `task-session setting` says the same in a terminal, and `task-session setting NAME VALUE` changes one of those three,
@@ -155,9 +156,10 @@ A Mac with no server names none of the last three below, nor a `hub` or `store`:
 - `project_servers`: `{"LABEL": "NAME"}`. A session started for that project also gets your MCP server NAME (one you added for yourself, `~/.claude.json`): a lane leaves
   your own settings out, and its servers didn't come with it. The server's address goes into a file only you can read. A run
   that only reads, or that nobody watches (`unattended`), doesn't get it.
-- `front_desk`: what your front desk is called, a session that you talk to about what to work on. Only for a Mac without a server, where nothing starts one for you. With it, what
-  takes work is typed to the Claude session whose terminal has the label `role=boss` (`hc label ADDRESS role=boss`), and "Send to the front desk" works
-  ([how](sessions.md)). Way back: take the line out.
+- `front_desk`: a session that you talk to about what to work on. Only for a Mac without a server. `"desk"` switches it on, as **Settings** does with a
+  press; another text is what it is called, and counts as on. Overview then has a **Front desk** button, which opens one on your own Claude plan. What
+  takes work is typed to the Claude session whose terminal has the label `role=boss` (the button's has it), and "Send to the front desk" works
+  ([how](sessions.md)). Way back: Off in Settings, or take the line out.
 - **How your front desk talks** is no setting but one file beside this one, `personality.md`; with none it is Dry. `task-session personality` shows the
   four ready ones (Plain, Warm, Dry, Short), `task-session personality plain` picks one, and you can put your own words in the file. Picking keeps a
   text of yours beside it. It counts from the desk's next start. Way back: remove the file.

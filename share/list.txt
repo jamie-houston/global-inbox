@@ -45,6 +45,9 @@ bin/task-session
 commands/*.py
 bin/session-start-hook
 bin/private-guard
+# The front desk of a Mac without a server: how it starts, and what it does. Only a press on the Front desk button opens it.
+bin/shared-desk
+share/desk-brief.md
 tools/private_rules.py
 tools/sessions.py
 tools/sessions_devin.py

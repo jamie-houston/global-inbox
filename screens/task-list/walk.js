@@ -16,6 +16,7 @@ export function look(view, cx) {
     let page;
     try { page = JSON.parse(await readTextFile(`${home()}/${MARK}`))?.page; } catch { return; } // no mark: not a first install, or it ended
     if (!Number.isInteger(page)) return;
+    await view.lookAlone(); // it says which pages there are
     if (!page) view.showRail(true, cx);
     show(view, cx, page || 1);
   });
@@ -29,8 +30,10 @@ export function show(view, cx, page = 1) {
   turn(view, cx, page);
 }
 
+const pages = (view) => PAGES.filter(([, , only]) => !only || view.alone);
+
 function turn(view, cx, page) {
-  view.walk = { page: Math.min(Math.max(page, 1), PAGES.length) };
+  view.walk = { page: Math.min(Math.max(page, 1), pages(view).length) };
   view.views.shaping.said = null; // the last page's Undo
   view.notice = null;
   keep(view, cx, String(view.walk.page));
@@ -100,6 +103,10 @@ const PAGES = [
     parts.push(settingsPage.showAs(view, t), example("Overview", [["Garden shop", "2 topics"], ["Recipe box", "1 topic"]], t));
     return parts;
   }],
+  ["A front desk, and how it talks", (view, t) => [
+    para("One Claude session you talk to about everything: what waits, a new topic, a question. The Front desk button opens it."),
+    settingsPage.frontDesk(view, v_flex().id("walk-desk").w_full().gap(6), t),
+  ], "alone"], // with a server, the desk is not Overview's to offer
   ["That's all", (view, t) => [
     para("Start small: open a project, write what you want in one topic, press New topic, then Make a plan."),
     example("Your first project", [["First project", "Write, for example: a page with a poem about my cat"]], t),
@@ -108,9 +115,9 @@ const PAGES = [
 ];
 
 export function draw(view, root) {
-  const t = theme(), at = view.walk.page, [title, parts] = PAGES[at - 1], last = at === PAGES.length;
+  const t = theme(), all = pages(view), at = Math.min(view.walk.page, all.length), [title, parts] = all[at - 1], last = at === all.length;
   const page = v_flex().id(`walk-${at}`).flex_1().min_h(0).w_full().overflow_y_scrollbar().gap(10).px(12).py(8).pb(16)
-    .child(div().w_full().text_size(12).text_color(t.dim).child(`${at} of ${PAGES.length}`))
+    .child(div().w_full().text_size(12).text_color(t.dim).child(`${at} of ${all.length}`))
     .child(div().w_full().min_w(0).text_size(18).font_semibold().child(title));
   for (const part of parts(view, t)) page.child(part);
   if (view.notice) root.child(div().px(10).py(4).text_size(12).text_color(t.blocked).child(view.notice));

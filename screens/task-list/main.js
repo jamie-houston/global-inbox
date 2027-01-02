@@ -109,6 +109,7 @@ export default class NeedsMe extends View {
     this.checkedAt = 0;
     this.alone = false; // no server in this Mac's settings: read before each reading of the lists
     this.own = false; // or does it have a task list of its own (`"tasks": "local"`)
+    this.desk = null; // the Front desk button's words, where this Mac has no server and has one switched on: read with `alone`
     this.page = null; // the phone page's address, which a copied link is made of: read with `alone`; none, no Copy link
     this.linkAt = 0; // the last clicked link taken from link.js, by its time
     this.wanted = null; // the linked card waiting for a read that has it: {id, after}
@@ -226,6 +227,15 @@ export default class NeedsMe extends View {
     }
     this.save();
     cx.notify();
+  }
+
+  /** Go to the front desk, or open it (`task-session front-desk`): the command sees to it that there is one. */
+  openDesk(cx) {
+    cx.spawn(async (cx) => {
+      const r = await this.session(["front-desk"], 60000).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+      if (r.code !== 0) this.notice = lib.plain((r.stderr || r.stdout || "").trim() || "The front desk didn't open.");
+      cx.notify();
+    });
   }
 
   /** "Edit", under the buttons at the left: the Settings screen, which begins with them. */
@@ -693,6 +703,7 @@ export default class NeedsMe extends View {
     this.alone = lib.alone(text); // one that can't be read is trouble too: the lists go on
     lib.nameList(this.own = lib.ownTasks(text));
     this.page = lib.setting(text, "page");
+    this.desk = lib.deskName(text);
     this.inBrowser.on = lib.localPage(text);
     if (this.alone && this.word === "mail") this.word = "topics"; // a view kept from before
     return this.alone;
@@ -1424,6 +1435,7 @@ export default class NeedsMe extends View {
       bar.child(hides ? b.text_color(t.accent).font_semibold() : b);
     }
     bar.child(this.button("refresh", "Refresh", (cx) => { this.refresh(cx, true); this.mail.refresh(cx); if (settingsPage.open(this)) settingsPage.read(this, cx); }));
+    if (!this.railed && this.desk) bar.child(this.button("front-desk", this.desk, (cx) => this.openDesk(cx)));
     if (!this.railed) bar.child(this.button("gear", "⚙ Settings", (cx) => settingsPage.press(this, cx), settingsPage.open(this)));
     const s = !this.column && lib.sessionButton(this.herd()[0], this.came); // the column stands beside the sessions: nothing to go back to
     if (s) bar.child(this.button("session", s.label, (cx) => this.goSession(cx), s.alive));

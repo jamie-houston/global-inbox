@@ -25,6 +25,8 @@ import json  # noqa: E402
 
 try:
     import private_rules  # noqa: E402
+    if "--always" in sys.argv:  # the shared front desk: it is refused private/ also where the settings don't ask for the guard
+        private_rules.none = lambda: False
 except (Exception, SystemExit) as e:  # the owner's values can't be read, say
     print(e, file=sys.stderr)
     sys.exit(2)  # this code blocks whatever the settings say

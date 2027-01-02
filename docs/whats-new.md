@@ -2,6 +2,12 @@
 
 Newest first.
 
+## A front desk, if you want one
+
+One Claude session you talk to about everything: what waits, a new topic, a question. It starts no work: you still press Start. **⚙ Settings**, turn it
+on, then press **Front desk**. A new install has it on; yours stays as it is. It uses your own Claude plan while you talk to it, and nothing while it is
+off or not opened ([how](overview.md)).
+
 ## It shows you around
 
 The first time Overview opens after a new install, a few pages say how it works and let you pick how it looks. A new install starts with the buttons at

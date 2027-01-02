@@ -50,7 +50,7 @@ GI_NOT_RUN = {"run": "starts agents", "start": "starts agents", "try": "starts a
               "take": "the hub's end of `sync`: what it is given is looked at below"}
 # every program in bin/: run here, or why not
 PROGRAMS = ("task-session", "gi", "session-start-hook", "front-desk-hook", "cost-facts")
-NOT_RUN = {"ask-video": "asks another service about a video", "front-desk": "starts the front desk's Claude, with its own words only",
+NOT_RUN = {"ask-video": "asks another service about a video", "front-desk": "starts the front desk's Claude, with its own words only", "shared-desk": "starts the Claude the Front desk button opens, with its own words only",
            "global-inbox": "installs and tests the code", "job": "reads and writes its own run's folder only", "items": "reads the sources in the settings and nothing of the record; tests/test_items.py has who sees what", "private-guard": "judges a call; `session-start-hook`'s line is its own"}
 
 

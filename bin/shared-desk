@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""The front desk of a Mac without a server: the Front desk button opens it (`task-session front-desk`). `shared-desk [SESSION_ID]`.
+It makes topics and projects and takes in what is sent to it. It builds nothing and starts no session: Start is the person's press."""
+import json
+import os
+import shlex
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+CODE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, CODE)
+sys.path.insert(1, f"{CODE}/tools")
+from core import settings  # noqa: E402
+import sessions  # noqa: E402
+
+FIRST = "Say in a few lines what waits for me, and take in what was sent to you."
+WINDOW = "200000"  # the conversation is compacted there
+
+
+def main(args):
+    vault = os.path.expanduser(str(settings.value("vault")))  # a Mac without a server may name none: then the home folder
+    if not os.path.isdir(vault):
+        sys.exit(f"shared-desk: {settings.says('vault')}")
+    held = settings.get("front_desk")
+    name = "Front desk" if held in (None, "desk") else held
+    here = os.environ.get("HC_TERMINAL_ID")
+    if here:
+        sessions.label(here, f"{os.environ.get('TASK_SESSION_ROLE_LABEL') or 'role'}=boss")
+    told = subprocess.run([sys.executable, f"{CODE}/bin/task-session", "personality", "--print"], capture_output=True, text=True, timeout=30)
+    with open(f"{CODE}/share/desk-brief.md") as f:
+        says = "\n\n".join(filter(None, [f"You are {name}, this person's front desk: the one session they talk to about everything.", f.read().strip(), told.stdout.strip()]))
+    private = f"/{os.path.realpath(vault)}/private/**"
+    guard = " ".join(shlex.quote(p) for p in (sys.executable, f"{CODE}/bin/private-guard", "--always"))
+    held_to = {"env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": WINDOW},
+               "permissions": {"deny": [f"Read({private})", f"Edit({private})"]},
+               "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": guard, "timeout": 10, "onFailure": "block"}]}]}}
+    launch = os.path.expanduser(os.environ.get("TASK_SESSION_LAUNCH") or settings.get("launcher") or f"{CODE}/skills/project/bin/launch")
+    os.chdir(vault)
+    os.execv(launch, [launch, "desk", "--model", "sonnet", "--project", "none", *(["--session-id", args[0]] if args else []),
+                      "--settings", json.dumps(held_to), "--append-system-prompt", says, "-n", name, FIRST])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

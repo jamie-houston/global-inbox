@@ -292,7 +292,7 @@ TAKES_HELD = ("start", "open", "continue", "unattended")  # these hand a task's 
 # these start a session or type into one: the same press again, while the first still runs, does nothing
 USES_CARDS = ("ask", "questions", "cards", "read", "url", "topics", "topic", "projects-at-a-glance", "answer", "answers", "took", "decide", "decided", "told", "talk", "talk-task", "reply", "settle", "later", "snooze", "unsnooze", "board", "projects",
               "presses", "person", "private", "messages", "linked", "review", "start", "open", "continue", "unattended", "back", "news-look")  # these first take in what is still in a note
-ONCE = ("start", "open", "continue", "pause", "unattended", "again", "answer", "talk", "talk-task", "discuss", "review", "handover", "begin", "resume")
+ONCE = ("front-desk", "start", "open", "continue", "pause", "unattended", "again", "answer", "talk", "talk-task", "discuss", "review", "handover", "begin", "resume")
 # what an unattended run may never do, on top of being told: send mail, close or delete a task, or
 # click, type, upload or run script in Chrome (it may open and read pages)
 NEVER = ("mcp__claude_ai_Gmail__send_message", "mcp__claude_ai_Gmail__reply", "mcp__claude_ai_Gmail__forward",
@@ -938,6 +938,44 @@ def who_is_desk():
     return f"the front desk is {term['address']}" + (" (this session)" if term["address"] == app.own_terminal() else "")
 
 
+def shared_desk(t):
+    """The session of a terminal the Front desk button opened (bin/shared-desk has it as its last word), or None."""
+    argv = t.get("argv") or []
+    return argv[-1] if len(argv) > 1 and argv[-2].endswith("/bin/shared-desk") else None
+
+
+def desks():
+    """The open terminals that are a front desk: labelled so, with Claude in it or the shared desk starting."""
+    return [t for t in app.terminals() if t.get("labels", {}).get(ROLE) in ("main", "boss")
+            and (app.runs_claude(t) or any(a.endswith("/bin/shared-desk") for a in t.get("argv") or []))]
+
+
+def desk_left():
+    """Is a front desk still open after it was switched off? Only the user closes it."""
+    if not ALONE or HAS_DESK:
+        return False
+    try:
+        return bool(desks())
+    except (Stop, OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def front_desk():
+    """The Front desk button of a Mac without a server: go to the open one, or open the shared one (bin/shared-desk). Only the user's press."""
+    if hand_pressed():
+        raise Stop(f"only {OWNER} opens the front desk")
+    if not ALONE or not HAS_DESK:
+        raise Stop("there is no front desk to open here: it is switched on in Overview, under Settings")
+    found = desks()
+    if found:
+        app.show(max(found, key=lambda t: t.get("created_ms", 0))["address"])
+        return "the front desk is open"
+    sid = str(uuid.uuid4())
+    term = app.new_tab("Front desk", VAULT if os.path.isdir(VAULT) else os.path.expanduser("~"), [sys.executable, f"{ROOT}/bin/shared-desk", sid])
+    app.label(term, f"{ROLE}=boss")  # at once: a second press must find it
+    return "the front desk is open"
+
+
 def no_topic():
     """What a session is told that asks or reports on no topic; nothing to the user, or to a session nobody can tell."""
     return ". This session is on no topic, so this stands only on the project's page, under On no topic: `task-session topic join NAME` puts what follows on one" if own_id() else ""
@@ -1040,7 +1078,7 @@ def to_front_desk(mid, text, own=None, unsure=None):
     except (Stop, subprocess.TimeoutExpired):
         desks = []
     for t in sorted(desks, key=lambda t: t.get("created_ms", 0), reverse=True):
-        desk = state()["main"]
+        desk = state()["main"] or shared_desk(t)
         before = app.spot(desk)
         try:
             app.send(t["address"], text)  # hc refuses one that is at a dialog
@@ -3719,7 +3757,7 @@ def messages():
     s, live, cache = state(), app.running_ids(), load_cache()["sessions"]
     facts = {f["sid"]: f for f in cache.values()}
     iso = lambda at: datetime.datetime.fromtimestamp(at).astimezone().isoformat(timespec="seconds")
-    who = lambda sid: {"name": "front desk" if sid and sid == s["main"] else "session", "kind": "agent"}
+    who = lambda sid: {"name": "front desk" if sid and (sid == s["main"] or ALONE and is_desk(sid)) else "session", "kind": "agent"}
     me, out = {"name": ME, "kind": "person"}, []
     paths = {app.session_of(p): p for p in app.histories()}
     whole = said_log()
@@ -9470,6 +9508,7 @@ def main(argv):
     zp.add_argument("item")
     zp.add_argument("when", choices=tuple(record_cards.SNOOZE))
     sub.add_parser("unsnooze").add_argument("item")
+    sub.add_parser("front-desk")  # the Front desk button of a Mac without a server
     sub.add_parser("this-computer")  # what Overview's Settings screen shows: version, server, sources, release notes
     sub.add_parser("walk").add_argument("page", choices=(*map(str, range(1, 9)), "done"))  # Overview keeps the walk-through's page with it
     sp = sub.add_parser("setting")  # every setting and what holds now; NAME VALUE changes one, for the person only
@@ -9803,6 +9842,8 @@ def main(argv):
                     make_main(sid, terminal, hook=True)
                 else:
                     print(make_main(os.environ.get("CLAUDE_CODE_SESSION_ID"), app.own_terminal()))
+            elif a.cmd == "front-desk":
+                print(front_desk())
             elif a.cmd == "handover":
                 print(take() if a.take else close_old() if a.close else handover())
             elif a.cmd in ("again", "enough"):
