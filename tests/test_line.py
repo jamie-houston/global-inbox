@@ -12,7 +12,7 @@ from paths import ROOT
 import share_list
 
 NOT_OURS = "adapters/store_todoist.py"  # Todoist, so Jordy's: loaded only by the name in the settings
-SESSIONS = ("bin/task-session", "core/cmd_looks.py", "bin/session-start-hook", "bin/private-guard")  # A person's own Claude sessions: they use `gi`, never the other way round
+SESSIONS = ("bin/task-session", "core/cmd_looks.py", "core/cmd_settings.py", "bin/session-start-hook", "bin/private-guard")  # A person's own Claude sessions: they use `gi`, never the other way round
 FOLDERS = ("docs", "hermes", "screens", "shapes", "skills", "tests", "tools")
 VAULT = r"mynotes|(?:^|/)(?:areas|resources|_hermes)/"
 
