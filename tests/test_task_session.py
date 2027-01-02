@@ -263,7 +263,7 @@ class Mail(unittest.TestCase):
         rows = [f"{day} 08:00 | archive | haiku | a1 | X | s", f"{day} 08:00 | archive | learned:r1 | a2 | X | s | with a bar",
                 f"{day} 09:00 | review-archive | review | a3 | X | s", f"{day} 09:00 | flag | haiku | a4 | X | s",
                 f"{day} 10:00 | undone | archive | a1 | X | s", "2000-01-01 08:00 | archive | haiku | a5 | X | s", "# head"]
-        with open(f"{ts.VAULT}/{ts.TRIAGE_LOG}", "w") as f:
+        with open(f"{ts.VAULT}/{ts.cmd_mail.TRIAGE_LOG}", "w") as f:
             f.write("\n".join(rows))
         self.assertEqual(ts.mail()["archived_today"], 1)
 

@@ -90,7 +90,7 @@ ROUND = {
     "push": {},
     "gmail": {
         "adapters/store_todoist.py": 1,     # spots a mail task by its link, to keep it from less trusted agents
-        "bin/task-session": 1,              # checks that a link is Gmail's before it hands it on
+        "commands/cmd_mail.py": 1,          # checks that a link is Gmail's before it hands it on
         "screens/task-list/mail-lib.js": 1, # the same check before the panel opens it; the old email panel's groups.js is this file
         "tools/practice_hermes.py": 3,      # the practice Gmail: it swaps out the address, checks it is gone, and reads search's argv
     },

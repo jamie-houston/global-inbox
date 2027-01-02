@@ -414,7 +414,7 @@ import os, time
 ts.STATE = {own(prefix="shapes-state-", dir=os.environ["HOME"])!r}
 ts.snooze("e:dated:m3,m3", "day")
 os.makedirs(ts.VAULT + "/_hermes/logs")
-open(ts.VAULT + "/" + ts.TRIAGE_LOG, "w").write(time.strftime("%Y-%m-%d") + " 08:00 | archive | haiku | m1 | Hardware store | Your receipt\\n")
+open(ts.VAULT + "/" + ts.cmd_mail.TRIAGE_LOG, "w").write(time.strftime("%Y-%m-%d") + " 08:00 | archive | haiku | m1 | Hardware store | Your receipt\\n")
 print(json.dumps(ts.mail()))""")
     return json.loads(out)
 

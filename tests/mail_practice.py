@@ -68,7 +68,7 @@ else:
         first = m.run([sys.executable, "-c", f"{made.TS_LOAD % (ROOT + '/bin/task-session', m.home)}\ns = ts.state(); s['main'] = {SID!r}\n"
                        f"import os; ts.STATE = {m.home + '/state'!r}; os.makedirs(ts.STATE); ts.save(s)"])
         self.assertEqual(first.returncode, 0, first.stderr)
-        vault = m.json([sys.executable, "-c", f"{made.TS_LOAD.replace('ts.VAULT = %r', '# %r') % (ROOT + '/bin/task-session', '')}\nprint(json.dumps([ts.VAULT, ts.TRIAGE_LOG]))"])
+        vault = m.json([sys.executable, "-c", f"{made.TS_LOAD.replace('ts.VAULT = %r', '# %r') % (ROOT + '/bin/task-session', '')}\nprint(json.dumps([ts.VAULT, ts.cmd_mail.TRIAGE_LOG]))"])
         self.assertTrue(vault[0].startswith(m.home), vault)  # not the real vault
         os.makedirs(os.path.dirname("/".join(vault)))
         with open("/".join(vault), "w") as f:

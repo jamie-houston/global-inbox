@@ -31,7 +31,7 @@ screens/task-list/mail-lib.js | https://mail.google.com/ | Gmail's public addres
 screens/task-list/link-todoist.js | https://app.todoist.com/app/task/ | Todoist's public address for one task
 tests/test_gi.py | 0249563999 | the decimals of a made-up cost
 bin/task-session | ~/vault | where a server keeps its copy of the notes; without a server never used
-bin/task-session | https://mail.google.com/ | Gmail's public address: only such a link is passed on
+commands/cmd_mail.py | https://mail.google.com/ | Gmail's public address: only such a link is passed on
 tools/private_rules.py | ~/ | any home folder, in a comparison
 tools/room_change.py | 1::2 | every second one of a list, in Python
 skills/project/bin/launch | mattpocock-skills@claude-plugins-official | a public plugin of Claude Code
