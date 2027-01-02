@@ -1,5 +1,5 @@
 """How often a job runs: a choice in plain parts, and the cron line it stands for. The only place that turns one into the other,
-for Hermes's dashboard, the Mac's screen and the tests. A screen sends a choice, never a cron line.
+for the server's dashboard, the Mac's screen and the tests. A screen sends a choice, never a cron line.
 
 A choice is {"kind": "min", "every": 5}, {"kind": "hour", "minute": 0}, {"kind": "day" | "days5", "hours": [7, 12], "minute": 15},
 {"kind": "week", "day": 0, "hours": [18], "minute": 0} (0: Sunday) or {"kind": "month", "date": 3, "hours": [10], "minute": 0}.
