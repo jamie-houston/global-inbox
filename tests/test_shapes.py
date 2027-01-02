@@ -14,7 +14,7 @@ import tempfile
 import time
 import unittest
 
-from paths import ROOT, made_up_settings
+from paths import ROOT, made_up_settings, task_session
 import clean_up
 import practice_hermes as ph
 import practice_lock
@@ -860,8 +860,7 @@ class StateKeys(unittest.TestCase):
     def test_every_top_level_key_task_session_writes_is_in_the_state_shape(self):
         # seen twice (handover, snoozed): a new key in state.json made `global-inbox check` say BROKEN
         import re
-        with open(f"{HERE}/bin/task-session") as f:
-            source = f.read()
+        source = task_session()
         written = set(re.findall(r'\bs\["(\w+)"\]\s*=[^=]', source)) | set(re.findall(r'\bs\.setdefault\("(\w+)"', source))
         written |= {k for line in re.findall(r'\bs\["\w+"\](?:, s\["\w+"\])+ =', source) for k in re.findall(r'"(\w+)"', line)}
         written -= {"cwd", "edited", "empty", "private", "scheduled", "sid", "task", "title", "last"}  # A session's facts, not state.json

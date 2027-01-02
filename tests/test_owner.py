@@ -56,7 +56,7 @@ class Owner(unittest.TestCase):
 
     def elsewhere(self):
         """The code as others get it: without what only the owner's Mac has."""
-        for folder in ("bin", "core", "adapters", "tools", "skills"):
+        for folder in ("bin", "commands", "core", "adapters", "tools", "skills"):
             shutil.copytree(f"{ROOT}/{folder}", f"{self.home}/code/{folder}", ignore=shutil.ignore_patterns("at_home.py", "global-inbox", "__pycache__"))
         return f"{self.home}/code"
 

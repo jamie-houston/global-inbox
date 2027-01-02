@@ -511,7 +511,7 @@ class Guards(unittest.TestCase):
         "tools/count_refused.py", "adapters/capture_dashboard.py", "adapters/tasks_dashboard.py"}
 
     def files(self):
-        return {os.path.relpath(p, ROOT) for folder in ("bin", "core", "adapters", "tools", "hermes", "skills", "screens", "share", "sources") for p in glob.glob(f"{ROOT}/{folder}/**/*", recursive=True)
+        return {os.path.relpath(p, ROOT) for folder in ("bin", "commands", "core", "adapters", "tools", "hermes", "skills", "screens", "share", "sources") for p in glob.glob(f"{ROOT}/{folder}/**/*", recursive=True)
                 if os.path.isfile(p) and "__pycache__" not in p}
 
     def test_every_name_on_the_list_is_there(self):

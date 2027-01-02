@@ -58,7 +58,7 @@ PATTERNS = [  # (where, what a read looks like)
 def code():
     """(name, text) of every file of the code, a link once: a run's copy has files in their place."""
     had = set()
-    for top in ("adapters", "ask", "bin", "core", "room", "screens", "share", "skills", "sources", "tools", "install.sh"):
+    for top in ("adapters", "ask", "bin", "commands", "core", "room", "screens", "share", "skills", "sources", "tools", "install.sh"):
         top = f"{ROOT}/{top}"
         files = [top] if os.path.isfile(top) else [f"{d}/{n}" for d, _, names in sorted(os.walk(top)) for n in names]
         for path in files:

@@ -1,8 +1,11 @@
 """Test files import this first: `ROOT` is the repo (or the copy being tested), and its folders can be imported from."""
+import atexit
 import contextlib
+import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -81,6 +84,23 @@ def own(text):
 with contextlib.suppress(ImportError):  # `made_up.py` isn't in the copy others get (share/list.txt)
     from made_up import SETTINGS, made_up_settings  # noqa: F401
     made_up_settings(os.path.expanduser("~"))
+    with contextlib.suppress(OSError, ValueError), open(os.path.expanduser("~/.config/gi/settings.json"), encoding="utf-8") as f:
+        if json.load(f).get("me") != SETTINGS["me"]:  # the practice home, which every run by hand shares, starts with the owner's name
+            made_up_settings(os.path.expanduser("~"), over=True)
+
+
+def owners_settings():
+    """The made-up settings with the owner's name and notes' folder, which `own` puts in the words: for this run alone, never in the home others share."""
+    if THEIRS and os.path.exists(os.path.expanduser("~/.config/gi/settings.json")):
+        folder = tempfile.mkdtemp(dir=os.environ.get("TMPDIR"))
+        atexit.register(shutil.rmtree, folder, ignore_errors=True)
+        made_up_settings(folder, over=True, **THEIRS)
+        os.environ["GI_CONFIG"] = f"{folder}/.config/gi"
+
+
+def task_session():
+    """The text of `task-session`: its own file and the families of commands moved out of it (`commands/`)."""
+    return "\n".join(open(p, encoding="utf-8").read() for p in [f"{ROOT}/bin/task-session", *sorted(glob.glob(f"{ROOT}/commands/*.py"))])
 
 
 def part(ts, name):

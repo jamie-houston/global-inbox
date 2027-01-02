@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-from paths import ROOT
+from paths import ROOT, task_session
 
 from adapters.store_todoist import has
 from core import one_view
@@ -45,8 +45,7 @@ class Under(unittest.TestCase):
 
     def test_every_label_the_mac_calls_no_topic_is_none_here_too(self):
         import re
-        with open(f"{ROOT}/bin/task-session", encoding="utf-8") as f:
-            theirs = re.search(r'NOT_TOPIC = re\.compile\(r"([^"]+)"', f.read())[1]
+        theirs = re.search(r'NOT_TOPIC = re\.compile\(r"([^"]+)"', task_session())[1]
         self.assertTrue(wn.NOT_UNDER.pattern.startswith(theirs))
 
     def test_a_saved_filter_reads_the_same_project(self):

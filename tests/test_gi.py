@@ -1182,7 +1182,7 @@ udp4       0      0  *.*                    *.*
     def test_core_names_no_agent_store_server_or_address(self):
         names = [os.path.basename(p)[6:-3] for p in os.listdir(f"{HERE}/adapters") if p.startswith("agent_") and "pretend" not in p]
         for name in os.listdir(f"{HERE}/core"):
-            if name.endswith(".py") and not name.startswith("cmd_"):  # `cmd_*` are task-session's own, moved out of it: Claude's sessions are their work
+            if name.endswith(".py"):
                 with open(f"{HERE}/core/{name}") as f:
                     self.assertNotRegex(f.read(), re.compile("|".join(["hermes", "todoist", "claude", "codex", "antigravity", "gemini", r"\d+\.\d+\.\d+\.\d+", *names]), re.I))
 

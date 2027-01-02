@@ -165,6 +165,9 @@ import room_change
 import sessions as app  # the session app: Herdr, `hc` and what Claude keeps of its sessions are reached only through it
 from sessions import Stop, local_time, records, run
 from adapters import jobs_dashboard, news_mac, own_tasks
+from commands import cmd_looks, cmd_settings
+from commands.cmd_looks import dated_line, looks_command, looks_for_desk, looks_kept, tell_looks
+from commands.cmd_settings import personality, setting, this_computer
 from core import answers as record_answers
 from core import areas
 from core import at_hand
@@ -178,9 +181,6 @@ from core import starts as record_starts
 from core import pace as record_pace
 from core import looks as record_looks
 from core import chats, prompts
-from core import cmd_looks, cmd_settings
-from core.cmd_looks import dated_line, looks_command, looks_for_desk, looks_kept, tell_looks
-from core.cmd_settings import personality, setting, this_computer
 from core import record as record_file
 from core import reviews
 from core import room as record_room
@@ -201,7 +201,7 @@ from core.copies import CopyError
 
 
 class Lent:
-    """What this file lends the families of commands that were moved out of it (`core/cmd_*.py`, as `ts`): each name is looked up when it is
+    """What this file lends the families of commands that were moved out of it (`commands/`, as `ts`): each name is looked up when it is
     used, so a test that swaps one here swaps it there too."""
 
     def __init__(self, names):

@@ -876,7 +876,7 @@ class OldRoad(unittest.TestCase):
     def test_nothing_names_it(self):
         gone = re.compile(r"task-session phone|gi cards|\bphone\.json|card_ident|\bphone_(?:cards?|swap|given|kept|keep)\b|PHONE_WAITS|\bread_private\b|\bline_private\b|\basks_private\b|core/phone\.py|core import[^\n]*\bphone\b")
         found = []
-        for top in ("adapters", "bin", "core", "docs", "hermes", "screens", "shapes", "skills", "tests", "tools", "README.md"):
+        for top in ("adapters", "bin", "commands", "core", "docs", "hermes", "screens", "shapes", "skills", "tests", "tools", "README.md"):
             for at, _, names in os.walk(f"{ROOT}/{top}") if os.path.isdir(f"{ROOT}/{top}") else [(ROOT, None, [top])]:
                 for name in names:
                     path = f"{at}/{name}"

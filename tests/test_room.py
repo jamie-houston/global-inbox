@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest import mock
 
-from paths import ROOT
+from paths import ROOT, task_session
 import test_say
 from test_steps import A, B, C, DAY, MIN, ts
 
@@ -258,8 +258,7 @@ class Shut(Room):
         self.assertEqual((self.began, self.stands("desk")[1]), ([], "Starts by itself when there is room · waits 1 day"))
         self.later(2 * DAY)
         self.assertEqual(self.stands("desk")[1], "Starts by itself when there is room · waits 3 days")
-        with open(f"{ROOT}/bin/task-session") as f:
-            self.assertEqual(f.read().count("begin_look("), 3)  # it, Start it now, and `room`
+        self.assertEqual(task_session().count("begin_look("), 3)  # it, Start it now, and `room`
 
 
 class Look(Room):

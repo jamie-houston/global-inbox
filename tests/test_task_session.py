@@ -232,6 +232,9 @@ class Mail(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         ts.STATE, ts.VAULT = tmp.name, tmp.name
+        away = unittest.mock.patch.object(ts, "hermes", side_effect=ts.Stop("ssh: connect to host: made up"))  # else the practice server answers, with whatever scripts an earlier run left there
+        away.start()
+        self.addCleanup(away.stop)
 
     def test_a_card_of_emails_is_snoozed_beside_tasks_and_questions(self):
         ts.snooze("t:ta", "day")
