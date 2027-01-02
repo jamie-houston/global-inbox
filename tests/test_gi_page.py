@@ -209,7 +209,7 @@ class Page(unittest.TestCase):
         }
         for what, headers in looks.items():
             with self.subTest(what):
-                for path in ("/", "/waiting", "/plan.js", "/view.js", "/page.views.js", "/page.js", "/nowhere"):
+                for path in ("/", "/waiting", "/mail", "/plan.js", "/view.js", "/page.views.js", "/page.js", "/nowhere"):
                     code, _, text = self.send("GET", path, {**self.by_proxy(), **headers})
                     more = "On the Mac: Cmd-click the link in Herdr, and it opens in Overview.\n" if path == "/" else ""  # A card's link, in a browser
                     self.assertEqual((code, text), (403, "This page is for one phone only.\n" + more))
@@ -259,12 +259,12 @@ class Page(unittest.TestCase):
         got = self.waiting()
         self.assertIn(card["id"], [i for line in got["lines"] for i in line["ids"]])  # the first level's lines, from the server
         self.assertEqual([state for state, _ in got["states"]][-3:], ["tasks", "nothing", "done"])
-        for name in ("page.html", "plan.js", "view.js", "page.views.js", "page.js", "page.css"):
+        for name in ("page.html", "plan.js", "view.js", "page.views.js", "page.mail.js", "page.mail-lib.js", "mail-lib.js", "page.js", "page.css"):
             with open(f"{paths.ROOT}/core/{name}") as f:
                 text = f.read()
             self.assertNotRegex(text, r"innerHTML|outerHTML|insertAdjacent|document\.write|eval\(|new Function|srcdoc|DOMParser", name)
-            self.assertEqual(re.findall(r"https?://(?!www\.w3\.org/2000/svg)", text), [], name)  # nothing from outside
-            self.assertNotRegex(text, r"<script(?! src=\"/(delta|plan|view|page\.views|page)\.js\")| on\w+=\"|<style|style=", name)
+            self.assertEqual(re.findall(r"https?://(?!www\.w3\.org/2000/svg|mail\.google\.com/)", text), [], name)  # nothing from outside
+            self.assertNotRegex(text, r"<script(?! src=\"/(delta|plan|view|page\.views|page\.mail|page)\.js\"| type=\"module\" src=\"/page\.mail-lib\.js\")| on\w+=\"|<style|style=", name)
         self.assertIn("planRules", self.send("GET", "/plan.js", self.by_proxy())[2])
         self.assertIn("<title>Marvin</title>", self.send("GET", "/", self.by_proxy())[2])  # the tab and the bookmark; the button stays "Needs you"
 
@@ -418,7 +418,8 @@ class Page(unittest.TestCase):
         got = self.until(lambda: next((w["tasks"] for w in [self.waiting()] if w["tasks"]["at"]), None))
         self.assertEqual([t["title"] for t in got["list"]], ["Paint the Quokka shed"])
         self.assertNotIn("Zanzibar", json.dumps(got))
-        self.assertEqual(sorted(self.asked), ["/api/board", "/api/jobs"])
+        self.until(lambda: "/api/review?kind=email" in self.asked or None)  # the number beside "Mail"
+        self.assertEqual(sorted(self.asked), ["/api/board", "/api/jobs", "/api/review?kind=email"])
         for folder, _, names in os.walk(self.root):
             for name in names:
                 if os.path.isfile(f"{folder}/{name}"):

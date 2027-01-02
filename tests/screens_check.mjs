@@ -658,6 +658,13 @@ Object.assign(scenarios, { "row-wide": viewed("", inRow(ids300[1])), "row-narrow
   "row-end": viewed("", inRow("end")), "row-end-narrow": viewed("", inRow("end", { narrow: true, column: true })),
   "view-details-row": detail(ids300[1], inRow(ids300[1])), "view-details-row-end": detail(null, inRow("end")) });
 
+// The walk-through of a first install: each page, in a wide column and a narrow one
+const computerRows = { version: "1", server: false, sources: [], news: [], settings: [], tones: { soul: false, own: false, ready: [] },
+  all: { file: "made-up.json", groups: [{ name: "Folders", rows: ["vault", "repos_folder"].map((name) => ({ name, what: "Made up: a folder.", now: "a-very-long-made-up-folder/that-has-no-place-to-break/at-all", note: "", shown: null, choices: [], add: `"${name}": "FOLDER"` })) }] } };
+for (let page = 1; page <= 7; page++) for (const [end, more] of [["", {}], ["-narrow", { narrow: true, column: true }]]) {
+  scenarios[`walk-${page}${end}`] = { alone: true, word: "topics", rail: true, data: real, status: idle, views: { list: [], on: "" }, walk: { page }, computer: computerRows, ...more };
+}
+
 // The line about a newer version, in each of its states
 for (const n of Object.keys(NEWS)) Object.assign(scenarios, { [`news-${n}`]: newsShown(n), [`news-${n}-narrow`]: newsShown(n, { column: true, narrow: true }) });
 

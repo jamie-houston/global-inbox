@@ -50,6 +50,13 @@ Number gone? You are done here. **Finished**, further down, says what came out t
 
 **⚙ Settings,** one screen for all of it: the buttons at the left, your views, the look, how the front desk talks, this computer and what is new.
 
+**New here?** The first time Overview opens after a new install, it shows you around: a few pages on how it works, where it looks for your notes and code,
+and how it should look. Made-up examples, nothing to clean up. **Back**, **Next** or **Skip all**; closed halfway, it comes back on the same page. After
+**Done** or **Skip all** it never opens by itself again. **⚙ Settings**, **Show me around** brings it back, for anyone. A new install starts with the
+buttons at the left on; an update changes nothing you have.
+
+![The walk-through of a new install: the page about how it should look](pictures/overview-walk.png)
+
 **Rather press than open?** **⚙ Settings** (beside **Refresh**, or at the foot of the buttons at the left) has **Show as: Lines or Cards**. A card has the thing's buttons on it. Where you couldn't see all of what you'd say yes to (a plan, a small change, a long question), it has **Read it** instead. Private things stay lines. It is for the Mac you press it on; **Lines** puts everything back.
 
 ![Overview with bigger cards: each thing with its buttons on it](pictures/overview-cards.png)

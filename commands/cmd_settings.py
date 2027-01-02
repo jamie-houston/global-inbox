@@ -1,9 +1,10 @@
-"""`task-session setting` and `personality`, and what Overview's Settings screen gets. Moved here from bin/task-session as it was.
+"""`task-session setting`, `personality` and `walk`, and what Overview's Settings screen gets. Moved here from bin/task-session as it was.
 
 `ts.` is what stays in `task-session`, looked up at each use (`Lent` there)."""
 import json
 import os
 
+from adapters import news_mac
 from core import computer
 from core import personality as tones
 
@@ -32,6 +33,20 @@ def this_computer():
     return {**computer.here(), "news": computer.news(100), "settings": settings_list.fresh(), "all": settings_list.every(),
             "tones": {"soul": bool(soul), "own": not soul and now is None,
                       "ready": [{"name": n, "on": n == now, "sounds": [computer.plain(x) for x in tones.ready(ts.ROOT, n)[1].splitlines() if x.strip()]} for n in tones.NAMES]}}
+
+
+def walk(page):
+    """Where the walk-through of a first install is (screens/task-list/walk.js): the page it is on, or "done". Only `install.sh` begins it, so
+    without its mark nothing is written."""
+    mark = f"{news_mac.made()}/walk.json"
+    if not os.path.isfile(mark):
+        return
+    if page == "done":
+        os.remove(mark)
+        return
+    with open(f"{mark}.new", "w", encoding="utf-8") as f:
+        json.dump({"page": int(page)}, f)
+    os.replace(f"{mark}.new", mark)
 
 
 def setting(name, value):

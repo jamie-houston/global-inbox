@@ -86,6 +86,13 @@ This and the search have the last week, and of one topic your newest 20 question
 
 A link to a question in a chat opens that question. If you answered it already, it says so.
 
+## Mail
+
+**Mail** on top has the emails that need a decision, grouped as on the Mac. The number beside it is grey: mail isn't counted in what needs you. A tap opens an
+email under its line, with its summary and the same buttons; **Put off** is the same list as the Mac's, and **Undo** takes back the last decision. **Send feedback**
+sends your words to the Mac, which takes the email to the main session; the reply is on the Mac. At the foot are **What Hermes has learned**, with Remove,
+and **Senders to leave**. An email's words are on the phone only while Mail shows them; `gi` keeps none of them in its record or a file.
+
 ## What you don't see here
 
 A private question shows as private, without its words. Read it on the Mac. One that turns private later loses its words here too, a minute or two after.

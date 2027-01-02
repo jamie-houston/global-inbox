@@ -13,7 +13,7 @@ const STUBS = `
     return (...a) => { o.set[k] = a.length > 1 ? a : a[0]; return p; };
   } }); return p; };
   export const div = () => make("div"), v_flex = () => make("v"), h_flex = () => make("h");
-  export const Input = { new: () => make("input") }, TextView = { markdown: () => make("text") }, InputState = { new: () => ({}) };
+  export const Input = { new: () => make("input") }, TextView = { markdown: (_id, words) => { const t = make("text"); t.kids.push(words); return t; } }, InputState = { new: () => ({}) };
   export const ScrollHandle = { new: () => ({ went: [], scroll_to_item(i) { this.went.push(i); }, offset: () => ({ y: 0 }), viewport_size: () => ({ height: 0 }), content_size: () => ({ height: 0 }) }) };
   export const theme = () => ({ selected: "SELECTED", accent: "ACCENT" });
   const no = () => null;

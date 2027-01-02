@@ -182,12 +182,13 @@
     return { sub: state === "needs" ? "" : [doing, left].filter(Boolean).join(" · "), side: side || (at ? dayOfGuess(at, now) : ""), long };
   }
 
-  /** "last news", the day and the time for a topic's line in a project, on both screens: when its newest unread news came, else since when it stands as it does.
+  /** "last news", the day and the time for a topic's line in a project, on both screens: the newest of what came, read or not, and since when it stands as it does.
    *  "" of a private topic, without a moment, and where the line is about the queue's times. */
   function lastNews(t) {
-    const at = t.page?.new_at ?? t.since;
+    const came = (t.page?.came ?? []).filter((x) => x.kind !== "you").map((x) => x.at); // `new_at` alone goes once it was read, and the line would jump back
+    const at = Math.max(0, (t.since ?? 0) * 1000, ...[t.page?.new_at, ...came].filter(Boolean).map((x) => Date.parse(x)));
     if (t.private || !at || (t.state === "works" || t.state === "planned") && (t.time?.now || t.time?.at)) return "";
-    const d = new Date(typeof at === "number" ? at * 1000 : at);
+    const d = new Date(at);
     return `last news ${MONTH[d.getMonth()]} ${d.getDate()}, ${clock(d)}`;
   }
 

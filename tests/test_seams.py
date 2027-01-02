@@ -134,7 +134,7 @@ def files(root):
             dirs[:] = sorted(d for d in dirs if d != "__pycache__")
             for name in sorted(names):
                 path = os.path.join(at, name)
-                if name.endswith(SKIP) or name.startswith("test_") or os.path.islink(path) or path.endswith("/email-review/groups.js"):  # A link to mail-lib.js
+                if name.endswith(SKIP) or name.startswith("test_") or os.path.islink(path) or path.endswith(("/email-review/groups.js", "/core/mail-lib.js")):  # links to mail-lib.js
                     continue
                 if folder == "screens":
                     with open(path, "rb") as f:

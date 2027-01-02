@@ -12,14 +12,14 @@ import secrets
 from core import unsaved
 
 VERSION = 15  # what the hub must know before the phone may be switched on. Each side tells the other its own (`core/hub.py`), so an older one gets no word it doesn't know
-SINCE = {4: ("show-plan",), 5: ("ok", "ok-off", "not-right"), 6: (), 7: (), 8: (), 9: (), 10: (), 11: (), 12: ("hand-off",), 13: (), 14: (), 15: ()}  # words on a topic, by the first road that knows them; 6 brought `ON_TALK` and 7 its "desk", 8 the box on Messages and "unfile", and 9 Ask on a result, an area and a job, none on a topic; 10 brought `ON_ORDER`, 11 `ON_JOB`, 12 Hand off, 13 `ON_MAC`, 14 Send feedback on an email (another branch), 15 off and on for a review
+SINCE = {4: ("show-plan",), 5: ("ok", "ok-off", "not-right"), 6: (), 7: (), 8: (), 9: (), 10: (), 11: (), 12: ("hand-off",), 13: (), 14: (), 15: ()}  # words on a topic, by the first road that knows them; 6 brought `ON_TALK` and 7 its "desk", 8 the box on Messages and "unfile", and 9 Ask on a result, an area and a job, none on a topic; 10 brought `ON_ORDER`, 11 `ON_JOB`, 12 Hand off, 13 `ON_MAC`, 14 Send feedback on an email, through that box, and 15 off and on for a review
 SHAPE = 7  # raise it when more or less goes of a line the hub may already have: the hub then fetches the whole half again, with no off and on
 # What may be pressed on the page of a topic, in the box of a project and in the box on Messages: these words and no others, on the hub and here
 ON_TOPIC = ("say", "start", "room", "room-now", "room-off", "done", "reopen", "first", "off", "unblock", "show-plan", "ok", "ok-off", "not-right", "hand-off")
 ON_PROJECT = ("ask", "new", "room", "ok")  # `ok` carries a time and ids: `all_ok` in core/topics.py
 ON_RESULT = ("not-right", "ask")  # and on something that came out; "ask" since 9
 ON_TALK = ("more", "make", "desk", "unfile")  # and on a talk, by the `of` of its lines: go on with it, make a topic of it (road 6), send it to the front desk (7), or take it off its project (8)
-ON_BOX = ("box", "box-on")  # and in the box on top of Messages, on the one picture of kind "box": ask (8), or ask on an area, a job or a task, "area home | words" (9)
+ON_BOX = ("box", "box-on")  # and in the box on top of Messages, on the one picture of kind "box": ask (8), or ask on an area, a job or a task, "area home | words" (9), or on emails, "mail ID ID | words" (road 14)
 ON_ORDER = ("order",)  # the queue's Save, by road 10, on any one topic of those it moves; its words are the ids as it wants them, "/", and where each stood
 ON_JOB = ("review", "review-tonight", "review-off", "review-on")  # Run now and Run tonight on a review the front desk starts, by road 11, and off and on by 15, on the id of its row under Jobs (core/reviews.py)
 ON_MAC = {"job-off": "pause", "job-on": "resume", "job-often": "often"}  # on, off and how often for a Mac's own job, by road 13: word on the road -> the job's button

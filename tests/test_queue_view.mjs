@@ -196,6 +196,9 @@ test("a topic's line says when it last had news", () => {
   assert.equal(say({}), "last news Jan 1, 22:30");
   assert.equal(say({ page: { new_at: new Date(2026, 0, 2, 9, 5).toISOString() } }), "last news Jan 2, 9:05"); // a newer reply
   assert.equal(say({ page: { new_at: null } }), "last news Jan 1, 22:30");
+  const came = (day, kind) => ({ kind, at: new Date(2026, 0, day, 9, 5).toISOString() });
+  assert.equal(say({ page: { new_at: null, came: [came(2, "report"), came(3, "you")] } }), "last news Jan 2, 9:05"); // read since, and their own words are no news
+  assert.equal(say({ since: new Date(2026, 0, 4, 8, 0).getTime() / 1000, page: { came: [came(2, "report")] } }), "last news Jan 4, 8:00");
   assert.equal(say({ private: true }), "");
   assert.equal(say({ since: null }), ""); // nothing is known of when
   assert.equal(say({ state: "planned", time: { at: since } }), ""); // its line is about the queue's times

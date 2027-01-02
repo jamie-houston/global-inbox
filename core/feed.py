@@ -505,7 +505,7 @@ def act(record, copies, ident, do, words, name):
         if do in road.ON_BOX:  # only on the box's own line, which takes nothing else
             if not what or what["kind"] != "box":
                 return "That isn't there any more."
-            if do == "box-on" and copy.heard.get("road", 0) < 9:
+            if do == "box-on" and copy.heard.get("road", 0) < (14 if words.startswith("mail ") else 9):
                 return "The Mac has an older version that can't take this yet."
             why = unsaved.told(words)
             if why:

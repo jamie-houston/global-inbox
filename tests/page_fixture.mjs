@@ -38,7 +38,7 @@ export async function phone({ before = "", list = LIST } = {}) {
     matchMedia: () => ({ matches: false, addEventListener: nothing }), location: { hash: "", pathname: "/", origin: "https://page.example" }, history: { state: null, pushState(s) { this.state = s; }, replaceState(s) { this.state = s; }, go() {} },
     localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
     fetch: async (url, how = {}) => { sent.push([how.method ?? "GET", url, how.headers ?? {}, how.body ?? null]); return { ok: true, status: 200, headers: { get: () => null }, json: async () => JSON.parse(JSON.stringify(reply(url))) }; } });
-  runInContext(`${before}\n${["delta.js", "plan.js", "view.js", "page.views.js", "page.js"].map(core).join("\n")}\nshow = () => {};
+  runInContext(`${before}\n${["delta.js", "plan.js", "view.js", "page.views.js", "page.mail.js", "page.js"].map(core).join("\n")}\nshow = () => {};
     const card = (id) => node(data.cards.find((c) => c.id === id), "card").make(), topicNodes = () => topicView(projects()[0].topics[0]).map((i) => i.make()), projectNodes = () => projectView(lines()[0]).map((i) => i.make());`, context);
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   await settle();

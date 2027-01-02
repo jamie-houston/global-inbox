@@ -168,7 +168,7 @@ from sessions import Stop, local_time, records, run
 from adapters import jobs_dashboard, news_mac, own_tasks
 from commands import cmd_looks, cmd_settings
 from commands.cmd_looks import dated_line, looks_command, looks_for_desk, looks_kept, tell_looks
-from commands.cmd_settings import personality, setting, this_computer
+from commands.cmd_settings import personality, setting, this_computer, walk
 from core import answers as record_answers
 from core import areas
 from core import at_hand
@@ -1118,7 +1118,7 @@ def review_run(ident, when, mid=None, pressed_at=None, later=None):
         command = f"{ {'speed-look': 'speed ', 'stale-look': 'stale '}.get(ident, '')}{when} --pressed {int(pressed_at or time.time())}"
         text = (f"{Owner} pressed {'Run now' if when == 'now' else 'Run tonight'} on the {name}. Start it, once, and say in a line what it said: "
                 f"`~/.claude/skills/orchestrator/bin/monthly-review {command}`")
-        new = said_line("discuss", text, project="global-inbox", private=False, mid=mid, review=ident)
+        new = said_line("discuss", text, project="global-inbox", mark=text, private=False, mid=mid, review=ident)
         book().add(new)
     if later is not None:
         later["typed"].append(lambda: to_front_desk(new["id"], text))
@@ -2798,7 +2798,7 @@ def day_said(at):
 def card_rows(q, name=None):
     kind = {"todo": " (to try or do)", "yesno": " (yes or no)", "plan": f" (a plan: [[{q.get('file')}]])", "send": f" ({OWNER}'s Send: a session can't answer it)", "heard": f" ({HEARD})"}.get(q["kind"], "")
     off = "" if due(q) else f", put off until {datetime.datetime.fromtimestamp(q['until']):%Y-%m-%d %H:%M}"
-    when = "" if q["text"] == HIDDEN else f", asked {day_said(q['card']['at'])}" + (f", answered {day_said(q['answered'])}" if "answered" in q else "")
+    when = "" if q["text"] == HIDDEN else f", asked {day_said(q['card']['at'])}" + (f", answered {day_said(q['answered'])}" if q.get("answer", HIDDEN) != HIDDEN else "")
     rows = [f"- {name or q['key']}{kind}{off}{when}", *q["text"].split("\n"), *(f"· {x}" for x in q.get("summary") or []),
             *(heard_rows(q["card"]) if q["kind"] == "heard" and q["text"] != HIDDEN else ()),
             *(f"{i}. {c}{' (recommended)' if i - 1 == q['recommended'] else ''}" for i, c in enumerate(q["choices"], 1)),
@@ -5541,6 +5541,16 @@ def page_press(press, broke, later):
         if do == "box-on":  # "area home | words"; a result has a line of its own and is asked on there
             on, _, asked = words.partition(" | ")
             kind, _, ident = on.partition(" ")
+            if kind == "mail" and ident and asked.strip():  # Send feedback on the phone: the ids came, `discuss` reads the mail itself
+                if ALONE:
+                    return "failed"
+                if broke:
+                    return "broke"  # cut off halfway: the words may have gone, and twice is worse
+                try:
+                    discuss(ident.split(), asked)
+                except Stop:
+                    return "failed"  # the email left the Review, or no front desk could be had
+                return None
             if kind == "task" and ident and asked.strip():  # as Ask on the Mac's task: its session gets the words, else the front desk
                 if ALONE:
                     return "failed"  # no front desk to read it
@@ -8564,13 +8574,14 @@ def topic_text(words, as_json=False):
         return json.dumps({**t, "tasks_as_of": data["tasks_as_of"]})
     head_ = record_topics.GROUPS[record_topics.group(t)]
     at = next((x for p in glance(numbers=True, paged=True)["projects"] for x in p["topics"] if x["name"] == name), None)
-    dated = lambda text, when, how="from": f"{text}  ({how} {day_said(when)})" if when else text
-    began = None if not at or t["title"] == "A private topic" else at["since"]  # since when it stands as it does
+    secret = t["title"] == "A private topic" or bool(at and at["private"])  # no date on it, nor on a private line of another topic
+    dated = lambda text, when, how="from": f"{text}  ({how} {day_said(when)})" if when and not secret and HIDDEN not in text else text
+    began = None if not at or at.get("since_shut") else at["since"]  # since when it stands as it does
     parts = [("NEEDS YOU", [dated(c["text"], c.get("at")) for c in t["cards"] if c["needs"]] or ([dated(t["act"], began, "since")] if t["turn"] == "you" else [])),
              ("WITH THE DESK", [dated(t["act"], began, "since")] if t["turn"] == "desk" else []),
              ("OPEN SESSIONS", [f"{e['name']}: {e['kept']}" for e in (at or {}).get("sessions", []) if "kept" in e]),
              ("LEFT AFTER THAT", t["left"]),
-             ("WHAT CAME OUT", [f"{m['text']}  ({', '.join(filter(None, [day_said(m['at']), ago(m['at']) + ' ago', m['by']]))})" for m in t["came"]] + [f"Note: {n}" for n in t["notes"]]),
+             ("WHAT CAME OUT", [f"{m['text']}  ({', '.join(filter(None, [*([] if secret or HIDDEN in m['text'] else [day_said(m['at'])]), ago(m['at']) + ' ago', m['by']]))})" for m in t["came"]] + [f"Note: {n}" for n in t["notes"]]),
              ("WHAT YOU SAID", [dated(f"{m['about']} → {m['text']}", m["at"]) for m in t["said"]])]
     if at:
         parts[:0] = [("WHERE IT STANDS", [dated(" · ".join(filter(None, [head_, at["line"]])), began, "since")]),
@@ -9565,6 +9576,7 @@ def main(argv):
     zp.add_argument("when", choices=tuple(record_cards.SNOOZE))
     sub.add_parser("unsnooze").add_argument("item")
     sub.add_parser("this-computer")  # what Overview's Settings screen shows: version, server, sources, release notes
+    sub.add_parser("walk").add_argument("page", choices=(*map(str, range(1, 9)), "done"))  # Overview keeps the walk-through's page with it
     sp = sub.add_parser("setting")  # every setting and what holds now; NAME VALUE changes one, for the person only
     sp.add_argument("name", nargs="?")
     sp.add_argument("value", nargs="?")
@@ -9591,6 +9603,13 @@ def main(argv):
         return 0
     if a.cmd == "this-computer":  # nor here: the screen only reads
         print(json.dumps(this_computer()))
+        return 0
+    if a.cmd == "walk":  # nor here: one small file
+        try:
+            walk(a.page)
+        except OSError as e:
+            print(f"task-session: {e}", file=sys.stderr)
+            return 1
         return 0
     if a.cmd == "setting":
         try:
