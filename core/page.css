@@ -224,3 +224,18 @@ body.wide #side { flex:1; min-width:0; position:sticky; top:0; max-height:100vh;
 .ed .t { flex:1; min-width:0; } .ed .sub { display:block; color:var(--dim); font-size:14px; }
 .about { padding:0 8px; overflow-wrap:anywhere; }
 .about h3 { margin:16px 0 4px; font-size:16px; }
+.mrow .t b { display:block; font-weight:600; }
+.mrow.in { padding-left:28px; }
+.mdot { flex:none; width:8px; height:8px; border-radius:50%; background:var(--acc); }
+.mdot.no { background:none; }
+.batch { display:flex; gap:8px; align-items:center; }
+.batch .fold { flex:1; text-align:left; }
+.batch > button:last-child { flex:none; }
+.sect.now { color:var(--red); }
+.chip { border:1px solid var(--line); border-radius:9px; padding:0 7px; font-size:12.5px; color:var(--dim); }
+#foot { position:sticky; bottom:6px; background:#20252f; border:1px solid #4a5468; border-radius:10px; padding:10px 12px; margin-top:12px; }
+#foot:empty { display:none; }
+.tools { display:flex; gap:7px; align-items:center; margin:8px 4px 0; }
+.tools span { flex:1; color:var(--dim); font-size:14px; }
+.ed { border-bottom:1px solid var(--line); padding:6px 8px 12px; }
+a.btn { display:inline-flex; align-items:center; min-height:42px; padding:0 14px; background:#2a303c; border:1px solid var(--line); border-radius:8px; color:var(--fg); text-decoration:none; }

@@ -205,11 +205,12 @@ the work is done by `task-session`, `gi`, or the dashboard server on Hermes.
 - Each card runs its own command, so two may overlap; one card can't be pressed twice.
 - A card the owner discussed waits under the others, uncounted, until `task-session reply` answers it or a day passes. `task-session
   cards` says so (`waits_for_reply`); the front-desk cards show it under Running.
-- `email-review` keeps mail in memory only. Its grouping and button words are copies of the Review page's; a test compares them.
+- `email-review` keeps mail in memory only. Its grouping and button words are those of `mail-lib.js`.
 - An email's card has a box with Send feedback, and its talk (`talks` of `task-session mail`): the front desk gets sender, subject and link, and reads the email itself. The question and the reply are for this Mac only.
 - Mail in `task-list` is `mail.js`. Hermes has the list and does every action; only a click or Enter starts one. `mail-lib.js` has
   the groups and words; `email-review/groups.js` is a link to it until the old panel goes. Snoozed mail
   is kept with the other snoozes (`task-session snooze e:ID,ID WHEN`). It draws 50 lines at most: Herdr stops a slow draw.
+  Under the list are the learned rules (Remove asks once more) and the senders to leave (Done, Skip), each a page of its own. The phone's page has the same ([phone.md](phone.md#mail)).
 - `task-list` also runs `task-session presses` once a minute, shown or not: it takes in what was pressed on the phone's page ([agents.md](agents.md#what-was-pressed-there)).
 - "Messages" in `task-list` draws what `gi messages --json` and `task-session messages` work out; what the states mean is in
   [sessions.md](sessions.md#messages). It has no number. A list that can't be read is named there and nowhere else. It shows 50 a page.

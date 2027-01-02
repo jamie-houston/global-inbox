@@ -224,8 +224,36 @@ test("the title opens the email in Gmail", async () => {
   const p = await tab();
   pickCard(p, "bank"); p.click("title");
   assert.deepEqual(globalThis.fake.ran.at(-1), ["open", ["https://mail.google.com/mail/u/0/#all/bank"]]);
-  p.click("rules");
-  assert.deepEqual(globalThis.fake.ran.at(-1), ["open", [`${BASE}/review.html?kind=email`]]);
+});
+
+test("the rules and the senders to leave are a page each; Remove asks once more", async () => {
+  const p = await tab();
+  const sent = [];
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const path = url.slice(BASE.length);
+    const reply = (j) => ({ status: 200, ok: true, json: async () => j });
+    if (path === "/api/rules" && !options?.method) return reply({ rules: [{ id: "0a1b2c", addr: "shop@example.com", bucket: "archive", added: "2026-12-01T10:00:00", example: "Sale 9" }] });
+    if (path === "/api/review?kind=unsub") return reply({ groups: [{ group: "unsub", items: [{ id: "news.example.com", title: "A newsletter", link: "https://mail.google.com/x" }] }] });
+    if (path.startsWith("/api/rules/") || options?.body?.includes('"unsub"')) { sent.push([options.method, path, options.body && JSON.parse(options.body)]); return reply({ ok: true }); }
+    return before(url, options);
+  };
+  p.click("page-rules");
+  await p.settle();
+  assert.match(p.text(), /What Hermes has learned[\s\S]*Archive · shop@example\.com/);
+  p.click("forget-0a1b2c");
+  assert.deepEqual(sent, []);
+  assert.match(p.text(), /Remove it\?/);
+  p.click("forget-0a1b2c");
+  await p.settle();
+  assert.deepEqual(sent, [["DELETE", "/api/rules/0a1b2c", undefined]]);
+  assert.match(p.text(), /No rules\./);
+  p.mail.openPage("leave", p.cx);
+  await p.settle();
+  p.click("done-news.example.com");
+  await p.settle();
+  assert.deepEqual(sent[1], ["POST", "/api/review", { kind: "unsub", id: "news.example.com", action: "done" }]);
+  assert.match(p.text(), /No senders left\./);
 });
 
 test("Label lists what exists, adds to every email on the card and leaves the card", async () => {

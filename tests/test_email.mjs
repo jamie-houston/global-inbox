@@ -1,7 +1,6 @@
 // The Email panel without Herdr: fake gpui and herdr modules, a fake server, real lib.js and main.js.
 import "../tools/practice_lock.mjs";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import { register } from "node:module";
 import { homedir } from "node:os";
 import { test } from "node:test";
@@ -74,21 +73,6 @@ const answer = (items) => ({ groups: ["followup", "delete", "archived", "dated"]
 
 const lib = await import("../screens/email-review/lib.js");
 const shape = (cards) => cards.map((c) => c.items.map((i) => i.id).join("+"));
-
-const PAGE = new URL("../hermes/review.html", import.meta.url).pathname;
-test("cards match the Review page's own grouping code", { skip: !existsSync(PAGE) }, () => {
-  const src = readFileSync(PAGE, "utf8");
-  const cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
-  const page = new Function(`let cards = [];
-    ${cut("const REC={archive", "const OTHER=")}
-    ${cut("const RANK={now", "let cards=[]")}
-    ${cut("// Repeats share a card", "// Unsubscribe shows what")}
-    return { REC, APPROVE, HINT, run(d) { build(d); return cards; } };`)();
-  assert.deepEqual(shape(lib.build(lib.flatten(answer(ITEMS)))), shape(page.run(answer(ITEMS))));
-  assert.deepEqual(lib.REC, page.REC);
-  assert.deepEqual(lib.APPROVE, page.APPROVE);
-  assert.deepEqual(lib.HINT, page.HINT);
-});
 
 test("a batch is one type and one archive or trash call, under Routine only", () => {
   const s = lib.sections(lib.build(ITEMS));

@@ -7,6 +7,12 @@ Newest first.
 The words of a card and of a topic's page can be selected over several lines and copied on the Mac. What stands between two lines of ``` is a box with one
 **Copy** button, on the Mac and the phone. A very long text ends in a box too, so that it still draws.
 
+## Mail on the phone
+
+The phone's page has **Mail** on top: the same emails, groups and buttons as Overview's Mail on the Mac. A tap opens an email under its line ([how](phone.md#mail)).
+At the foot of Mail, on both, are **What Hermes has learned** (your “always” rules, with Remove) and **Senders to leave**. The dashboard's Review page is gone:
+its address leads to Alerts.
+
 ## Start waits its turn
 
 On a Mac without a server you can press Start on all you want done. Two sessions work at once (the setting `at_once`), never two in the same code; the rest

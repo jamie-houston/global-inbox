@@ -34,7 +34,7 @@ function phone(list = copy(made.phone), stored = {}) {
     matchMedia: () => ({ matches: false, addEventListener: nothing }), location: { hash: "" }, history: { state: null, pushState(s) { this.state = s; } }, fetch: async () => { throw new Error("no server"); },
     localStorage: { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } } });
   // what is drawn, as nodes: `show` puts them on the real page
-  runInContext(`${["delta.js", "plan.js", "view.js", "page.views.js", "page.js"].map(core).join("\n")}\nfunction page(l) { draw = () => {}; return (l === null ? firstLevel(null) : l === ALL ? allProjects() : projectView(lineAt(l))).map((i) => i.make()); }
+  runInContext(`${["delta.js", "plan.js", "view.js", "page.views.js", "page.mail.js", "page.js"].map(core).join("\n")}\nfunction page(l) { draw = () => {}; return (l === null ? firstLevel(null) : l === ALL ? allProjects() : projectView(lineAt(l))).map((i) => i.make()); }
     const give = (d) => { data = d; phoneViews.fresh(data); }, all = ALL, opened = (id) => node(data.cards.find((c) => c.id === id), "card").make(), unfolded = open;`, context);
   const of = (code) => runInContext(code, context);
   context.given = { machines: [{ name: "mac", at: new Date().toISOString(), saved: 0 }], views: [], ...list };
