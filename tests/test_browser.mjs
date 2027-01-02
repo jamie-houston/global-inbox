@@ -19,6 +19,13 @@ test("the browser is the newest headless shell, never Jordy's Chrome", (t) => {
   assert.doesNotMatch(readFileSync(new URL("page_check.mjs", import.meta.url), "utf8"), /Applications\/Google Chrome/);
 });
 
+test("the page's check fails where it finds no browser", () => {
+  const { NODE_TEST_CONTEXT, ...env } = process.env; // or the run inside a run reports to this one and ends green
+  const run = spawnSync(process.execPath, ["--test", "tests/page_check.mjs"], { cwd: new URL("..", import.meta.url), env: { ...env, CHROME: "/no/such/browser" }, encoding: "utf8" });
+  assert.notEqual(run.status, 0);
+  assert.match(run.stdout + run.stderr, /outside it/);
+});
+
 test("a second run waits for the first one's browser to be gone", async () => {
   const port = 40000 + (process.pid % 20000);
   const first = await myTurn(port, 10);

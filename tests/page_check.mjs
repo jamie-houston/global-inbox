@@ -19,6 +19,8 @@ import { ITEMS } from "./mail_fixture.mjs";
 import { AGENT, CARDS, OFF, P, SAID, TASKS, TOPICS, WANTED, phone } from "./buttons_world.mjs";
 
 const CHROME = browser();
+// a run that looked at nothing doesn't end green. The locked practice has a home of its own, so there is no browser to find there
+if (!CHROME) throw new Error("no browser of the tests' own here. Inside the locked practice there is none: run `node --test tests/page_check.mjs` outside it. Else: npx playwright install chromium-headless-shell");
 const WIDTHS = process.env.GI_WIDTHS?.split(",").map(Number) ?? [374, 720, 884]; // some of them: a part of this file, to run beside the other parts
 let done; // gives up the turn at the browser
 const CORE = new URL("../core/", import.meta.url);
@@ -235,7 +237,7 @@ const madeCards = () => [card("k1", { kind: "plan", title: "Search", text: "Plan
 const PARTS = "## Parts\n\n### First part\nDo the first thing.\n\n### Second part\nDo the second.";
 const CHOICES = "## Choices\n\n### Which host?\n- A (recommended)\n- B";
 
-describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of the tests' own here: npx playwright install chromium-headless-shell" }, () => {
+describe("the phone's page in Chrome", () => {
   before(async () => {
     done = process.env.GI_TURN === "held" ? null : await myTurn(); // held: by who started this one beside others
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
