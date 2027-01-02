@@ -265,7 +265,7 @@ def state_files(sources):
 def line_kinds(sources):
     found = {}
     for path, text in sources:
-        if path.startswith(("core/", "bin/", "adapters/")):
+        if path.startswith(PLACES):
             names = re.findall(r"""["']ev["']: *["']([a-z_]+)["']|\bev=["']([a-z_]+)["']""", text)
             if path == "core/record.py":
                 names += re.findall(r"def (?:fits|on)_([a-z_]+)\(", text)

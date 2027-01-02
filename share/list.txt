@@ -60,7 +60,7 @@ share/install.py
 share/settings.example.json
 # How a front desk talks: the four ready ones and the rules that follow any of them (`task-session personality`).
 share/personalities/*
-# The brief of a session that a yes to news starts (bin/task-session).
+# The brief of a session that a yes to news starts (commands/cmd_news.py).
 share/news-brief.md
 # What an install brought, in the words of what a person notices.
 docs/whats-new.md
