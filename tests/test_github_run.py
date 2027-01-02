@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -136,6 +137,17 @@ class GitHub(unittest.TestCase):
     def test_a_run_that_is_given_up_is_cancelled(self):
         self.answer("silent")
         self.assertIn("repos/made-up/repo/actions/runs/7/cancel -X POST", self.read("asked"))
+
+    def test_a_part_still_queued_ends_the_try_long_before_the_limit(self):
+        self.patch(mock.patch.object(github_run, "LIMIT", 40))
+        self.patch(mock.patch.object(github_run, "QUEUED", 1, create=True))
+        began = time.monotonic()
+        seconds, why = self.answer("no machine")
+        self.assertLess(time.monotonic() - began, 30)
+        self.assertIsNone(seconds)
+        self.assertIn("no machine", why)
+        self.assertIn("repos/made-up/repo/actions/runs/7/cancel -X POST", self.read("asked"))
+        self.assertEqual(self.left_up(), "")
 
     def test_what_judges_the_run_has_to_be_as_on_main_and_then_nothing_goes_up(self):
         for name in (".github/workflows/check.yml", ".github/workflows/more.yml", "tools/test_seconds.json", "tools/github_run.py",

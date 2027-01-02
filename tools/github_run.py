@@ -18,6 +18,7 @@ AS_ON_MAIN = (".github", "tools/test_seconds.json", "tools/github_run.py", "bin/
               "tools/at_home.py", "tools/practice_hermes.py", "tools/rehearse.py", "tools/shapes.py", "core/settings.py")
 LIMIT = 20 * 60  # seconds from the push to the last part's result
 EVERY = 30  # seconds between two looks
+QUEUED = 6 * 60  # a part that still has no machine by then ends the try
 LEFT = []  # check branches that couldn't be deleted
 
 
@@ -137,11 +138,13 @@ def wait(repo, head, branch, end):
                 if passed != {f"tests ({n})" for n in range(1, PARTS + 1)} or len(jobs) != PARTS:
                     raise Here(f"GitHub's run didn't have the {PARTS} parts, each passed")
                 return
+        if time.monotonic() >= end - LIMIT + QUEUED and any(j.get("status") == "queued" for j in jobs):
+            break
         time.sleep(EVERY)
     if going and going.get("status") != "completed":
         cancel(repo, going)  # or it would hold the Macs for the next one
     if any(j.get("status") == "queued" for j in jobs):
-        raise Here(f"a part got no machine in {LIMIT // 60} minutes")
+        raise Here(f"a part got no machine in {min(QUEUED, LIMIT) // 60} minutes")
     raise Here(f"no answer in {LIMIT // 60} minutes" if heard else "GitHub didn't answer")
 
 
