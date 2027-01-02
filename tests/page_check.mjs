@@ -267,6 +267,28 @@ describe("the phone's page in Chrome", { skip: CHROME ? false : "no browser of t
   });
   beforeEach(async () => { await js("localStorage.clear()").catch(() => {}); sent = []; adds = []; addReply = null; answering = true; holding = false; held = null; cards = []; plans = {}; talk = []; noList = false; projects = []; boxes = []; acted = []; machineAt = null; fin = []; pressed = []; msgs = []; board = null; asked = []; views = []; viewsFailed = null; changed = []; refuse = null; slow = 0; refused = {}; jobsShown = null; jobsPressed = []; onMessages = null; tasked = []; });
 
+  test("a topic's line in its project ends in when it last had news, whole at every width, and a private one has none", async () => {
+    const was = width, since = Date.now() / 1000 - 2 * HOUR;
+    for (const at of WIDTHS) {
+      width = at;
+      projects = madeUp();
+      Object.assign(projects[0].topics.find((t) => t.id === "sits"), { line: "Its session has reported and is being checked by the front desk, word for word ".repeat(2), title: "A long title of a topic ".repeat(4) });
+      for (const t of projects[1].topics) Object.assign(t, { private: true, since });
+      await start();
+      await js(`level("Recipe site", null, null, true)`);
+      await until("document.body.innerText.includes('last news')");
+      const row = await js(`(() => { const n = [...document.querySelectorAll(".sub")].find((x) => x.offsetParent && x.innerText.includes("last news")), b = n.getBoundingClientRect();
+        return { words: n.innerText, cut: n.scrollWidth > n.clientWidth || n.scrollHeight > n.clientHeight + 1, out: b.right > innerWidth }; })()`);
+      assert.match(row.words, /word for word +· last news \w{3} \d+, \d+:\d\d$/, `${at} px`);
+      assert.deepEqual([row.cut, row.out, await js("document.documentElement.scrollWidth - innerWidth")], [false, false, 0], `${at} px`);
+      await js(`level("Private", null, null, true)`);
+      await until("document.body.innerText.includes('A private topic')");
+      const all = await js(`[...document.querySelectorAll("button")].filter((b) => b.innerText.includes("A private topic")).map((b) => b.innerText).join()`);
+      assert.doesNotMatch(all, /last news/, `${at} px`);
+    }
+    width = was;
+  });
+
   test("the jobs: the word Jobs on top with how many failed, what failed first, the rest folded, and a job as its own page", async () => {
     const now = Math.floor(Date.now() / 1000);
     const job = (name, group, more = {}) => ({ id: name, name, group, what: `What ${name} is for.`, result: "A card on the phone", link: "", when: "0 8 * * *", last: now - 7200, status: "ok", error: "", ai: false, cost: null, ...more });

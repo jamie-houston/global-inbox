@@ -72,7 +72,8 @@
    "path",
    "summary",
    "file",
-   "topic"
+   "topic",
+   "at"
   ]
  },
  "task-session-projects": {

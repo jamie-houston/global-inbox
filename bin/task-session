@@ -2793,7 +2793,7 @@ def day_said(at):
 def card_rows(q, name=None):
     kind = {"todo": " (to try or do)", "yesno": " (yes or no)", "plan": f" (a plan: [[{q.get('file')}]])", "send": f" ({OWNER}'s Send: a session can't answer it)", "heard": f" ({HEARD})"}.get(q["kind"], "")
     off = "" if due(q) else f", put off until {datetime.datetime.fromtimestamp(q['until']):%Y-%m-%d %H:%M}"
-    when = "" if q["text"] == HIDDEN else f", asked {day_said(q['card']['at'])}" + (f", answered {day_said(q['answered'])}" if "answered" in q else "")
+    when = "" if q["text"] == HIDDEN else f", asked {day_said(q['card']['at'])}" + (f", answered {day_said(q['answered'])}" if q.get("answer", HIDDEN) != HIDDEN else "")
     rows = [f"- {name or q['key']}{kind}{off}{when}", *q["text"].split("\n"), *(f"· {x}" for x in q.get("summary") or []),
             *(heard_rows(q["card"]) if q["kind"] == "heard" and q["text"] != HIDDEN else ()),
             *(f"{i}. {c}{' (recommended)' if i - 1 == q['recommended'] else ''}" for i, c in enumerate(q["choices"], 1)),
@@ -8484,13 +8484,14 @@ def topic_text(words, as_json=False):
         return json.dumps({**t, "tasks_as_of": data["tasks_as_of"]})
     head_ = record_topics.GROUPS[record_topics.group(t)]
     at = next((x for p in glance(numbers=True, paged=True)["projects"] for x in p["topics"] if x["name"] == name), None)
-    dated = lambda text, when, how="from": f"{text}  ({how} {day_said(when)})" if when else text
-    began = None if not at or t["title"] == "A private topic" else at["since"]  # since when it stands as it does
+    secret = t["title"] == "A private topic" or bool(at and at["private"])  # no date on it, nor on a private line of another topic
+    dated = lambda text, when, how="from": f"{text}  ({how} {day_said(when)})" if when and not secret and HIDDEN not in text else text
+    began = None if not at or at.get("since_shut") else at["since"]  # since when it stands as it does
     parts = [("NEEDS YOU", [dated(c["text"], c.get("at")) for c in t["cards"] if c["needs"]] or ([dated(t["act"], began, "since")] if t["turn"] == "you" else [])),
              ("WITH THE DESK", [dated(t["act"], began, "since")] if t["turn"] == "desk" else []),
              ("OPEN SESSIONS", [f"{e['name']}: {e['kept']}" for e in (at or {}).get("sessions", []) if "kept" in e]),
              ("LEFT AFTER THAT", t["left"]),
-             ("WHAT CAME OUT", [f"{m['text']}  ({', '.join(filter(None, [day_said(m['at']), ago(m['at']) + ' ago', m['by']]))})" for m in t["came"]] + [f"Note: {n}" for n in t["notes"]]),
+             ("WHAT CAME OUT", [f"{m['text']}  ({', '.join(filter(None, [*([] if secret or HIDDEN in m['text'] else [day_said(m['at'])]), ago(m['at']) + ' ago', m['by']]))})" for m in t["came"]] + [f"Note: {n}" for n in t["notes"]]),
              ("WHAT YOU SAID", [dated(f"{m['about']} → {m['text']}", m["at"]) for m in t["said"]])]
     if at:
         parts[:0] = [("WHERE IT STANDS", [dated(" · ".join(filter(None, [head_, at["line"]])), began, "since")]),

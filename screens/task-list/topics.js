@@ -447,7 +447,7 @@ export class Topics {
   }
 
   /** A line of either side: a dot, a title over what is said of it, and a few words at the right. `n`: how much of it needs the user. `news`:
-   *  of a topic, after what is said of it, and never cut off. */
+   *  of a topic, after what is said of it, or under it where both don't fit. */
   row(id, on, dot, title, line, side, press, nr, n, long, news) {
     const t = theme();
     this.view.rows += 2;
@@ -456,7 +456,7 @@ export class Topics {
     if (n) name.child(div().flex_none().px(5).rounded(8).bg(t.selected).text_size(11.5).font_semibold().text_color(t.foreground).child(String(n)));
     const words = v_flex().flex_1().min_w(0).child(name);
     const said = line && div().text_size(12).text_color(long ? t.blocked : t.muted).truncate().child(line);
-    if (news) words.child(h_flex().w_full().min_w(0).gap(4).child(line ? said.min_w(0) : div()).child(div().flex_none().text_size(12).text_color(t.dim).child(line ? `· ${news}` : news)));
+    if (news) words.child(h_flex().flex_wrap().w_full().min_w(0).gap_x(8).child(line ? said.min_w(0).max_w_full() : div()).child(div().min_w(0).text_size(12).text_color(t.dim).child(news)));
     else if (line) words.child(said.w_full());
     return h_flex().id(id).w_full().items_center().gap(8).px(10).py(5).cursor_pointer().bg(on ? t.selected : t.background).hover((s) => s.bg(on ? t.selected : t.raised))
       .child(div().w(lib.COLS.mark).flex_none().child(nr ? div().text_size(12).text_color(t.dim).child(String(nr)) : dot ? this.view.dot(dot) : div()))

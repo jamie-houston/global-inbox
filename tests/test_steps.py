@@ -876,6 +876,7 @@ class Private(Base):
         shown = ts.glance_text("proj") + ts.topic_text("search")
         self.assertIn("Zanzibar", shown)
         self.assertIn("Kakapo", shown)
+        self.assertNotRegex(ts.topic_text("kakapo"), r"\w{3} \d+, \d+:\d\d")  # a private topic has no date, for nobody
         ts.HIDE = True
         self.addCleanup(setattr, ts, "HIDE", False)
         shown = ts.glance_text() + ts.glance_text("proj") + ts.topic_text("search") + json.dumps(ts.glance())
